@@ -1711,6 +1711,17 @@ function detachFirestoreRealtimeListeners() {
   firestoreUnsubscribers = [];
 }
 
+// Cutoff (YYYY-MM-DD) for the attendance-logs listener: only the last
+// 90 days sync. The collection grows by one doc per lesson, so an
+// unlimited listener would re-read the whole history on every login —
+// at 200 lessons/day that alone would exhaust the 50,000/day free
+// reads within a year. Older lessons stay in Firestore and in each
+// student's Sabaq history, which the charts already fall back to.
+function attendanceLogsCutoffISO() {
+  const d = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+  return d.toISOString().split('T')[0];
+}
+
 function setupFirestoreRealtimeListeners() {
   // Listeners attach only after a verified admin signs in, and only once.
   if (!isPortalUnlocked()) return;
@@ -1845,8 +1856,8 @@ function setupFirestoreRealtimeListeners() {
     handleListenerError(err);
   }));
 
-  // 6. ATTENDANCE LOGS REAL-TIME SYNC
-  firestoreUnsubscribers.push(db.collection('attendance_logs').onSnapshot((snapshot) => {
+  // 6. ATTENDANCE LOGS REAL-TIME SYNC (last 90 days only — read-quota bound)
+  firestoreUnsubscribers.push(db.collection('attendance_logs').where('date', '>=', attendanceLogsCutoffISO()).onSnapshot((snapshot) => {
     if (!snapshot.empty) {
       const liveLogs = [];
       snapshot.forEach(doc => liveLogs.push(doc.data()));

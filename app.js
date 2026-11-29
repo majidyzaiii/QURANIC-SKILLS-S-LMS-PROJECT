@@ -14081,7 +14081,7 @@ function renderStudentDirectoryRows(students) {
 
         <!-- 1. Student Name (Avatar + Full Name + Subtle QA-1008 Badge + Family Tag Pill) -->
         <td class="py-3.5 px-2.5" data-label="Student">
-          <div class="flex items-center gap-1.5 whitespace-nowrap">
+          <div class="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
             <img 
               src="${s.avatar ? (s.avatar.includes('ui-avatars.com') ? getAvatarUrl(`${s.firstName} ${s.lastName || ''}`) : s.avatar) : getAvatarUrl(`${s.firstName} ${s.lastName || ''}`)}" 
               alt="${s.firstName}" 
@@ -14292,7 +14292,7 @@ function renderStudentDirectoryRows(students) {
               </button>
               <button onclick="closeStudentActionMenu(); filterByFamilyTag('${s.familyId || s.familyTag}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer whitespace-nowrap">
                 <svg class="w-4 h-4 text-[#7A8684] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                <span>Filter Family (${s.familyId || s.familyTag})</span>
+                <span class="truncate min-w-0">Filter Family (${s.familyId || s.familyTag})</span>
               </button>
               <button onclick="closeStudentActionMenu(); openEditStudentModal('${s.id}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer whitespace-nowrap">
                 <svg class="w-4 h-4 text-[#7A8684] shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
@@ -14316,7 +14316,7 @@ function renderStudentDirectoryRows(students) {
                     </svg>
                     <span>Toggle Status</span>
                   </div>
-                  <svg class="w-3 h-3 text-[#94A3B8] transition-transform group-hover/status:-translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <svg class="w-3 h-3 text-[#94A3B8] transition-transform -rotate-90 md:rotate-0 group-hover/status:-translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
                   </svg>
                 </button>
@@ -14324,7 +14324,7 @@ function renderStudentDirectoryRows(students) {
                 <!-- Floating 3-Option Sub-Menu to the Left -->
                 <div 
                   id="status-submenu-${s.id}" 
-                  class="hidden group-hover/status:block absolute right-full ${isLowerRow ? 'bottom-0' : 'top-0'} mr-1.5 w-48 bg-white rounded-xl shadow-lg border border-[#E8E6DF] p-1.5 z-50 text-left animate-in fade-in zoom-in-95 duration-100 before:absolute before:right-[-10px] before:top-0 before:w-[15px] before:h-full before:content-['']"
+                  class="hidden group-hover/status:block absolute left-0 top-full mt-1.5 md:left-auto md:right-full ${isLowerRow ? 'md:bottom-0 md:top-auto' : 'md:top-0'} md:mt-0 md:mr-1.5 w-48 bg-white rounded-xl shadow-lg border border-[#E8E6DF] p-1.5 z-50 text-left animate-in fade-in zoom-in-95 duration-100 before:absolute before:top-[-7px] before:left-0 before:w-full before:h-[7px] before:content-[''] md:before:top-0 md:before:left-auto md:before:right-[-10px] md:before:w-[15px] md:before:h-full"
                 >
                   <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#94A3B8] border-b border-[#F1EFEA] mb-1">
                     Select Status
@@ -14732,7 +14732,7 @@ function renderAdminStudentsDirectory() {
       <!-- 1. Top Control Toolbar: Row 2 (Filter Pills + Search Bar Row) -->
       <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-4 pb-4 border-b border-[#ECEAE4]">
         <!-- Quick Status Filter Pills matching Customer | Task toggle -->
-        <div class="inline-flex p-1 bg-[#F8F6F1] rounded-full border border-[#ECEAE4] gap-1 overflow-x-auto shrink-0">
+        <div class="inline-flex p-1 bg-[#F8F6F1] rounded-full border border-[#ECEAE4] gap-1 overflow-x-auto shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           ${filterTabs.map(tab => {
             const isActive = currentStatus === tab.key;
             return `
@@ -14780,7 +14780,7 @@ function renderAdminStudentsDirectory() {
         <select 
           id="student-course-filter" 
           onchange="setStudentDirectoryCourseFilter(this.value)" 
-          class="px-3 py-1.5 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer"
+          class="w-full md:w-auto px-3 py-1.5 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer"
         >
           <option value="all">All Courses</option>
           ${CANONICAL_COURSES.map(c => {
@@ -14793,7 +14793,7 @@ function renderAdminStudentsDirectory() {
         <select 
           id="student-teacher-filter" 
           onchange="setStudentDirectoryTeacherFilter(this.value)" 
-          class="px-3 py-1.5 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer"
+          class="w-full md:w-auto px-3 py-1.5 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer"
         >
           <option value="all">All Faculty</option>
           ${AppState.teachers.map(t => `
@@ -14805,7 +14805,7 @@ function renderAdminStudentsDirectory() {
         <select 
           id="student-fee-filter" 
           onchange="setStudentDirectoryFeeFilter(this.value)" 
-          class="px-3 py-1.5 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer"
+          class="w-full md:w-auto px-3 py-1.5 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer"
         >
           <option value="all">All Fee Statuses</option>
           <option value="paid" ${AppState.studentDirectoryFeeFilter === 'paid' ? 'selected' : ''}>Paid</option>
@@ -16281,7 +16281,7 @@ function renderAdminTeacherPayrollView() {
           <!-- Salary Status Filter -->
           <select
             onchange="setTeacherPayrollSalaryFilter(this.value)"
-            class="px-3 py-1.5 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer"
+            class="w-full md:w-auto px-3 py-1.5 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer"
           >
             <option value="all">All Salary Statuses</option>
             <option value="Paid" ${AppState.teacherPayrollSalaryFilter === 'Paid' ? 'selected' : ''}>Paid</option>

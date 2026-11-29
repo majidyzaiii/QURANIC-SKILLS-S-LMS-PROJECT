@@ -18592,7 +18592,7 @@ function showToastNotification(message, type = 'success') {
   }
 
   const toast = document.createElement('div');
-  toast.className = 'pointer-events-auto bg-white border border-[#E8E6DF] text-[#141F1E] shadow-lg rounded-xl px-4 py-3 flex items-center gap-3 transition-all duration-300 transform translate-y-8 opacity-0 max-w-sm sm:max-w-md';
+  toast.className = 'pointer-events-auto bg-white border border-[#E8E6DF] text-[#141F1E] shadow-lg rounded-xl px-4 py-3 flex items-start gap-3 transition-all duration-300 transform translate-y-8 opacity-0 max-w-sm sm:max-w-md';
   
   // Muse-style official notification: a plain line icon, no coloured
   // circle chip, no mint, no blue. Success = teal check; anything else
@@ -18602,8 +18602,13 @@ function showToastNotification(message, type = 'success') {
     : `<svg class="w-4 h-4 shrink-0 text-[#B91C1C]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>`;
 
   toast.innerHTML = `
-    ${icon}
-    <div class="text-xs font-semibold text-[#141F1E] leading-relaxed flex-1">${message}</div>
+    <div class="flex items-start gap-2.5 flex-1 min-w-0">
+      <span class="mt-0.5 shrink-0">${icon}</span>
+      <span class="min-w-0">
+        <span class="block text-xs font-bold text-[#141F1E] leading-tight">Quranic Skills</span>
+        <span class="block text-xs text-[#334E4B] leading-relaxed mt-0.5">${message}</span>
+      </span>
+    </div>
     <button onclick="this.parentElement.remove()" class="text-[#7A8684] hover:text-[#141F1E] ml-1 cursor-pointer flex items-center justify-center shrink-0" aria-label="Dismiss"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
   `;
 

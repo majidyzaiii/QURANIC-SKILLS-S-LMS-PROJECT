@@ -14081,20 +14081,22 @@ function renderStudentDirectoryRows(students) {
 
         <!-- 1. Student Name (Avatar + Full Name + Subtle QA-1008 Badge + Family Tag Pill) -->
         <td class="py-3.5 px-2.5" data-label="Student">
-          <div class="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+          <div class="flex items-center gap-1.5 whitespace-nowrap">
             <img 
               src="${s.avatar ? (s.avatar.includes('ui-avatars.com') ? getAvatarUrl(`${s.firstName} ${s.lastName || ''}`) : s.avatar) : getAvatarUrl(`${s.firstName} ${s.lastName || ''}`)}" 
               alt="${s.firstName}" 
               class="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" 
               onerror="this.onerror=null; this.src='${getAvatarUrl(`${s.firstName} ${s.lastName || ''}`)}';" 
             />
-            <span class="font-semibold text-xs text-[#141F1E]">${s.firstName} ${s.lastName}</span>
-            <span class="px-1.5 py-0.5 rounded-full bg-[#F1EFEA] text-[10px] font-bold text-[#7A8684]">${s.id}</span>
+            <div class="student-cell-idline flex items-center gap-1.5 flex-wrap min-w-0">
+              <span class="student-cell-name font-semibold text-xs text-[#141F1E]">${s.firstName} ${s.lastName}</span>
+            <span class="student-cell-id px-1.5 py-0.5 rounded-full bg-[#F1EFEA] text-[10px] font-bold text-[#7A8684]">${s.id}</span>
             <button type="button" onclick="filterByFamilyTag('${s.familyId || s.familyTag}', event)" 
-              class="px-2 py-0.5 rounded-full bg-[#E8EFEE] hover:bg-[#0E4D45] hover:text-white text-[10px] font-bold text-[#0E4D45] transition-all cursor-pointer shadow-2xs" 
+              class="student-cell-family px-2 py-0.5 rounded-full bg-[#E8EFEE] hover:bg-[#0E4D45] hover:text-white text-[10px] font-bold text-[#0E4D45] transition-all cursor-pointer shadow-2xs" 
               title="Filter by family group ${s.familyId || s.familyTag}">
               ${s.familyId || s.familyTag}
             </button>
+            </div>
           </div>
         </td>
 
@@ -14825,7 +14827,7 @@ function renderAdminStudentsDirectory() {
 
       <!-- 2. Ultra-Clean Single-Line Table (Converts to Cards on Mobile) -->
       <div class="overflow-x-auto min-h-[380px]">
-        <table class="w-full text-left border-collapse responsive-table-cards">
+        <table id="student-directory-table" class="w-full text-left border-collapse responsive-table-cards">
           <thead>
             <tr class="border-b border-[#ECEAE4] text-[11px] font-semibold text-[#7A8684]">
               <th class="py-3 px-2.5 w-8">

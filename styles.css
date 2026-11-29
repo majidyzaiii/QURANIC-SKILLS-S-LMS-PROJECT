@@ -527,6 +527,138 @@ html, body {
   .responsive-table-cards tbody td[colspan]::before {
     display: none !important;
   }
+
+  /* Student Directory mobile cards — professional redesign (2026-11-29):
+     header (checkbox + avatar + name/subline + status + menu) over a
+     2-column label-above-value fact grid, Guardian Contact full-width.
+     Same DOM/handlers; scoped to #student-directory-table so the other
+     responsive-table-cards tables keep the old card style. */
+  #student-directory-table tbody tr {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    column-gap: 0 !important;
+    row-gap: 0 !important;
+    position: relative !important;
+    padding: 16px !important;
+  }
+  #student-directory-table tbody tr:has(td[colspan]) {
+    display: block !important;
+  }
+  #student-directory-table tbody td {
+    display: block !important;
+    text-align: left !important;
+    padding: 10px 0 !important;
+    border-bottom: 1px solid #F8F6F1 !important;
+    width: auto !important;
+    justify-content: flex-start !important;
+  }
+  #student-directory-table tbody td[data-label]::before {
+    display: block !important;
+    margin-bottom: 3px !important;
+    padding-right: 0 !important;
+  }
+  /* Header row: full width, room for the checkbox (left) and status + menu (right) */
+  #student-directory-table tbody td[data-label="Student"] {
+    grid-column: 1 / -1 !important;
+    grid-row: 1 !important;
+    padding: 0 104px 12px 28px !important;
+    border-bottom: 1px solid #F1EFEA !important;
+  }
+  #student-directory-table tbody td[data-label="Student"]::before {
+    display: none !important;
+  }
+  #student-directory-table tbody td[data-label="Student"] img {
+    width: 40px !important;
+    height: 40px !important;
+  }
+  #student-directory-table tbody td[data-label="Student"] .student-cell-name {
+    flex-basis: 100% !important;
+    font-size: 15px !important;
+  }
+  #student-directory-table tbody td[data-label="Student"] .student-cell-id,
+  #student-directory-table tbody td[data-label="Student"] .student-cell-family {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    font-size: 12px !important;
+    color: #7A8684 !important;
+    font-weight: 500 !important;
+  }
+  #student-directory-table tbody td[data-label="Student"] .student-cell-id::after {
+    content: "\2022";
+    margin: 0 5px;
+    color: #B9BDBA;
+  }
+  #student-directory-table tbody td[data-label="Student"] .student-cell-family:hover {
+    background: transparent !important;
+    color: #0E4D45 !important;
+  }
+  /* Fact grid: two columns, vertical hairline divider on the right column */
+  #student-directory-table tbody td[data-label="Course Track"] {
+    grid-column: 1 !important;
+    grid-row: 2 !important;
+    padding-right: 14px !important;
+  }
+  #student-directory-table tbody td[data-label="Teacher"] {
+    grid-column: 2 !important;
+    grid-row: 2 !important;
+    padding-left: 14px !important;
+    border-left: 1px solid #F8F6F1 !important;
+  }
+  #student-directory-table tbody td[data-label="Agreed Fee"] {
+    grid-column: 1 !important;
+    grid-row: 3 !important;
+    padding-right: 14px !important;
+  }
+  #student-directory-table tbody td[data-label="Timetable"] {
+    grid-column: 2 !important;
+    grid-row: 3 !important;
+    padding-left: 14px !important;
+    border-left: 1px solid #F8F6F1 !important;
+  }
+  #student-directory-table tbody td[data-label="Guardian Contact"] {
+    grid-column: 1 / -1 !important;
+    grid-row: 4 !important;
+    border-bottom: none !important;
+    padding-bottom: 0 !important;
+  }
+  /* Header chrome: checkbox, status pill and menu float top-left / top-right */
+  #student-directory-table tbody td[data-label="Select"] {
+    position: absolute !important;
+    top: 28px !important;
+    left: 16px !important;
+    width: auto !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+  #student-directory-table tbody td[data-label="Select"]::before {
+    display: none !important;
+  }
+  #student-directory-table tbody td[data-label="Status"] {
+    position: absolute !important;
+    top: 16px !important;
+    right: 52px !important;
+    width: auto !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+  #student-directory-table tbody td[data-label="Status"]::before {
+    display: none !important;
+  }
+  #student-directory-table tbody td[data-label="Actions"] {
+    position: absolute !important;
+    top: 12px !important;
+    right: 12px !important;
+    width: auto !important;
+    border: none !important;
+    padding: 0 !important;
+    margin-top: 0 !important;
+    border-top: none !important;
+  }
+  #student-directory-table tbody td[data-label="Actions"]::before {
+    display: none !important;
+  }
 }
 
 /* ==========================================================================

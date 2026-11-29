@@ -86,7 +86,7 @@
             </button>
 
             <!-- Floating White Notification Dropdown Menu -->
-            <div id="notifications-dropdown-menu" class="hidden absolute right-0 mt-2 w-80 sm:w-96 bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] shadow-2xl p-4 z-50 text-[#141F1E]">
+            <div id="notifications-dropdown-menu" class="hidden absolute right-0 mt-2 w-80 sm:w-96 bg-[#FFFFFF] rounded-xl border border-[#E8E6DF] shadow-lg p-4 z-50 text-[#141F1E]">
               <div class="flex items-center justify-between pb-3 border-b border-[#ECEAE4] mb-3">
                 <div class="flex items-center gap-2">
                   <span class="text-xs font-bold text-[#141F1E]">Notifications</span>
@@ -127,7 +127,7 @@
             </button>
 
             <!-- Floating White Dropdown Menu -->
-            <div id="profile-dropdown-menu" class="hidden absolute right-0 mt-2 w-72 max-h-[calc(100vh-90px)] overflow-y-auto bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] shadow-2xl p-3 z-50 text-[#141F1E]">
+            <div id="profile-dropdown-menu" class="hidden absolute right-0 mt-2 w-72 max-h-[calc(100vh-90px)] overflow-y-auto bg-[#FFFFFF] rounded-xl border border-[#E8E6DF] shadow-lg p-3 z-50 text-[#141F1E]">
               <!-- Dynamically populated by renderProfileDropdownContent() -->
             </div>
           </div>
@@ -168,7 +168,7 @@
             </button>
 
             <!-- Month & Year Interactive Popover Dropdown -->
-            <div id="month-year-dropdown" class="hidden absolute right-0 mt-2 w-72 bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] shadow-2xl p-4 z-50 text-[#141F1E]">
+            <div id="month-year-dropdown" class="hidden absolute right-0 mt-2 w-72 bg-[#FFFFFF] rounded-xl border border-[#E8E6DF] shadow-lg p-4 z-50 text-[#141F1E]">
               <div class="flex items-center justify-between pb-3 border-b border-[#ECEAE4] mb-3">
                 <span class="text-xs font-bold text-[#141F1E]">Select Billing Month</span>
                 <div class="flex items-center gap-1">
@@ -551,7 +551,7 @@
           </select>
         </div>
 
-        <div class="p-3 bg-[#F8F6F1] rounded-xl border border-[#E8E6DF] text-[#334E4B] flex items-start gap-2.5">
+        <div class="text-[#334E4B] flex items-start gap-2.5 py-1">
           <svg class="w-4 h-4 text-[#0E4D45] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
           <span>System will automatically update the classroom link and dispatch an encrypted alert to the substitute teacher without exposing student contact information.</span>
         </div>
@@ -586,7 +586,7 @@
        MODAL 5: ENROLL NEW STUDENT MODAL (ADMIN REGISTRATION) - STRIPE SAAS STYLE
        ========================================================================== -->
   <div id="add-student-modal" class="modal-backdrop">
-    <div class="modal-content max-w-xl w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-[#ECEAE4] transition-all">
+    <div class="modal-content max-w-xl w-full overflow-hidden transition-all">
       
       <!-- Modal Header -->
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
@@ -1050,7 +1050,7 @@
        MODAL: HIGH-PRECISION 1:1 IMAGE CROPPER & PORTRAIT ALIGNER
        ========================================================================== -->
   <div id="image-cropper-modal" class="modal-backdrop" style="z-index: 200;">
-    <div class="modal-content max-w-md w-full bg-white rounded-2xl shadow-2xl border border-[#ECEAE4] overflow-hidden transition-all">
+    <div class="modal-content max-w-md w-full overflow-hidden transition-all">
       
       <!-- Cropper Header -->
       <div class="px-5 py-4 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
@@ -1232,7 +1232,7 @@
        MODAL: EDIT STUDENT RECORD (APPLE / STRIPE MINIMALIST STANDARD)
        ========================================================================== -->
   <div id="edit-student-modal" class="modal-backdrop">
-    <div class="modal-content max-w-2xl w-full mx-auto bg-white rounded-3xl shadow-2xl border border-[#ECEAE4] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150">
+    <div class="modal-content max-w-2xl w-full mx-auto overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150">
       
       <!-- Modal Header (Apple/Stripe Clean Typography, No Heavy Green Icon Badge) -->
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
@@ -1261,7 +1261,7 @@
 
         <div class="modal-section">
           <h4 class="modal-section-title">1. Profile Photo &amp; ID</h4>
-        <div class="p-3 bg-white rounded-2xl border border-[#E8E6DF] flex items-center justify-between">
+        <div class="flex items-center justify-between">
           <div class="flex items-center gap-3">
             <div class="relative shrink-0">
               <img 
@@ -1285,7 +1285,7 @@
           </div>
           <div class="flex items-center gap-2">
             <span id="edit-schedule-student-id-badge" class="text-[10px] font-mono font-bold px-2.5 py-1 rounded-full bg-white text-[#475569] border border-[#E8E6DF]">ID: QA-1008</span>
-            <span id="edit-schedule-family-badge" class="text-[10px] font-mono font-bold px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] border border-[#E8E6DF]">FAM-108</span>
+            <span id="edit-schedule-family-badge" class="text-[10px] font-mono font-bold px-2.5 py-1 rounded-full bg-white text-[#475569] border border-[#E8E6DF]">FAM-108</span>
           </div>
         </div>
         </div>
@@ -1737,7 +1737,7 @@
        MODAL: SNAPCHAT-STYLE CARTOON AVATAR STUDIO & DEVICE IMAGE CROPPER
        ========================================================================== -->
   <div id="avatar-picker-modal" class="modal-backdrop" style="z-index: 120;">
-    <div class="modal-content max-w-2xl w-full bg-white rounded-3xl border border-[#ECEAE4] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div class="modal-content max-w-2xl w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
       
       <!-- Modal Header -->
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
@@ -1803,12 +1803,12 @@
           <div class="grid grid-cols-1 md:grid-cols-12 gap-5">
             
             <!-- Left Column: Live SVG Character Preview -->
-            <div class="md:col-span-5 flex flex-col items-center justify-center p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4] text-center gap-3">
+            <div class="md:col-span-5 flex flex-col items-center justify-center text-center gap-3">
               <div class="relative group">
                 <div id="cartoon-avatar-svg-container" class="w-36 h-36 rounded-full overflow-hidden border-4 border-[#0E4D45] shadow-lg bg-white flex items-center justify-center transition-transform duration-200">
                   <!-- Injected dynamically by app.js -->
                 </div>
-                <span class="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-[#A3E635] text-[#0E4D45] border-2 border-white flex items-center justify-center text-[10px] font-bold shadow-xs">✓</span>
+                <span class="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-[#0E4D45] text-white border-2 border-white flex items-center justify-center text-[10px] font-bold shadow-xs">✓</span>
               </div>
 
               <div>
@@ -1842,11 +1842,11 @@
               <div>
                 <label class="block font-semibold text-[11px] text-[#141F1E] mb-1.5">1. Quick Persona:</label>
                 <div class="flex items-center gap-1.5 flex-wrap" id="cartoon-persona-chips">
-                  <button type="button" onclick="setCartoonPersona('boy_kufi')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#CBD5E1] bg-white hover:border-[#0E4D45] cursor-pointer">Kufi Cap</button>
-                  <button type="button" onclick="setCartoonPersona('girl_hijab')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#CBD5E1] bg-white hover:border-[#0E4D45] cursor-pointer">Hijab</button>
-                  <button type="button" onclick="setCartoonPersona('scholar_glasses')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#CBD5E1] bg-white hover:border-[#0E4D45] cursor-pointer">Scholar</button>
-                  <button type="button" onclick="setCartoonPersona('casual_girl')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#CBD5E1] bg-white hover:border-[#0E4D45] cursor-pointer">Student</button>
-                  <button type="button" onclick="setCartoonPersona('keffiyeh_boy')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#CBD5E1] bg-white hover:border-[#0E4D45] cursor-pointer">Keffiyeh</button>
+                  <button type="button" onclick="setCartoonPersona('boy_kufi')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#E8E6DF] bg-white hover:border-[#0E4D45] cursor-pointer">Kufi Cap</button>
+                  <button type="button" onclick="setCartoonPersona('girl_hijab')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#E8E6DF] bg-white hover:border-[#0E4D45] cursor-pointer">Hijab</button>
+                  <button type="button" onclick="setCartoonPersona('scholar_glasses')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#E8E6DF] bg-white hover:border-[#0E4D45] cursor-pointer">Scholar</button>
+                  <button type="button" onclick="setCartoonPersona('casual_girl')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#E8E6DF] bg-white hover:border-[#0E4D45] cursor-pointer">Student</button>
+                  <button type="button" onclick="setCartoonPersona('keffiyeh_boy')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#E8E6DF] bg-white hover:border-[#0E4D45] cursor-pointer">Keffiyeh</button>
                 </div>
               </div>
 
@@ -1920,7 +1920,7 @@
             ondragleave="handleAvatarDragLeave(event)"
             ondrop="handleAvatarDrop(event)"
             id="avatar-drop-zone"
-            class="border-2 border-dashed border-[#CBD5E1] hover:border-[#0E4D45] bg-[#F8F6F1] hover:bg-[#E8EFEE]/60 rounded-2xl p-6 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 group"
+            class="border-2 border-dashed border-[#E8E6DF] hover:border-[#0E4D45] bg-[#F8F6F1] hover:bg-[#E8EFEE]/60 rounded-2xl p-6 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 group"
           >
             <div class="w-14 h-14 rounded-xl bg-white shadow-xs border border-[#ECEAE4] flex items-center justify-center text-[#0E4D45] group-hover:scale-105 transition-transform">
               <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
@@ -1967,10 +1967,10 @@
             </div>
 
             <!-- Cropper Controls (Zoom, Rotate, Reset) -->
-            <div class="flex items-center justify-between gap-3 p-3 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4] flex-wrap">
+            <div class="flex items-center justify-between gap-3 flex-wrap">
               <div class="flex items-center gap-2">
                 <span class="text-[11px] font-bold text-[#141F1E]">Zoom:</span>
-                <button type="button" onclick="adjustCropZoom(-0.2)" class="w-6 h-6 rounded-full bg-white border border-[#CBD5E1] text-xs font-bold hover:bg-[#ECEAE4] cursor-pointer">-</button>
+                <button type="button" onclick="adjustCropZoom(-0.2)" class="w-6 h-6 rounded-full bg-white border border-[#E8E6DF] text-xs font-bold hover:bg-[#ECEAE4] cursor-pointer">-</button>
                 <input 
                   type="range" 
                   id="crop-zoom-slider" 
@@ -1980,7 +1980,7 @@
                   class="w-28 accent-[#0E4D45] cursor-pointer"
                   oninput="handleCropZoomSlider(this.value)"
                 />
-                <button type="button" onclick="adjustCropZoom(0.2)" class="w-6 h-6 rounded-full bg-white border border-[#CBD5E1] text-xs font-bold hover:bg-[#ECEAE4] cursor-pointer">+</button>
+                <button type="button" onclick="adjustCropZoom(0.2)" class="w-6 h-6 rounded-full bg-white border border-[#E8E6DF] text-xs font-bold hover:bg-[#ECEAE4] cursor-pointer">+</button>
                 <span id="crop-zoom-label" class="text-[10px] font-mono font-bold text-[#7A8684] w-9 tabular-nums">100%</span>
               </div>
 
@@ -1988,7 +1988,7 @@
                 <button 
                   type="button" 
                   onclick="rotateCropImage(90)" 
-                  class="px-2.5 py-1 rounded-full bg-white border border-[#CBD5E1] hover:border-[#0E4D45] text-[11px] font-semibold text-[#141F1E] flex items-center gap-1 cursor-pointer"
+                  class="px-2.5 py-1 rounded-full bg-white border border-[#E8E6DF] hover:border-[#0E4D45] text-[11px] font-semibold text-[#141F1E] flex items-center gap-1 cursor-pointer"
                 >
                   <span>⟳</span>
                   <span>Rotate 90°</span>
@@ -1996,7 +1996,7 @@
                 <button 
                   type="button" 
                   onclick="resetCropTransform()" 
-                  class="px-2 py-1 rounded-full bg-white border border-[#CBD5E1] text-[11px] font-semibold text-[#7A8684] hover:text-[#141F1E] cursor-pointer"
+                  class="px-2 py-1 rounded-full bg-white border border-[#E8E6DF] text-[11px] font-semibold text-[#7A8684] hover:text-[#141F1E] cursor-pointer"
                 >
                   ↺ Reset
                 </button>
@@ -2012,7 +2012,7 @@
               <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
               <span>Crop &amp; Apply Photo</span>
             </button>
-            <div id="crop-success-banner" class="hidden text-center text-xs text-[#065F46] bg-[#D1FAE5] py-1.5 px-3 rounded-xl font-bold border border-[#A7F3D0]">
+            <div id="crop-success-banner" class="hidden text-center text-xs text-[#0E4D45] bg-[#E8EFEE] py-1.5 px-3 rounded-xl font-bold border border-[#E8E6DF]">
               ✓ Photo cropped and ready! Click "Apply Photo / Avatar" below to save.
             </div>
           </div>
@@ -2028,7 +2028,7 @@
 
         <!-- TAB 4: AUTO INITIALS -->
         <div id="avatar-tab-pane-initials" class="hidden space-y-4">
-          <div class="flex items-center gap-4 p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
+          <div class="flex items-center gap-4">
             <div id="initials-preview-badge" class="w-16 h-16 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-xl shadow-md border-2 border-white shrink-0">
               TM
             </div>
@@ -2082,7 +2082,7 @@
        MODAL 7: ADD NEW TEACHER MODAL (ADMIN ONLY) - STRIPE SAAS STYLE
        ========================================================================== -->
   <div id="add-teacher-modal" class="modal-backdrop">
-    <div class="modal-content max-w-xl w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-[#ECEAE4] transition-all">
+    <div class="modal-content max-w-xl w-full overflow-hidden transition-all">
       
       <!-- Modal Header -->
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
@@ -2251,7 +2251,7 @@
        editable — changing it would break student assignments.
        ========================================================================== -->
   <div id="edit-teacher-modal" class="modal-backdrop">
-    <div class="modal-content max-w-xl w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-[#ECEAE4] transition-all">
+    <div class="modal-content max-w-xl w-full overflow-hidden transition-all">
 
       <!-- Modal Header -->
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
@@ -2334,7 +2334,7 @@
           </div>
 
           <!-- Teacher login -->
-          <div class="sm:col-span-2 rounded-xl bg-[#F8F6F1] border border-[#ECEAE4] px-3 py-2.5">
+          <div class="sm:col-span-2">
             <p class="text-[11px] font-bold text-[#141F1E]">Teacher login</p>
             <p id="edit-teacher-login-status" class="text-[11px] text-[#7A8684] mt-0.5">Checking...</p>
             <button type="button" id="edit-teacher-login-btn" onclick="createLoginForEditTeacher()"
@@ -2393,7 +2393,7 @@
        Global default payroll rules, saved to Firestore (settings/payroll).
        ========================================================================== -->
   <div id="payroll-settings-modal" class="modal-backdrop">
-    <div class="modal-content max-w-md w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-[#ECEAE4] transition-all">
+    <div class="modal-content max-w-md w-full overflow-hidden transition-all">
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
         <div class="flex items-center gap-3">
           <div class="modal-icon-tile">
@@ -2444,7 +2444,7 @@
        MODAL 7b: CURRENCY SETTINGS (PKR base, monthly auto-update)
        ========================================================================== -->
   <div id="currency-settings-modal" class="modal-backdrop">
-    <div class="modal-content max-w-lg w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-[#ECEAE4] transition-all">
+    <div class="modal-content max-w-lg w-full overflow-hidden transition-all">
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
         <div class="flex items-center gap-3">
           <div class="modal-icon-tile">
@@ -2463,7 +2463,7 @@
           <span>Last updated <span id="currency-settings-updated" class="font-bold text-[#141F1E]">—</span></span>
           <span>Source <span id="currency-settings-source" class="font-bold text-[#141F1E]">—</span></span>
         </div>
-        <p id="currency-settings-stale-note" class="hidden text-[11px] font-medium text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2"></p>
+        <p id="currency-settings-stale-note" class="hidden text-[11px] font-medium text-[#141F1E] border-l-2 border-[#0E4D45] pl-3 py-1"></p>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" onclick="handleUpdateCurrencyRatesNow()" class="px-4 py-2 text-xs font-bold rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] transition-all cursor-pointer">Update rates now</button>
           <input type="text" id="currency-rates-filter" placeholder="Search currency…" oninput="renderCurrencyRatesTable(this.value)" class="flex-1 min-w-[140px] bg-white border border-[#E8E6DF] rounded-full h-9 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
@@ -2564,7 +2564,7 @@
         <!-- SECTION 3: PRIVACY & STUDENT CONTACT LOCK -->
         <div class="modal-section space-y-2">
           <h4 class="modal-section-title">3. Student Privacy & Contact Lock</h4>
-          <div class="p-3 bg-white rounded-xl border border-[#ECEAE4] space-y-2">
+          <div class="space-y-2">
             <div class="flex items-center justify-between">
               <div>
                 <div class="font-bold text-[#141F1E] flex items-center gap-1.5">
@@ -2601,7 +2601,7 @@
         <!-- SECTION 5: CURRENCY SETTINGS -->
         <div class="modal-section space-y-2">
           <h4 class="modal-section-title">5. Currency Settings</h4>
-          <div class="p-3 bg-white rounded-xl border border-[#ECEAE4] space-y-2">
+          <div class="space-y-2">
             <p id="settings-currency-summary" class="text-[11px] text-[#7A8684]">Loading rates…</p>
             <button type="button" onclick="closeSettingsModal(); openCurrencySettingsModal()" class="px-4 py-2 text-xs font-bold rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors cursor-pointer">Open Currency Settings</button>
           </div>
@@ -2610,7 +2610,7 @@
         <!-- SECTION 6: PAYROLL SETTINGS -->
         <div class="modal-section space-y-2">
           <h4 class="modal-section-title">6. Payroll Settings</h4>
-          <div class="p-3 bg-white rounded-xl border border-[#ECEAE4] space-y-2">
+          <div class="space-y-2">
             <p class="text-[11px] text-[#7A8684]">Basic salary, student units, allowance and deduction for Teacher Payroll (PKR).</p>
             <button type="button" onclick="closeSettingsModal(); openPayrollSettingsModal()" class="px-4 py-2 text-xs font-bold rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors cursor-pointer">Open Payroll Settings</button>
           </div>
@@ -2619,13 +2619,13 @@
         <!-- SECTION 7: DATA BACKUP -->
         <div class="modal-section space-y-2">
           <h4 class="modal-section-title">7. Data Backup</h4>
-          <div class="p-3 bg-white rounded-xl border border-[#ECEAE4] space-y-2">
+          <div class="space-y-2">
             <p class="text-[11px] text-[#7A8684]">Download a full copy of academy data — students, teachers, payment ledger and all settings — as one JSON file.</p>
             <button type="button" onclick="downloadFullBackup()" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Download Full Backup</button>
           </div>
 
           <h4 class="modal-section-title">8. Admin Profile</h4>
-          <div class="p-3 bg-white rounded-xl border border-[#ECEAE4] space-y-3">
+          <div class="space-y-3">
             <div class="flex items-center gap-3">
               <div id="admin-profile-photo-preview" class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden">M</div>
               <div class="min-w-0">
@@ -2678,7 +2678,7 @@
           </div>
 
           <h4 class="modal-section-title">9. Manage Devices</h4>
-          <div class="p-3 bg-white rounded-xl border border-[#ECEAE4] space-y-2">
+          <div class="space-y-2">
             <p class="text-[11px] text-[#7A8684]">Every device you sign in on is listed here. Signing a device out takes effect on that device the next time it loads the app, or within 5 minutes.</p>
             <div id="admin-sessions-list" class="space-y-2">
               <p class="text-[11px] text-[#7A8684]">Loading devices…</p>
@@ -2724,7 +2724,7 @@
         <button onclick="closeNotificationsModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
 
-      <div id="notifications-modal-list" class="p-6 space-y-3 max-h-[60vh] overflow-y-auto text-xs">
+      <div id="notifications-modal-list" class="px-6 py-2 divide-y divide-[#F1EFEA] max-h-[60vh] overflow-y-auto text-xs">
         <div class="py-10 text-center flex flex-col items-center justify-center">
           <div class="w-10 h-10 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-2.5">
             <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
@@ -2745,7 +2745,7 @@
        MODAL 9B: CONFIRM DELETION ACTION MODAL
        ========================================================================== -->
   <div id="delete-confirmation-modal" class="modal-backdrop">
-    <div class="modal-content max-w-md w-full bg-white rounded-2xl shadow-2xl overflow-hidden border border-[#ECEAE4]">
+    <div class="modal-content max-w-md w-full overflow-hidden">
       <div class="p-6">
         <div class="w-12 h-12 rounded-2xl bg-red-50 text-[#DC2626] flex items-center justify-center mb-4">
           <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -2772,7 +2772,7 @@
        MODAL 9C: FULL SYSTEM ACTIVITY LOG & AUDIT TRAIL
        ========================================================================== -->
   <div id="full-activity-log-modal" class="modal-backdrop">
-    <div class="modal-content max-w-4xl w-full bg-white rounded-2xl shadow-2xl overflow-hidden border border-[#ECEAE4] flex flex-col max-h-[90vh]">
+    <div class="modal-content max-w-4xl w-full overflow-hidden flex flex-col max-h-[90vh]">
       <!-- Header -->
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
         <div class="flex items-center gap-3">
@@ -2834,7 +2834,7 @@
        MODAL 10: POST / EDIT ACADEMY NOTICE MODAL (ADMIN ONLY)
        ========================================================================== -->
   <div id="publish-notice-modal" class="modal-backdrop">
-    <div class="modal-content max-w-lg w-full bg-white rounded-3xl border border-[#ECEAE4] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div class="modal-content max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
       
       <!-- Modal Header -->
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
@@ -2934,7 +2934,7 @@
        MODAL: ADD TRIAL CANDIDATE (ADMIN ADMISSIONS PIPELINE)
        ========================================================================== -->
   <div id="add-trial-modal" class="modal-backdrop">
-    <div class="modal-content max-w-lg w-full bg-white rounded-3xl border border-[#ECEAE4] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div class="modal-content max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
       
       <!-- Modal Header -->
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
@@ -3043,7 +3043,7 @@
        MODAL 11: + ADD LIVE CLASS MODAL (MANUAL / AD-HOC CLASS CREATION)
        ========================================================================== -->
   <div id="add-live-class-modal" class="modal-backdrop">
-    <div class="modal-content max-w-lg bg-white rounded-3xl border border-[#ECEAE4] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div class="modal-content max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
         <div class="flex items-center gap-3">
           <div class="modal-icon-tile">
@@ -3172,7 +3172,7 @@
         </div>
 
         <!-- 5. Legend Guide -->
-        <div class="p-3 rounded-xl bg-gray-50 border border-gray-200">
+        <div class="py-1">
           <span class="text-xs font-semibold text-[#7A8684] block mb-2">Legend Reference</span>
           <div class="flex flex-wrap items-center gap-3 text-[11px]">
             <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span><span class="font-medium text-gray-700">Paid</span></div>
@@ -3333,12 +3333,12 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261129-guardian-popover"></script>
+  <script src="app.js?v=20261129-flip-up"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->
   <div id="command-palette" class="modal-backdrop">
-    <div class="modal-content max-w-lg w-full bg-white rounded-2xl shadow-2xl overflow-hidden border border-[#ECEAE4]">
+    <div class="modal-content max-w-lg w-full overflow-hidden">
       <div class="flex items-center gap-3 px-4 py-3 border-b border-[#ECEAE4] bg-white">
         <svg class="w-4 h-4 text-[#7A8684] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <input id="command-palette-input" type="text" placeholder="Search students, teachers, pages..." class="flex-1 bg-transparent outline-none text-sm text-[#141F1E] placeholder-[#94A3B8]" oninput="renderCommandPaletteResults(this.value)" />

@@ -1033,7 +1033,7 @@ function renderAdminSessionsList(rows) {
     const last = formatSessionTime(s.lastActive);
     const sid = String(s.deviceId || s.id || '').replace(/'/g, '');
     return `
-    <div class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-[#ECEAE4] bg-[#F9F8F5]">
+    <div class="flex items-center justify-between gap-2 py-2.5 border-b border-[#F1EFEA] last:border-0">
       <div class="min-w-0">
         <div class="flex items-center gap-2">
           <span class="text-xs font-bold text-[#141F1E] truncate">${label}</span>
@@ -4882,17 +4882,17 @@ function openTeacherProgressModal(studentId) {
       </div>
     </div>
     <div class="grid grid-cols-3 gap-2">
-      <div class="rounded-xl bg-[#F8F6F1] border border-[#ECEAE4] px-3 py-3 text-center">
+      <div class="px-3 py-1 text-center">
         <p class="text-[10px] font-semibold text-[#7A8684]">Attendance</p>
         <p class="text-lg font-bold text-[#0E4D45] tabular-nums">${p.attendancePct === null ? '—' : p.attendancePct + '%'}</p>
         <p class="text-[10px] text-[#7A8684]">${p.scheduledDays === null ? 'No timetable' : p.attendedThisMonth + ' / ' + p.scheduledDays + ' days'}</p>
       </div>
-      <div class="rounded-xl bg-[#F8F6F1] border border-[#ECEAE4] px-3 py-3 text-center">
+      <div class="px-3 py-1 text-center">
         <p class="text-[10px] font-semibold text-[#7A8684]">Sabaq Logged</p>
         <p class="text-lg font-bold text-[#0E4D45] tabular-nums">${p.totalLessons}</p>
         <p class="text-[10px] text-[#7A8684]">total lessons</p>
       </div>
-      <div class="rounded-xl bg-[#F8F6F1] border border-[#ECEAE4] px-3 py-3 text-center">
+      <div class="px-3 py-1 text-center">
         <p class="text-[10px] font-semibold text-[#7A8684]">Surahs Covered</p>
         <p class="text-lg font-bold text-[#0E4D45] tabular-nums">${p.distinctSurahs.length}</p>
         <p class="text-[10px] text-[#7A8684]">distinct</p>
@@ -5204,7 +5204,7 @@ function renderWeeklyMatrixEditor(containerId, scheduleData, studentTz) {
 
   container.innerHTML = `
     <!-- Quick Preset Buttons -->
-    <div class="flex flex-wrap items-center gap-1.5 p-2 bg-[#F8F6F1]/50 rounded-xl border border-[#E8E6DF] mb-2.5">
+    <div class="flex flex-wrap items-center gap-1.5 mb-2.5">
       <span class="text-[10px] font-bold uppercase text-[#7A8684] mr-1">Presets:</span>
       <button type="button" onclick="applySchedulePreset('${containerId}', 'mon-thu', '${tz}')" class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#0E4D45] hover:bg-[#0E4D45] hover:text-white transition-all cursor-pointer">Mon–Thu (4d)</button>
       <button type="button" onclick="applySchedulePreset('${containerId}', 'mon-wed-fri', '${tz}')" class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#0E4D45] hover:bg-[#0E4D45] hover:text-white transition-all cursor-pointer">Mon, Wed, Fri (3d)</button>
@@ -5219,14 +5219,14 @@ function renderWeeklyMatrixEditor(containerId, scheduleData, studentTz) {
     </div>
 
     <!-- 7 Day Rows Matrix (Minimalist Apple/Stripe Stack) -->
-    <div class="space-y-1.5" id="${containerId}-rows">
+    <div class="divide-y divide-[#F1EFEA]" id="${containerId}-rows">
       ${WEEK_DAYS.map(dayKey => {
         const day = (scheduleData && scheduleData[dayKey]) || { active: false, time: '' };
         const label = WEEK_DAY_LABELS[dayKey];
         const defaultTime = day.time || '10:00 AM - 10:45 AM';
 
         return `
-          <div id="${containerId}-row-${dayKey}" class="px-3.5 py-2 rounded-xl border transition-all ${day.active ? 'bg-white border-[#E5E7EB]' : 'bg-[#F9FAFB] border-[#F1F3F5]'} flex items-center justify-between gap-3">
+          <div id="${containerId}-row-${dayKey}" class="py-2 flex items-center justify-between gap-3">
             <!-- Day Checkbox & Name -->
             <div class="flex items-center gap-2.5 w-36 shrink-0">
               <input type="checkbox" id="${containerId}-chk-${dayKey}" ${day.active ? 'checked' : ''} onchange="toggleMatrixDay('${containerId}', '${dayKey}', '${tz}')" class="w-4 h-4 rounded text-[#0E4D45] focus:ring-[#0E4D45] cursor-pointer accent-[#0E4D45]">
@@ -5244,7 +5244,7 @@ function renderWeeklyMatrixEditor(containerId, scheduleData, studentTz) {
                   value="${day.active ? defaultTime : ''}" 
                   placeholder="10:00 AM - 10:45 AM" 
                   ${!day.active ? 'disabled' : ''} 
-                  class="w-full bg-white border border-[#E5E7EB] rounded-xl pl-3 pr-14 py-1.5 text-xs text-[#141F1E] font-medium outline-none transition-all focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]"
+                  class="w-full bg-white border border-[#E8E6DF] rounded-xl pl-3 pr-14 py-1.5 text-xs text-[#141F1E] font-medium outline-none transition-all focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]"
                 >
                 <span class="absolute right-2 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-[#F8F6F1] border border-[#ECEAE4] text-[#0E4D45] pointer-events-none select-none">
                   Local
@@ -5392,7 +5392,7 @@ function openViewWeeklyScheduleModal(studentId) {
 
   body.innerHTML = `
     <!-- Top Hero Banner -->
-    <div class="p-4 bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] shadow-2xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+    <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
       <div class="flex items-center gap-3">
         <img 
           src="${student.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&h=100&fit=crop&crop=faces'}" 
@@ -5403,7 +5403,7 @@ function openViewWeeklyScheduleModal(studentId) {
         <div>
           <div class="flex items-center gap-2 flex-wrap">
             <h3 class="text-base font-bold text-[#141F1E]">${student.firstName} ${student.lastName}</h3>
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E8EFEE] text-[#0E4D45]">${student.id}</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#475569] border border-[#E8E6DF]">${student.id}</span>
             <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#7A8684] border border-[#E8E6DF]">${student.familyId}</span>
             ${renderStudentStatusPill(student.academicStatus)}
           </div>
@@ -5414,7 +5414,7 @@ function openViewWeeklyScheduleModal(studentId) {
       </div>
 
       <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
-        <div class="p-2.5 rounded-xl bg-[#F8F6F1] border border-[#ECEAE4] text-right">
+        <div class="text-right">
           <span class="text-[10px] text-[#7A8684] block font-semibold">Assigned Qari / Faculty</span>
           <span class="font-bold text-xs text-[#0E4D45]">${teacher.name}</span>
           <span class="text-[10px] text-[#7A8684] block font-medium">Pakistan (PKT GMT+5)</span>
@@ -5424,7 +5424,7 @@ function openViewWeeklyScheduleModal(studentId) {
 
     ${isTeacherView ? '' : `
     <!-- Guardian PII & Residential Contact Details Card -->
-    <div class="p-3.5 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4] grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 py-1">
       <div>
         <span class="text-[10px] text-[#7A8684] block font-semibold">Guardian / Sponsor</span>
         <span class="font-bold text-xs text-[#141F1E]">${student.guardianName || '—'}</span>
@@ -5446,7 +5446,7 @@ function openViewWeeklyScheduleModal(studentId) {
     </div>`}
 
     <!-- Dual Timezone Synchronization Indicator -->
-    <div class="p-3 bg-[#E8EFEE] rounded-xl border border-[#E8E6DF] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 py-1">
       <div class="flex items-center gap-2">
         <span class="w-2.5 h-2.5 rounded-full bg-[#0E4D45] animate-pulse"></span>
         <span class="font-bold text-[#0E4D45]">Dual Timezone Live Bridge:</span>
@@ -5486,8 +5486,8 @@ function openViewWeeklyScheduleModal(studentId) {
                 </td>
                 <td class="py-3 px-3" data-label="Class Status">
                   ${day.active ? `
-                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D1FAE5] text-[#065F46] font-bold text-[10px] border border-[#A7F3D0]">
-                      <svg class="w-3 h-3 text-[#065F46]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E0F2F1] text-[#0E4D45] font-bold text-[10px] border border-[#A7F3D0]/60">
+                      <svg class="w-3 h-3 text-[#0E4D45]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
                       Class Active
                     </span>
                   ` : `
@@ -5522,16 +5522,16 @@ function openViewWeeklyScheduleModal(studentId) {
 
     <!-- Weekly Summary KPI Pills -->
     <div class="grid grid-cols-1 sm:grid-cols-${isTeacherView ? '2' : '3'} gap-3">
-      <div class="p-3 bg-[#FFFFFF] rounded-xl border border-[#ECEAE4] flex items-center justify-between">
+      <div class="py-2 flex items-center justify-between">
         <span class="text-xs text-[#7A8684] font-medium">Weekly Classes</span>
         <span class="text-sm font-bold text-[#0E4D45]">${metrics.activeCount} Days / week</span>
       </div>
-      <div class="p-3 bg-[#FFFFFF] rounded-xl border border-[#ECEAE4] flex items-center justify-between">
+      <div class="py-2 flex items-center justify-between">
         <span class="text-xs text-[#7A8684] font-medium">Weekly Contact Time</span>
         <span class="text-sm font-bold text-[#141F1E]">${metrics.hours} Hours / week</span>
       </div>
       ${isTeacherView ? '' : `
-      <div class="p-3 bg-[#FFFFFF] rounded-xl border border-[#ECEAE4] flex items-center justify-between">
+      <div class="py-2 flex items-center justify-between">
         <span class="text-xs text-[#7A8684] font-medium">Tuition Rate</span>
         <span class="text-sm font-bold text-[#0E4D45]">${studentFeePKRHtml(student)}/month</span>
       </div>`}
@@ -6202,7 +6202,7 @@ function renderCartoonStudioControls() {
         <button 
           type="button" 
           onclick="setCartoonHeadwear('${h.id}')"
-          class="px-2 py-1 rounded-xl text-[11px] font-semibold border transition-all cursor-pointer text-left truncate ${isSelected ? 'border-[#0E4D45] bg-[#E8EFEE] text-[#0E4D45] font-bold shadow-2xs' : 'border-[#CBD5E1] bg-white text-[#141F1E] hover:border-[#0E4D45]'}"
+          class="px-2 py-1 rounded-xl text-[11px] font-semibold border transition-all cursor-pointer text-left truncate ${isSelected ? 'border-[#0E4D45] bg-[#E8EFEE] text-[#0E4D45] font-bold shadow-2xs' : 'border-[#E8E6DF] bg-white text-[#141F1E] hover:border-[#0E4D45]'}"
         >
           ${h.label}
         </button>
@@ -6238,7 +6238,7 @@ function renderCartoonStudioControls() {
         <button 
           type="button" 
           onclick="setCartoonExpression('${e.id}')"
-          class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${isSelected ? 'border-[#0E4D45] bg-[#E8EFEE] text-[#0E4D45] font-bold shadow-2xs' : 'border-[#CBD5E1] bg-white text-[#141F1E] hover:border-[#0E4D45]'}"
+          class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${isSelected ? 'border-[#0E4D45] bg-[#E8EFEE] text-[#0E4D45] font-bold shadow-2xs' : 'border-[#E8E6DF] bg-white text-[#141F1E] hover:border-[#0E4D45]'}"
         >
           ${e.label}
         </button>
@@ -6255,7 +6255,7 @@ function renderCartoonStudioControls() {
         <button 
           type="button" 
           onclick="setCartoonGlasses('${g.id}')"
-          class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${isSelected ? 'border-[#0E4D45] bg-[#E8EFEE] text-[#0E4D45] font-bold shadow-2xs' : 'border-[#CBD5E1] bg-white text-[#141F1E] hover:border-[#0E4D45]'}"
+          class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${isSelected ? 'border-[#0E4D45] bg-[#E8EFEE] text-[#0E4D45] font-bold shadow-2xs' : 'border-[#E8E6DF] bg-white text-[#141F1E] hover:border-[#0E4D45]'}"
         >
           ${g.label}
         </button>
@@ -6272,7 +6272,7 @@ function renderCartoonStudioControls() {
         <button 
           type="button" 
           onclick="setCartoonOutfit('${o.id}')"
-          class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${isSelected ? 'border-[#0E4D45] bg-[#E8EFEE] text-[#0E4D45] font-bold shadow-2xs' : 'border-[#CBD5E1] bg-white text-[#141F1E] hover:border-[#0E4D45]'}"
+          class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${isSelected ? 'border-[#0E4D45] bg-[#E8EFEE] text-[#0E4D45] font-bold shadow-2xs' : 'border-[#E8E6DF] bg-white text-[#141F1E] hover:border-[#0E4D45]'}"
         >
           ${o.label}
         </button>
@@ -6814,7 +6814,7 @@ function renderPresetAvatarsGrid() {
       <button 
         type="button" 
         onclick="selectPresetAvatar('${avatar.url}')"
-        class="group relative flex flex-col items-center p-2 rounded-2xl border-2 transition-all cursor-pointer bg-white hover:bg-[#F8F6F1] ${isSelected ? 'border-[#0E4D45] ring-2 ring-[#0E4D45]/20 bg-[#E8EFEE]/30' : 'border-[#ECEAE4] hover:border-[#CBD5E1]'}"
+        class="group relative flex flex-col items-center p-2 rounded-2xl border-2 transition-all cursor-pointer bg-white hover:bg-[#F8F6F1] ${isSelected ? 'border-[#0E4D45] ring-2 ring-[#0E4D45]/20 bg-[#E8EFEE]/30' : 'border-[#ECEAE4] hover:border-[#0E4D45]'}"
       >
         <div class="relative w-14 h-14 rounded-full overflow-hidden border border-[#ECEAE4] group-hover:scale-105 transition-transform bg-white">
           <img src="${avatar.url}" alt="${avatar.label}" class="w-full h-full object-cover" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(avatar.label)}&background=0E4D45&color=fff';" />
@@ -9329,18 +9329,18 @@ function renderFullActivityLogContent() {
   }
 
   container.innerHTML = `
-    <div class="space-y-3">
+    <div class="divide-y divide-[#F1EFEA]">
       ${filtered.map(item => {
         let typeBadgeBg = 'bg-[#E0F2F1] text-[#0E4D45]';
         let typeLabel = 'System Log';
         if (item.type === 'fee') {
-          typeBadgeBg = 'bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0]';
+          typeBadgeBg = 'bg-[#E0F2F1] text-[#0E4D45] border border-[#A7F3D0]/60';
           typeLabel = 'Fee Settlement';
         } else if (item.type === 'student') {
           typeBadgeBg = 'bg-[#E0F2F1] text-[#0E4D45] border border-[#A3C2BE]';
           typeLabel = item.title?.includes('Removed') ? 'Student Deleted' : 'Student Enrollment';
         } else if (item.type === 'teacher') {
-          typeBadgeBg = 'bg-[#EEF2FF] text-[#4338CA] border border-[#C7D2FE]';
+          typeBadgeBg = 'bg-[#E0F2F1] text-[#0E4D45] border border-[#E8E6DF]';
           typeLabel = item.title?.includes('Removed') ? 'Faculty Removed' : 'Faculty Member';
         } else if (item.type === 'notice') {
           typeBadgeBg = 'bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]';
@@ -9351,7 +9351,7 @@ function renderFullActivityLogContent() {
         }
 
         return `
-          <div class="p-4 rounded-2xl bg-white border border-[#ECEAE4] hover:border-[#CBD5E1] transition-all shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div class="py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div class="flex items-start gap-3.5 min-w-0 flex-1">
               ${getNotificationIconHtml(item.type)}
               <div class="min-w-0 flex-1">
@@ -14139,7 +14139,7 @@ function renderStudentDirectoryRows(students) {
             </button>
 
             ${isContactOpen ? `
-              <div class="absolute left-0 top-9 rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-72 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
+              <div class="absolute left-0 ${isLowerRow ? 'bottom-9' : 'top-9'} rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-72 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
                 <!-- Popover Header -->
                 <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#F1EFEA]">
                   <div>
@@ -14230,27 +14230,27 @@ function renderStudentDirectoryRows(students) {
             </button>
 
             ${isSchedOpen ? `
-              <div class="absolute right-0 top-9 rounded-2xl shadow-2xl border border-[#ECEAE4] p-3.5 w-76 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
+              <div class="absolute right-0 ${isLowerRow ? 'bottom-9' : 'top-9'} rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-76 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
                 <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#F1EFEA]">
                   <div>
                     <h4 class="text-xs font-bold text-[#141F1E]">${s.firstName}'s Timetable</h4>
                     <p class="text-[10px] text-[#7A8684] font-medium">${s.timezone}</p>
                   </div>
-                  <span class="px-2 py-0.5 rounded-full bg-[#E0F2F1] text-[#0E4D45] text-[10px] font-bold">
+                  <span class="text-[10px] font-medium text-[#7A8684]">
                     ${scheduleSlots.length} Days/wk
                   </span>
                 </div>
 
-                <div class="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+                <div class="divide-y divide-[#F1EFEA] max-h-52 overflow-y-auto pr-0.5">
                   ${scheduleSlots.map(slot => `
-                    <div class="flex items-center justify-between p-2 rounded-xl bg-[#F8F6F1] border border-[#ECEAE4]/80 text-[11px]">
+                    <div class="flex items-center justify-between py-2 text-[11px]">
                       <div class="flex items-center gap-1.5">
-                        <span class="w-8 py-0.5 text-center font-bold text-[10px] rounded-md bg-[#0E4D45] text-white">${slot.day}</span>
+                        <span class="w-8 font-bold text-xs text-[#0E4D45]">${slot.day}</span>
                         <span class="font-bold text-[#141F1E]">${slot.time}</span>
                         <span class="text-[10px] text-[#7A8684]">(${slot.duration})</span>
                       </div>
                       <div class="text-right">
-                        <span class="text-[10px] font-bold text-[#0E4D45] bg-white px-2 py-0.5 rounded-full border border-[#CBD5E1]">
+                        <span class="text-[10px] font-medium text-[#7A8684]">
                           ${slot.pktTime}
                         </span>
                       </div>
@@ -14278,7 +14278,7 @@ function renderStudentDirectoryRows(students) {
           </button>
 
           ${isMenuOpen ? `
-            <div class="absolute right-0 ${isLowerRow ? 'bottom-10' : 'top-11'} rounded-2xl shadow-xl border border-[#ECEAE4] p-1.5 w-48 bg-white z-50 text-left animate-in fade-in zoom-in-95 duration-150">
+            <div class="absolute right-0 ${isLowerRow ? 'bottom-10' : 'top-11'} rounded-xl shadow-lg border border-[#E8E6DF] p-1.5 w-48 bg-white z-50 text-left animate-in fade-in zoom-in-95 duration-150">
               <button onclick="closeStudentActionMenu(); openViewWeeklyScheduleModal('${s.id}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer whitespace-nowrap">
                 <svg class="w-4 h-4 text-[#7A8684] shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
@@ -14324,7 +14324,7 @@ function renderStudentDirectoryRows(students) {
                 <!-- Floating 3-Option Sub-Menu to the Left -->
                 <div 
                   id="status-submenu-${s.id}" 
-                  class="hidden group-hover/status:block absolute right-full ${isLowerRow ? 'bottom-0' : 'top-0'} mr-1.5 w-48 bg-white rounded-2xl shadow-2xl border border-[#ECEAE4] p-1.5 z-50 text-left animate-in fade-in zoom-in-95 duration-100 before:absolute before:right-[-10px] before:top-0 before:w-[15px] before:h-full before:content-['']"
+                  class="hidden group-hover/status:block absolute right-full ${isLowerRow ? 'bottom-0' : 'top-0'} mr-1.5 w-48 bg-white rounded-xl shadow-lg border border-[#E8E6DF] p-1.5 z-50 text-left animate-in fade-in zoom-in-95 duration-100 before:absolute before:right-[-10px] before:top-0 before:w-[15px] before:h-full before:content-['']"
                 >
                   <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#94A3B8] border-b border-[#F1EFEA] mb-1">
                     Select Status
@@ -14335,7 +14335,7 @@ function renderStudentDirectoryRows(students) {
                     onclick="setStudentStatus('${s.id}', 'Active', event)" 
                     class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       (s.academicStatus || 'Active') === 'Active' 
-                        ? 'bg-[#E0F2F1] text-[#0E4D45]' 
+                        ? 'text-[#141F1E]' 
                         : 'text-[#141F1E] hover:bg-[#F8F6F1]'
                     }"
                   >
@@ -14351,7 +14351,7 @@ function renderStudentDirectoryRows(students) {
                     onclick="setStudentStatus('${s.id}', 'On Trial', event)" 
                     class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       s.academicStatus === 'On Trial' 
-                        ? 'bg-[#FEF3C7] text-[#92400E]' 
+                        ? 'text-[#141F1E]' 
                         : 'text-[#141F1E] hover:bg-[#F8F6F1]'
                     }"
                   >
@@ -14359,7 +14359,7 @@ function renderStudentDirectoryRows(students) {
                       <span class="w-2 h-2 rounded-full bg-[#F59E0B] shadow-2xs"></span>
                       <span>On Trial</span>
                     </span>
-                    ${s.academicStatus === 'On Trial' ? '<span class="text-[#92400E] text-xs font-bold">✓</span>' : ''}
+                    ${s.academicStatus === 'On Trial' ? '<span class="text-[#0E4D45] text-xs font-bold">✓</span>' : ''}
                   </button>
 
                   <!-- 3. On Leave / Inactive -->
@@ -14367,7 +14367,7 @@ function renderStudentDirectoryRows(students) {
                     onclick="setStudentStatus('${s.id}', 'Inactive', event)" 
                     class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       (s.academicStatus === 'Inactive' || s.academicStatus === 'On Leave') 
-                        ? 'bg-[#FEE2E2] text-[#991B1B]' 
+                        ? 'text-[#141F1E]' 
                         : 'text-[#141F1E] hover:bg-[#F8F6F1]'
                     }"
                   >
@@ -14375,7 +14375,7 @@ function renderStudentDirectoryRows(students) {
                       <span class="w-2 h-2 rounded-full bg-[#EF4444] shadow-2xs"></span>
                       <span>On Leave / Inactive</span>
                     </span>
-                    ${(s.academicStatus === 'Inactive' || s.academicStatus === 'On Leave') ? '<span class="text-[#991B1B] text-xs font-bold">✓</span>' : ''}
+                    ${(s.academicStatus === 'Inactive' || s.academicStatus === 'On Leave') ? '<span class="text-[#0E4D45] text-xs font-bold">✓</span>' : ''}
                   </button>
                 </div>
               </div>
@@ -17619,7 +17619,7 @@ function updateFIFOPreview() {
 
   if (!targetId || amount <= 0) {
     previewContainer.innerHTML = `
-      <div class="text-center py-6 text-xs text-[#7A8684] bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
+      <div class="text-center py-6 text-xs text-[#7A8684]">
         Enter payment amount to generate live allocation preview.
       </div>
     `;
@@ -17641,7 +17641,7 @@ function updateFIFOPreview() {
 
   if (result.allocations.length === 0) {
     previewContainer.innerHTML = `
-      <div class="text-center py-6 text-xs text-[#065F46] bg-[#D1FAE5] rounded-2xl border border-[#6EE7B7]">
+      <div class="text-center py-4 text-xs text-[#0E4D45] font-medium">
         Account has no past due balance. Any payment will be applied as Advance Credit for future months.
       </div>
     `;
@@ -17690,7 +17690,7 @@ function updateFIFOPreview() {
                   ${a.newStatus.charAt(0).toUpperCase() + a.newStatus.slice(1)}
                 </span>
               </td>
-              <td class="p-2.5 text-right font-bold ${a.newRemainingDue > 0 ? 'text-[#991B1B]' : 'text-[#065F46]'}" data-label="Remaining Due">
+              <td class="p-2.5 text-right font-bold ${a.newRemainingDue > 0 ? 'text-[#991B1B]' : 'text-[#0E4D45]'}" data-label="Remaining Due">
                 ${a.newRemainingDue > 0 ? `-${a.currency}${a.newRemainingDue}` : 'Settled ✓'}
               </td>
             </tr>
@@ -17699,7 +17699,7 @@ function updateFIFOPreview() {
       </table>
       <div class="bg-[#F8F6F1] p-3 text-xs flex items-center justify-between border-t border-[#ECEAE4]">
         <span class="text-[#7A8684]">New Total Balance:</span>
-        <span class="font-bold ${result.newTotalDue > 0 ? 'text-[#991B1B]' : 'text-[#065F46]'}">
+        <span class="font-bold ${result.newTotalDue > 0 ? 'text-[#991B1B]' : 'text-[#0E4D45]'}">
           ${result.newTotalDue > 0 ? `-${currency}${result.newTotalDue} Due` : 'Clear ✓ ($0.00)'}
         </span>
       </div>
@@ -17903,8 +17903,8 @@ function openMonthDetailModal(studentId, monthIndex) {
   let statusBadge = '';
   if (isPaid) {
     statusBadge = `
-      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0]">
-        <span class="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span>
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#E0F2F1] text-[#0E4D45] border border-[#A7F3D0]/60">
+        <span class="w-1.5 h-1.5 rounded-full bg-[#0E4D45]"></span>
         ${m.waived ? 'Waived / Scholarship' : `Paid in Full (${student.currency}${m.amountPaid})${matchedPayment ? ` • #${matchedPayment.id}` : ''}`}
       </span>
     `;
@@ -17980,9 +17980,9 @@ function openMonthDetailModal(studentId, monthIndex) {
 
       <!-- Month Billing Item Context -->
       <div class="py-4">
-        <div class="flex items-center justify-between p-3 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4] mb-4">
+        <div class="flex items-center justify-between mb-4">
           <div class="flex items-center gap-2">
-            <span class="w-7 h-7 rounded-xl bg-white border border-[#ECEAE4] flex items-center justify-center text-[#0E4D45]">
+            <span class="w-7 h-7 rounded-xl bg-[#E8EFEE] border border-[#E8E6DF] flex items-center justify-center text-[#0E4D45]">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
             </span>
             <div>
@@ -17994,7 +17994,7 @@ function openMonthDetailModal(studentId, monthIndex) {
         </div>
 
         <!-- 3-Column Stripe Style Financial Metrics -->
-        <div class="grid grid-cols-3 gap-3 p-4 bg-white rounded-2xl border border-[#ECEAE4] shadow-2xs mb-4">
+        <div class="grid grid-cols-3 gap-3 mb-4">
           <div>
             <span class="text-[11px] text-[#7A8684] font-medium block">Tuition Fee</span>
             <span class="text-base font-extrabold text-[#141F1E] mt-0.5 block">${student.currency}${m.feeDue}</span>
@@ -18005,7 +18005,7 @@ function openMonthDetailModal(studentId, monthIndex) {
           </div>
           <div>
             <span class="text-[11px] text-[#7A8684] font-medium block">Balance Due</span>
-            <span class="text-base font-extrabold ${dueAmount > 0 ? 'text-[#991B1B]' : 'text-[#065F46]'} mt-0.5 block">
+            <span class="text-base font-extrabold ${dueAmount > 0 ? 'text-[#991B1B]' : 'text-[#0E4D45]'} mt-0.5 block">
               ${dueAmount > 0 ? `-${student.currency}${dueAmount}` : 'Clear ✓'}
             </span>
           </div>
@@ -18013,10 +18013,10 @@ function openMonthDetailModal(studentId, monthIndex) {
 
         ${matchedPayment ? `
           <!-- Verified Payment Settlement & Receipt Audit Card -->
-          <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4] mb-4">
+          <div class="mb-4">
             <div class="flex items-center justify-between pb-2.5 mb-2.5 border-b border-[#ECEAE4]">
               <div class="flex items-center gap-2">
-                <span class="w-5 h-5 rounded-full bg-[#D1FAE5] text-[#065F46] flex items-center justify-center text-xs font-bold">✓</span>
+                <span class="w-5 h-5 rounded-full bg-[#0E4D45] text-white flex items-center justify-center text-xs font-bold">✓</span>
                 <span class="text-xs font-bold text-[#141F1E]">Verified Payment Settlement</span>
               </div>
               <span class="px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-white text-[#0E4D45] border border-[#ECEAE4]">
@@ -18039,12 +18039,6 @@ function openMonthDetailModal(studentId, monthIndex) {
             </div>
           </div>
         ` : ''}
-            <span class="text-[11px] text-[#7A8684] font-medium block">Balance Due</span>
-            <span class="text-base font-extrabold ${dueAmount > 0 ? 'text-[#991B1B]' : 'text-[#065F46]'} mt-0.5 block">
-              ${dueAmount > 0 ? `-${student.currency}${dueAmount}` : 'Clear ✓'}
-            </span>
-          </div>
-        </div>
 
         <!-- Quick Actions Panel -->
         <div class="space-y-2">
@@ -18065,24 +18059,24 @@ function openMonthDetailModal(studentId, monthIndex) {
 
             <!-- Action 2: Waive Fee / Scholarship -->
             <button onclick="waiveStudentMonthFee('${student.id}', ${monthIndex})" 
-              class="w-full p-3 rounded-xl border border-[#ECEAE4] hover:border-[#065F46] bg-[#FFFFFF] hover:bg-[#F8F6F1] transition-all text-left flex items-center gap-3 cursor-pointer group shadow-2xs">
-              <div class="w-9 h-9 rounded-xl bg-[#D1FAE5] group-hover:bg-[#065F46] text-[#065F46] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
+              class="w-full p-3 rounded-xl border border-[#ECEAE4] hover:border-[#0E4D45] bg-[#FFFFFF] hover:bg-[#F8F6F1] transition-all text-left flex items-center gap-3 cursor-pointer group shadow-2xs">
+              <div class="w-9 h-9 rounded-xl bg-[#E8EFEE] group-hover:bg-[#0E4D45] text-[#0E4D45] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
               </div>
               <div class="min-w-0">
-                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#065F46] block">Waive Fee (Scholarship)</span>
+                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] block">Waive Fee (Scholarship)</span>
                 <span class="text-[10px] text-[#7A8684] truncate block">Excuse & clear balance</span>
               </div>
             </button>
 
             <!-- Action 3: Send WhatsApp Reminder -->
             <button onclick="sendSpecificMonthWhatsApp('${student.id}', ${monthIndex})" 
-              class="w-full p-3 rounded-xl border border-[#ECEAE4] hover:border-[#25D366] bg-[#FFFFFF] hover:bg-[#F8F6F1] transition-all text-left flex items-center gap-3 cursor-pointer group shadow-2xs">
-              <div class="w-9 h-9 rounded-xl bg-[#DCFCE7] group-hover:bg-[#15803D] text-[#15803D] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
+              class="w-full p-3 rounded-xl border border-[#ECEAE4] hover:border-[#0E4D45] bg-[#FFFFFF] hover:bg-[#F8F6F1] transition-all text-left flex items-center gap-3 cursor-pointer group shadow-2xs">
+              <div class="w-9 h-9 rounded-xl bg-[#E8EFEE] group-hover:bg-[#0E4D45] text-[#0E4D45] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
                 <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
               </div>
               <div class="min-w-0">
-                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#15803D] block">WhatsApp Reminder</span>
+                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] block">WhatsApp Reminder</span>
                 <span class="text-[10px] text-[#7A8684] truncate block">Targeted ${monthName} note</span>
               </div>
             </button>
@@ -18331,7 +18325,7 @@ function openSabaqDetailModal(studentId) {
   const last = student.lastSabaq;
   const avatar = student.avatar || student.photo || getAvatarUrl(display.displayName);
   body.innerHTML = `
-    <div class="p-4 bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] flex items-center gap-3">
+    <div class="flex items-center gap-3">
       <img src="${avatar}" alt="${display.displayName}" class="w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';">
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
@@ -18341,7 +18335,7 @@ function openSabaqDetailModal(studentId) {
         <p class="text-xs text-[#7A8684] mt-0.5">${student.course || 'Quran Class'} • ${last.date}${last.status ? ` • ${last.status}` : ''}</p>
       </div>
     </div>
-    <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
+    <div>
       <span class="modal-detail-label">Surah</span>
       <p class="modal-detail-value">${last.surah || 'Sabaq'}</p>
       <div class="mt-2">${renderStars(last.rating || 5)}</div>
@@ -18546,11 +18540,11 @@ function openReceiptModal(txnId = 'TXN-9021') {
           <div>
             <span class="text-[#7A8684]">Payment Method:</span>
             <p class="font-bold text-[#141F1E] text-sm mt-0.5">${txn.method}</p>
-            <p class="text-[#065F46] font-semibold text-[11px]">Status: Verified & Cleared ✓</p>
+            <p class="text-[#0E4D45] font-semibold text-[11px]">Status: Verified & Cleared ✓</p>
           </div>
         </div>
 
-        <div class="bg-[#F8F6F1] p-4 rounded-2xl border border-[#ECEAE4]">
+        <div>
           <div class="flex justify-between text-xs font-bold text-[#141F1E] pb-2 border-b border-[#ECEAE4]">
             <span>Description</span>
             <span>Allocation</span>
@@ -18769,22 +18763,22 @@ function getNotificationIconHtml(type) {
     </div>`;
   }
   if (type === 'student') {
-    return `<div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center flex-shrink-0">
+    return `<div class="w-8 h-8 rounded-lg bg-[#E0F2F1] text-[#0E4D45] flex items-center justify-center flex-shrink-0">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
     </div>`;
   }
   if (type === 'teacher') {
-    return `<div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center flex-shrink-0">
+    return `<div class="w-8 h-8 rounded-lg bg-[#E0F2F1] text-[#0E4D45] flex items-center justify-center flex-shrink-0">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.26 10.147a60.438 60.438 0 0 0-.491 6.347A48.62 48.62 0 0 1 12 20.904a48.62 48.62 0 0 1 8.232-4.41 60.46 60.46 0 0 0-.491-6.347m-15.482 0a50.636 50.636 0 0 0-2.658-.813A59.906 59.906 0 0 1 12 3.493a59.903 59.903 0 0 1 10.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.717 50.717 0 0 1 12 13.489a50.702 50.702 0 0 1 7.74-3.342M6.75 15a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm0 0v-3.675A55.378 55.378 0 0 1 12 8.443m-7.007 11.55A5.981 5.981 0 0 0 6.75 15.75v-1.5"/></svg>
     </div>`;
   }
   if (type === 'notice') {
-    return `<div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center flex-shrink-0">
+    return `<div class="w-8 h-8 rounded-lg bg-[#E0F2F1] text-[#0E4D45] flex items-center justify-center flex-shrink-0">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"/></svg>
     </div>`;
   }
   if (type === 'trial') {
-    return `<div class="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center flex-shrink-0">
+    return `<div class="w-8 h-8 rounded-lg bg-[#E0F2F1] text-[#0E4D45] flex items-center justify-center flex-shrink-0">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/></svg>
     </div>`;
   }
@@ -18815,7 +18809,8 @@ function openNotificationsModal() {
         `;
       } else {
         list.innerHTML = SYSTEM_NOTIFICATIONS.map(n => `
-          <div class="p-3.5 rounded-xl ${n.unread ? 'bg-[#F8F6F1] border border-[#ECEAE4]' : 'bg-white border border-[#ECEAE4]'} flex items-start gap-3">
+          <div class="py-3 border-b border-[#F1EFEA] last:border-0 flex items-start gap-3">
+            <span class="w-2 h-2 rounded-full ${n.unread ? 'bg-[#0E4D45]' : 'bg-transparent'} mt-1.5 shrink-0"></span>
             ${getNotificationIconHtml(n.type)}
             <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between gap-2">

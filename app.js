@@ -14234,7 +14234,7 @@ function renderStudentDirectoryRows(students) {
             </button>
 
             ${isSchedOpen ? `
-              <div class="absolute right-0 ${isLowerRow ? 'bottom-9' : 'top-9'} rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-76 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
+              <div class="absolute right-0 ${isLowerRow ? 'bottom-9' : 'top-9'} rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-72 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
                 <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#F1EFEA]">
                   <div>
                     <h4 class="text-xs font-bold text-[#141F1E]">${s.firstName}'s Timetable</h4>

@@ -208,7 +208,7 @@ async function createTeacherLogin(email) {
     const cred = await secondaryAuth.createUserWithEmailAndPassword(clean, generateRandomPassword());
     try { await cred.user.sendEmailVerification(); } catch (e) { /* resend happens at first login */ }
     await secondaryAuth.signOut();
-    return { status: 'created', message: 'Login account ban gaya — verification email bhej di gayi.' };
+    return { status: 'created', message: 'Login account created — verification email sent.' };
   } catch (e) {
     if (e && e.code === 'auth/email-already-in-use') return { status: 'exists', message: 'A login already exists for this email.' };
     if (e && e.code === 'auth/invalid-email') return { status: 'failed', message: 'The email format is incorrect.' };
@@ -259,7 +259,7 @@ async function createLoginForEditTeacher() {
   const result = await createTeacherLogin(email);
   if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
   if (result.status === 'created') {
-    showToastNotification(`✓ Login account ban gaya — verification email ${email} pe bhej di gayi.`);
+    showToastNotification(`✓ Login account created — verification email sent to ${email}.`);
   } else if (result.status === 'exists') {
     showToastNotification('A login already exists for this email.');
   } else {
@@ -18592,16 +18592,19 @@ function showToastNotification(message, type = 'success') {
   }
 
   const toast = document.createElement('div');
-  toast.className = 'pointer-events-auto bg-white border border-[#ECEAE4] text-[#141F1E] shadow-2xl rounded-2xl px-4 py-3 flex items-center gap-3 transition-all duration-300 transform translate-y-8 opacity-0 max-w-sm sm:max-w-md';
+  toast.className = 'pointer-events-auto bg-white border border-[#E8E6DF] text-[#141F1E] shadow-lg rounded-xl px-4 py-3 flex items-center gap-3 transition-all duration-300 transform translate-y-8 opacity-0 max-w-sm sm:max-w-md';
   
-  const icon = type === 'success' 
-    ? `<div class="w-7 h-7 rounded-full bg-[#E0F2F1] text-[#0E4D45] flex items-center justify-center font-bold text-xs shrink-0 border border-[#B2DFDB]/60">✓</div>`
-    : `<div class="w-7 h-7 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center font-bold text-xs shrink-0 border border-blue-200">ℹ</div>`;
+  // Muse-style official notification: a plain line icon, no coloured
+  // circle chip, no mint, no blue. Success = teal check; anything else
+  // (every current non-success use is an error) = red alert.
+  const icon = type === 'success'
+    ? `<svg class="w-4 h-4 shrink-0 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`
+    : `<svg class="w-4 h-4 shrink-0 text-[#B91C1C]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>`;
 
   toast.innerHTML = `
     ${icon}
     <div class="text-xs font-semibold text-[#141F1E] leading-relaxed flex-1">${message}</div>
-    <button onclick="this.parentElement.remove()" class="text-[#7A8684] hover:text-[#141F1E] text-xs font-bold ml-1 cursor-pointer">✕</button>
+    <button onclick="this.parentElement.remove()" class="text-[#7A8684] hover:text-[#141F1E] ml-1 cursor-pointer flex items-center justify-center shrink-0" aria-label="Dismiss"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
   `;
 
   toastContainer.appendChild(toast);

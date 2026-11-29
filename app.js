@@ -14139,7 +14139,7 @@ function renderStudentDirectoryRows(students) {
             </button>
 
             ${isContactOpen ? `
-              <div class="absolute left-0 ${isLowerRow ? 'bottom-9' : 'top-9'} rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-72 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
+              <div class="absolute right-0 md:left-0 md:right-auto ${isLowerRow ? 'bottom-9' : 'top-9'} rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-72 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
                 <!-- Popover Header -->
                 <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#F1EFEA]">
                   <div>

@@ -9558,40 +9558,22 @@ function renderProfileDropdownContent() {
   // Teachers see only their own portal in the switcher — the other portals are the admin's preview.
   const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : ['admin', 'manager', 'teacher', 'student'];
 
+  // Clean Spik style (Majid 2026-11-29): flat rows with hairline dividers,
+  // no icon chips, no mint selected background, no badge pills, and NO
+  // description lines — Majid: the per-portal intro text is not needed.
+  // Name + role text only; the selected row is marked by a plain teal
+  // checkmark. Same data, same selectRoleFromDropdown handler.
   const itemsHtml = rolesList.map(rKey => {
     const r = PORTAL_ROLES[rKey];
     const isActive = AppState.currentRole === rKey;
-    const activeBg = isActive 
-      ? 'bg-[#E8EFEE] text-[#0E4D45] border border-[#236058]/30 font-semibold' 
-      : 'text-[#141F1E] hover:bg-[#F8F6F1] border border-transparent';
-    const iconBg = isActive ? 'bg-[#0E4D45] text-white' : 'bg-[#F0EDE6] text-[#7A8684] group-hover:bg-[#E8EFEE] group-hover:text-[#0E4D45]';
-    
     return `
-      <button type="button" onclick="selectRoleFromDropdown('${r.id}')" 
-        class="w-full text-left p-2.5 rounded-xl transition-all flex items-center justify-between gap-2.5 ${activeBg} group cursor-pointer">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${iconBg}">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              ${r.icon}
-            </svg>
-          </div>
-          <div class="truncate">
-            <div class="text-xs font-bold leading-tight flex items-center gap-1.5">
-              <span>${r.name.split(':')[0]}</span>
-              <span class="text-[9.5px] px-1.5 py-0.2 rounded-full font-medium ${isActive ? 'bg-[#0E4D45] text-white' : 'bg-[#ECEAE4] text-[#7A8684]'}">${r.badge}</span>
-            </div>
-            <div class="text-[10px] text-[#7A8684] truncate mt-0.5">${r.desc}</div>
-          </div>
-        </div>
-        ${isActive ? `
-          <div class="w-5 h-5 rounded-full bg-[#0E4D45] text-white flex items-center justify-center text-[11px] font-bold flex-shrink-0">
-            \u2713
-          </div>
-        ` : `
-          <div class="w-5 h-5 rounded-full border border-[#D5D1C7] flex items-center justify-center text-[10px] text-transparent group-hover:border-[#0E4D45] flex-shrink-0">
-            \u2022
-          </div>
-        `}
+      <button type="button" onclick="selectRoleFromDropdown('${r.id}')"
+        class="w-full text-left px-2 py-2.5 rounded-lg flex items-center justify-between gap-2.5 text-[#141F1E] hover:bg-[#F8F6F1] cursor-pointer">
+        <span class="min-w-0 flex items-baseline gap-1.5">
+          <span class="text-xs font-bold leading-tight">${r.name.split(':')[0]}</span>
+          <span class="text-[10px] font-medium text-[#7A8684]">${r.badge}</span>
+        </span>
+        ${isActive ? `<span class="text-sm font-bold text-[#0E4D45] flex-shrink-0">\u2713</span>` : ''}
       </button>
     `;
   }).join('');
@@ -9600,7 +9582,7 @@ function renderProfileDropdownContent() {
     <!-- Dropdown Header: Current User -->
     <div class="p-2 pb-2.5 border-b border-[#ECEAE4]">
       <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-full bg-[#0E4D45] text-white font-bold text-xs flex items-center justify-center flex-shrink-0 shadow-sm">
+        <div class="w-9 h-9 rounded-full bg-[#0E4D45] text-white font-bold text-xs flex items-center justify-center flex-shrink-0">
           ${current.initials}
         </div>
         <div class="min-w-0">
@@ -9608,8 +9590,8 @@ function renderProfileDropdownContent() {
           <div class="text-[10.5px] text-[#7A8684] truncate">${current.title}</div>
         </div>
       </div>
-      <div class="mt-2 flex items-center justify-between text-[10px] bg-[#F8F6F1] px-2 py-1 rounded-lg">
-        <span class="text-[#7A8684]">Active Portal:</span>
+      <div class="mt-2.5 flex items-center justify-between text-[10px]">
+        <span class="text-[#7A8684]">Active Portal</span>
         <span class="font-bold text-[#0E4D45]">${current.badge}</span>
       </div>
     </div>
@@ -9618,9 +9600,9 @@ function renderProfileDropdownContent() {
     <div class="mt-2">
       <div class="text-[9.5px] font-bold text-[#7A8684] uppercase tracking-wider px-2 py-1 flex items-center justify-between">
         <span>SWITCH PORTAL VIEW</span>
-        <span class="text-[8.5px] font-normal text-[#A3C2BE] bg-[#0E4D45]/10 px-1.5 py-0.5 rounded text-[#0E4D45]">4 Portals</span>
+        <span class="text-[9.5px] font-medium text-[#A3C2BE]">4 portals</span>
       </div>
-      <div class="space-y-1 mt-1">
+      <div class="divide-y divide-[#F1EFEA]">
         ${itemsHtml}
       </div>
     </div>
@@ -9628,14 +9610,14 @@ function renderProfileDropdownContent() {
     <!-- Dropdown Footer -->
     <div class="mt-2.5 pt-2 border-t border-[#ECEAE4] px-2 flex items-center justify-between text-[10px] text-[#7A8684]">
       <span class="flex items-center gap-1">
-        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-[#0E4D45] inline-block"></span>
         <span>Academic Year</span>
       </span>
       <span class="font-bold text-[#0E4D45]">${CURRENT_YEAR || 2026} Active</span>
     </div>
 
     <!-- Sign Out -->
-    <button type="button" onclick="handleSignOut()" class="mt-2.5 w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-[#B91C1C] hover:bg-red-50 border border-transparent hover:border-[#FECACA] transition-colors cursor-pointer">
+    <button type="button" onclick="handleSignOut()" class="mt-1.5 w-full flex items-center gap-2.5 px-2 py-2 text-xs font-bold text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg transition-colors cursor-pointer">
       <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
       <span>Sign Out</span>
     </button>

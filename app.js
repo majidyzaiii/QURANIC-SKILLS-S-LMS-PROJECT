@@ -9076,13 +9076,13 @@ function renderFamilyLedgerStatusPill(fam) {
 
 // 12-month dot strip for one student (desktop ledger pills): one dot per
 // month from the REAL student.months status — green Paid, amber Partial,
-// teal Advance, red Overdue, grey future/unbilled. Same colours and
+// teal Advance, red Overdue, hollow outline for future/unbilled. Same colours and
 // tooltip text as the mobile 12-month visualization; each dot opens the
 // month detail modal.
 function renderLedgerMonthDotStrip(student) {
   const statusMap = { paid: 'Paid', partial: 'Partial', advance: 'Advance', defaulter: 'Overdue', upcoming: 'Upcoming', not_enrolled: 'Not Enrolled' };
   const dots = (student.months || []).map(function (m, idx) {
-    let dotClass = 'bg-gray-300';
+    let dotClass = 'bg-white border border-[#D1D5DB]';
     if (m.status === 'paid') dotClass = 'bg-emerald-500';
     else if (m.status === 'partial') dotClass = 'bg-amber-500';
     else if (m.status === 'advance') dotClass = 'bg-teal-500';
@@ -9096,7 +9096,7 @@ function renderLedgerMonthDotStrip(student) {
       title += ' • Receipt #' + m.receiptNo + ' (' + (m.paymentDate || 'Nov 24, 2026') + ') via ' + (m.paymentMethod || 'Online Card (Stripe)');
     }
     const isCurrent = idx === CURRENT_MONTH_INDEX;
-    return `<button type="button" onclick="openMonthDetailModal('${student.id}', ${idx})" title="${title}" class="flex flex-col items-center gap-1 w-8 shrink-0 py-1 rounded-md cursor-pointer transition-colors ${isCurrent ? 'bg-[#0E4D45]/[0.06] ring-1 ring-[#0E4D45]/30' : 'hover:bg-black/[0.03]'}"><span class="text-[9px] font-semibold leading-none ${isCurrent ? 'text-[#0E4D45]' : 'text-[#9CA3AF]'}">${m.month}</span><span class="w-2 h-2 rounded-full ${dotClass}"></span></button>`;
+    return `<button type="button" onclick="openMonthDetailModal('${student.id}', ${idx})" title="${title}" class="flex flex-col items-center gap-1 w-8 shrink-0 py-1 rounded-md cursor-pointer transition-colors ${isCurrent ? 'bg-[#0E4D45]/[0.06] ring-1 ring-[#0E4D45]/30' : 'hover:bg-black/[0.03]'}"><span class="text-[9px] font-semibold leading-none ${isCurrent ? 'text-[#0E4D45]' : 'text-[#9CA3AF]'}">${m.month}</span><span class="w-2.5 h-2.5 rounded-full ${dotClass}"></span></button>`;
   }).join('');
   return `<div class="flex items-center gap-0.5 flex-1 min-w-0 flex-wrap" role="group" aria-label="12-month fee status">${dots}</div>`;
 }
@@ -12925,8 +12925,8 @@ function renderLedgerStudentRowContent(student, isChildOfFamily = false) {
               </button>
             ` : ''}
           </div>
-          <div class="text-[11px] text-gray-500 mt-0.5 flex items-center gap-1.5 font-normal">
-            <span class="truncate max-w-[170px]">${student.course || 'Quran Studies'}</span>
+          <div class="text-[11px] text-gray-500 mt-0.5 flex items-center gap-1.5 flex-wrap leading-tight font-normal">
+            <span class="leading-tight">${student.course || 'Quran Studies'}</span>
             <span class="text-gray-300">·</span>
             <span>${student.country || 'Global'}</span>
           </div>

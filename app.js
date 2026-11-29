@@ -9098,7 +9098,7 @@ function renderLedgerMonthDotStrip(student) {
     const isCurrent = idx === CURRENT_MONTH_INDEX;
     return `<button type="button" onclick="openMonthDetailModal('${student.id}', ${idx})" title="${title}" class="flex flex-col items-center gap-1 w-8 shrink-0 py-1 rounded-md cursor-pointer transition-colors ${isCurrent ? 'bg-[#0E4D45]/[0.06] ring-1 ring-[#0E4D45]/30' : 'hover:bg-black/[0.03]'}"><span class="text-[9px] font-semibold leading-none ${isCurrent ? 'text-[#0E4D45]' : 'text-[#9CA3AF]'}">${m.month}</span><span class="w-2.5 h-2.5 rounded-full ${dotClass}"></span></button>`;
   }).join('');
-  return `<div class="flex items-center gap-0.5 flex-1 min-w-0 flex-wrap" role="group" aria-label="12-month fee status">${dots}</div>`;
+  return `<div class="flex items-center justify-between gap-0.5 flex-1 min-w-0 flex-wrap" role="group" aria-label="12-month fee status">${dots}</div>`;
 }
 
 /**
@@ -12906,7 +12906,7 @@ function renderLedgerStudentRowContent(student, isChildOfFamily = false) {
   const isLedgerMenuOpen = AppState.activeLedgerActionMenuId === student.id;
 
   return `
-      <div class="flex items-center gap-3 w-60 shrink-0 min-w-0">
+      <div class="flex items-center gap-3 w-72 shrink-0 min-w-0">
         <img
           src="${student.avatar ? (student.avatar.includes('ui-avatars.com') ? getAvatarUrl(`${student.firstName} ${student.lastName || ''}`) : student.avatar) : getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}"
           alt="${student.firstName}"
@@ -12988,7 +12988,7 @@ function renderLedgerStudentRowContent(student, isChildOfFamily = false) {
 // One child row inside an expanded family pill.
 function renderLedgerChildRow(student, isLastChild = false) {
   return `
-    <div class="flex items-center gap-3 px-4 py-3 ${isLastChild ? 'rounded-b-2xl' : 'border-b border-[#F1EFEA]'} hover:bg-[#FBF9F5] transition-colors">
+    <div class="flex items-center gap-4 px-4 py-3 ${isLastChild ? 'rounded-b-2xl' : 'border-b border-[#F1EFEA]'} hover:bg-[#FBF9F5] transition-colors">
       ${renderLedgerStudentRowContent(student, true)}
     </div>
   `;
@@ -12999,7 +12999,7 @@ function renderLedgerChildRow(student, isLastChild = false) {
 function renderLedgerStudentPill(student) {
   return `
     <div class="bg-white rounded-2xl border border-[#ECEAE4] shadow-2xs">
-      <div class="flex items-center gap-3 px-4 py-3 rounded-2xl hover:bg-[#F8F6F1] transition-colors">
+      <div class="flex items-center gap-4 px-4 py-3 rounded-2xl hover:bg-[#F8F6F1] transition-colors">
         ${renderLedgerStudentRowContent(student, false)}
       </div>
     </div>

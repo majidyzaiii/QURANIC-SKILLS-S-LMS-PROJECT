@@ -571,8 +571,12 @@ html, body {
     width: 40px !important;
     height: 40px !important;
   }
+  #student-directory-table tbody td[data-label="Student"] .student-cell-wrap {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 4px !important;
+  }
   #student-directory-table tbody td[data-label="Student"] .student-cell-name {
-    flex-basis: 100% !important;
     font-size: 15px !important;
   }
   #student-directory-table tbody td[data-label="Student"] .student-cell-id,

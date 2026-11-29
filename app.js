@@ -14081,15 +14081,17 @@ function renderStudentDirectoryRows(students) {
 
         <!-- 1. Student Name (Avatar + Full Name + Subtle QA-1008 Badge + Family Tag Pill) -->
         <td class="py-3.5 px-2.5" data-label="Student">
-          <div class="flex items-center gap-1.5 whitespace-nowrap">
+          <div class="student-cell-wrap flex items-center gap-1.5 whitespace-nowrap">
+            <div class="student-cell-toprow flex items-center gap-1.5 min-w-0">
             <img 
               src="${s.avatar ? (s.avatar.includes('ui-avatars.com') ? getAvatarUrl(`${s.firstName} ${s.lastName || ''}`) : s.avatar) : getAvatarUrl(`${s.firstName} ${s.lastName || ''}`)}" 
               alt="${s.firstName}" 
               class="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" 
               onerror="this.onerror=null; this.src='${getAvatarUrl(`${s.firstName} ${s.lastName || ''}`)}';" 
             />
-            <div class="student-cell-idline flex items-center gap-1.5 flex-wrap min-w-0">
               <span class="student-cell-name font-semibold text-xs text-[#141F1E]">${s.firstName} ${s.lastName}</span>
+            </div>
+            <div class="student-cell-subline flex items-center gap-1.5 flex-wrap min-w-0">
             <span class="student-cell-id px-1.5 py-0.5 rounded-full bg-[#F1EFEA] text-[10px] font-bold text-[#7A8684]">${s.id}</span>
             <button type="button" onclick="filterByFamilyTag('${s.familyId || s.familyTag}', event)" 
               class="student-cell-family px-2 py-0.5 rounded-full bg-[#E8EFEE] hover:bg-[#0E4D45] hover:text-white text-[10px] font-bold text-[#0E4D45] transition-all cursor-pointer shadow-2xs" 
@@ -14141,7 +14143,7 @@ function renderStudentDirectoryRows(students) {
             </button>
 
             ${isContactOpen ? `
-              <div class="absolute right-0 md:left-0 md:right-auto ${isLowerRow ? 'bottom-9' : 'top-9'} rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-72 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
+              <div class="absolute left-0 ${isLowerRow ? 'bottom-9' : 'top-9'} rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-72 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
                 <!-- Popover Header -->
                 <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#F1EFEA]">
                   <div>

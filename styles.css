@@ -331,6 +331,17 @@ body {
   .modal-backdrop.closing .modal-content { transition: none; }
 }
 
+/* Dashboard animations (Majid 2026-11-30): the Monthly Fee Collection
+   bars grow from the baseline when the dashboard is first shown.
+   Only under no-preference so reduced-motion users see final heights. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes feeBarGrow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  .fee-chart-bar-anim {
+    transform-origin: bottom;
+    animation: feeBarGrow .7s cubic-bezier(.22,1,.36,1) both;
+  }
+}
+
 #edit-student-modal .modal-content,
 #settings-modal .modal-content {
   overflow: hidden;

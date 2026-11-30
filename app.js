@@ -9816,6 +9816,44 @@ window.addEventListener('resize', () => {
   }
 });
 
+// Dashboard animations (Majid 2026-11-30): KPI numbers count up and the
+// Monthly Fee Collection bars grow — once per dashboard visit only, so
+// a re-render after a save never replays them. Reduced motion: the final
+// values are already in the HTML, so nothing animates.
+let dashboardAnimationsPlayed = false;
+function playDashboardAnimations() {
+  if (dashboardAnimationsPlayed) return;
+  dashboardAnimationsPlayed = true;
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) return;
+  // Fee chart bars: grow from the baseline, staggered across the months.
+  const bars = Array.from(document.querySelectorAll('.fee-chart-bar'));
+  bars.forEach((bar, i) => {
+    bar.style.animationDelay = (i * 40) + 'ms';
+    bar.classList.add('fee-chart-bar-anim');
+  });
+  // KPI numbers: count up from 0 over 800ms, formatted as rendered.
+  const nodes = Array.from(document.querySelectorAll('.kpi-countup'));
+  if (!nodes.length) return;
+  const start = performance.now();
+  const duration = 800;
+  const targets = nodes.map(el => ({
+    el,
+    target: Number(el.getAttribute('data-countup')) || 0,
+    pkr: el.getAttribute('data-countup-format') === 'pkr'
+  }));
+  function frame(now) {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    targets.forEach(({ el, target, pkr }) => {
+      const value = Math.round(target * eased);
+      el.textContent = pkr ? formatPKRNumber(value) : String(value);
+    });
+    if (t < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
 function renderApp() {
   // Login gate: never render the portal for a signed-out / unverified admin.
   if (!isPortalUnlocked()) return;
@@ -9848,6 +9886,18 @@ function renderApp() {
     container.innerHTML = renderTeacherPortalView();
   } else if (AppState.currentRole === 'student') {
     container.innerHTML = renderStudentParentPortalView();
+  }
+
+  // Dashboard animations play once per visit: the KPI count-up +
+  // fee chart bars animate on first showing; leaving the dashboard
+  // resets the flag, so returning replays them. (Unknown admin navs
+  // fall back to the dashboard, so they count as showing it.)
+  const showingDashboard = AppState.currentRole === 'admin' &&
+    !['fee-matrix', 'students', 'teachers', 'trials-notices', 'library'].includes(AppState.activeNav);
+  if (showingDashboard) {
+    playDashboardAnimations();
+  } else {
+    dashboardAnimationsPlayed = false;
   }
 
   // Update Top Navigation Bar active links
@@ -10172,7 +10222,7 @@ function renderFeeCollectionChartWidgetMarkup(monthIndex, year) {
     const isCurrent = m === monthIndex;
     const pct = v > 0 ? Math.max(4, Math.round(v / max * 100)) : 0;
     const bar = pct > 0
-      ? `<div class="w-full max-w-[28px] rounded-t-md ${isCurrent ? 'bg-[#0E4D45]' : 'bg-[#3B7A72]/50'}" style="height: ${pct}%"></div>`
+      ? `<div class="fee-chart-bar w-full max-w-[28px] rounded-t-md ${isCurrent ? 'bg-[#0E4D45]' : 'bg-[#3B7A72]/50'}" style="height: ${pct}%"></div>`
       : `<div class="w-full max-w-[28px] rounded-t-md bg-[#ECEAE4]" style="height: 2px"></div>`;
     return `
       <div class="flex-1 flex flex-col items-center gap-1.5 min-w-0" title="${MONTHS_LIST[m]} ${year}: ${formatPKRAmount(v)}">
@@ -10323,7 +10373,7 @@ function renderAdminDashboardView() {
         </div>
         <div>
           <div class="flex flex-nowrap items-center gap-2 mb-1">
-            <span class="kpi-amount text-[#141F1E]">${dynamicTotalStudents}</span>
+            <span class="kpi-amount text-[#141F1E]"><span class="kpi-countup" data-countup="${dynamicTotalStudents}">${dynamicTotalStudents}</span></span>
             ${dynamicTotalStudents > 0 ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-[#E0F2F1] text-[#0E4D45] tabular-nums">+${((dynamicTotalStudents / 300) * 3.5).toFixed(2)}%</span>` : ''}
           </div>
           <div class="kpi-labels">
@@ -10339,7 +10389,7 @@ function renderAdminDashboardView() {
         </div>
         <div>
           <div class="flex flex-nowrap items-center gap-2 mb-1">
-            <span class="kpi-amount text-[#141F1E]"><span class="kpi-amount-cur">Rs.</span>${formatPKRNumber(dynamicFeeCollectedPKR)}</span>
+            <span class="kpi-amount text-[#141F1E]"><span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${dynamicFeeCollectedPKR}" data-countup-format="pkr">${formatPKRNumber(dynamicFeeCollectedPKR)}</span></span>
             ${amountCollectionPct > 0 ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-[#E0F2F1] text-[#0E4D45] tabular-nums" title="Share of this month's billed fees collected (in PKR)">${amountCollectionPct}%</span>` : ''}
           </div>
           <div class="kpi-labels">
@@ -10356,7 +10406,7 @@ function renderAdminDashboardView() {
         </div>
         <div>
           <div class="flex flex-nowrap items-center gap-2 mb-1">
-            <span class="kpi-amount text-[#141F1E]"><span class="kpi-amount-cur">Rs.</span>${formatPKRNumber(dynamicBalanceDuePKR)}</span>
+            <span class="kpi-amount text-[#141F1E]"><span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${dynamicBalanceDuePKR}" data-countup-format="pkr">${formatPKRNumber(dynamicBalanceDuePKR)}</span></span>
             ${dynamicPartialCount > 0 ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] tabular-nums">${dynamicPartialCount} Due</span>` : ''}
           </div>
           <div class="kpi-labels">
@@ -10372,7 +10422,7 @@ function renderAdminDashboardView() {
         </div>
         <div>
           <div class="flex flex-nowrap items-center gap-2 mb-1">
-            <span class="kpi-amount text-[#141F1E]">${dynamicDefaulterCount}</span>
+            <span class="kpi-amount text-[#141F1E]"><span class="kpi-countup" data-countup="${dynamicDefaulterCount}">${dynamicDefaulterCount}</span></span>
             ${dynamicDefaulterCount > 0 && grandTotal > 0 ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA] tabular-nums">${((dynamicDefaulterCount / grandTotal) * 100).toFixed(1)}%</span>` : ''}
           </div>
           <div class="kpi-labels">

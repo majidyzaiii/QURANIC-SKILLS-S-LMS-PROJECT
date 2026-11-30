@@ -318,6 +318,19 @@ body {
   transform: translateY(0);
 }
 
+/* Save fold-away (TikTok "Chit" motion, toned down): while a modal is
+   closing after a successful save, its card shrinks + fades over 450ms.
+   Placed after the .active rule so it wins at equal specificity.
+   Cancel / X / backdrop close instantly (no .closing class). */
+.modal-backdrop.closing .modal-content {
+  transform: translateY(12px) scale(.94);
+  opacity: 0;
+  transition: transform 450ms cubic-bezier(.22,1,.36,1), opacity 450ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop.closing .modal-content { transition: none; }
+}
+
 #edit-student-modal .modal-content,
 #settings-modal .modal-content {
   overflow: hidden;

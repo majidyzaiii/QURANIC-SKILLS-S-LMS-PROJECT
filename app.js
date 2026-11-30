@@ -7958,13 +7958,14 @@ async function handleSaveNewStudent() {
     type: 'student'
   });
 
-  closeAddStudentModal();
-  renderApp();
-  if (cloudSaved && teacherCloudSaved && packageCloudSaved) {
-    showToastNotification(`✓ Student ${fullName} (${studentId}) successfully enrolled and registered!`);
-  } else {
-    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
-  }
+  closeModalAfterFold('add-student-modal', () => {
+    renderApp();
+    if (cloudSaved && teacherCloudSaved && packageCloudSaved) {
+      showToastNotification(`✓ Student ${fullName} (${studentId}) successfully enrolled and registered!`);
+    } else {
+      showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+    }
+  });
 }
 
 function openAddTeacherModal() {
@@ -8608,8 +8609,9 @@ function handleSaveNotice() {
     }
 
     saveToStorage('lms_notices', ACADEMY_NOTICES);
-    closePublishNoticeModal();
-    renderApp();
+    closeModalAfterFold('publish-notice-modal', () => {
+      renderApp();
+    });
   } catch (err) {
     console.error('Error saving notice:', err);
     showActionErrorModal({
@@ -17728,9 +17730,10 @@ function handleSaveFeePayment() {
   try {
     const res = commitFIFOPayment(targetId, amount, method, targetMonthIdx);
     if (res) {
-      closeReceiveFeeModal();
-      renderApp();
-      showToastNotification(`✓ Payment of ${res.currency}${amount}${(typeof res.pkrAmount === 'number') ? ' (≈ ' + formatPKRAmount(res.pkrAmount) + ')' : ''} recorded successfully. Receipt ${res.txnId} generated.`);
+      closeModalAfterFold('receive-fee-modal', () => {
+        renderApp();
+        showToastNotification(`✓ Payment of ${res.currency}${amount}${(typeof res.pkrAmount === 'number') ? ' (≈ ' + formatPKRAmount(res.pkrAmount) + ')' : ''} recorded successfully. Receipt ${res.txnId} generated.`);
+      });
     } else {
       showActionErrorModal({
         title: 'Payment Processing Failed',
@@ -18437,9 +18440,10 @@ function handleSaveSabaq() {
     dbSaveAttendanceLog(logDoc);
   }
 
-  closeSabaqLoggerModal();
-  renderApp();
-  showToastNotification(`✓ Lesson logged for ${student?.firstName || 'Student'}.`);
+  closeModalAfterFold('sabaq-logger-modal', () => {
+    renderApp();
+    showToastNotification(`✓ Lesson logged for ${student?.firstName || 'Student'}.`);
+  });
 }
 
 /**
@@ -18580,6 +18584,30 @@ function closeReceiptModal() {
 
 function simulateJoinRoom(classId) {
   showToastNotification(`Connecting to secure encrypted Quran Classroom (${classId})...`);
+}
+
+// Save fold-away (TikTok "Chit — Notes that fold away", toned down for
+// the LMS): on a successful save the modal card shrinks + fades over
+// 450ms instead of vanishing instantly; the real close + the callback
+// (re-render + toast) run after the fold, so the new row is visible as
+// the modal lands. Cancel / X / backdrop still close instantly through
+// the plain close functions. The video's 1-2s springy fold is too slow
+// for a working admin tool, and amounts/dates are never blurred.
+function closeModalAfterFold(modalId, afterClose) {
+  const modal = document.getElementById(modalId);
+  if (!modal) { if (afterClose) afterClose(); return; }
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) {
+    modal.classList.remove('active');
+    if (afterClose) afterClose();
+    return;
+  }
+  modal.classList.add('closing');
+  setTimeout(() => {
+    modal.classList.remove('active');
+    modal.classList.remove('closing');
+    if (afterClose) afterClose();
+  }, 450);
 }
 
 function showToastNotification(message, type = 'success') {

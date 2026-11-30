@@ -39,7 +39,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261201-multi-slot">
+  <link rel="stylesheet" href="styles.css?v=20261201-timezone-dropdown">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -725,12 +725,10 @@
           <!-- Timezone -->
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Timezone *</label>
-            <input 
-              type="text" 
-              id="add-student-timezone" 
-              placeholder="" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-full h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
-            >
+            <select
+              id="add-student-timezone"
+              class="w-full bg-white border border-[#E8E6DF] rounded-full h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
+            ></select>
           </div>
         </div>
         </div>
@@ -1419,13 +1417,11 @@
             </div>
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Student Local Timezone *</label>
-              <input 
-                type="text" 
-                id="edit-schedule-timezone" 
-                oninput="handleEditTimezoneInput(this.value)" 
-                placeholder="" 
-                class="w-full bg-white border border-[#E8E6DF] rounded-full px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]"
-              >
+              <select
+                id="edit-schedule-timezone"
+                onchange="handleEditTimezoneInput(this.value)"
+                class="w-full bg-white border border-[#E8E6DF] rounded-full px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45] cursor-pointer"
+              ></select>
             </div>
           </div>
 
@@ -2531,11 +2527,7 @@
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Academy Headquarters Timezone</label>
               <select id="setting-academy-timezone" class="w-full bg-white border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium outline-none">
-                <option value="GMT+5 (PKT)" selected>GMT+5 (PKT - Pakistan Standard Time)</option>
-                <option value="GMT+1 (BST)">GMT+1 (BST - UK British Summer Time)</option>
-                <option value="GMT-5 (EST)">GMT-5 (EST - US Eastern Time)</option>
-                <option value="GMT+4 (GST)">GMT+4 (GST - UAE Gulf Standard)</option>
-                <option value="GMT+3 (AST)">GMT+3 (AST - Saudi Arabia)</option>
+                <!-- Options are populated from COUNTRY_TIMEZONES by populateAllTimezoneOptions() when Settings opens. -->
               </select>
             </div>
             <div>
@@ -3331,7 +3323,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261201-multi-slot"></script>
+  <script src="app.js?v=20261201-timezone-dropdown"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

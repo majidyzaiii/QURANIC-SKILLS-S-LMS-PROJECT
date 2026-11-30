@@ -5870,6 +5870,293 @@ COUNTRY_TIMEZONE_MAP['United Kingdom'] = 'GMT+1 (BST)';
 COUNTRY_TIMEZONE_MAP['United States'] = 'GMT-5 (CST)';
 COUNTRY_TIMEZONE_MAP['KSA'] = 'GMT+3 (AST)';
 
+// ---------- Timezone dropdowns (Majid 2026-12-01) ----------
+// One country can hold several time zones (USA: 6, Canada: 6, Australia:
+// 3, Mexico: 4, Brazil: 4, Indonesia: 3). The old country -> timezone map
+// held ONE fixed GMT label per country (USA was 'GMT-5 (CST)' — wrong
+// label: GMT-5 is EST, not CST — and fixed, so it ignored daylight
+// saving). The student timezone field was free text, so a mistyped zone
+// silently fell back to PKT. Now each country maps to its real IANA
+// zones, and the Add/Edit Student + Settings timezone fields are
+// dropdowns populated from this one list. IANA zones handle DST
+// themselves (America/New_York is EST in winter, EDT in summer).
+const COUNTRY_TIMEZONES = {
+  // Top Academy Regions
+  UK: [
+    { value: 'Europe/London', label: 'London' },
+  ],
+  USA: [
+    { value: 'America/New_York', label: 'Eastern Time - New York, Miami' },
+    { value: 'America/Chicago', label: 'Central Time - Chicago, Houston, Dallas' },
+    { value: 'America/Denver', label: 'Mountain Time - Denver' },
+    { value: 'America/Phoenix', label: 'Mountain Time - Arizona (no daylight saving)' },
+    { value: 'America/Los_Angeles', label: 'Pacific Time - Los Angeles, San Francisco, Seattle' },
+    { value: 'America/Anchorage', label: 'Alaska Time - Anchorage' },
+    { value: 'Pacific/Honolulu', label: 'Hawaii Time - Honolulu (no daylight saving)' },
+  ],
+  Canada: [
+    { value: 'America/Toronto', label: 'Eastern Time - Toronto, Ottawa, Montreal' },
+    { value: 'America/Winnipeg', label: 'Central Time - Winnipeg' },
+    { value: 'America/Edmonton', label: 'Mountain Time - Edmonton, Calgary' },
+    { value: 'America/Vancouver', label: 'Pacific Time - Vancouver' },
+    { value: 'America/Halifax', label: 'Atlantic Time - Halifax' },
+    { value: 'America/St_Johns', label: "Newfoundland Time - St. John's" },
+  ],
+  UAE: [
+    { value: 'Asia/Dubai', label: 'Dubai (GST)' },
+  ],
+  'Saudi Arabia': [
+    { value: 'Asia/Riyadh', label: 'Riyadh (AST)' },
+  ],
+  Qatar: [
+    { value: 'Asia/Qatar', label: 'Doha (AST)' },
+  ],
+  Kuwait: [
+    { value: 'Asia/Kuwait', label: 'Kuwait City (AST)' },
+  ],
+  Oman: [
+    { value: 'Asia/Muscat', label: 'Muscat (GST)' },
+  ],
+  Bahrain: [
+    { value: 'Asia/Bahrain', label: 'Manama (AST)' },
+  ],
+  Pakistan: [
+    { value: 'Asia/Karachi', label: 'Karachi (PKT)' },
+  ],
+  Australia: [
+    { value: 'Australia/Sydney', label: 'Eastern Time - Sydney, Melbourne' },
+    { value: 'Australia/Adelaide', label: 'Central Time - Adelaide' },
+    { value: 'Australia/Perth', label: 'Western Time - Perth' },
+  ],
+  // Europe
+  Germany: [{ value: 'Europe/Berlin', label: 'Berlin' }],
+  France: [{ value: 'Europe/Paris', label: 'Paris' }],
+  Ireland: [{ value: 'Europe/Dublin', label: 'Dublin' }],
+  Italy: [{ value: 'Europe/Rome', label: 'Rome' }],
+  Spain: [{ value: 'Europe/Madrid', label: 'Madrid' }],
+  Netherlands: [{ value: 'Europe/Amsterdam', label: 'Amsterdam' }],
+  Belgium: [{ value: 'Europe/Brussels', label: 'Brussels' }],
+  Sweden: [{ value: 'Europe/Stockholm', label: 'Stockholm' }],
+  Norway: [{ value: 'Europe/Oslo', label: 'Oslo' }],
+  Denmark: [{ value: 'Europe/Copenhagen', label: 'Copenhagen' }],
+  Finland: [{ value: 'Europe/Helsinki', label: 'Helsinki' }],
+  Switzerland: [{ value: 'Europe/Zurich', label: 'Zurich' }],
+  Austria: [{ value: 'Europe/Vienna', label: 'Vienna' }],
+  Poland: [{ value: 'Europe/Warsaw', label: 'Warsaw' }],
+  Portugal: [{ value: 'Europe/Lisbon', label: 'Lisbon' }],
+  Greece: [{ value: 'Europe/Athens', label: 'Athens' }],
+  Cyprus: [{ value: 'Asia/Nicosia', label: 'Nicosia' }],
+  Malta: [{ value: 'Europe/Malta', label: 'Valletta' }],
+  // Middle East & Central Asia
+  Turkey: [{ value: 'Europe/Istanbul', label: 'Istanbul' }],
+  Jordan: [{ value: 'Asia/Amman', label: 'Amman' }],
+  Lebanon: [{ value: 'Asia/Beirut', label: 'Beirut' }],
+  Iraq: [{ value: 'Asia/Baghdad', label: 'Baghdad' }],
+  Yemen: [{ value: 'Asia/Aden', label: 'Aden' }],
+  Egypt: [{ value: 'Africa/Cairo', label: 'Cairo' }],
+  Azerbaijan: [{ value: 'Asia/Baku', label: 'Baku' }],
+  Uzbekistan: [{ value: 'Asia/Tashkent', label: 'Tashkent' }],
+  // Asia & Pacific
+  'New Zealand': [{ value: 'Pacific/Auckland', label: 'Auckland' }],
+  Malaysia: [{ value: 'Asia/Kuala_Lumpur', label: 'Kuala Lumpur' }],
+  Singapore: [{ value: 'Asia/Singapore', label: 'Singapore' }],
+  Japan: [{ value: 'Asia/Tokyo', label: 'Tokyo' }],
+  'South Korea': [{ value: 'Asia/Seoul', label: 'Seoul' }],
+  India: [{ value: 'Asia/Kolkata', label: 'Kolkata (IST)' }],
+  Bangladesh: [{ value: 'Asia/Dhaka', label: 'Dhaka' }],
+  Indonesia: [
+    { value: 'Asia/Jakarta', label: 'Western Time - Jakarta' },
+    { value: 'Asia/Makassar', label: 'Central Time - Bali, Makassar' },
+    { value: 'Asia/Jayapura', label: 'Eastern Time - Jayapura' },
+  ],
+  'Hong Kong': [{ value: 'Asia/Hong_Kong', label: 'Hong Kong' }],
+  Brunei: [{ value: 'Asia/Brunei', label: 'Bandar Seri Begawan' }],
+  'Sri Lanka': [{ value: 'Asia/Colombo', label: 'Colombo' }],
+  Philippines: [{ value: 'Asia/Manila', label: 'Manila' }],
+  Thailand: [{ value: 'Asia/Bangkok', label: 'Bangkok' }],
+  China: [{ value: 'Asia/Shanghai', label: 'Shanghai' }],
+  // Africa
+  'South Africa': [{ value: 'Africa/Johannesburg', label: 'Johannesburg' }],
+  Morocco: [{ value: 'Africa/Casablanca', label: 'Casablanca' }],
+  Algeria: [{ value: 'Africa/Algiers', label: 'Algiers' }],
+  Tunisia: [{ value: 'Africa/Tunis', label: 'Tunis' }],
+  Kenya: [{ value: 'Africa/Nairobi', label: 'Nairobi' }],
+  Nigeria: [{ value: 'Africa/Lagos', label: 'Lagos' }],
+  Mauritius: [{ value: 'Indian/Mauritius', label: 'Port Louis' }],
+  Sudan: [{ value: 'Africa/Khartoum', label: 'Khartoum' }],
+  Ghana: [{ value: 'Africa/Accra', label: 'Accra' }],
+  Tanzania: [{ value: 'Africa/Dar_es_Salaam', label: 'Dar es Salaam' }],
+  // Americas & Caribbean
+  Mexico: [
+    { value: 'America/Mexico_City', label: 'Central Time - Mexico City' },
+    { value: 'America/Chihuahua', label: 'Mountain Time - Chihuahua' },
+    { value: 'America/Tijuana', label: 'Pacific Time - Tijuana' },
+    { value: 'America/Cancun', label: 'Eastern Time - Cancun' },
+  ],
+  Brazil: [
+    { value: 'America/Sao_Paulo', label: 'Brasilia Time - Sao Paulo, Rio de Janeiro' },
+    { value: 'America/Manaus', label: 'Amazon Time - Manaus' },
+    { value: 'America/Rio_Branco', label: 'Acre Time - Rio Branco' },
+  ],
+  'Trinidad and Tobago': [{ value: 'America/Port_of_Spain', label: 'Port of Spain' }],
+  Guyana: [{ value: 'America/Guyana', label: 'Georgetown' }],
+  Argentina: [{ value: 'America/Argentina/Buenos_Aires', label: 'Buenos Aires' }],
+  Chile: [{ value: 'America/Santiago', label: 'Santiago' }],
+  Colombia: [{ value: 'America/Bogota', label: 'Bogota' }],
+};
+
+// Country names as students carry them ('United States', 'United Kingdom')
+// resolve to the same zones as their codes ('USA', 'UK').
+const COUNTRY_CODE_ALIASES = {
+  'United States': 'USA', 'US': 'USA',
+  'United Kingdom': 'UK', 'GB': 'UK',
+  'KSA': 'Saudi Arabia',
+  'United Arab Emirates': 'UAE',
+};
+
+function getTimezonesForCountry(country) {
+  const key = (country || '').trim();
+  if (!key) return null;
+  if (COUNTRY_TIMEZONES[key]) return COUNTRY_TIMEZONES[key];
+  const alias = COUNTRY_CODE_ALIASES[key];
+  if (alias && COUNTRY_TIMEZONES[alias]) return COUNTRY_TIMEZONES[alias];
+  const entry = WORLD_COUNTRIES.find(c => c.name === key || c.code === key);
+  if (entry && COUNTRY_TIMEZONES[entry.code]) return COUNTRY_TIMEZONES[entry.code];
+  const lower = key.toLowerCase();
+  const loose = WORLD_COUNTRIES.find(c => c.name.toLowerCase() === lower || c.code.toLowerCase() === lower);
+  if (loose && COUNTRY_TIMEZONES[loose.code]) return COUNTRY_TIMEZONES[loose.code];
+  return null;
+}
+
+// Old fixed GMT labels (what the country auto-fill used to write) mapped
+// to the IANA zone with the SAME offset, so an upgrade never moves a
+// class time — it only makes daylight saving correct going forward.
+const LEGACY_TZ_MAP = {
+  'GMT-5 (CST)': 'America/New_York',
+  'GMT-5 (EST)': 'America/New_York',
+  'GMT-4 (EDT)': 'America/Toronto',
+  'GMT-6 (CST)': 'America/Chicago',
+  'GMT-3 (BRT)': 'America/Sao_Paulo',
+  'GMT-3 (ART)': 'America/Argentina/Buenos_Aires',
+  'GMT-3 (CLST)': 'America/Santiago',
+  'GMT-5 (COT)': 'America/Bogota',
+  'GMT-4 (AST)': 'America/Halifax',
+  'GMT-4 (GYT)': 'America/Guyana',
+  'GMT+1 (BST)': 'Europe/London',
+  'GMT+1 (IST)': 'Europe/Dublin',
+  'GMT+1 (WEST)': 'Europe/Lisbon',
+  'GMT+1 (CET)': 'Europe/Paris',
+  'GMT+1 (WAT)': 'Africa/Lagos',
+  'GMT+2 (CEST)': 'Europe/Berlin',
+  'GMT+2 (SAST)': 'Africa/Johannesburg',
+  'GMT+2 (CAT)': 'Africa/Johannesburg',
+  'GMT+3 (EEST)': 'Europe/Athens',
+  'GMT+3 (AST)': 'Asia/Riyadh',
+  'GMT+3 (TRT)': 'Europe/Istanbul',
+  'GMT+3 (EAT)': 'Africa/Nairobi',
+  'GMT+4 (GST)': 'Asia/Dubai',
+  'GMT+4 (AZT)': 'Asia/Baku',
+  'GMT+4 (MUT)': 'Indian/Mauritius',
+  'GMT+5 (PKT)': 'Asia/Karachi',
+  'GMT+5 (UZT)': 'Asia/Tashkent',
+  'GMT+5:30 (IST)': 'Asia/Kolkata',
+  'GMT+6 (BST)': 'Asia/Dhaka',
+  'GMT+7 (WIB)': 'Asia/Jakarta',
+  'GMT+7 (ICT)': 'Asia/Bangkok',
+  'GMT+8 (SGT)': 'Asia/Singapore',
+  'GMT+8 (MYT)': 'Asia/Kuala_Lumpur',
+  'GMT+8 (HKT)': 'Asia/Hong_Kong',
+  'GMT+8 (BNT)': 'Asia/Brunei',
+  'GMT+8 (PHT)': 'Asia/Manila',
+  'GMT+8 (CST)': 'Asia/Shanghai',
+  'GMT+9 (JST)': 'Asia/Tokyo',
+  'GMT+9 (KST)': 'Asia/Seoul',
+  'GMT+10 (AEST)': 'Australia/Sydney',
+  'GMT+12 (NZST)': 'Pacific/Auckland',
+};
+
+// A few fixed labels are ambiguous without the country: 'GMT-4 (EDT)' is
+// Eastern for both the US and Canada. The country-specific map wins over
+// LEGACY_TZ_MAP; a label with no country signal at all (bare 'GMT+0',
+// the generic default for a custom 'Other' country) is NOT in the map —
+// it is preserved exactly as stored, because guessing London would turn
+// a fixed UTC offset into a daylight-saving zone and move summer classes.
+const LEGACY_TZ_BY_COUNTRY = {
+  'Canada': { 'GMT-4 (EDT)': 'America/Toronto' },
+  'Ghana': { 'GMT+0 (GMT)': 'Africa/Accra' },
+  'Australia': { 'GMT+10 (AEST)': 'Australia/Sydney' },
+};
+
+function migrateLegacyTimezone(value, country) {
+  const v = (value || '').trim();
+  if (!v) return '';
+  // Already a real IANA zone (the schedule engine's own validity check) —
+  // keep it exactly as stored.
+  if (v.indexOf('/') !== -1 && getIanaOffsetHours(v) !== null) return v;
+  const countryKey = (country || '').trim();
+  const byCountry = LEGACY_TZ_BY_COUNTRY[countryKey]
+    || LEGACY_TZ_BY_COUNTRY[COUNTRY_CODE_ALIASES[countryKey] || ''];
+  if (byCountry && byCountry[v]) return byCountry[v];
+  if (LEGACY_TZ_MAP[v]) return LEGACY_TZ_MAP[v];
+  return v; // unknown value — the caller preserves it as-is, never drops it
+}
+
+function populateTimezoneOptions(selectEl, country, currentValue) {
+  if (!selectEl) return '';
+  const zones = getTimezonesForCountry(country);
+  const migrated = migrateLegacyTimezone(currentValue, country);
+  if (!zones || zones.length === 0) {
+    // No country chosen yet, or a custom 'Other' country: keep whatever
+    // value is already there, otherwise offer a placeholder.
+    if (migrated) {
+      selectEl.innerHTML = '<option value="' + migrated + '">' + migrated + ' (previous value)</option>';
+      selectEl.value = migrated;
+      return migrated;
+    }
+    selectEl.innerHTML = '<option value="" disabled selected>Select a country first</option>';
+    selectEl.value = '';
+    return '';
+  }
+  const values = zones.map(z => z.value);
+  const inList = Boolean(migrated) && values.indexOf(migrated) !== -1;
+  const selected = inList ? migrated : (migrated || values[0]);
+  let html = zones.map(z => '<option value="' + z.value + '"' + (z.value === selected ? ' selected' : '') + '>' + z.label + '</option>').join('');
+  if (migrated && !inList) {
+    html += '<option value="' + migrated + '" selected>' + migrated + ' (previous value)</option>';
+  }
+  selectEl.innerHTML = html;
+  selectEl.value = selected;
+  return selected;
+}
+
+function populateAllTimezoneOptions(selectEl, currentValue) {
+  if (!selectEl) return '';
+  // No stored value (first open): default to the academy HQ zone, PKT.
+  const migrated = migrateLegacyTimezone(currentValue, '') || 'Asia/Karachi';
+  let html = '';
+  const seen = {};
+  let found = false;
+  WORLD_COUNTRIES.forEach(c => {
+    if (c.code === 'Other') return;
+    const zones = COUNTRY_TIMEZONES[c.code];
+    if (!zones || zones.length === 0) return;
+    html += '<optgroup label="' + c.name + '">';
+    zones.forEach(z => {
+      if (seen[z.value]) return;
+      seen[z.value] = true;
+      if (z.value === migrated) found = true;
+      html += '<option value="' + z.value + '"' + (z.value === migrated ? ' selected' : '') + '>' + z.label + '</option>';
+    });
+    html += '</optgroup>';
+  });
+  if (!found) {
+    html += '<option value="' + migrated + '" selected>' + migrated + ' (previous value)</option>';
+  }
+  selectEl.innerHTML = html;
+  selectEl.value = migrated;
+  return migrated;
+}
+
 function populateCountryOptions(selectEl, selectedVal, placeholder = 'Select Country') {
   if (!selectEl) return;
   const groups = {};
@@ -5910,13 +6197,11 @@ function handleEditCountryChange(country) {
     if (customInput) customInput.classList.add('hidden');
   }
 
-  const newTz = COUNTRY_TIMEZONE_MAP[country] || 'GMT+0';
+  // Repopulate the timezone dropdown for the new country. The current
+  // zone is kept when it is still valid for that country; otherwise the
+  // country's first zone is selected.
   const tzInput = document.getElementById('edit-schedule-timezone');
-  if (tzInput && country !== 'Other') {
-    if (!tzInput.value || !tzInput.value.trim()) {
-      tzInput.value = newTz;
-    }
-  }
+  const newTz = tzInput ? populateTimezoneOptions(tzInput, country, tzInput.value) : (COUNTRY_TIMEZONE_MAP[country] || 'GMT+0');
 
   const tzDiffBadge = document.getElementById('edit-schedule-tz-diff');
   if (tzDiffBadge) tzDiffBadge.textContent = getTimezoneDiffLabel(tzInput ? tzInput.value : newTz);
@@ -7247,11 +7532,12 @@ function openEditStudentModal(studentId) {
     }
   }
 
-  // Populate Timezone input
+  // Populate the Timezone dropdown for the student's country. A stored
+  // legacy label (e.g. 'GMT-5 (CST)') is upgraded to its IANA zone.
   const tzInput = document.getElementById('edit-schedule-timezone');
   const currentTz = student.timezone || COUNTRY_TIMEZONE_MAP[student.country] || 'GMT+1 (BST)';
   if (tzInput) {
-    tzInput.value = currentTz;
+    populateTimezoneOptions(tzInput, student.country, currentTz);
   }
 
   const tzDiffBadge = document.getElementById('edit-schedule-tz-diff');
@@ -7777,7 +8063,7 @@ function openAddStudentModal() {
     countrySelect.value = '';
   }
   const tzInput = document.getElementById('add-student-timezone');
-  if (tzInput) tzInput.value = '';
+  if (tzInput) populateTimezoneOptions(tzInput, '', '');
 
   const addressInput = document.getElementById('add-student-address');
   if (addressInput) addressInput.value = '';
@@ -7882,11 +8168,11 @@ function handleStudentCountryChange(country) {
   if (!country) {
     return;
   }
-  // Bug 5 fix: Do not auto-overwrite if timezone was already entered by user
-  if (!tzInput.value || !tzInput.value.trim()) {
-    const newTz = COUNTRY_TIMEZONE_MAP[country] || 'GMT+0';
-    tzInput.value = newTz;
-  }
+  // Repopulate the timezone dropdown for the chosen country. The current
+  // zone is kept when it is still valid for the new country (so changing
+  // the country does not wipe a zone the admin already picked); otherwise
+  // the country's first zone is selected.
+  populateTimezoneOptions(tzInput, country, tzInput.value);
 }
 
 function autoFillTimezone(country) {
@@ -18926,9 +19212,9 @@ function openSettingsModal() {
         const el = document.getElementById('setting-academy-name');
         if (el) el.value = AppState.settings.academyName;
       }
-      if (AppState.settings.timezone) {
+      {
         const el = document.getElementById('setting-academy-timezone');
-        if (el) el.value = AppState.settings.timezone;
+        if (el) populateAllTimezoneOptions(el, AppState.settings.timezone || '');
       }
       if (AppState.settings.dueDay) {
         const el = document.getElementById('setting-fee-due-day');
@@ -18974,7 +19260,7 @@ window.renderSettingsCurrencySummary = renderSettingsCurrencySummary;
 function saveAcademySettings() {
   const academyName = document.getElementById('setting-academy-name')?.value?.trim() || 'Quranic Skills Academy';
   const whatsappNumber = document.getElementById('setting-academy-whatsapp')?.value?.trim() || '';
-  const timezone = document.getElementById('setting-academy-timezone')?.value || 'GMT+5 (PKT)';
+  const timezone = document.getElementById('setting-academy-timezone')?.value || 'Asia/Karachi';
   const supportEmail = document.getElementById('setting-academy-email')?.value?.trim() || '';
   const dueDay = document.getElementById('setting-fee-due-day')?.value || '5';
   const contactLock = document.getElementById('setting-toggle-pii')?.checked ?? true;

@@ -2885,7 +2885,9 @@ function computeFamilyPoolCredits(individualPaid, familyKeys) {
  * Reconciles each student's 12-month billing records with actual ledger payments.
  * A month is ONLY marked as 'paid' or 'partial' if a verified payment transaction exists in PAYMENT_LEDGER.
  * Months prior to student enrollment are marked 'not_enrolled' with 0 balance due.
- * Unpaid past/current enrolled months are marked 'defaulter' with balance due; future months remain 'upcoming'.
+ * Unpaid past enrolled months — and the current month once the Monthly Due Day
+ * (Settings §2, default 5th) arrives — are marked 'defaulter' with balance due;
+ * the current month before the due day and future months remain 'upcoming'.
  * Allocation rule: a recorded payment is never credited for more than was
  * actually received. Individual payments are matched by exact student id;
  * family payments are one pool spread across the children in list order and
@@ -2893,6 +2895,32 @@ function computeFamilyPoolCredits(individualPaid, familyKeys) {
  * is already paid stays due for their share until the family pays the
  * difference.
  */
+// Monthly Due Day (Settings §2 "Monthly Due Day", default 5th): a month's
+// fee is not due until the due day of that month. Before it, the current
+// month is 'upcoming' — no Overdue badge, no red dot, nothing in the Due
+// totals. Past months are always due; future months never are. A due day
+// past the end of the month (e.g. 31st in February) clamps to the last day
+// of the month, so the fee still becomes due.
+function getMonthlyDueDay() {
+  const raw = AppState && AppState.settings ? AppState.settings.dueDay : null;
+  const n = Number(raw);
+  return (!isNaN(n) && n >= 1 && n <= 31) ? Math.floor(n) : 5;
+}
+
+function isCurrentMonthDue() {
+  const today = (_systemCurrentDate instanceof Date ? _systemCurrentDate : new Date()).getDate();
+  const daysInMonth = new Date(CURRENT_YEAR, CURRENT_MONTH_INDEX + 1, 0).getDate();
+  return today >= Math.min(getMonthlyDueDay(), daysInMonth);
+}
+
+// Is this month's fee due yet? Past months are always due, future months
+// never are; the current month becomes due on the Monthly Due Day.
+function isMonthDue(monthIndex) {
+  if (monthIndex < CURRENT_MONTH_INDEX) return true;
+  if (monthIndex > CURRENT_MONTH_INDEX) return false;
+  return isCurrentMonthDue();
+}
+
 function reconcileStudentsWithPaymentLedger() {
   if (!AppState || !Array.isArray(AppState.students)) return;
 
@@ -2940,10 +2968,10 @@ function reconcileStudentsWithPaymentLedger() {
     if (!Array.isArray(student.months) || student.months.length !== 12) {
       student.months = MONTHS_LIST.map((m, idx) => ({
         month: m,
-        status: idx < enrollMonth ? 'not_enrolled' : (idx > CURRENT_MONTH_INDEX ? 'upcoming' : 'defaulter'),
+        status: idx < enrollMonth ? 'not_enrolled' : (isMonthDue(idx) ? 'defaulter' : 'upcoming'),
         feeDue: idx < enrollMonth ? 0 : (Number(student.monthlyFee) || 50),
         amountPaid: 0,
-        remainingDue: idx < enrollMonth ? 0 : (Number(student.monthlyFee) || 50)
+        remainingDue: idx < enrollMonth ? 0 : (idx === CURRENT_MONTH_INDEX && !isCurrentMonthDue() ? 0 : (Number(student.monthlyFee) || 50))
       }));
     }
 
@@ -2981,18 +3009,25 @@ function reconcileStudentsWithPaymentLedger() {
         m.paymentDate = matchedPayDoc ? matchedPayDoc.date : '2026-11-24';
         m.paymentMethod = matchedPayDoc ? matchedPayDoc.method : 'Online Card (Stripe)';
       } else if (totalPaidForMonth > 0) {
-        m.status = 'partial';
+        // A part-payment on the current month before the due day is not
+        // due yet either: the month stays 'upcoming' (the paid amount is
+        // kept on the record) and the remainder becomes due on the due day.
+        const notYetDue = idx === CURRENT_MONTH_INDEX && !isCurrentMonthDue();
+        m.status = notYetDue ? 'upcoming' : 'partial';
         m.feeDue = monthlyFee;
         m.amountPaid = totalPaidForMonth;
-        m.remainingDue = Math.max(0, monthlyFee - totalPaidForMonth);
+        m.remainingDue = notYetDue ? 0 : Math.max(0, monthlyFee - totalPaidForMonth);
         m.receiptNo = matchedPayDoc ? matchedPayDoc.id : null;
         m.paymentDate = matchedPayDoc ? matchedPayDoc.date : '2026-11-24';
         m.paymentMethod = matchedPayDoc ? matchedPayDoc.method : 'Online Card (Stripe)';
       } else {
-        m.status = idx > CURRENT_MONTH_INDEX ? 'upcoming' : 'defaulter';
+        // The current month before the Monthly Due Day is not due yet —
+        // no Overdue badge, no red dot, nothing in the Due totals.
+        const notYetDue = idx === CURRENT_MONTH_INDEX && !isCurrentMonthDue();
+        m.status = (idx > CURRENT_MONTH_INDEX || notYetDue) ? 'upcoming' : 'defaulter';
         m.feeDue = monthlyFee;
         m.amountPaid = 0;
-        m.remainingDue = monthlyFee;
+        m.remainingDue = notYetDue ? 0 : monthlyFee;
         m.receiptNo = null;
         m.paymentDate = null;
         m.paymentMethod = null;
@@ -8606,13 +8641,16 @@ async function handleSaveNewStudent() {
   const classSchedule = getSchedulePillSummary({ weeklySchedule: defaultWeeklySchedule, timezone });
 
   const currentEnrollMonth = CURRENT_MONTH_INDEX;
-  const months = MONTHS_LIST.map((m, idx) => ({
-    month: m,
-    status: idx < currentEnrollMonth ? 'not_enrolled' : (idx > CURRENT_MONTH_INDEX ? 'upcoming' : 'defaulter'),
-    feeDue: idx < currentEnrollMonth ? 0 : monthlyFee,
-    amountPaid: 0,
-    remainingDue: idx < currentEnrollMonth ? 0 : monthlyFee
-  }));
+  const months = MONTHS_LIST.map((m, idx) => {
+    const notYetDue = idx === CURRENT_MONTH_INDEX && !isCurrentMonthDue();
+    return {
+      month: m,
+      status: idx < currentEnrollMonth ? 'not_enrolled' : ((idx > CURRENT_MONTH_INDEX || notYetDue) ? 'upcoming' : 'defaulter'),
+      feeDue: idx < currentEnrollMonth ? 0 : monthlyFee,
+      amountPaid: 0,
+      remainingDue: idx < currentEnrollMonth ? 0 : (notYetDue ? 0 : monthlyFee)
+    };
+  });
 
   const customAvatar = document.getElementById('add-student-avatar')?.value?.trim();
   const avatar = customAvatar || getAvatarUrl(fullName);
@@ -9515,13 +9553,16 @@ function approveTrialToStudent(trialId) {
     currencyCode: 'USD',
     monthlyFee: 50,
     enrollmentDate: new Date().toISOString().split('T')[0],
-    months: MONTHS_LIST.map((m, idx) => ({
-      month: m,
-      status: idx > CURRENT_MONTH_INDEX ? 'upcoming' : 'defaulter',
-      feeDue: 50,
-      amountPaid: 0,
-      remainingDue: 50
-    })),
+    months: MONTHS_LIST.map((m, idx) => {
+      const notYetDue = idx === CURRENT_MONTH_INDEX && !isCurrentMonthDue();
+      return {
+        month: m,
+        status: (idx > CURRENT_MONTH_INDEX || notYetDue) ? 'upcoming' : 'defaulter',
+        feeDue: 50,
+        amountPaid: 0,
+        remainingDue: notYetDue ? 0 : 50
+      };
+    }),
     lastSabaq: {
       date: new Date().toISOString().split('T')[0],
       type: 'Trial Evaluated',

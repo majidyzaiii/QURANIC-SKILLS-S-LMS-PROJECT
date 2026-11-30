@@ -3741,18 +3741,31 @@ function handleRouteHash() {
       'student-portal', 'student-ledger', 'student-receipts', 'library'
     ];
     if (validNavs.includes(raw)) {
+      let targetRole = 'admin';
       if (['manager-radar', 'manager-trials', 'manager-substitute', 'manager-students'].includes(raw)) {
-        AppState.currentRole = 'manager';
+        targetRole = 'manager';
       } else if (['teacher-schedule', 'teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave'].includes(raw)) {
-        AppState.currentRole = 'teacher';
+        targetRole = 'teacher';
       } else if (['student-portal', 'student-ledger', 'student-receipts'].includes(raw)) {
-        AppState.currentRole = 'student';
-      } else {
-        AppState.currentRole = 'admin';
+        targetRole = 'student';
+      } else if (raw === 'library') {
+        // Library is shared by all four portals — keep the current role.
+        targetRole = AppState.currentRole;
       }
+      // A signed-in teacher can only live in the Teacher Portal (same guard
+      // as switchRole): never let a back/forward step drop them into Admin.
+      if (AppState.authRole === 'teacher' && targetRole !== 'teacher') {
+        // Restore the URL to the tab actually on screen; no new history entry.
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, '', '#' + AppState.activeNav);
+        }
+        return;
+      }
+      AppState.currentRole = targetRole;
       AppState.activeNav = raw;
       updateRolePillUI();
       renderApp();
+      window.scrollTo({ top: 0, behavior: 'instant' });
     } else if (raw) {
       AppState.activeNav = '404';
       const container = document.getElementById('main-dynamic-content');
@@ -3760,6 +3773,7 @@ function handleRouteHash() {
         container.innerHTML = renderNotFoundView(raw);
         renderNavLinks();
       }
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
   }
 }
@@ -10023,10 +10037,26 @@ function renderNavLinks() {
   }
 }
 
+// Every tab switch writes the URL hash, so each switch is a browser
+// history entry: the phone's Back button steps back through tabs instead
+// of leaving the LMS. The hashchange listener renders the tab.
 function setNavTab(tabId) {
+  const currentHash = (window.location.hash || '').replace('#/', '').replace('#', '').trim();
+  if (currentHash === tabId) {
+    // Already on this tab (e.g. tapped the active pill): no duplicate
+    // history entry, just re-render in place.
+    AppState.activeNav = tabId;
+    renderApp();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return;
+  }
+  // Render now (same as before) so callers that open a modal right after
+  // navigating keep their exact behaviour; the hashchange listener then
+  // re-renders the same tab idempotently.
   AppState.activeNav = tabId;
   renderApp();
   window.scrollTo({ top: 0, behavior: 'instant' });
+  window.location.hash = tabId;
 }
 
 function handleKpiCardClick(type) {

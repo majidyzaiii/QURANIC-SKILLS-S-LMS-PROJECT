@@ -904,13 +904,9 @@ html, body {
     pointer-events: auto !important;
   }
 
-  /* Position toasts cleanly above mobile bottom navigation bar */
+  /* Toast pill sits top-centre, clear of the header and bottom nav */
   #toast-container {
-    top: 76px !important;
-    bottom: auto !important;
-    right: 16px !important;
-    left: 16px !important;
-    align-items: center !important;
+    top: 76px;
   }
 }
 
@@ -921,10 +917,20 @@ html, body {
   pointer-events: none !important;
 }
 
-/* Toast container default desktop placement */
+/* Toast container — Muse-style approval pill, top-centre */
 #toast-container {
+  position: fixed;
   top: 88px;
-  right: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100vw - 32px);
 }
 
 

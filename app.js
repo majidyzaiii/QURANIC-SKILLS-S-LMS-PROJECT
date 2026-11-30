@@ -20304,48 +20304,45 @@ function showToastNotification(message, type = 'success') {
   if (!toastContainer) {
     toastContainer = document.createElement('div');
     toastContainer.id = 'toast-container';
-    toastContainer.className = 'fixed bottom-20 sm:bottom-6 right-4 sm:right-6 z-[9999] flex flex-col gap-2.5 pointer-events-none';
     document.body.appendChild(toastContainer);
   }
 
-  const toast = document.createElement('div');
-  toast.className = 'pointer-events-auto bg-white border border-[#E8E6DF] text-[#141F1E] shadow-lg rounded-xl px-4 py-3 flex items-start gap-3 transition-all duration-300 transform translate-y-8 opacity-0 max-w-sm sm:max-w-md';
-  
-  // Muse-style official notification: a plain line icon, no coloured
-  // circle chip, no mint, no blue. Success = teal check; anything else
-  // (every current non-success use is an error) = red alert.
-  const icon = type === 'success'
-    ? `<svg class="w-4 h-4 shrink-0 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`
-    : `<svg class="w-4 h-4 shrink-0 text-[#B91C1C]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>`;
+  // Muse-style approval pill: one line, circled icon, no header, no X.
+  // Call sites still prefix some messages with a check mark (a leftover
+  // from when the toast had no icon) — strip it so the pill never shows
+  // two checks. Written as a unicode escape so the source carries no
+  // literal check character.
+  const text = String(message == null ? '' : message).replace(/^\u2713\s*/, '');
 
-  toast.innerHTML = `
-    <div class="flex items-start gap-2.5 flex-1 min-w-0">
-      <span class="mt-0.5 shrink-0">${icon}</span>
-      <span class="min-w-0">
-        <span class="block text-xs font-bold text-[#141F1E] leading-tight">Quranic Skills</span>
-        <span class="block text-xs text-[#334E4B] leading-relaxed mt-0.5">${message}</span>
-      </span>
-    </div>
-    <button onclick="this.parentElement.remove()" class="text-[#7A8684] hover:text-[#141F1E] ml-1 cursor-pointer flex items-center justify-center shrink-0" aria-label="Dismiss"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
-  `;
+  const toast = document.createElement('div');
+  toast.className = 'pointer-events-auto bg-white border border-[#E8E6DF] text-[#141F1E] shadow-lg rounded-full pl-3 pr-5 py-2.5 flex items-center gap-2.5 transition-all duration-300 transform translate-y-2 opacity-0 max-w-full';
+
+  // Circled icon like the Muse approval toast: light grey circle + dark
+  // check on success; light red circle + red mark on error.
+  const icon = type === 'success'
+    ? `<span class="w-6 h-6 rounded-full bg-[#EDEBE6] flex items-center justify-center shrink-0"><svg class="w-3.5 h-3.5 text-[#141F1E]" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg></span>`
+    : `<span class="w-6 h-6 rounded-full bg-[#FDECEC] flex items-center justify-center shrink-0"><svg class="w-3.5 h-3.5 text-[#DC2626]" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v5m0 3.5h.01"/></svg></span>`;
+
+  toast.innerHTML = `${icon}<span class="text-sm font-medium text-[#141F1E] truncate min-w-0">${text}</span>`;
 
   toastContainer.appendChild(toast);
 
   // Trigger smooth entrance animation
   requestAnimationFrame(() => {
-    toast.classList.remove('translate-y-8', 'opacity-0');
+    toast.classList.remove('translate-y-2', 'opacity-0');
     toast.classList.add('translate-y-0', 'opacity-100');
   });
 
   // Auto dismiss after 3.5 seconds
   setTimeout(() => {
     toast.classList.remove('translate-y-0', 'opacity-100');
-    toast.classList.add('translate-y-8', 'opacity-0');
+    toast.classList.add('translate-y-2', 'opacity-0');
     setTimeout(() => {
       if (toast.parentElement) toast.remove();
     }, 300);
   }, 3500);
 }
+
 const showToast = showToastNotification;
 
 // ==========================================

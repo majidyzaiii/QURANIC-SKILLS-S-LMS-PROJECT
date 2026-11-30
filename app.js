@@ -3672,7 +3672,7 @@ function renderCommandPaletteResults(query) {
     { label: 'Admin Dashboard', category: 'Navigation', icon: 'dashboard', action: () => { switchRole('admin'); setNavTab('dashboard'); } },
     { label: '12-Month Fee Ledger', category: 'Navigation', icon: 'fee', action: () => { switchRole('admin'); setNavTab('fee-matrix'); } },
     { label: 'Student Directory', category: 'Navigation', icon: 'user', action: () => { switchRole('admin'); setNavTab('students'); } },
-    { label: 'Teacher Payroll', category: 'Navigation', icon: 'teacher', action: () => { switchRole('admin'); setNavTab('teachers'); } },
+    { label: 'Staff Payroll', category: 'Navigation', icon: 'teacher', action: () => { switchRole('admin'); setNavTab('teachers'); } },
     { label: 'Trials & Notices', category: 'Navigation', icon: 'notice', action: () => { switchRole('admin'); setNavTab('trials-notices'); } },
     { label: 'Library', category: 'Navigation', icon: 'book', action: () => { switchRole('admin'); setNavTab('library'); } },
     { label: 'Manager Radar & Live Sessions', category: 'Navigation', icon: 'radar', action: () => { switchRole('manager'); setNavTab('manager-radar'); } },
@@ -11015,7 +11015,7 @@ function renderNavLinks() {
       { id: 'dashboard', label: 'Dashboard', shortLabel: 'Dashboard', icon: 'M3 3h7v7H3V3zm11 0h7v7h-7V3zm0 11h7v7h-7v-7zM3 14h7v7H3v-7z' },
       { id: 'fee-matrix', label: '12-Month Fee Ledger', shortLabel: 'Fees', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
       { id: 'students', label: 'Student Directory', shortLabel: 'Students', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
-      { id: 'teachers', label: 'Teacher Payroll', shortLabel: 'Payroll', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
+      { id: 'teachers', label: 'Staff Payroll', shortLabel: 'Payroll', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
       { id: 'trials-notices', label: 'Trials & Notices', shortLabel: 'Trials', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
@@ -17599,10 +17599,6 @@ function renderAdminTeacherPayrollView() {
           <button onclick="openAddTeacherModal()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-xs font-bold hover:bg-[#14534B] transition-all shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
             <span>+ Add Teacher</span>
-          </button>
-          <button onclick="openAddManagerModal()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-xs font-bold hover:bg-[#14534B] transition-all shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
-            <span>+ Add Manager</span>
           </button>
         </div>
       </div>

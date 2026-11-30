@@ -4142,6 +4142,38 @@ function getTimezoneDiffLabel(studentTzStr) {
   return `PKT is ${Math.abs(diff)}h behind`;
 }
 
+// One student-local time -> PKT text + how many days the conversion shifts
+// (New York 6:00 PM -> 04:00 AM next day: { text: '04:00 AM', dayShift: 1 }).
+// The shift is what puts a class on its TRUE PKT day: a Sunday class at
+// 6:00 PM in New York happens on Monday in Pakistan.
+function convertSingleTimeToPkt(tStr, diffHours) {
+  const clean = String(tStr || '').trim();
+  const match = clean.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!match) return { text: clean, dayShift: 0 };
+  let hour = parseInt(match[1], 10);
+  const minute = match[2];
+  const ampm = (match[3] || '').toUpperCase();
+  if (ampm === 'PM' && hour < 12) hour += 12;
+  if (ampm === 'AM' && hour === 12) hour = 0;
+
+  let totalMinutes = hour * 60 + parseInt(minute, 10) + diffHours * 60;
+  let dayShift = 0;
+  while (totalMinutes >= 24 * 60) {
+    totalMinutes -= 24 * 60;
+    dayShift += 1;
+  }
+  while (totalMinutes < 0) {
+    totalMinutes += 24 * 60;
+    dayShift -= 1;
+  }
+
+  const newHour24 = Math.floor(totalMinutes / 60);
+  const newMinute = String(totalMinutes % 60).padStart(2, '0');
+  const newAmpm = newHour24 >= 12 ? 'PM' : 'AM';
+  const newHour12 = newHour24 % 12 === 0 ? 12 : newHour24 % 12;
+  return { text: `${String(newHour12).padStart(2, '0')}:${newMinute} ${newAmpm}`, dayShift };
+}
+
 function convertStudentTimeToPkt(timeStr, studentTzStr) {
   if (!timeStr || !timeStr.trim()) return '';
   const studentOffset = parseTimezoneOffset(studentTzStr);
@@ -4149,32 +4181,9 @@ function convertStudentTimeToPkt(timeStr, studentTzStr) {
   const diffHours = teacherOffset - studentOffset;
 
   function convertSingleTime(tStr) {
-    const clean = tStr.trim();
-    const match = clean.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
-    if (!match) return clean;
-    let hour = parseInt(match[1], 10);
-    const minute = match[2];
-    const ampm = (match[3] || '').toUpperCase();
-    if (ampm === 'PM' && hour < 12) hour += 12;
-    if (ampm === 'AM' && hour === 12) hour = 0;
-
-    let totalMinutes = hour * 60 + parseInt(minute, 10) + diffHours * 60;
-    let dayShift = 0;
-    while (totalMinutes >= 24 * 60) {
-      totalMinutes -= 24 * 60;
-      dayShift += 1;
-    }
-    while (totalMinutes < 0) {
-      totalMinutes += 24 * 60;
-      dayShift -= 1;
-    }
-
-    const newHour24 = Math.floor(totalMinutes / 60);
-    const newMinute = String(totalMinutes % 60).padStart(2, '0');
-    const newAmpm = newHour24 >= 12 ? 'PM' : 'AM';
-    const newHour12 = newHour24 % 12 === 0 ? 12 : newHour24 % 12;
-    const shiftText = dayShift > 0 ? ` (+${dayShift}d)` : dayShift < 0 ? ` (${dayShift}d)` : '';
-    return `${String(newHour12).padStart(2, '0')}:${newMinute} ${newAmpm}${shiftText}`;
+    const converted = convertSingleTimeToPkt(tStr, diffHours);
+    const shiftText = converted.dayShift > 0 ? ` (+${converted.dayShift}d)` : converted.dayShift < 0 ? ` (${converted.dayShift}d)` : '';
+    return `${converted.text}${shiftText}`;
   }
 
   if (timeStr.includes('-')) {
@@ -4184,6 +4193,24 @@ function convertStudentTimeToPkt(timeStr, studentTzStr) {
     return `${startPkt} - ${endPkt} PKT`;
   }
   return `${convertSingleTime(timeStr)} PKT`;
+}
+
+// How many days a class shifts when its student-local START time is read
+// in PKT (the class day is the start's day; a range ending past midnight
+// still belongs to the day it started).
+function getStudentTimePktDayShift(timeStr, studentTzStr) {
+  if (!timeStr || !String(timeStr).trim()) return 0;
+  const start = String(timeStr).includes('-') ? String(timeStr).split('-')[0].trim() : String(timeStr).trim();
+  const diffHours = 5 - parseTimezoneOffset(studentTzStr);
+  return convertSingleTimeToPkt(start, diffHours).dayShift;
+}
+
+// Shift a weekday label ('Sun'..'Sat') by N days, wrapping the week.
+function shiftWeekdayLabel(label, shift) {
+  const labels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const idx = labels.indexOf(label);
+  if (idx < 0) return label;
+  return labels[((idx + shift) % 7 + 7) % 7];
 }
 
 function calculateEndTimeString(startTime, duration = '45m') {
@@ -4207,15 +4234,37 @@ function calculateEndTimeString(startTime, duration = '45m') {
   return `${String(newH12).padStart(2, '0')}:${String(newM).padStart(2, '0')} ${newAmpm}`;
 }
 
+// One day's schedule, normalized to a uniform shape: the first class is
+// the day's main time, any further classes on the same day live in
+// extraSlots. Old records (no extraSlots) normalize to an empty list, so
+// every existing student keeps working unchanged.
+function normalizeDaySlots(rawDay) {
+  if (!rawDay || typeof rawDay !== 'object') return { active: false, time: '', extraSlots: [] };
+  const extras = Array.isArray(rawDay.extraSlots) ? rawDay.extraSlots : [];
+  return {
+    active: !!rawDay.active,
+    time: rawDay.time || '',
+    duration: rawDay.duration || '45m',
+    extraSlots: extras
+      .map(x => {
+        if (!x) return null;
+        if (typeof x === 'string') return { time: x, duration: '45m' };
+        if (typeof x === 'object' && x.time) return { time: x.time, duration: x.duration || '45m' };
+        return null;
+      })
+      .filter(Boolean)
+  };
+}
+
 function getStudentWeeklySchedule(student) {
   const fallback = {
-    mon: { active: true, time: '10:00 AM - 10:45 AM' },
-    tue: { active: false, time: '' },
-    wed: { active: true, time: '10:00 AM - 10:45 AM' },
-    thu: { active: false, time: '' },
-    fri: { active: true, time: '10:00 AM - 10:45 AM' },
-    sat: { active: false, time: '' },
-    sun: { active: false, time: '' }
+    mon: { active: true, time: '10:00 AM - 10:45 AM', extraSlots: [] },
+    tue: { active: false, time: '', extraSlots: [] },
+    wed: { active: true, time: '10:00 AM - 10:45 AM', extraSlots: [] },
+    thu: { active: false, time: '', extraSlots: [] },
+    fri: { active: true, time: '10:00 AM - 10:45 AM', extraSlots: [] },
+    sat: { active: false, time: '', extraSlots: [] },
+    sun: { active: false, time: '', extraSlots: [] }
   };
 
   if (!student || !student.weeklySchedule) {
@@ -4225,13 +4274,13 @@ function getStudentWeeklySchedule(student) {
   // If array format: [ { day: 'Mon', time: '11:00 AM', duration: '45m' } ]
   if (Array.isArray(student.weeklySchedule)) {
     const obj = {
-      mon: { active: false, time: '' },
-      tue: { active: false, time: '' },
-      wed: { active: false, time: '' },
-      thu: { active: false, time: '' },
-      fri: { active: false, time: '' },
-      sat: { active: false, time: '' },
-      sun: { active: false, time: '' }
+      mon: { active: false, time: '', extraSlots: [] },
+      tue: { active: false, time: '', extraSlots: [] },
+      wed: { active: false, time: '', extraSlots: [] },
+      thu: { active: false, time: '', extraSlots: [] },
+      fri: { active: false, time: '', extraSlots: [] },
+      sat: { active: false, time: '', extraSlots: [] },
+      sun: { active: false, time: '', extraSlots: [] }
     };
     student.weeklySchedule.forEach(slot => {
       if (!slot || !slot.day) return;
@@ -4241,7 +4290,13 @@ function getStudentWeeklySchedule(student) {
         if (timeStr && !timeStr.includes('-')) {
           timeStr = `${timeStr} - ${calculateEndTimeString(timeStr, slot.duration || '45m')}`;
         }
-        obj[key] = { active: true, time: timeStr, duration: slot.duration || '45m' };
+        // A day can now hold more than one class: the first slot is the
+        // day's main time, further slots for the same day become extras.
+        if (!obj[key].active) {
+          obj[key] = { active: true, time: timeStr, duration: slot.duration || '45m', extraSlots: [] };
+        } else if (timeStr) {
+          obj[key].extraSlots.push({ time: timeStr, duration: slot.duration || '45m' });
+        }
       }
     });
     return obj;
@@ -4257,10 +4312,10 @@ function getStudentWeeklySchedule(student) {
     const raw = student.weeklySchedule;
     const fullToShort = { monday: 'mon', tuesday: 'tue', wednesday: 'wed', thursday: 'thu', friday: 'fri', saturday: 'sat', sunday: 'sun' };
     const norm = {};
-    WEEK_DAYS.forEach(k => { norm[k] = { active: false, time: '' }; });
+    WEEK_DAYS.forEach(k => { norm[k] = { active: false, time: '', extraSlots: [] }; });
     Object.keys(raw).forEach(k => {
       const short = fullToShort[String(k).toLowerCase()] || String(k).toLowerCase().slice(0, 3);
-      if (norm[short] !== undefined && raw[k]) norm[short] = raw[k];
+      if (norm[short] !== undefined && raw[k]) norm[short] = normalizeDaySlots(raw[k]);
     });
     return norm;
   }
@@ -4280,8 +4335,10 @@ function getStudentScheduleSlots(student) {
       }
       const pktRaw = convertStudentTimeToPkt(timeRange, student.timezone || 'GMT-5 (CST)');
       const pktStart = pktRaw.includes('-') ? pktRaw.split('-')[0].trim() + ' PKT' : (pktRaw || 'PKT');
+      const shift = getStudentTimePktDayShift(timeRange, student.timezone || 'GMT-5 (CST)');
       return {
         day: slot.day,
+        pktDay: shiftWeekdayLabel(String(slot.day || '').slice(0, 3), shift),
         time: slot.time,
         duration: slot.duration || '45m',
         timeRange: timeRange,
@@ -4295,26 +4352,40 @@ function getStudentScheduleSlots(student) {
   const dayLabels = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
   const slots = [];
   days.forEach(d => {
-    if (sched[d] && sched[d].active && sched[d].time) {
-      const timeRange = sched[d].time;
+    if (!sched[d] || !sched[d].active) return;
+    // A day can hold more than one class: the main time plus extras.
+    const daySlots = [{ time: sched[d].time, duration: sched[d].duration || '45m', isExtra: false }]
+      .concat((sched[d].extraSlots || []).map(x => ({ time: x.time, duration: x.duration || '45m', isExtra: true })));
+    daySlots.forEach(ds => {
+      if (!ds.time) return;
+      const timeRange = ds.time;
       const startTime = timeRange.includes('-') ? timeRange.split('-')[0].trim() : timeRange;
       const pktRaw = convertStudentTimeToPkt(timeRange, student.timezone || 'GMT-5 (CST)');
       const pktStart = pktRaw.includes('-') ? pktRaw.split('-')[0].trim() + ' PKT' : (pktRaw || 'PKT');
+      // pktDay is the TRUE Pakistan day: the student day shifted by the
+      // timezone conversion. A New York Sunday 6:00 PM class is a Monday
+      // 04:00 AM class in Pakistan, so it belongs on Monday's timeline.
+      const shift = getStudentTimePktDayShift(timeRange, student.timezone || 'GMT-5 (CST)');
       slots.push({
         day: dayLabels[d],
+        pktDay: shiftWeekdayLabel(dayLabels[d], shift),
         time: startTime,
-        duration: sched[d].duration || '45m',
+        duration: ds.duration,
         timeRange: timeRange,
-        pktTime: pktStart
+        pktTime: pktStart,
+        isExtra: ds.isExtra
       });
-    }
+    });
   });
   return slots;
 }
 
 // ---------- Teacher schedule (real classes from real student data) ----------
 // The academy runs on Pakistan time: "today" is the weekday in PKT, and a
-// class belongs to today when its stored day matches today's PKT weekday.
+// class belongs to today when its TRUE PKT day (slot.pktDay — the student
+// day shifted by the timezone conversion) is today. A New York Sunday
+// 6:00 PM class happens on Monday in Pakistan, so it is a Monday class
+// for the teacher, shown with its student day beside the PKT time.
 // Times are stored per student (their local time) and shown both as stored
 // and converted to PKT via getStudentScheduleSlots().
 const PKT_DAY_SHORT = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -4370,7 +4441,7 @@ function getTeacherTodayClasses(teacher) {
   students.forEach(s => {
     if (!hasExplicitSchedule(s)) return;
     getStudentScheduleSlots(s).forEach(slot => {
-      if (slot.day === dayLabel) classes.push({ student: s, slot });
+      if ((slot.pktDay || slot.day) === dayLabel) classes.push({ student: s, slot });
     });
   });
   classes.sort((a, b) => parsePktTimeToMinutes(a.slot.pktTime) - parsePktTimeToMinutes(b.slot.pktTime));
@@ -4385,7 +4456,8 @@ function getTeacherWeekClasses(teacher) {
   students.forEach(s => {
     if (!hasExplicitSchedule(s)) return;
     getStudentScheduleSlots(s).forEach(slot => {
-      if (week[slot.day]) week[slot.day].push({ student: s, slot });
+      const pktDay = slot.pktDay || slot.day;
+      if (week[pktDay]) week[pktDay].push({ student: s, slot });
     });
   });
   Object.keys(week).forEach(d => week[d].sort((a, b) => parsePktTimeToMinutes(a.slot.pktTime) - parsePktTimeToMinutes(b.slot.pktTime)));
@@ -4595,7 +4667,7 @@ function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
           <div class="flex-1 min-w-0 text-[11px] font-bold text-[#141F1E] truncate">${display.displayName} • ${pktLabel}</div>
           <span class="w-2 h-2 rounded-full shrink-0 ${dot}"></span>
         </div>
-        <div class="text-[10px] text-[#7A8684] truncate mt-1">${s.course || 'Quran Class'} • ${slot.duration || '45m'} • ${format24hTo12h(slot.time)} student time</div>
+        <div class="text-[10px] text-[#7A8684] truncate mt-1">${s.course || 'Quran Class'} • ${slot.duration || '45m'} • ${slot.day ? slot.day + ' ' : ''}${format24hTo12h(slot.time)} student time</div>
         <div class="flex items-center justify-between gap-1 mt-1.5">
           <span class="text-[10px] font-bold ${statusColor}">${status}</span>
           ${action ? `<span class="w-5 h-5 rounded-full bg-[#0E4D45] text-white inline-flex items-center justify-center shrink-0">${action.icon}</span>` : '<span></span>'}
@@ -4684,7 +4756,7 @@ function renderTeacherScheduleTimeline(teacher) {
             <div class="flex-1 min-w-0">
               <div class="text-xs font-bold text-[#141F1E] truncate">${display.displayName}</div>
               <div class="text-[11px] text-[#7A8684] mt-0.5">${s.course || 'Quran Class'} • ${slot.duration || '45m'}</div>
-              <div class="text-[11px] text-[#7A8684]">${format24hTo12h(slot.time)} student time</div>
+              <div class="text-[11px] text-[#7A8684]">${slot.day ? slot.day + ' ' : ''}${format24hTo12h(slot.time)} student time</div>
             </div>
             <div class="shrink-0 flex flex-col items-end gap-1.5">
               ${pill}
@@ -5169,56 +5241,70 @@ function renderManagerLeaveRequests() {
 function getSchedulePillSummary(student) {
   const sched = getStudentWeeklySchedule(student);
   const activeDays = WEEK_DAYS.filter(d => sched[d] && sched[d].active);
-  const count = activeDays.length;
-  if (count === 0) return 'No Active Days';
+  if (activeDays.length === 0) return 'No Active Days';
 
-  const firstTime = sched[activeDays[0]].time;
-  const sameTime = activeDays.every(d => sched[d].time === firstTime);
+  // All class times on all active days, extras included.
+  const allTimes = [];
+  activeDays.forEach(d => {
+    allTimes.push(sched[d].time);
+    (sched[d].extraSlots || []).forEach(x => allTimes.push(x.time));
+  });
+  const slotCount = allTimes.filter(Boolean).length;
+  const firstTime = allTimes[0];
+  const sameTime = allTimes.every(t => t === firstTime);
   const dayNamesShort = activeDays.map(d => WEEK_DAY_LABELS[d].short).join(', ');
 
-  if (sameTime && count >= 2) {
+  if (sameTime && slotCount >= 2) {
     return `${dayNamesShort} • ${firstTime}`;
   }
-  return `${count} Days/wk (Variable Times)`;
+  // One class per day keeps the old wording; extra classes count as classes.
+  if (slotCount === activeDays.length) return `${activeDays.length} Days/wk (Variable Times)`;
+  return `${slotCount} classes/wk (Variable Times)`;
+}
+
+// Minutes for one class slot from its time range ('10:00 AM - 10:45 AM'
+// -> 45); a bare time counts as one 45-minute class.
+function minutesForTimeRange(timeStr) {
+  if (!timeStr || !timeStr.includes('-')) return 45;
+  const parts = timeStr.split('-');
+  const p1 = parts[0].trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  const p2 = parts[1].trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (p1 && p2) {
+    let h1 = parseInt(p1[1], 10);
+    if ((p1[3] || '').toUpperCase() === 'PM' && h1 < 12) h1 += 12;
+    if ((p1[3] || '').toUpperCase() === 'AM' && h1 === 12) h1 = 0;
+    let m1 = h1 * 60 + parseInt(p1[2], 10);
+
+    let h2 = parseInt(p2[1], 10);
+    if ((p2[3] || '').toUpperCase() === 'PM' && h2 < 12) h2 += 12;
+    if ((p2[3] || '').toUpperCase() === 'AM' && h2 === 12) h2 = 0;
+    let m2 = h2 * 60 + parseInt(p2[2], 10);
+    if (m2 > m1) return m2 - m1;
+    return 45;
+  }
+  return 45;
 }
 
 function calculateWeeklyMetrics(weeklySchedule) {
   let activeCount = 0;
+  let slotCount = 0;
   let totalMinutes = 0;
   WEEK_DAYS.forEach(d => {
-    if (weeklySchedule && weeklySchedule[d] && weeklySchedule[d].active) {
+    const day = weeklySchedule && weeklySchedule[d];
+    if (day && day.active) {
       activeCount++;
-      const timeStr = weeklySchedule[d].time || '';
-      if (timeStr.includes('-')) {
-        const parts = timeStr.split('-');
-        const p1 = parts[0].trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
-        const p2 = parts[1].trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
-        if (p1 && p2) {
-          let h1 = parseInt(p1[1], 10);
-          if ((p1[3] || '').toUpperCase() === 'PM' && h1 < 12) h1 += 12;
-          if ((p1[3] || '').toUpperCase() === 'AM' && h1 === 12) h1 = 0;
-          let m1 = h1 * 60 + parseInt(p1[2], 10);
-
-          let h2 = parseInt(p2[1], 10);
-          if ((p2[3] || '').toUpperCase() === 'PM' && h2 < 12) h2 += 12;
-          if ((p2[3] || '').toUpperCase() === 'AM' && h2 === 12) h2 = 0;
-          let m2 = h2 * 60 + parseInt(p2[2], 10);
-          if (m2 > m1) {
-            totalMinutes += (m2 - m1);
-          } else {
-            totalMinutes += 45;
-          }
-        } else {
-          totalMinutes += 45;
-        }
-      } else {
-        totalMinutes += 45;
-      }
+      // Every class on the day counts: the main time plus any extra slots.
+      const slotTimes = [day.time || ''].concat((day.extraSlots || []).map(x => (x && x.time) || ''));
+      slotTimes.forEach(timeStr => {
+        if (!timeStr) return;
+        slotCount++;
+        totalMinutes += minutesForTimeRange(timeStr);
+      });
     }
   });
 
   const hours = (totalMinutes / 60).toFixed(1);
-  return { activeCount, totalMinutes, hours };
+  return { activeCount, slotCount, totalMinutes, hours };
 }
 
 // ==========================================
@@ -5253,40 +5339,73 @@ function renderWeeklyMatrixEditor(containerId, scheduleData, studentTz) {
         const day = (scheduleData && scheduleData[dayKey]) || { active: false, time: '' };
         const label = WEEK_DAY_LABELS[dayKey];
         const defaultTime = day.time || '10:00 AM - 10:45 AM';
+        const extras = (day.extraSlots || []).filter(x => x && x.time);
 
         return `
-          <div id="${containerId}-row-${dayKey}" class="py-2 flex items-center justify-between gap-3">
+          <div id="${containerId}-row-${dayKey}" class="py-2 flex items-start justify-between gap-3">
             <!-- Day Checkbox & Name -->
-            <div class="flex items-center gap-2.5 w-36 shrink-0">
+            <div class="flex items-center gap-2.5 w-36 shrink-0 pt-1.5">
               <input type="checkbox" id="${containerId}-chk-${dayKey}" ${day.active ? 'checked' : ''} onchange="toggleMatrixDay('${containerId}', '${dayKey}', '${tz}')" class="w-4 h-4 rounded text-[#0E4D45] focus:ring-[#0E4D45] cursor-pointer accent-[#0E4D45]">
               <label for="${containerId}-chk-${dayKey}" class="font-semibold text-xs ${day.active ? 'text-[#141F1E]' : 'text-[#94A3B8]'} cursor-pointer select-none">
                 ${label.full}
               </label>
             </div>
 
-            <!-- Single Clean Time Input on Right with Local-Time Hint / Off Day State -->
-            <div class="flex-1 flex items-center justify-end gap-2">
-              <div id="${containerId}-time-wrap-${dayKey}" class="relative w-full max-w-[280px] flex items-center ${!day.active ? 'hidden' : ''}">
-                <input 
-                  type="text" 
-                  id="${containerId}-time-${dayKey}" 
-                  value="${day.active ? defaultTime : ''}" 
-                  placeholder="10:00 AM - 10:45 AM" 
-                  ${!day.active ? 'disabled' : ''} 
-                  class="w-full bg-white border border-[#E8E6DF] rounded-xl pl-3 pr-14 py-1.5 text-xs text-[#141F1E] font-medium outline-none transition-all focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]"
-                >
-                <span class="absolute right-2 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-[#F8F6F1] border border-[#ECEAE4] text-[#0E4D45] pointer-events-none select-none">
-                  Local
-                </span>
+            <!-- Time Inputs on Right: one per class, with Local-Time Hint / Off Day State -->
+            <div class="flex-1 flex flex-col items-end gap-1.5">
+              <div class="flex items-center justify-end gap-2 w-full">
+                <div id="${containerId}-time-wrap-${dayKey}" class="relative w-full max-w-[280px] flex items-center ${!day.active ? 'hidden' : ''}">
+                  <input
+                    type="text"
+                    id="${containerId}-time-${dayKey}"
+                    value="${day.active ? defaultTime : ''}"
+                    placeholder="10:00 AM - 10:45 AM"
+                    ${!day.active ? 'disabled' : ''}
+                    class="w-full bg-white border border-[#E8E6DF] rounded-xl pl-3 pr-14 py-1.5 text-xs text-[#141F1E] font-medium outline-none transition-all focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]"
+                  >
+                  <span class="absolute right-2 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-[#F8F6F1] border border-[#ECEAE4] text-[#0E4D45] pointer-events-none select-none">
+                    Local
+                  </span>
+                </div>
+                <span id="${containerId}-off-${dayKey}" class="text-xs text-[#94A3B8] font-medium pr-2 ${day.active ? 'hidden' : ''}">Off Day</span>
+                <span id="${containerId}-pkt-${dayKey}" class="hidden"></span>
               </div>
-              <span id="${containerId}-off-${dayKey}" class="text-xs text-[#94A3B8] font-medium pr-2 ${day.active ? 'hidden' : ''}">Off Day</span>
-              <span id="${containerId}-pkt-${dayKey}" class="hidden"></span>
+              <!-- Extra classes on this day (a day can hold more than one) -->
+              <div id="${containerId}-extras-${dayKey}" class="w-full max-w-[280px] flex flex-col gap-1.5 ${!day.active ? 'hidden' : ''}">
+                ${extras.map(x => `
+                  <div class="relative flex items-center gap-1.5" data-extra-row="${dayKey}">
+                    <input type="text" data-extra-day="${dayKey}" value="${x.time}" placeholder="10:00 AM - 10:45 AM" class="w-full bg-white border border-[#E8E6DF] rounded-xl pl-3 pr-14 py-1.5 text-xs text-[#141F1E] font-medium outline-none transition-all focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]">
+                    <span class="absolute right-8 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-[#F8F6F1] border border-[#ECEAE4] text-[#0E4D45] pointer-events-none select-none">Local</span>
+                    <button type="button" onclick="removeMatrixExtraSlot(this)" title="Remove this class" class="w-6 h-6 shrink-0 rounded-full text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] text-sm leading-none cursor-pointer">&times;</button>
+                  </div>`).join('')}
+              </div>
+              <button type="button" id="${containerId}-add-${dayKey}" onclick="addMatrixExtraSlot('${containerId}', '${dayKey}')" class="${!day.active ? 'hidden' : ''} text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer pr-1">+ Add class</button>
             </div>
           </div>
         `;
       }).join('')}
     </div>
   `;
+}
+
+// Add another class on the same day (a student can take two classes in
+// one day — e.g. two different PKT times that fall on one Pakistan day).
+function addMatrixExtraSlot(containerId, dayKey) {
+  const wrap = document.getElementById(`${containerId}-extras-${dayKey}`);
+  if (!wrap) return;
+  wrap.classList.remove('hidden');
+  wrap.insertAdjacentHTML('beforeend', `
+    <div class="relative flex items-center gap-1.5" data-extra-row="${dayKey}">
+      <input type="text" data-extra-day="${dayKey}" value="10:00 AM - 10:45 AM" placeholder="10:00 AM - 10:45 AM" class="w-full bg-white border border-[#E8E6DF] rounded-xl pl-3 pr-14 py-1.5 text-xs text-[#141F1E] font-medium outline-none transition-all focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]">
+      <span class="absolute right-8 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-[#F8F6F1] border border-[#ECEAE4] text-[#0E4D45] pointer-events-none select-none">Local</span>
+      <button type="button" onclick="removeMatrixExtraSlot(this)" title="Remove this class" class="w-6 h-6 shrink-0 rounded-full text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] text-sm leading-none cursor-pointer">&times;</button>
+    </div>`);
+}
+
+// Remove one extra class row from a day (the day's main class stays).
+function removeMatrixExtraSlot(btn) {
+  const row = btn && btn.closest ? btn.closest('[data-extra-row]') : (btn && btn.parentElement);
+  if (row && row.remove) row.remove();
 }
 
 function toggleMatrixDay(containerId, dayKey, tz) {
@@ -5301,6 +5420,8 @@ function toggleMatrixDay(containerId, dayKey, tz) {
   input.disabled = !isActive;
 
   const label = row.querySelector('label');
+  const extrasWrap = document.getElementById(`${containerId}-extras-${dayKey}`);
+  const addBtn = document.getElementById(`${containerId}-add-${dayKey}`);
 
   if (isActive) {
     if (!input.value.trim()) {
@@ -5308,6 +5429,8 @@ function toggleMatrixDay(containerId, dayKey, tz) {
     }
     input.classList.remove('hidden');
     if (wrap) wrap.classList.remove('hidden');
+    if (extrasWrap) extrasWrap.classList.remove('hidden');
+    if (addBtn) addBtn.classList.remove('hidden');
     if (offSpan) offSpan.classList.add('hidden');
     row.classList.remove('bg-[#F9FAFB]', 'border-[#F1F3F5]');
     row.classList.add('bg-white', 'border-[#E5E7EB]');
@@ -5318,6 +5441,8 @@ function toggleMatrixDay(containerId, dayKey, tz) {
   } else {
     input.classList.add('hidden');
     if (wrap) wrap.classList.add('hidden');
+    if (extrasWrap) extrasWrap.classList.add('hidden');
+    if (addBtn) addBtn.classList.add('hidden');
     if (offSpan) offSpan.classList.remove('hidden');
     row.classList.remove('bg-white', 'border-[#E5E7EB]');
     row.classList.add('bg-[#F9FAFB]', 'border-[#F1F3F5]');
@@ -5380,7 +5505,18 @@ function getMatrixScheduleData(containerId) {
     const input = document.getElementById(`${containerId}-time-${dayKey}`);
     const active = !!(chk && chk.checked);
     const time = active && input ? input.value.trim() : '';
-    result[dayKey] = { active, time };
+    result[dayKey] = { active, time, extraSlots: [] };
+  });
+  // Extra classes, collected from the dynamically added rows. A day that
+  // is Off drops its extras (they are hidden with the day).
+  const container = document.getElementById(containerId);
+  const extraInputs = container && container.querySelectorAll ? container.querySelectorAll('input[data-extra-day]') : [];
+  extraInputs.forEach(inp => {
+    const dk = inp.getAttribute ? inp.getAttribute('data-extra-day') : (inp.dataset && inp.dataset.extraDay);
+    const v = (inp.value || '').trim();
+    if (dk && result[dk] && result[dk].active && v) {
+      result[dk].extraSlots.push({ time: v });
+    }
   });
   return result;
 }
@@ -5500,10 +5636,13 @@ function openViewWeeklyScheduleModal(studentId) {
         </thead>
         <tbody class="divide-y divide-[#ECEAE4] text-xs">
           ${WEEK_DAYS.map(dayKey => {
-            const day = sched[dayKey] || { active: false, time: '' };
+            const day = sched[dayKey] || { active: false, time: '', extraSlots: [] };
             const isToday = dayKey === todayKey;
             const label = WEEK_DAY_LABELS[dayKey];
-            const pktTime = day.active ? convertStudentTimeToPkt(day.time, student.timezone) : '—';
+            // Every class on the day: the main time plus any extra slots.
+            const daySlots = day.active
+              ? [{ time: day.time }].concat((day.extraSlots || []).map(x => ({ time: x.time || '' }))).filter(s => s.time)
+              : [];
 
             return `
               <tr class="${isToday ? 'bg-[#E8EFEE]/60 font-semibold' : 'hover:bg-[#F8F6F1]/50'} transition-colors">
@@ -5524,23 +5663,21 @@ function openViewWeeklyScheduleModal(studentId) {
                   `}
                 </td>
                 <td class="py-3 px-3 font-medium text-[#141F1E]" data-label="Student Time">
-                  ${day.active ? `
-                    <div class="inline-flex items-center gap-1.5 font-bold text-[#141F1E]">
-                      <svg class="w-3.5 h-3.5 text-[#0E4D45]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                      <span>${day.time}</span>
-                    </div>
-                  ` : `<span class="text-[#94A3B8]">—</span>`}
+                  ${daySlots.length ? daySlots.map(s => `
+                    <div class="flex items-center gap-1.5 font-bold text-[#141F1E]">
+                      <svg class="w-3.5 h-3.5 text-[#0E4D45] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                      <span>${s.time}</span>
+                    </div>`).join('') : `<span class="text-[#94A3B8]">—</span>`}
                 </td>
                 <td class="py-3 px-3" data-label="Pakistan Time">
-                  ${day.active ? `
-                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#E8EFEE] text-[#0E4D45] font-semibold text-[11px] border border-[#E8E6DF] whitespace-nowrap">
+                  ${daySlots.length ? daySlots.map(s => `
+                    <div><span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#E8EFEE] text-[#0E4D45] font-semibold text-[11px] border border-[#E8E6DF] whitespace-nowrap">
                       <span class="text-[10px] text-[#7A8684]">PKT</span>
-                      <span>${pktTime}</span>
-                    </span>
-                  ` : `<span class="text-[#94A3B8]">—</span>`}
+                      <span>${convertStudentTimeToPkt(s.time, student.timezone)}</span>
+                    </span></div>`).join('') : `<span class="text-[#94A3B8]">—</span>`}
                 </td>
                 <td class="py-3 px-4 text-right font-medium text-[#7A8684]" data-label="Duration">
-                  ${day.active ? '45 mins' : '—'}
+                  ${daySlots.length ? daySlots.map(() => `<div>45 mins</div>`).join('') : '—'}
                 </td>
               </tr>
             `;
@@ -5553,7 +5690,7 @@ function openViewWeeklyScheduleModal(studentId) {
     <div class="grid grid-cols-1 sm:grid-cols-${isTeacherView ? '2' : '3'} gap-3">
       <div class="py-2 flex items-center justify-between">
         <span class="text-xs text-[#7A8684] font-medium">Weekly Classes</span>
-        <span class="text-sm font-bold text-[#0E4D45]">${metrics.activeCount} Days / week</span>
+        <span class="text-sm font-bold text-[#0E4D45]">${metrics.activeCount} Days / week${metrics.slotCount > metrics.activeCount ? ` • ${metrics.slotCount} classes` : ''}</span>
       </div>
       <div class="py-2 flex items-center justify-between">
         <span class="text-xs text-[#7A8684] font-medium">Weekly Contact Time</span>
@@ -5614,6 +5751,11 @@ function copyWeeklyScheduleToClipboard() {
     if (day && day.active) {
       const pkt = convertStudentTimeToPkt(day.time, student.timezone);
       text += `• ${label}: ${day.time} ${student.timezone.split(' ')[0]} ⇄ PKT: ${pkt}\n`;
+      (day.extraSlots || []).forEach((x, i) => {
+        if (!x || !x.time) return;
+        const pktX = convertStudentTimeToPkt(x.time, student.timezone);
+        text += `• ${label} (class ${i + 2}): ${x.time} ${student.timezone.split(' ')[0]} ⇄ PKT: ${pktX}\n`;
+      });
     } else {
       text += `• ${label}: Off Day\n`;
     }
@@ -11089,45 +11231,51 @@ async function generateTodayLiveClasses() {
 
   students.forEach(student => {
     if (!student || !student.id) return;
-    const alreadyExists = AppState.liveClasses.some(c => c.studentId === student.id && c.date === targetDate);
-    if (alreadyExists) return;
 
     const schedule = typeof getStudentWeeklySchedule === 'function' ? getStudentWeeklySchedule(student) : (student.weeklySchedule || null);
     const daySlot = schedule && schedule[dayKey];
 
     if (daySlot && daySlot.active) {
-      let timeStr = daySlot.time || '10:00 AM';
-      let durationStr = daySlot.duration || '45m';
+      // Every class on the day: the main time plus any extra slots.
+      const daySlots = [{ time: daySlot.time || '10:00 AM', duration: daySlot.duration || '45m' }]
+        .concat((daySlot.extraSlots || []).map(x => ({ time: (x && x.time) || '10:00 AM', duration: (x && x.duration) || '45m' })));
+      daySlots.forEach(slot => {
+        const timeStr = slot.time;
+        const durationStr = slot.duration;
+        // One entry per class: the same student can have two classes today.
+        const alreadyExists = AppState.liveClasses.some(c => c.studentId === student.id && c.date === targetDate && c.scheduledTime === timeStr);
+        if (alreadyExists) return;
 
-      let status = 'Still to go';
-      const studentFullName = (student.firstName + ' ' + (student.lastName || '')).trim() || student.name || student.id;
-      const log = (AppState.attendanceLogs || []).find(l => (l.studentId === student.id || l.studentName === studentFullName) && l.date === targetDate);
-      if (log) {
-        if (log.status === 'Present') status = 'Taken';
-        else if (log.status === 'Absent') status = 'Absent';
-        else if (log.status === 'Leave') status = 'Leave';
-      }
+        let status = 'Still to go';
+        const studentFullName = (student.firstName + ' ' + (student.lastName || '')).trim() || student.name || student.id;
+        const log = (AppState.attendanceLogs || []).find(l => (l.studentId === student.id || l.studentName === studentFullName) && l.date === targetDate);
+        if (log) {
+          if (log.status === 'Present') status = 'Taken';
+          else if (log.status === 'Absent') status = 'Absent';
+          else if (log.status === 'Leave') status = 'Leave';
+        }
 
-      const newCls = {
-        id: 'LC-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
-        studentId: student.id,
-        studentName: studentFullName,
-        studentAvatar: student.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(student.firstName || 'Student')}&background=0E4D45&color=fff`,
-        teacherId: student.teacherId || '',
-        teacherName: student.assignedTeacher || student.teacherName || 'Assigned Teacher',
-        country: student.country || 'Global',
-        studentTimezone: student.timezone || 'GMT-5 (EST)',
-        teacherTimezone: 'GMT+5 (PKT)',
-        date: targetDate,
-        scheduledTime: timeStr,
-        duration: durationStr,
-        type: student.academicStatus === 'Trial' ? 'Trial' : 'Regular',
-        status: status,
-        createdAt: new Date().toISOString()
-      };
+        const newCls = {
+          id: 'LC-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
+          studentId: student.id,
+          studentName: studentFullName,
+          studentAvatar: student.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(student.firstName || 'Student')}&background=0E4D45&color=fff`,
+          teacherId: student.teacherId || '',
+          teacherName: student.assignedTeacher || student.teacherName || 'Assigned Teacher',
+          country: student.country || 'Global',
+          studentTimezone: student.timezone || 'GMT-5 (EST)',
+          teacherTimezone: 'GMT+5 (PKT)',
+          date: targetDate,
+          scheduledTime: timeStr,
+          duration: durationStr,
+          type: student.academicStatus === 'Trial' ? 'Trial' : 'Regular',
+          status: status,
+          createdAt: new Date().toISOString()
+        };
 
-      AppState.liveClasses.push(newCls);
-      addedCount++;
+        AppState.liveClasses.push(newCls);
+        addedCount++;
+      });
     }
   });
 
@@ -14151,6 +14299,8 @@ function renderStudentDirectoryRows(students) {
     const isDefaulter = (currentMonthObj && currentMonthObj.status === 'defaulter') || 
                         (Array.isArray(s.months) && s.months.some(m => m.status === 'defaulter'));
     const scheduleSlots = getStudentScheduleSlots(s);
+    const schedDayCount = new Set(scheduleSlots.map(x => x.day)).size;
+    const schedCountLabel = scheduleSlots.length === schedDayCount ? `${scheduleSlots.length} Days/wk` : `${scheduleSlots.length} classes/wk`;
     const isMenuOpen = AppState.activeStudentActionMenuId === s.id;
     const isSchedOpen = AppState.activeStudentSchedulePopoverId === s.id;
     const isContactOpen = AppState.activeStudentContactPopoverId === s.id;
@@ -14319,7 +14469,7 @@ function renderStudentDirectoryRows(students) {
               title="Click to view ${s.firstName}'s day-by-day timetable"
             >
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
-              <span>${scheduleSlots.length} Days/wk ▾</span>
+              <span>${schedCountLabel} ▾</span>
             </button>
 
             ${isSchedOpen ? `
@@ -14330,7 +14480,7 @@ function renderStudentDirectoryRows(students) {
                     <p class="text-[10px] text-[#7A8684] font-medium">${s.timezone}</p>
                   </div>
                   <span class="text-[10px] font-medium text-[#7A8684]">
-                    ${scheduleSlots.length} Days/wk
+                    ${schedCountLabel}
                   </span>
                 </div>
 

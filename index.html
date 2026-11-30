@@ -39,7 +39,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261201-manager">
+  <link rel="stylesheet" href="styles.css?v=20261201-manager-settings">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -2637,7 +2637,7 @@
           </div>
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Payroll Settings</h3>
-            <p class="text-xs text-[#7A8684] mt-0.5">Global salary rules for all teachers (PKR).</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Global salary rules for teachers and managers (PKR).</p>
           </div>
         </div>
         <button onclick="closePayrollSettingsModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -2665,6 +2665,29 @@
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Deduction (PKR)</label>
           <input type="number" id="payroll-setting-deduction" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-full h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
         </div>
+        </div>
+        <div class="pt-4 mt-2 border-t border-[#ECEAE4]">
+          <h4 class="text-xs font-bold text-[#141F1E]">Manager Salary</h4>
+          <p class="text-[11px] text-[#7A8684] mt-1 mb-3">Separate rules for managers. A manager's Basic covers their own work — every teaching unit is extra pay, there is no 9-unit threshold. Set Allowance to 0 if managers get no allowance.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Basic Salary (PKR)</label>
+              <input type="number" id="payroll-setting-manager-basic-salary" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-full h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Extra Per-Teaching-Unit Rate (PKR)</label>
+              <input type="number" id="payroll-setting-manager-extra-rate" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-full h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+              <p class="text-[11px] text-[#7A8684] mt-1">Every teaching unit is extra pay (30 min class = 1 unit).</p>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Allowance (PKR)</label>
+              <input type="number" id="payroll-setting-manager-allowance" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-full h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Deduction (PKR)</label>
+              <input type="number" id="payroll-setting-manager-deduction" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-full h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+            </div>
+          </div>
         </div>
         <p class="text-[11px] text-[#7A8684]">Saving recalculates all unpaid payroll figures. Months already marked Paid stay exactly as recorded.</p>
       </div>
@@ -3563,7 +3586,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261201-manager"></script>
+  <script src="app.js?v=20261201-manager-settings"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

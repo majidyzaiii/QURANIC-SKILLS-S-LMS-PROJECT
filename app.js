@@ -16155,16 +16155,36 @@ function computeTeacherPayroll(teacher, monthIndex) {
 }
 
 // Full payroll computation for one manager for the displayed month.
-// Same amounts as teachers (shared settings/payroll: Basic 25,000,
-// Extra 2,250/unit, Allowance 3,500, Deduction 2,000 — Majid 2026-12-01:
-// Bonus, Extra and Allowance stay as teachers have them), but a
-// different units rule: a teacher's Basic covers the first 9 teaching
-// units, while a manager's Basic pays for their own (manager) work — so
-// EVERY teaching unit is extra pay (what he teaches is extra units).
+// Separate amounts from settings/payroll (managerBasicSalary,
+// managerExtraRate, managerAllowance, managerDeduction — edited in the
+// Payroll Settings modal; a missing manager field falls back to the
+// teacher value, and Allowance 0 means no allowance). Units rule: a
+// teacher's Basic covers the first 9 teaching units, while a manager's
+// Basic pays for their own (manager) work — so EVERY teaching unit is
+// extra pay (what he teaches is extra units).
 // Paid months return their recorded snapshot (frozen history); Pending
 // months are computed live from the current settings + bonus.
+// Manager payroll settings — a SEPARATE set of amounts in settings/payroll
+// (managerBasicSalary, managerExtraRate, managerAllowance, managerDeduction),
+// edited in the Payroll Settings modal next to the teacher rules
+// (Majid 2026-12-01: separate manager settings, like the teacher settings).
+// A manager field that is missing falls back to the teacher value, so
+// nothing changes until the manager amounts are set. Allowance 0 in
+// settings = no allowance for managers.
+function getManagerPayrollSettings() {
+  const t = getPayrollSettings();
+  const s = AppState.payrollSettings || {};
+  const pick = (v, fallback) => (typeof v === 'number' && !isNaN(v) ? v : fallback);
+  return {
+    basicSalary: pick(s.managerBasicSalary, t.basicSalary),
+    extraRate: pick(s.managerExtraRate, t.extraRate),
+    allowance: pick(s.managerAllowance, t.allowance),
+    deduction: pick(s.managerDeduction, t.deduction)
+  };
+}
+
 function computeManagerPayroll(manager, monthIndex) {
-  const settings = getPayrollSettings();
+  const settings = getManagerPayrollSettings();
   const monthKey = getPayrollMonthKey(monthIndex);
   const activeStudents = getTeacherActiveStudents(manager);
   const units = activeStudents.reduce((sum, s) => sum + getStudentClassUnits(s), 0);
@@ -16309,6 +16329,11 @@ function openPayrollSettingsModal() {
   set('payroll-setting-extra-rate', s.extraRate);
   set('payroll-setting-allowance', s.allowance);
   set('payroll-setting-deduction', s.deduction);
+  const m = getManagerPayrollSettings();
+  set('payroll-setting-manager-basic-salary', m.basicSalary);
+  set('payroll-setting-manager-extra-rate', m.extraRate);
+  set('payroll-setting-manager-allowance', m.allowance);
+  set('payroll-setting-manager-deduction', m.deduction);
   modal.classList.add('active');
 }
 window.openPayrollSettingsModal = openPayrollSettingsModal;
@@ -16321,6 +16346,7 @@ window.closePayrollSettingsModal = closePayrollSettingsModal;
 
 async function handleSavePayrollSettings() {
   const current = getPayrollSettings();
+  const mgrCurrent = getManagerPayrollSettings();
   const read = (id, fallback, min) => {
     const raw = document.getElementById(id)?.value;
     if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
@@ -16332,7 +16358,11 @@ async function handleSavePayrollSettings() {
     basicUnits: read('payroll-setting-basic-units', current.basicUnits, 0),
     extraRate: read('payroll-setting-extra-rate', current.extraRate, 0),
     allowance: read('payroll-setting-allowance', current.allowance, 0),
-    deduction: read('payroll-setting-deduction', current.deduction, 0)
+    deduction: read('payroll-setting-deduction', current.deduction, 0),
+    managerBasicSalary: read('payroll-setting-manager-basic-salary', mgrCurrent.basicSalary, 0),
+    managerExtraRate: read('payroll-setting-manager-extra-rate', mgrCurrent.extraRate, 0),
+    managerAllowance: read('payroll-setting-manager-allowance', mgrCurrent.allowance, 0),
+    managerDeduction: read('payroll-setting-manager-deduction', mgrCurrent.deduction, 0)
   };
   const ok = await savePayrollSettingsToCloud(next);
   if (!ok) {
@@ -17911,6 +17941,9 @@ function renderAdminManagerPayrollSection() {
           <p class="text-xs text-[#7A8684] mt-1">Net payable salary in PKR — Basic covers manager duties; every teaching unit is extra pay.</p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="openPayrollSettingsModal()" class="px-4 py-2.5 rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] text-xs font-bold hover:bg-[#E8EFEE] transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer" title="Edit global payroll rules">
+            <span>Payroll Settings ⚙️</span>
+          </button>
           <button onclick="openAddManagerModal()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-xs font-bold hover:bg-[#14534B] transition-all shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
             <span>+ Add Manager</span>

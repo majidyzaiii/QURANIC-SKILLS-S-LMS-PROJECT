@@ -9978,21 +9978,31 @@ function renderNavLinks() {
     }).join('');
   }
 
-  // 3. Mobile Sticky Bottom Navigation App Bar (Up to 4 quick tabs + Hamburger "More")
+  // 3. Mobile floating pill nav (Wellness No. 4 style): up to 4 quick tabs,
+  // only the active tab shows a label (teal capsule), the rest are icons
+  // only; a detached teal "+" opens the command palette (quick actions).
   if (bottomNavContainer) {
     const bottomSlice = links.slice(0, 4);
-    bottomNavContainer.innerHTML = bottomSlice.map(link => {
-      const isActive = AppState.activeNav === link.id;
-      return `
-        <button type="button" onclick="setNavTab('${link.id}')" class="flex flex-col items-center justify-center flex-1 min-w-0 py-1 px-0.5 rounded-xl transition-all cursor-pointer ${isActive ? 'text-[#0E4D45] font-bold' : 'text-[#7A8684] hover:text-[#141F1E] font-medium'}">
-          <svg class="w-5 h-5 mb-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="${isActive ? '2' : '1.5'}" d="${link.icon}"></path></svg>
-          <span class="text-[10px] leading-tight truncate">${link.shortLabel || link.label.split(' ')[0]}</span>
-        </button>
-      `;
-    }).join('') + `
-      <button type="button" onclick="toggleMobileDrawer(event)" class="flex flex-col items-center justify-center flex-1 min-w-0 py-1 px-0.5 rounded-xl text-[#7A8684] hover:text-[#0E4D45] font-medium transition-all cursor-pointer" title="More Menu">
-        <svg class="w-5 h-5 mb-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 6h16M4 12h16m-7 6h7"></path></svg>
-        <span class="text-[10px] leading-tight truncate">More</span>
+    bottomNavContainer.innerHTML = `
+      <div class="mobile-bottom-pill flex items-center gap-0.5 rounded-full bg-[#F9F8F5] border border-[#E8E6DF] shadow-[0_8px_24px_rgba(20,31,30,0.12)] px-1.5 py-1.5">
+        ${bottomSlice.map(link => {
+          const isActive = AppState.activeNav === link.id;
+          const label = link.shortLabel || link.label.split(' ')[0];
+          if (isActive) {
+            return `
+          <button type="button" onclick="setNavTab('${link.id}')" aria-label="${link.label}" class="flex items-center gap-1.5 rounded-full bg-[#0E4D45] text-white px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-all cursor-pointer">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${link.icon}"></path></svg>
+            <span>${label}</span>
+          </button>`;
+          }
+          return `
+          <button type="button" onclick="setNavTab('${link.id}')" aria-label="${link.label}" title="${link.label}" class="flex items-center justify-center w-10 h-10 rounded-full text-[#7A8684] hover:text-[#0E4D45] transition-all cursor-pointer">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="${link.icon}"></path></svg>
+          </button>`;
+        }).join('')}
+      </div>
+      <button type="button" onclick="openCommandPalette()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0">
+        <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14M5 12h14"></path></svg>
       </button>
     `;
   }

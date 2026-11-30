@@ -754,6 +754,12 @@ html, body {
   }
 }
 
+/* Command palette: keyboard-selected row needs a visible background
+   (the old `.selected` class had no rule at all) */
+.command-palette-item.selected {
+  background-color: #F8F6F1;
+}
+
 /* ==========================================================================
    DESKTOP RESPONSIVE HIDING (min-width: 769px)
    Strictly hide mobile bottom navigation, mobile drawer, and backdrop on desktop

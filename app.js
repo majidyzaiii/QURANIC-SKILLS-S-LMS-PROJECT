@@ -269,6 +269,75 @@ async function createLoginForEditTeacher() {
 }
 window.createLoginForEditTeacher = createLoginForEditTeacher;
 
+// ----------------------------------------------------------
+// MANAGER LOGIN (Majid 2026-12-01) — mirrors the teacher login
+// flow exactly: Add Manager -> Save creates the Firestore record
+// AND the Firebase Auth account in one step (secondary
+// 'teacher-signup' app instance, so Majid stays signed in; random
+// 24-char password nobody sees or stores; verification email sent
+// automatically). The login is created ONLY when the cloud save
+// succeeds — otherwise the manager would wrongly be treated as
+// admin on their device. The manager sets their own password via
+// Forgot password, exactly like a teacher.
+// ----------------------------------------------------------
+async function createManagerLogin(email) {
+  const clean = String(email || '').trim();
+  if (!clean || !clean.includes('@')) return { status: 'failed', message: 'Please enter a valid email address.' };
+  return createTeacherLogin(clean);
+}
+window.createManagerLogin = createManagerLogin;
+
+// Edit Manager modal: does this email already have a login account?
+// fetchSignInMethodsForEmail returns ['password'] when an account exists.
+async function checkManagerLoginStatus(email) {
+  const statusEl = document.getElementById('edit-manager-login-status');
+  const btnEl = document.getElementById('edit-manager-login-btn');
+  const clean = String(email || '').trim();
+  if (!statusEl) return;
+  if (!clean || !clean.includes('@')) {
+    statusEl.textContent = 'Enter a valid email to check the login status.';
+    if (btnEl) btnEl.classList.add('hidden');
+    return;
+  }
+  const auth = getAuth();
+  if (!auth || typeof auth.fetchSignInMethodsForEmail !== 'function') {
+    statusEl.textContent = 'The login status could not be checked right now.';
+    if (btnEl) btnEl.classList.add('hidden');
+    return;
+  }
+  try {
+    const methods = await auth.fetchSignInMethodsForEmail(clean);
+    if (methods && methods.length > 0) {
+      statusEl.textContent = 'A login account exists — the manager can set their password via Forgot password.';
+      if (btnEl) btnEl.classList.add('hidden');
+    } else {
+      statusEl.textContent = 'No login account exists for this email yet.';
+      if (btnEl) btnEl.classList.remove('hidden');
+    }
+  } catch (e) {
+    statusEl.textContent = 'The login status could not be checked — please try again.';
+    if (btnEl) btnEl.classList.add('hidden');
+  }
+}
+window.checkManagerLoginStatus = checkManagerLoginStatus;
+
+async function createLoginForEditManager() {
+  const email = document.getElementById('edit-manager-email')?.value?.trim();
+  const btnEl = document.getElementById('edit-manager-login-btn');
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Creating...'; }
+  const result = await createManagerLogin(email);
+  if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
+  if (result.status === 'created') {
+    showToastNotification(`✓ Login account created — verification email sent to ${email}.`);
+  } else if (result.status === 'exists') {
+    showToastNotification('A login already exists for this email.');
+  } else {
+    showToastNotification(`Login account could not be created: ${result.message}`, 'error');
+  }
+  await checkManagerLoginStatus(email);
+}
+window.createLoginForEditManager = createLoginForEditManager;
+
 function isPortalUnlocked() {
   return AuthState.status === 'authenticated';
 }
@@ -1421,6 +1490,101 @@ async function dbDeleteTeacher(teacherId) {
   return true;
 }
 
+// Delete a manager doc from Firestore (verified) and unassign their
+// students locally + in the cloud. Mirrors dbDeleteTeacher exactly.
+async function dbDeleteManager(managerId) {
+  if (!managerId) return false;
+  const manager = (AppState.managers || []).find(m =>
+    m.id === managerId || String(m.id).trim().toLowerCase() === String(managerId).trim().toLowerCase()
+  );
+  const targetId = manager ? manager.id : managerId;
+  const managerName = manager ? manager.name : '';
+
+  // 1. If Firestore is active, delete manager doc and verify
+  if (db) {
+    try {
+      await db.collection('managers').doc(String(targetId)).delete();
+      const verifySnap = await db.collection('managers').doc(String(targetId)).get();
+      if (verifySnap.exists) {
+        throw new Error('Manager record could not be removed from cloud database.');
+      }
+      console.log(`[Firestore] Manager ${targetId} permanently deleted from Firestore`);
+
+      // Cascade Firestore updates:
+      // Set assigned students to "Unassigned" (do NOT delete students)
+      try {
+        const studentSnap = await db.collection('students').where('teacherId', '==', targetId).get();
+        const unassignPromises = [];
+        studentSnap.forEach(d => {
+          unassignPromises.push(d.ref.set({
+            teacherId: '',
+            teacherName: 'Unassigned',
+            assignedTeacher: 'Unassigned'
+          }, { merge: true }));
+        });
+        await Promise.all(unassignPromises);
+      } catch (stErr) {
+        console.warn('[Firestore] Error unassigning manager students:', stErr.message);
+      }
+
+      // Delete manager live classes
+      try {
+        const classSnap = await db.collection('live_classes').where('teacherId', '==', targetId).get();
+        const classDeletes = [];
+        classSnap.forEach(d => classDeletes.push(d.ref.delete()));
+        await Promise.all(classDeletes);
+      } catch (clsErr) {
+        console.warn('[Firestore] Error deleting manager live classes:', clsErr.message);
+      }
+    } catch (e) {
+      console.error(`[Firestore] Error deleting manager ${targetId}:`, e);
+      showToastNotification(`Error deleting manager from cloud database: ${e.message}. Record retained.`);
+      return false; // Do not remove from screen!
+    }
+  }
+
+  // 2. Cascade delete from Local State & localStorage:
+  AppState.managers = (AppState.managers || []).filter(m =>
+    m.id !== targetId && String(m.id).trim().toLowerCase() !== String(targetId).trim().toLowerCase()
+  );
+  saveCache('lms_managers', AppState.managers);
+  try { localStorage.setItem('lms_managers', JSON.stringify(AppState.managers)); } catch (e) {}
+
+  // Set assigned students to Unassigned in local state
+  (AppState.students || []).forEach(s => {
+    if (s.teacherId === targetId || String(s.teacherId).trim().toLowerCase() === String(targetId).trim().toLowerCase()) {
+      s.teacherId = '';
+      s.teacherName = 'Unassigned';
+      s.assignedTeacher = 'Unassigned';
+    }
+  });
+  saveCache('lms_students', AppState.students);
+  try { localStorage.setItem('lms_students', JSON.stringify(AppState.students)); } catch (e) {}
+
+  // Delete live classes for this manager
+  if (Array.isArray(AppState.liveClasses)) {
+    AppState.liveClasses = AppState.liveClasses.filter(c => c && c.teacherId !== targetId);
+    saveCache('lms_live_classes', AppState.liveClasses);
+    try { localStorage.setItem('lms_live_classes', JSON.stringify(AppState.liveClasses)); } catch (e) {}
+  }
+
+  // Remove manager notifications
+  if (Array.isArray(SYSTEM_NOTIFICATIONS)) {
+    const mNameLower = managerName.toLowerCase();
+    for (let i = SYSTEM_NOTIFICATIONS.length - 1; i >= 0; i--) {
+      const n = SYSTEM_NOTIFICATIONS[i];
+      if (n && n.desc && (n.desc.includes(targetId) || (mNameLower && n.desc.toLowerCase().includes(mNameLower)))) {
+        SYSTEM_NOTIFICATIONS.splice(i, 1);
+      }
+    }
+    saveCache('lms_notifications', SYSTEM_NOTIFICATIONS);
+    try { localStorage.setItem('lms_notifications', JSON.stringify(SYSTEM_NOTIFICATIONS)); } catch (e) {}
+  }
+
+  renderApp();
+  return true;
+}
+
 // Save teacher doc to Firestore.
 // Returns true when the cloud write succeeded, false when it failed or
 // Firestore is not available. A failed cloud write must NEVER be silent:
@@ -1448,6 +1612,34 @@ async function dbSaveTeacher(teacher) {
   } catch (e) {
     firestoreSyncError = e.message;
     console.warn(`[Firestore] Error saving teacher ${teacher.id}:`, e.message);
+    return false;
+  }
+}
+
+// Save manager doc to Firestore. Mirrors dbSaveTeacher exactly (same
+// contract: true only when the cloud write succeeded).
+async function dbSaveManager(manager) {
+  if (!manager || !manager.id) return false;
+  const idx = AppState.managers.findIndex(m => m.id === manager.id);
+  if (idx >= 0) {
+    AppState.managers[idx] = manager;
+  } else {
+    AppState.managers.push(manager);
+  }
+  saveCache('lms_managers', AppState.managers);
+
+  if (!db) {
+    firestoreSyncError = 'Firestore is not connected (database may not exist yet).';
+    console.warn(`[Firestore] Manager ${manager.id} saved locally only: ${firestoreSyncError}`);
+    return false;
+  }
+  try {
+    await db.collection('managers').doc(String(manager.id)).set(manager, { merge: true });
+    console.log(`[Firestore] Manager ${manager.id} synced to Firestore`);
+    return true;
+  } catch (e) {
+    firestoreSyncError = e.message;
+    console.warn(`[Firestore] Error saving manager ${manager.id}:`, e.message);
     return false;
   }
 }
@@ -1792,6 +1984,30 @@ function setupFirestoreRealtimeListeners() {
     }
   }, (err) => {
     console.warn('[Firestore] Teachers listener warning:', err.code, err.message);
+    handleListenerError(err);
+  }));
+
+  // 2b. MANAGERS COLLECTION REAL-TIME SYNC (Majid 2026-12-01: Add Manager).
+  // Mirrors the teachers listener: a manager record is the same shape
+  // (id, name, email, phone, meetingLink, avatar, payrollMonths).
+  firestoreUnsubscribers.push(db.collection('managers').onSnapshot((snapshot) => {
+    if (!snapshot.empty) {
+      const liveList = [];
+      snapshot.forEach(doc => {
+        const item = doc.data();
+        if (!item.id) item.id = doc.id;
+        liveList.push(item);
+      });
+      AppState.managers = liveList;
+      saveCache('lms_managers', liveList);
+      try { localStorage.setItem('lms_managers', JSON.stringify(liveList)); } catch (e) {}
+      renderApp();
+    } else {
+      // Empty cloud snapshot: NEVER wipe local data (see students listener).
+      console.warn('[Firestore] Managers cloud snapshot is empty; keeping local data.');
+    }
+  }, (err) => {
+    console.warn('[Firestore] Managers listener warning:', err.code, err.message);
     handleListenerError(err);
   }));
 
@@ -2830,6 +3046,7 @@ const AppState = {
   authRole: 'admin', // the signed-in account's real role: 'admin' or 'teacher' (set by resolveAuthRole; preview switching never changes it)
   currentTeacher: null, // the signed-in teacher's record (teacher sessions only)
   previewTeacherId: null, // admin preview: which teacher's portal the admin is viewing (admin sessions only)
+  previewManagerId: null, // admin preview: which manager's portal the admin is viewing (admin sessions only)
   activeNav: 'dashboard', // 'dashboard' | 'fee-matrix' | 'students' | 'teachers' | 'trials-notices' | 'library'
   selectedFilter: 'all', // 'all' | 'paid' | 'partial' | 'advance' | 'defaulter'
   groupByFamily: true,
@@ -2852,6 +3069,7 @@ const AppState = {
   leaveRequests: loadFromStorage('lms_leave_requests', []),
   students: loadFromStorage('lms_students', []),
   teachers: loadFromStorage('lms_teachers', []),
+  managers: loadFromStorage('lms_managers', []),
   liveClasses: loadFromStorage('lms_live_classes', []),
   liveClassSearch: '',
   liveClassDate: getTodayYMD(),
@@ -3469,6 +3687,7 @@ function renderCommandPaletteResults(query) {
     { label: 'Enroll New Student (+)', category: 'Quick Action', icon: 'user', action: () => openAddStudentModal() },
     { label: 'Add New Teacher / Faculty (+)', category: 'Quick Action', icon: 'teacher', action: () => openAddTeacherModal() },
     { label: 'Schedule Student Trial Candidate', category: 'Quick Action', icon: 'calendar', action: () => openAddTrialModal() },
+    { label: 'Add New Manager (+)', category: 'Quick Action', icon: 'teacher', action: () => openAddManagerModal() },
     { label: 'Post Academy Notice', category: 'Quick Action', icon: 'notice', action: () => openPublishNoticeModal() },
     { label: 'Lesson Logger', category: 'Quick Action', icon: 'log', action: () => openSabaqLoggerModal() },
     { label: 'Keyboard Shortcuts Cheatsheet', category: 'Quick Action', icon: 'shortcuts', action: () => openKeyboardShortcutsModal() }
@@ -3736,13 +3955,13 @@ function handleRouteHash() {
     const raw = window.location.hash.replace('#/', '').replace('#', '').trim();
     const validNavs = [
       'dashboard', 'fee-matrix', 'students', 'teachers', 'trials-notices',
-      'manager-radar', 'manager-trials', 'manager-substitute', 'manager-students',
+      'manager-radar', 'manager-trials', 'manager-substitute', 'manager-students', 'manager-salary',
       'teacher-schedule', 'teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave',
       'student-portal', 'student-ledger', 'student-receipts', 'library'
     ];
     if (validNavs.includes(raw)) {
       let targetRole = 'admin';
-      if (['manager-radar', 'manager-trials', 'manager-substitute', 'manager-students'].includes(raw)) {
+      if (['manager-radar', 'manager-trials', 'manager-substitute', 'manager-students', 'manager-salary'].includes(raw)) {
         targetRole = 'manager';
       } else if (['teacher-schedule', 'teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave'].includes(raw)) {
         targetRole = 'teacher';
@@ -3754,7 +3973,7 @@ function handleRouteHash() {
       }
       // A signed-in teacher can only live in the Teacher Portal (same guard
       // as switchRole): never let a back/forward step drop them into Admin.
-      if (AppState.authRole === 'teacher' && targetRole !== 'teacher') {
+      if ((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager')) {
         // Restore the URL to the tab actually on screen; no new history entry.
         if (window.history && window.history.replaceState) {
           window.history.replaceState(null, '', '#' + AppState.activeNav);
@@ -4892,6 +5111,80 @@ function renderTeacherSalaryTab(teacher) {
 
 // ---------- Teacher student-progress view ----------
 // Attendance statuses that count as "attended" (same set as analytics).
+// Read-only salary view for the signed-in manager: the exact numbers the
+// admin sees (computeManagerPayroll), no edit controls, no other manager.
+// getTeacherPayrollHistory is record-shape generic — it reads only
+// payrollMonths, so it works for a manager record too.
+function renderManagerSalaryTab(manager) {
+  const calc = computeManagerPayroll(manager);
+  const settings = getPayrollSettings();
+  const monthLabel = `${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
+  const history = getTeacherPayrollHistory(manager);
+  const paidDate = calc.paidAt ? new Date(calc.paidAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  return `
+      <!-- My Salary (read-only) -->
+      <div class="ts-card p-6">
+        <div class="flex items-center justify-between gap-3 mb-1">
+          <h3 class="text-base font-bold text-[#141F1E]">My Salary</h3>
+          <span class="ts-badge ${calc.isPaid ? 'ts-badge-paid' : 'ts-badge-partial'}">${calc.isPaid ? 'Paid' : 'Pending'}</span>
+        </div>
+        <p class="text-xs text-[#7A8684] mb-5">${monthLabel} • ${calc.activeCount} Active Student${calc.activeCount === 1 ? '' : 's'} • ${formatPayrollUnits(calc.units)} units</p>
+        <p class="text-[11px] font-semibold text-[#7A8684]">Net Payable • ${monthLabel}</p>
+        <p class="text-3xl font-bold text-[#0E4D45] tabular-nums">${formatPKR(calc.netPayable)}</p>
+        ${calc.isPaid ? `<p class="text-[11px] text-[#065F46] font-semibold mt-1">Paid on ${paidDate} — ${formatPKR(calc.paidAmount)}</p>` : `<p class="text-[11px] text-[#7A8684] mt-1">The admin has not paid this month's salary yet.</p>`}
+        <div class="mt-5 space-y-2.5">
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Basic Salary</span>
+            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(settings.basicSalary)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Extra Pay <span class="text-[#7A8684] font-medium">(${formatPayrollUnits(calc.extraUnits)} teaching units × ${formatPKR(settings.extraRate)})</span></span>
+            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.extraPay)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Basic + Extra</span>
+            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.basicExtra)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Allowance</span>
+            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.allowance)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Bonus</span>
+            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.bonus)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Extra</span>
+            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.extra)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Deduction</span>
+            <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.deduction)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2">
+            <span class="text-xs font-bold text-[#141F1E]">Net Payable</span>
+            <span class="text-sm font-bold text-[#0E4D45] tabular-nums">${formatPKR(calc.netPayable)}</span>
+          </div>
+        </div>
+        <p class="text-[11px] text-[#7A8684] mt-4">Units: based on each active student's class duration — 15 min = 0.5, 30 min = 1, 45 min = 1.5, 60 min = 2 units. Basic Salary covers your manager duties — every teaching unit is extra pay.</p>
+      </div>
+      ${history.length === 0 ? '' : `
+      <div class="ts-card p-6">
+        <h3 class="text-base font-bold text-[#141F1E] mb-4">Previous Months</h3>
+        <div class="space-y-2">
+          ${history.map(h => `
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1] last:border-0">
+            <span class="text-xs font-bold text-[#141F1E]">${formatPayrollMonthKey(h.monthKey)}</span>
+            <span class="flex items-center gap-2">
+              <span class="ts-badge ${h.status === 'Paid' ? 'ts-badge-paid' : 'ts-badge-partial'}">${h.status}</span>
+              <span class="text-xs font-bold text-[#0E4D45] tabular-nums">${formatPKR(h.net)}</span>
+            </span>
+          </div>`).join('')}
+        </div>
+      </div>`}
+  `;
+}
+
 function isAttendedStatus(status) {
   return status === 'Present' || status === 'Late' || status === 'Attended';
 }
@@ -7554,7 +7847,7 @@ function openEditStudentModal(studentId) {
     const isUnassignedRecord = !rawTid || rawTid.toLowerCase() === 'unassigned' || rawTid.toLowerCase() === 't-unassigned' ||
                                rawTname.toLowerCase() === 'unassigned' || rawAssigned.toLowerCase() === 'unassigned' || rawAssigned.toLowerCase() === 'teacher unassigned';
 
-    const matchedTeacher = !isUnassignedRecord ? (AppState.teachers || []).find(t => {
+    const matchedTeacher = !isUnassignedRecord ? getTeachingStaff().find(t => {
       const tid = String(t.id).trim().toLowerCase();
       const tname = String(t.name).trim().toLowerCase();
       return (rawTid && (tid === rawTid.toLowerCase() || tname === rawTid.toLowerCase())) ||
@@ -7564,8 +7857,9 @@ function openEditStudentModal(studentId) {
 
     const isUnassigned = !matchedTeacher;
     let optionsHtml = `<option value="" ${isUnassigned ? 'selected' : ''}>Unassigned</option>`;
-    if (AppState.teachers && AppState.teachers.length > 0) {
-      optionsHtml += AppState.teachers.map(t => {
+    const __teachingStaff = getTeachingStaff();
+    if (__teachingStaff.length > 0) {
+      optionsHtml += __teachingStaff.map(t => {
         const isMatch = matchedTeacher && (matchedTeacher.id === t.id);
         return `
           <option value="${t.id}" ${isMatch ? 'selected' : ''}>
@@ -8093,7 +8387,7 @@ function openAddStudentModal() {
   const teacherSelect = document.getElementById('add-student-teacher');
   if (teacherSelect) {
     teacherSelect.innerHTML = `<option value="" disabled selected>Select Faculty / Teacher</option>` +
-      (AppState.teachers || []).map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+      getTeachingStaff().map(t => `<option value="${t.id}">${t.name}</option>`).join('');
   }
 
   // Currency - neutral blank selection
@@ -8751,6 +9045,296 @@ async function handleSaveEditTeacher() {
 window.handleSaveEditTeacher = handleSaveEditTeacher;
 
 // ==========================================
+// ADD MANAGER (Majid 2026-12-01)
+// Mirrors Add Teacher: manual Manager ID (MGR-101...), name, email,
+// phone, meeting link. No photo upload in v1 — the avatar is generated
+// from the name (getAvatarUrl), like a teacher without a custom photo.
+// Saving creates the Firestore record AND the login account, exactly
+// like Add Teacher (login only when the cloud save succeeds).
+// ==========================================
+
+function openAddManagerModal() {
+  const modal = document.getElementById('add-manager-modal');
+  if (!modal) return;
+
+  const idInput = document.getElementById('add-manager-id');
+  if (idInput) {
+    idInput.value = '';
+    idInput.disabled = false;
+    idInput.readOnly = false;
+  }
+
+  const nameInput = document.getElementById('add-manager-name');
+  if (nameInput) nameInput.value = '';
+
+  const emailInput = document.getElementById('add-manager-email');
+  if (emailInput) emailInput.value = '';
+
+  const phoneInput = document.getElementById('add-manager-phone');
+  if (phoneInput) phoneInput.value = '';
+
+  const meetingInput = document.getElementById('add-manager-meeting-link');
+  if (meetingInput) meetingInput.value = '';
+
+  clearAllFormErrors('add-manager-modal');
+  initFormDraftAutoSave('add-manager-modal', 'new_manager', [
+    'add-manager-id', 'add-manager-name',
+    'add-manager-email', 'add-manager-phone', 'add-manager-meeting-link'
+  ]);
+  restoreFormDraft('add-manager-modal', 'new_manager', [
+    'add-manager-id', 'add-manager-name',
+    'add-manager-email', 'add-manager-phone', 'add-manager-meeting-link'
+  ]);
+
+  modal.classList.add('active');
+}
+
+function closeAddManagerModal() {
+  const modal = document.getElementById('add-manager-modal');
+  if (modal) modal.classList.remove('active');
+}
+window.openAddManagerModal = openAddManagerModal;
+window.closeAddManagerModal = closeAddManagerModal;
+
+function clearManagerDraft() {
+  clearFormDraft('new_manager');
+  const note = document.getElementById('add-manager-draft-note');
+  if (note) note.classList.add('hidden');
+  if (typeof openAddManagerModal === 'function') openAddManagerModal();
+  showToastNotification('Draft cleared');
+}
+window.clearManagerDraft = clearManagerDraft;
+
+async function handleSaveNewManager() {
+  const managerId = document.getElementById('add-manager-id')?.value?.trim();
+  const name = document.getElementById('add-manager-name')?.value?.trim();
+  const email = document.getElementById('add-manager-email')?.value?.trim();
+  const phone = document.getElementById('add-manager-phone')?.value?.trim();
+  const meetingLink = document.getElementById('add-manager-meeting-link')?.value?.trim() || '';
+
+  clearAllFormErrors('add-manager-modal');
+
+  const validationRules = [
+    { id: 'add-manager-id', required: true, label: 'Manager ID', customValidator: (val) => {
+      // IDs must be unique across managers AND teachers: a shared id would
+      // make a student match two people in getTeacherActiveStudents.
+      if ((AppState.managers || []).some(m => m.id.toLowerCase() === val.toLowerCase()) ||
+          (AppState.teachers || []).some(t => t.id.toLowerCase() === val.toLowerCase())) {
+        return `Manager ID "${val}" already exists! Please choose a unique ID.`;
+      }
+      return null;
+    }},
+    { id: 'add-manager-name', required: true, minLength: 2, label: 'Manager Full Name' },
+    { id: 'add-manager-email', required: true, label: 'Gmail / Email Address' },
+    { id: 'add-manager-phone', required: true, minLength: 7, label: 'WhatsApp Number' },
+  ];
+
+  if (!validateSharedForm(validationRules)) {
+    return;
+  }
+
+  const newManager = {
+    id: managerId,
+    name: name,
+    country: 'Pakistan',
+    activeStudents: 0,
+    rating: 5.0,
+    status: 'Available',
+    salaryStatus: 'Pending',
+    phone: phone,
+    whatsapp: phone,
+    email: email,
+    meetingLink: meetingLink,
+    avatar: getAvatarUrl(name)
+  };
+
+  AppState.managers.push(newManager);
+  saveToStorage('lms_managers', AppState.managers);
+  // Await the cloud save and tell the truth: the success toast shows ONLY
+  // when Firestore confirms the write.
+  const cloudSaved = await dbSaveManager(newManager);
+
+  addSystemNotification({
+    title: 'Manager Onboarded',
+    desc: `Added manager ${name} (${managerId}).`,
+    type: 'manager'
+  });
+
+  clearFormDraft('new_manager');
+  closeAddManagerModal();
+  renderApp();
+  if (!cloudSaved) {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+    return;
+  }
+  // Cloud save worked, so the record exists for the manager's first login:
+  // create their login account now (secondary Auth instance — Majid stays
+  // signed in). Never create the login when the cloud save failed: on the
+  // manager's device the record would be missing and the email would not
+  // match any manager, so the app would wrongly treat them as admin.
+  const login = await createManagerLogin(email);
+  if (login.status === 'created') {
+    showToastNotification(`✓ Manager ${name} (${managerId}) added! A login account was also created — a verification email was sent to ${email}. The manager can set their password via Forgot password.`);
+  } else if (login.status === 'exists') {
+    showToastNotification(`✓ Manager ${name} (${managerId}) added! A login already exists for this email.`);
+  } else {
+    showToastNotification(`Manager ${name} was added, but the login account could not be created: ${login.message} Please try again from Edit Manager.`, 'error');
+  }
+}
+window.handleSaveNewManager = handleSaveNewManager;
+
+// ==========================================
+// EDIT MANAGER
+// Mirrors Edit Teacher: the modal is pre-filled with the manager's
+// current values, Manager ID is shown but never editable (it links
+// students to this manager), and saving updates AppState, localStorage
+// AND Firestore — with the success toast shown only when Firestore
+// confirms the write.
+// ==========================================
+
+function openEditManagerModal(managerId) {
+  const modal = document.getElementById('edit-manager-modal');
+  if (!modal) return;
+  const manager = (AppState.managers || []).find(m =>
+    m.id === managerId ||
+    String(m.id).trim().toLowerCase() === String(managerId).trim().toLowerCase()
+  );
+  if (!manager) return;
+
+  const originalIdInput = document.getElementById('edit-manager-original-id');
+  if (originalIdInput) originalIdInput.value = manager.id;
+
+  const idBadge = document.getElementById('edit-manager-id-badge');
+  if (idBadge) idBadge.textContent = `ID: ${manager.id}`;
+
+  const idInput = document.getElementById('edit-manager-id');
+  if (idInput) idInput.value = manager.id;
+
+  const nameInput = document.getElementById('edit-manager-name');
+  if (nameInput) nameInput.value = manager.name || '';
+
+  const emailInput = document.getElementById('edit-manager-email');
+  if (emailInput) emailInput.value = manager.email || '';
+  checkManagerLoginStatus(manager.email || '');
+
+  const phoneInput = document.getElementById('edit-manager-phone');
+  if (phoneInput) phoneInput.value = manager.phone || manager.whatsapp || '';
+
+  const meetingLinkInput = document.getElementById('edit-manager-meeting-link');
+  if (meetingLinkInput) meetingLinkInput.value = manager.meetingLink || '';
+
+  clearAllFormErrors('edit-manager-modal');
+  modal.classList.add('active');
+}
+
+function closeEditManagerModal() {
+  const modal = document.getElementById('edit-manager-modal');
+  if (modal) modal.classList.remove('active');
+}
+window.openEditManagerModal = openEditManagerModal;
+window.closeEditManagerModal = closeEditManagerModal;
+
+async function handleSaveEditManager() {
+  const originalId = document.getElementById('edit-manager-original-id')?.value;
+  const manager = (AppState.managers || []).find(m => m.id === originalId);
+  if (!manager) return;
+
+  const name = document.getElementById('edit-manager-name')?.value?.trim();
+  const email = document.getElementById('edit-manager-email')?.value?.trim();
+  const phone = document.getElementById('edit-manager-phone')?.value?.trim();
+
+  clearAllFormErrors('edit-manager-modal');
+
+  // Same validation as Add Manager, minus Manager ID (not editable).
+  const validationRules = [
+    { id: 'edit-manager-name', required: true, minLength: 2, label: 'Manager Full Name' },
+    { id: 'edit-manager-email', required: true, label: 'Gmail / Email Address' },
+    { id: 'edit-manager-phone', required: true, minLength: 7, label: 'WhatsApp Number' },
+  ];
+
+  if (!validateSharedForm(validationRules)) {
+    return;
+  }
+
+  const oldName = manager.name;
+
+  manager.name = name;
+  manager.email = email;
+  manager.meetingLink = document.getElementById('edit-manager-meeting-link')?.value?.trim() || '';
+  manager.phone = phone;
+  manager.whatsapp = phone;
+  // Keep avatar initials in step with the name (only for generated
+  // avatars — a custom uploaded photo is left alone).
+  if (name !== oldName && (!manager.avatar || String(manager.avatar).includes('ui-avatars.com'))) {
+    manager.avatar = getAvatarUrl(name);
+  }
+
+  // Student assignments stay intact (manager ID never changes), but the
+  // display name stored on each assigned student must follow a rename.
+  if (name !== oldName) {
+    const assignedStudents = (AppState.students || []).filter(s => s.teacherId === manager.id);
+    assignedStudents.forEach(s => {
+      s.teacherName = name;
+      s.assignedTeacher = name;
+      dbSaveStudent(s);
+    });
+    if (assignedStudents.length > 0) {
+      saveToStorage('lms_students', AppState.students);
+    }
+  }
+
+  saveToStorage('lms_managers', AppState.managers);
+  // Await the cloud save and tell the truth: the success toast shows ONLY
+  // when Firestore confirms the write.
+  const cloudSaved = await dbSaveManager(manager);
+
+  addSystemNotification({
+    title: 'Manager Updated',
+    desc: `Updated manager ${name} (${manager.id}).`,
+    type: 'manager'
+  });
+
+  closeEditManagerModal();
+  renderApp();
+  if (cloudSaved) {
+    showToastNotification(`✓ Manager ${name} (${manager.id}) updated successfully!`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleSaveEditManager = handleSaveEditManager;
+
+function deleteManager(managerId, event) {
+  if (event) {
+    event.stopPropagation();
+    if (typeof event.preventDefault === 'function') event.preventDefault();
+  }
+  const manager = (AppState.managers || []).find(m =>
+    m.id === managerId ||
+    String(m.id).trim().toLowerCase() === String(managerId).trim().toLowerCase()
+  );
+  if (!manager) return;
+
+  const msg = `Are you sure you want to delete manager "${manager.name}" (${manager.id})? This will remove them from the manager roster and set assigned students to Unassigned.`;
+  openDeleteConfirmationModal({
+    title: 'Delete Manager',
+    message: msg,
+    onConfirm: async () => {
+      const success = await dbDeleteManager(manager.id);
+      if (success) {
+        addSystemNotification({
+          title: 'Manager Removed',
+          desc: `Permanently deleted manager record "${manager.name}" (${manager.id}).`,
+          type: 'manager'
+        });
+        showToastNotification(`✓ Manager "${manager.name}" deleted successfully.`);
+      }
+    }
+  });
+}
+window.deleteManager = deleteManager;
+
+// ==========================================
 // TEACHER PAYROLL & SALARY ACTIONS
 // ==========================================
 
@@ -9126,7 +9710,7 @@ function openAddTrialModal() {
   const teacherSelect = document.getElementById('add-trial-teacher');
   if (teacherSelect) {
     teacherSelect.innerHTML = `<option value="Unassigned">Assign Faculty Later...</option>` +
-      (AppState.teachers || []).map(t => `<option value="${t.name}">${t.name}</option>`).join('');
+      getTeachingStaff().map(t => `<option value="${t.name}">${t.name}</option>`).join('');
   }
   clearAllFormErrors(modal);
   initFormDraftAutoSave('add-trial-modal', 'new_trial', ['add-trial-name', 'add-trial-course', 'add-trial-country']);
@@ -9801,6 +10385,9 @@ function renderFullActivityLogContent() {
         } else if (item.type === 'teacher') {
           typeBadgeBg = 'bg-[#E0F2F1] text-[#0E4D45] border border-[#E8E6DF]';
           typeLabel = item.title?.includes('Removed') ? 'Faculty Removed' : 'Faculty Member';
+        } else if (item.type === 'manager') {
+          typeBadgeBg = 'bg-[#E0F2F1] text-[#0E4D45] border border-[#E8E6DF]';
+          typeLabel = item.title?.includes('Removed') ? 'Manager Removed' : 'Manager';
         } else if (item.type === 'notice') {
           typeBadgeBg = 'bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]';
           typeLabel = item.title?.includes('Deleted') ? 'Notice Deleted' : 'Academy Notice';
@@ -10015,7 +10602,7 @@ function renderProfileDropdownContent() {
 
   const current = PORTAL_ROLES[AppState.currentRole] || PORTAL_ROLES.admin;
   // Teachers see only their own portal in the switcher — the other portals are the admin's preview.
-  const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : ['admin', 'manager', 'teacher', 'student'];
+  const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager'] : ['admin', 'manager', 'teacher', 'student'];
 
   // Clean Spik style (Majid 2026-11-29): flat rows with hairline dividers,
   // no icon chips, no mint selected background, no badge pills, and NO
@@ -10085,23 +10672,36 @@ function renderProfileDropdownContent() {
 
 // Teacher login (Majid 2026-11-25): the signed-in account's real role.
 // A teacher account is a Firebase user whose email matches a teacher
-// record's email (set in Edit Teacher). Admin preview switching never
+// record's email (set in Edit Teacher). A manager account works the same
+// way (Majid 2026-12-01): an email matching a manager record opens the
+// Manager Portal. Admin preview switching never
 // changes authRole — only the displayed currentRole, and only for admins.
 function resolveAuthRole() {
   const prevRole = AppState.currentRole;
   const prevAuth = AppState.authRole;
   const email = ((AuthState.user && AuthState.user.email) || '').trim().toLowerCase();
   const teacher = email ? (AppState.teachers || []).find(t => (t.email || '').trim().toLowerCase() === email) : null;
+  const manager = !teacher && email ? (AppState.managers || []).find(m => (m.email || '').trim().toLowerCase() === email) : null;
   if (teacher) {
     AppState.authRole = 'teacher';
     AppState.currentTeacher = teacher;
+    AppState.currentManager = null;
     if (AppState.currentRole !== 'teacher') {
       AppState.currentRole = 'teacher';
       AppState.activeNav = 'teacher-schedule';
     }
+  } else if (manager) {
+    AppState.authRole = 'manager';
+    AppState.currentManager = manager;
+    AppState.currentTeacher = null;
+    if (AppState.currentRole !== 'manager') {
+      AppState.currentRole = 'manager';
+      AppState.activeNav = 'manager-radar';
+    }
   } else {
     AppState.authRole = 'admin';
     AppState.currentTeacher = null;
+    AppState.currentManager = null;
   }
   if ((AppState.currentRole !== prevRole || AppState.authRole !== prevAuth) && typeof updateRolePillUI === 'function') updateRolePillUI();
   return AppState.authRole;
@@ -10135,6 +10735,41 @@ function previewTeacherPortal(teacherId) {
 }
 window.previewTeacherPortal = previewTeacherPortal;
 
+// The signed-in manager, or — for the admin's portal preview — the manager
+// the admin picked (previewManagerId), falling back to the first manager.
+function getCurrentManager() {
+  if (AppState.currentManager) return AppState.currentManager;
+  if (AppState.previewManagerId) {
+    const picked = (AppState.managers || []).find(m => String(m.id) === String(AppState.previewManagerId));
+    if (picked) return picked;
+  }
+  return (AppState.managers || [])[0] || null;
+}
+
+// Admin preview: open any manager's portal (from their payroll card).
+// Signed-in teachers and managers cannot use this.
+function setPreviewManager(managerId) {
+  if (AppState.authRole === 'teacher' || AppState.authRole === 'manager') return;
+  AppState.previewManagerId = managerId || null;
+  renderApp();
+}
+window.setPreviewManager = setPreviewManager;
+
+function previewManagerPortal(managerId) {
+  if (AppState.authRole === 'teacher' || AppState.authRole === 'manager') return;
+  AppState.previewManagerId = managerId || null;
+  switchRole('manager');
+  setNavTab('manager-radar');
+}
+window.previewManagerPortal = previewManagerPortal;
+
+// Everyone who teaches (and therefore earns units): teachers + managers.
+// Used by every Assigned Teacher / substitute / trial select, so a manager
+// who teaches can be assigned students exactly like a teacher.
+function getTeachingStaff() {
+  return [...(AppState.teachers || []), ...(AppState.managers || [])];
+}
+
 // Only the students assigned to this teacher (by teacherId, falling back
 // to the assignedTeacher name for older records).
 function getTeacherStudents(teacher) {
@@ -10164,6 +10799,11 @@ function switchRole(role) {
     showToastNotification('A teacher account can only view the Teacher Portal.', 'error');
     return;
   }
+  // Managers stay in their own portal too (same rule as teachers).
+  if (AppState.authRole === 'manager' && role !== 'manager') {
+    showToastNotification('A manager account can only view the Manager Portal.', 'error');
+    return;
+  }
   AppState.currentRole = role;
   
   // Set default nav for each role
@@ -10180,9 +10820,11 @@ function updateRolePillUI() {
   const current = PORTAL_ROLES[AppState.currentRole] || PORTAL_ROLES.admin;
   // A signed-in teacher sees their own real name, not the demo persona.
   const signedTeacher = (AppState.authRole === 'teacher' && AppState.currentTeacher) ? AppState.currentTeacher : null;
-  const displayName = signedTeacher ? signedTeacher.name : current.name;
-  const displayShort = signedTeacher ? signedTeacher.name : current.shortName;
-  const displayInitials = signedTeacher ? teacherInitials(signedTeacher.name) : current.initials;
+  const signedManager = (AppState.authRole === 'manager' && AppState.currentManager) ? AppState.currentManager : null;
+  const signedPerson = signedTeacher || signedManager;
+  const displayName = signedPerson ? signedPerson.name : current.name;
+  const displayShort = signedPerson ? signedPerson.name : current.shortName;
+  const displayInitials = signedPerson ? teacherInitials(signedPerson.name) : current.initials;
 
   const avatarEl = document.getElementById('top-user-avatar');
   const userNameEl = document.getElementById('top-user-name');
@@ -10383,6 +11025,7 @@ function renderNavLinks() {
       { id: 'manager-trials', label: 'Trial Pipeline', shortLabel: 'Trials', icon: 'M13 10V3L4 14h7v7l9-11h-7z' },
       { id: 'manager-substitute', label: 'Substitute Dispatch', shortLabel: 'Substitute', icon: 'M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4' },
       { id: 'manager-students', label: 'Masked Student Roster', shortLabel: 'Students', icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z' },
+      { id: 'manager-salary', label: 'My Salary', shortLabel: 'Salary', icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
   } else if (AppState.currentRole === 'teacher') {
@@ -10549,15 +11192,20 @@ function renderQuranLibraryView() {
 
 function renderPayrollSummaryWidgetMarkup(monthIndex, year) {
   const teachers = AppState.teachers || [];
+  const managers = AppState.managers || [];
   const fullMonthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const monthName = (fullMonthNames[monthIndex] || '') + ' ' + year;
-  if (teachers.length === 0) {
+  if (teachers.length === 0 && managers.length === 0) {
     return `
       <h3 class="text-base font-bold text-[#141F1E]">Payroll This Month</h3>
       <p class="text-[11px] text-[#7A8684] mt-1">${monthName}</p>
       <p class="text-xs text-[#7A8684] mt-4">No teachers yet. Add a teacher to see this month's payroll.</p>`;
   }
-  const rows = teachers.map(t => computeTeacherPayroll(t, monthIndex));
+  const rows = [...teachers.map(t => computeTeacherPayroll(t, monthIndex)), ...managers.map(m => computeManagerPayroll(m, monthIndex))];
+  // With no managers the label is byte-identical to before ("N teachers").
+  const peopleLabel = managers.length === 0
+    ? `${teachers.length} teacher${teachers.length === 1 ? '' : 's'}`
+    : `${teachers.length + managers.length} faculty (${teachers.length} teacher${teachers.length === 1 ? '' : 's'} &bull; ${managers.length} manager${managers.length === 1 ? '' : 's'})`;
   const totalNet = rows.reduce((s, r) => s + (Number(r.netPayable) || 0), 0);
   const paidRows = rows.filter(r => r.isPaid);
   const paidTotal = paidRows.reduce((s, r) => s + (Number(r.netPayable) || 0), 0);
@@ -10566,7 +11214,7 @@ function renderPayrollSummaryWidgetMarkup(monthIndex, year) {
     <div class="flex items-start justify-between gap-3">
       <div>
         <h3 class="text-base font-bold text-[#141F1E]">Payroll This Month</h3>
-        <p class="text-[11px] text-[#7A8684] mt-1">${monthName} &bull; ${teachers.length} teacher${teachers.length === 1 ? '' : 's'}</p>
+        <p class="text-[11px] text-[#7A8684] mt-1">${monthName} &bull; ${peopleLabel}</p>
       </div>
       <button type="button" onclick="setNavTab('teachers')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer shrink-0">View Payroll</button>
     </div>
@@ -15506,6 +16154,67 @@ function computeTeacherPayroll(teacher, monthIndex) {
   };
 }
 
+// Full payroll computation for one manager for the displayed month.
+// Same amounts as teachers (shared settings/payroll: Basic 25,000,
+// Extra 2,250/unit, Allowance 3,500, Deduction 2,000 — Majid 2026-12-01:
+// Bonus, Extra and Allowance stay as teachers have them), but a
+// different units rule: a teacher's Basic covers the first 9 teaching
+// units, while a manager's Basic pays for their own (manager) work — so
+// EVERY teaching unit is extra pay (what he teaches is extra units).
+// Paid months return their recorded snapshot (frozen history); Pending
+// months are computed live from the current settings + bonus.
+function computeManagerPayroll(manager, monthIndex) {
+  const settings = getPayrollSettings();
+  const monthKey = getPayrollMonthKey(monthIndex);
+  const activeStudents = getTeacherActiveStudents(manager);
+  const units = activeStudents.reduce((sum, s) => sum + getStudentClassUnits(s), 0);
+  // All teaching units are extra (see above) — no basicUnits threshold.
+  const extraUnits = units;
+  const extraPay = extraUnits * settings.extraRate;
+  const basicExtra = settings.basicSalary + extraPay;
+  const record = getTeacherPayrollRecord(manager, monthKey);
+  const bonus = record ? (Number(record.bonus) || 0) : 0;
+  // "Extra" is a separate manual amount, like Bonus — NOT the Extra Pay from
+  // classes (that one already lives in basicExtra).
+  const extra = record ? (Number(record.extra) || 0) : 0;
+
+  if (record && record.status === 'Paid' && typeof record.paidAmount === 'number') {
+    return {
+      monthKey,
+      units,
+      activeCount: activeStudents.length,
+      extraUnits,
+      extraPay,
+      basicExtra: (typeof record.basicExtra === 'number' ? record.basicExtra : basicExtra),
+      allowance: (typeof record.allowance === 'number' ? record.allowance : settings.allowance),
+      deduction: (typeof record.deduction === 'number' ? record.deduction : settings.deduction),
+      bonus: (typeof record.bonus === 'number' ? record.bonus : bonus),
+      extra: (typeof record.extra === 'number' ? record.extra : extra),
+      netPayable: record.paidAmount,
+      isPaid: true,
+      paidAmount: record.paidAmount,
+      paidAt: record.paidAt || null
+    };
+  }
+
+  return {
+    monthKey,
+    units,
+    activeCount: activeStudents.length,
+    extraUnits,
+    extraPay,
+    basicExtra,
+    allowance: settings.allowance,
+    deduction: settings.deduction,
+    bonus,
+    extra,
+    netPayable: basicExtra + settings.allowance + bonus + extra - settings.deduction,
+    isPaid: false,
+    paidAmount: null,
+    paidAt: null
+  };
+}
+
 // One-time migration: teachers marked Paid under the old USD/hourly system
 // carry no per-month record. Seed one for the displayed month snapshotting
 // the new-formula net, so their Paid status survives the switch and the
@@ -16529,6 +17238,99 @@ async function toggleTeacherSalaryStatus(teacherId) {
 window.toggleTeacherSalaryStatus = toggleTeacherSalaryStatus;
 
 // ==========================================
+// MANAGER PAYROLL ACTIONS (Majid 2026-12-01)
+// Mirrors the teacher handlers exactly, on the managers collection.
+// Bonus / Extra are manual per-manager per-month amounts, saved into
+// the manager's payrollMonths record; Pay Salary freezes the month's
+// snapshot (computeManagerPayroll), Mark Pending reverts it.
+// ==========================================
+async function handleManagerBonusChange(managerId, inputEl) {
+  const manager = (AppState.managers || []).find(m => m.id === managerId);
+  if (!manager || !inputEl) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeManagerPayroll(manager);
+  if (calc.isPaid) { renderApp(); return; }
+  let bonus = Number(inputEl.value);
+  if (isNaN(bonus) || bonus < 0) bonus = 0;
+  bonus = Math.round(bonus);
+  if (!manager.payrollMonths) manager.payrollMonths = {};
+  const prev = manager.payrollMonths[monthKey] || {};
+  manager.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', bonus };
+  saveCache('lms_managers', AppState.managers);
+  const ok = await dbSaveManager(manager);
+  renderApp();
+  if (ok) {
+    showToastNotification(`✓ Bonus of ${formatPKR(bonus)} saved for ${manager.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleManagerBonusChange = handleManagerBonusChange;
+
+// "Extra" — a separate manual amount like Bonus (not class Extra Pay).
+// Saved per manager per month, exactly like the bonus handler above.
+async function handleManagerExtraChange(managerId, inputEl) {
+  const manager = (AppState.managers || []).find(m => m.id === managerId);
+  if (!manager || !inputEl) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeManagerPayroll(manager);
+  if (calc.isPaid) { renderApp(); return; }
+  let extra = Number(inputEl.value);
+  if (isNaN(extra) || extra < 0) extra = 0;
+  extra = Math.round(extra);
+  if (!manager.payrollMonths) manager.payrollMonths = {};
+  const prev = manager.payrollMonths[monthKey] || {};
+  manager.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', extra };
+  saveCache('lms_managers', AppState.managers);
+  const ok = await dbSaveManager(manager);
+  renderApp();
+  if (ok) {
+    showToastNotification(`✓ Extra of ${formatPKR(extra)} saved for ${manager.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleManagerExtraChange = handleManagerExtraChange;
+
+// Mark the displayed month's Net Payable as Paid (snapshot frozen), or
+// revert a Paid month back to Pending (bonus and extra are kept, snapshot dropped).
+async function toggleManagerSalaryStatus(managerId) {
+  const manager = (AppState.managers || []).find(m => m.id === managerId);
+  if (!manager) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeManagerPayroll(manager);
+  if (!manager.payrollMonths) manager.payrollMonths = {};
+  if (calc.isPaid) {
+    const prev = manager.payrollMonths[monthKey] || {};
+    manager.payrollMonths[monthKey] = { ...prev, status: 'Pending', paidAmount: null, paidAt: null };
+    manager.salaryStatus = 'Pending';
+    saveCache('lms_managers', AppState.managers);
+    const ok = await dbSaveManager(manager);
+    renderApp();
+    if (ok) showToastNotification(`Salary reverted to Pending for ${manager.name}`);
+    else showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  } else {
+    manager.payrollMonths[monthKey] = {
+      status: 'Paid',
+      bonus: calc.bonus,
+      extra: calc.extra,
+      basicExtra: calc.basicExtra,
+      allowance: calc.allowance,
+      deduction: calc.deduction,
+      paidAmount: calc.netPayable,
+      paidAt: new Date().toISOString()
+    };
+    manager.salaryStatus = 'Paid';
+    saveCache('lms_managers', AppState.managers);
+    const ok = await dbSaveManager(manager);
+    renderApp();
+    if (ok) showToastNotification(`✓ Salary of ${formatPKR(calc.netPayable)} marked as Paid for ${manager.name}`);
+    else showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.toggleManagerSalaryStatus = toggleManagerSalaryStatus;
+
+// ==========================================
 // 8. TEACHER PAYROLL VIEW
 // ==========================================
 
@@ -16768,6 +17570,10 @@ function renderAdminTeacherPayrollView() {
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
             <span>+ Add Teacher</span>
           </button>
+          <button onclick="openAddManagerModal()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-xs font-bold hover:bg-[#14534B] transition-all shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
+            <span>+ Add Manager</span>
+          </button>
         </div>
       </div>
 
@@ -16850,6 +17656,305 @@ function renderAdminTeacherPayrollView() {
           <thead>
             <tr class="border-b border-[#ECEAE4] text-[11px] font-semibold text-[#7A8684]">
               <th class="pb-3">Teacher Name</th>
+              <th class="pb-3">Student Units</th>
+              <th class="pb-3">Basic + Extra</th>
+              <th class="pb-3">Allowance</th>
+              <th class="pb-3">Deduction</th>
+              <th class="pb-3">Bonus (Editable)</th>
+              <th class="pb-3">Extra (Editable)</th>
+              <th class="pb-3">Net Payable (PKR)</th>
+              <th class="pb-3 text-center">Status</th>
+              <th class="pb-3 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[#ECEAE4] text-xs">
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Mobile stacked cards (max-width: 768px) -->
+      <div class="md:hidden space-y-3">
+        ${cardsHtml}
+      </div>
+    </div>
+
+    ${renderAdminManagerPayrollSection()}
+  `;
+}
+
+
+// ==========================================
+// 8A. MANAGER PAYROLL SECTION (Majid 2026-12-01)
+// Rendered inside renderAdminTeacherPayrollView, below the teachers
+// card. Same columns and actions as the teacher table, driven by
+// computeManagerPayroll (Basic = manager duties, every teaching unit
+// extra). Respects the same salary filter + search query as teachers.
+// ==========================================
+function renderAdminManagerPayrollSection() {
+  const monthLabel = `${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
+  const managers = AppState.managers || [];
+
+  // KPI totals for the displayed month (Paid months use their recorded
+  // snapshot; Pending months use the live formula).
+  let totalPayroll = 0;
+  let paidPayroll = 0;
+  let pendingPayroll = 0;
+  let paidCount = 0;
+  let pendingCount = 0;
+  managers.forEach(m => {
+    const c = computeManagerPayroll(m);
+    totalPayroll += c.netPayable;
+    if (c.isPaid) { paidPayroll += c.netPayable; paidCount++; }
+    else { pendingPayroll += c.netPayable; pendingCount++; }
+  });
+
+  // One filtered list shared by the desktop table and the mobile cards
+  // (same salary filter + search query as the teachers table above).
+  let displayedManagers = managers.slice();
+  if (AppState.teacherPayrollSalaryFilter && AppState.teacherPayrollSalaryFilter !== 'all') {
+    displayedManagers = displayedManagers.filter(m => (computeManagerPayroll(m).isPaid ? 'Paid' : 'Pending') === AppState.teacherPayrollSalaryFilter);
+  }
+  if (AppState.teacherPayrollSearchQuery && AppState.teacherPayrollSearchQuery.trim() !== '') {
+    const q = AppState.teacherPayrollSearchQuery.trim().toLowerCase();
+    displayedManagers = displayedManagers.filter(m =>
+      (m.name || '').toLowerCase().includes(q) ||
+      (m.id || '').toLowerCase().includes(q)
+    );
+  }
+  const isFiltered = (AppState.teacherPayrollSalaryFilter && AppState.teacherPayrollSalaryFilter !== 'all') ||
+    AppState.teacherPayrollSearchQuery;
+
+  const emptyStateHtml = `
+    <div class="py-8 text-center">
+      <p class="text-sm font-bold text-[#141F1E]">${isFiltered ? 'No managers match your filter criteria' : 'No managers registered yet'}</p>
+      <p class="text-xs text-[#7A8684] mt-1">${isFiltered ? 'Try adjusting your salary filter settings.' : 'Onboard your first manager to start assigning classes and tracking payroll.'}</p>
+      <button onclick="${isFiltered ? 'resetTeacherPayrollFilters()' : 'openAddManagerModal()'}" class="mt-4 px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-sm cursor-pointer">${isFiltered ? 'Reset Filters' : '+ Add Manager'}</button>
+    </div>
+  `;
+
+  const rowsHtml = displayedManagers.length === 0 ? `
+    <tr>
+      <td colspan="10" class="py-12 text-center">${emptyStateHtml}</td>
+    </tr>
+  ` : displayedManagers.map(m => {
+    const c = computeManagerPayroll(m);
+    const isPaid = c.isPaid;
+    const bonusCell = isPaid
+      ? `<span class="font-semibold text-[#141F1E] tabular-nums">${formatPKR(c.bonus)}</span>`
+      : `<span class="inline-flex items-center gap-1">
+           <span class="text-[#7A8684] text-[11px]">Rs.</span>
+           <input type="number" min="0" step="any" value="${c.bonus}"
+             onchange="handleManagerBonusChange('${m.id}', this)"
+             class="w-20 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-8 px-2 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
+             title="Manual bonus for ${monthLabel} (PKR)" />
+         </span>`;
+    const extraCell = isPaid
+      ? `<span class="font-semibold text-[#141F1E] tabular-nums">${formatPKR(c.extra)}</span>`
+      : `<span class="inline-flex items-center gap-1">
+           <span class="text-[#7A8684] text-[11px]">Rs.</span>
+           <input type="number" min="0" step="any" value="${c.extra}"
+             onchange="handleManagerExtraChange('${m.id}', this)"
+             class="w-20 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-8 px-2 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
+             title="Manual extra for ${monthLabel} (PKR)" />
+         </span>`;
+    return `
+      <tr class="hover:bg-[#F8F6F1]/50 transition-colors">
+        <td class="py-3.5 font-bold text-[#141F1E]" data-label="Manager">
+          <div class="flex items-center gap-2">
+            <img
+              src="${m.avatar ? (m.avatar.includes('ui-avatars.com') ? getAvatarUrl(m.name) : m.avatar) : getAvatarUrl(m.name)}"
+              alt="${m.name}"
+              class="w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
+              onerror="this.onerror=null; this.src='${getAvatarUrl(m.name)}';"
+            />
+            <span class="cursor-pointer hover:text-[#0E4D45] hover:underline" onclick="openEditManagerModal('${m.id}')" title="Edit Manager">${m.name}</span>
+          </div>
+        </td>
+        <td class="py-3.5 font-semibold text-[#0E4D45] tabular-nums" data-label="Student Units">${formatPayrollUnits(c.units)} units</td>
+        <td class="py-3.5 text-[#141F1E] font-medium tabular-nums" data-label="Basic + Extra">${formatPKR(c.basicExtra)}</td>
+        <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Allowance">${formatPKR(c.allowance)}</td>
+        <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Deduction">${formatPKR(c.deduction)}</td>
+        <td class="py-3.5" data-label="Bonus">${bonusCell}</td>
+        <td class="py-3.5" data-label="Extra">${extraCell}</td>
+        <td class="py-3.5 font-bold text-[#0E4D45] tabular-nums" data-label="Net Payable">${formatPKR(c.netPayable)}</td>
+        <td class="py-3.5 text-center" data-label="Status">
+          <span class="ts-badge ${isPaid ? 'ts-badge-paid' : 'ts-badge-partial'}">
+            ${isPaid ? 'Paid' : 'Pending'}
+          </span>
+        </td>
+        <td class="py-3.5 text-right pl-2" data-label="Action">
+          <div class="flex items-center justify-end gap-1.5 whitespace-nowrap">
+            <button onclick="previewManagerPortal('${m.id}')"
+              class="px-3 py-1 text-[11px] font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors whitespace-nowrap cursor-pointer"
+              title="View this manager's portal">
+              Portal
+            </button>
+            <button onclick="openEditManagerModal('${m.id}')"
+              class="px-3 py-1 text-[11px] font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] hover:border-[#0E4D45] hover:text-[#0E4D45] transition-colors whitespace-nowrap cursor-pointer"
+              title="Edit Manager">
+              Edit
+            </button>
+            <button onclick="toggleManagerSalaryStatus('${m.id}')"
+              class="px-3 py-1 text-[11px] font-semibold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors whitespace-nowrap shadow-2xs cursor-pointer">
+              ${isPaid ? 'Mark Pending' : 'Pay Salary'}
+            </button>
+            <button onclick="deleteManager('${m.id}', event)"
+              class="p-1.5 rounded-lg text-[#DC2626] hover:bg-red-50 hover:text-red-700 transition-colors cursor-pointer border border-transparent hover:border-red-200"
+              title="Delete Manager">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  const cardsHtml = displayedManagers.length === 0 ? `
+    <div class="py-6 text-center">${emptyStateHtml}</div>
+  ` : displayedManagers.map(m => {
+    const c = computeManagerPayroll(m);
+    const isPaid = c.isPaid;
+    const bonusRow = isPaid
+      ? `<div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F8F6F1]">
+           <span class="text-[11px] font-semibold text-[#7A8684]">Bonus (Paid)</span>
+           <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(c.bonus)}</span>
+         </div>`
+      : `<div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-[#F8F6F1]">
+           <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add Bonus</label>
+           <span class="inline-flex items-center gap-1">
+             <span class="text-[#7A8684] text-[11px]">Rs.</span>
+             <input type="number" min="0" step="any" value="${c.bonus}"
+               onchange="handleManagerBonusChange('${m.id}', this)"
+               class="w-24 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
+               title="Manual bonus for ${monthLabel} (PKR)" />
+           </span>
+         </div>`;
+    const extraRow = isPaid
+      ? `<div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F8F6F1]">
+           <span class="text-[11px] font-semibold text-[#7A8684]">Extra (Paid)</span>
+           <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(c.extra)}</span>
+         </div>`
+      : `<div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-[#F8F6F1]">
+           <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add Extra</label>
+           <span class="inline-flex items-center gap-1">
+             <span class="text-[#7A8684] text-[11px]">Rs.</span>
+             <input type="number" min="0" step="any" value="${c.extra}"
+               onchange="handleManagerExtraChange('${m.id}', this)"
+               class="w-24 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
+               title="Manual extra for ${monthLabel} (PKR)" />
+           </span>
+         </div>`;
+    return `
+      <div class="bg-white border border-[#ECEAE4] rounded-2xl p-4 shadow-xs">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <img
+              src="${m.avatar ? (m.avatar.includes('ui-avatars.com') ? getAvatarUrl(m.name) : m.avatar) : getAvatarUrl(m.name)}"
+              alt="${m.name}"
+              class="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
+              onerror="this.onerror=null; this.src='${getAvatarUrl(m.name)}';"
+            />
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-[#141F1E] truncate cursor-pointer hover:text-[#0E4D45]" onclick="openEditManagerModal('${m.id}')" title="Edit Manager">${m.name}</p>
+              <p class="text-[11px] text-[#7A8684]">${c.activeCount} Active Student${c.activeCount === 1 ? '' : 's'} • ${formatPayrollUnits(c.units)} units</p>
+            </div>
+          </div>
+          <span class="ts-badge ${isPaid ? 'ts-badge-paid' : 'ts-badge-partial'} shrink-0">${isPaid ? 'Paid' : 'Pending'}</span>
+        </div>
+        <p class="mt-3 text-[11px] font-semibold text-[#7A8684]">Net Payable • ${monthLabel}</p>
+        <p class="text-2xl font-bold text-[#0E4D45] tabular-nums">${formatPKR(c.netPayable)}</p>
+        <div class="mt-3 grid grid-cols-4 gap-2 rounded-xl bg-[#F8F6F1] border border-[#ECEAE4] px-2 py-2.5 text-center">
+          <div class="min-w-0">
+            <p class="text-[10px] font-semibold text-[#7A8684]">Units</p>
+            <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPayrollUnits(c.units)} units">${formatPayrollUnits(c.units)}</p>
+          </div>
+          <div class="min-w-0">
+            <p class="text-[10px] font-semibold text-[#7A8684]">Basic+Extra</p>
+            <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPKR(c.basicExtra)}">${formatPKR(c.basicExtra)}</p>
+          </div>
+          <div class="min-w-0">
+            <p class="text-[10px] font-semibold text-[#7A8684]">Allow</p>
+            <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPKR(c.allowance)}">${formatPKR(c.allowance)}</p>
+          </div>
+          <div class="min-w-0">
+            <p class="text-[10px] font-semibold text-[#7A8684]">Deduct</p>
+            <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPKR(c.deduction)}">${formatPKR(c.deduction)}</p>
+          </div>
+        </div>
+        ${bonusRow}
+        ${extraRow}
+        <div class="mt-3 flex items-center gap-2">
+          <button onclick="toggleManagerSalaryStatus('${m.id}')"
+            class="flex-1 px-3 py-2 text-xs font-bold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors cursor-pointer">
+            ${isPaid ? 'Mark Pending' : 'Pay Salary'}
+          </button>
+          <button onclick="openEditManagerModal('${m.id}')"
+            class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] hover:border-[#0E4D45] hover:text-[#0E4D45] transition-colors cursor-pointer">
+            Edit
+          </button>
+          <button onclick="previewManagerPortal('${m.id}')"
+            class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors cursor-pointer"
+            title="View this manager's portal">
+            Portal
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="ts-card p-3.5 sm:p-6 mb-8 overflow-hidden">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-[#ECEAE4]">
+        <div>
+          <h2 class="text-xl font-bold text-[#141F1E]">Manager Payroll</h2>
+          <p class="text-xs text-[#7A8684] mt-1">Net payable salary in PKR — Basic covers manager duties; every teaching unit is extra pay.</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="openAddManagerModal()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-xs font-bold hover:bg-[#14534B] transition-all shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
+            <span>+ Add Manager</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
+          <span class="text-xs text-[#7A8684] font-medium">Managers</span>
+          <p class="text-2xl font-bold text-[#141F1E] mt-1">${managers.length} Manager${managers.length === 1 ? '' : 's'}</p>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span class="text-[11px] text-[#0E4D45] font-medium">Out of ${managers.length} total managers</span>
+          </div>
+        </div>
+        <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
+          <span class="text-xs text-[#7A8684] font-medium">Estimated Payroll (${monthLabel})</span>
+          <p class="text-2xl font-bold text-[#0E4D45] mt-1">${formatPKR(totalPayroll)}</p>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span class="text-[11px] text-[#0E4D45] font-medium">${paidCount} paid • ${pendingCount} pending</span>
+          </div>
+        </div>
+        <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
+          <span class="text-xs text-[#7A8684] font-medium">Paid (${monthLabel})</span>
+          <p class="text-2xl font-bold text-[#065F46] mt-1">${formatPKR(paidPayroll)}</p>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span class="text-[11px] text-[#065F46] font-semibold">${paidCount} manager${paidCount === 1 ? '' : 's'} paid</span>
+          </div>
+        </div>
+        <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
+          <span class="text-xs text-[#7A8684] font-medium">Pending (${monthLabel})</span>
+          <p class="text-2xl font-bold text-[#991B1B] mt-1">${formatPKR(pendingPayroll)}</p>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span class="text-[11px] text-[#991B1B] font-semibold">${pendingCount} manager${pendingCount === 1 ? '' : 's'} pending</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Desktop table (hidden on mobile) -->
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[960px]">
+          <thead>
+            <tr class="border-b border-[#ECEAE4] text-[11px] font-semibold text-[#7A8684]">
+              <th class="pb-3">Manager Name</th>
               <th class="pb-3">Student Units</th>
               <th class="pb-3">Basic + Extra</th>
               <th class="pb-3">Allowance</th>
@@ -17032,7 +18137,7 @@ function renderAdminTrialsAndNoticesView() {
                           </span>
                           <select onchange="handleAssignTeacherToTrial('${trial.id}', this.value)" class="text-[11px] bg-white border border-[#CBD5E1] rounded-lg px-2 py-0.5 text-[#0E4D45] font-semibold outline-none cursor-pointer">
                             <option value="">Assign Teacher...</option>
-                            ${AppState.teachers.length > 0 ? AppState.teachers.map(t => `<option value="${t.name}">${t.name}</option>`).join('') : '<option value="" disabled>No Faculty Available</option>'}
+                            ${getTeachingStaff().length > 0 ? getTeachingStaff().map(t => `<option value="${t.name}">${t.name}</option>`).join('') : '<option value="" disabled>No Faculty Available</option>'}
                           </select>
                         </div>
                       `}
@@ -17331,7 +18436,7 @@ function renderManagerPortalView() {
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          ${AppState.teachers.length > 0 ? AppState.teachers.map(t => `
+          ${getTeachingStaff().length > 0 ? getTeachingStaff().map(t => `
             <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-[#F8F6F1]/50 flex items-center justify-between">
               <div>
                 <h4 class="text-xs font-bold text-[#141F1E]">${t.name}</h4>
@@ -17412,6 +18517,20 @@ function renderManagerPortalView() {
             </tbody>
           </table>
         </div>
+      </div>
+    `;
+  } else if (activeNav === 'manager-salary') {
+    const currentManager = getCurrentManager();
+    bodyContent = currentManager ? renderManagerSalaryTab(currentManager) : `
+      <div class="max-w-2xl mx-auto py-16 text-center mb-8 bg-white p-8 rounded-2xl border border-[#ECEAE4] shadow-xs">
+        <div class="w-14 h-14 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mx-auto mb-3">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+        </div>
+        <h3 class="text-base font-bold text-[#141F1E]">No Managers Onboarded</h3>
+        <p class="text-xs text-[#7A8684] mt-1 max-w-sm mx-auto">Switch back to Admin view to onboard a manager into the academy.</p>
+        <button onclick="setRole('admin')" class="mt-4 px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-sm cursor-pointer">
+          Return to Admin Portal
+        </button>
       </div>
     `;
   } else {
@@ -18996,10 +20115,10 @@ function openSubstituteModal() {
     const origSelect = document.getElementById('substitute-original-teacher');
     const targetSelect = document.getElementById('substitute-target-teacher');
     if (origSelect && AppState.teachers && AppState.teachers.length > 0) {
-      origSelect.innerHTML = AppState.teachers.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+      origSelect.innerHTML = getTeachingStaff().map(t => `<option value="${t.id}">${t.name}</option>`).join('');
     }
-    if (targetSelect && AppState.teachers && AppState.teachers.length > 0) {
-      targetSelect.innerHTML = AppState.teachers.map(t => `<option value="${t.id}">${t.name} (${t.status || 'Available'})</option>`).join('');
+    if (targetSelect && getTeachingStaff().length > 0) {
+      targetSelect.innerHTML = getTeachingStaff().map(t => `<option value="${t.id}">${t.name} (${t.status || 'Available'})</option>`).join('');
     }
     modal.classList.add('active');
   }

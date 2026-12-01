@@ -3756,7 +3756,7 @@ function renderCommandPaletteResults(query) {
         (item.subLabel && item.subLabel.toLowerCase().includes(q)) ||
         item.category.toLowerCase().includes(q)
       )
-    : [...actionItems.slice(0, 4), ...navItems.slice(0, 5), ...studentItems.slice(0, 4)];
+    : [...actionItems.slice(0, 4), ...navItems.slice(0, 5)];
 
   _commandPaletteItems = matched;
 

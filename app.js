@@ -15281,7 +15281,7 @@ function renderStudentDirectoryRows(students) {
     const isContactOpen = AppState.activeStudentContactPopoverId === s.id;
 
     return `
-      <tr class="hover:bg-[#F8F6F1]/50 transition-colors border-b border-[#F1EFEA]">
+      <tr onclick="openStudentDetailModal('${s.id}', event)" class="hover:bg-[#F8F6F1]/50 transition-colors border-b border-[#F1EFEA] cursor-pointer">
         <!-- 0. Selection Checkbox -->
         <td class="py-3.5 px-2.5 w-8" data-label="Select">
           <input 
@@ -15497,6 +15497,10 @@ function renderStudentDirectoryRows(students) {
 
           ${isMenuOpen ? `
             <div class="absolute right-0 ${isLowerRow ? 'bottom-10' : 'top-11'} rounded-xl shadow-lg border border-[#E8E6DF] p-1.5 w-48 bg-white z-50 text-left animate-in fade-in zoom-in-95 duration-150">
+              <button onclick="closeStudentActionMenu(); openStudentDetailModal('${s.id}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer whitespace-nowrap">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>View Details</span>
+              </button>
               <button onclick="closeStudentActionMenu(); openViewWeeklyScheduleModal('${s.id}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer whitespace-nowrap">
                 <svg class="w-4 h-4 text-[#7A8684] shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
@@ -20077,6 +20081,201 @@ function closeSabaqDetailModal() {
   const modal = document.getElementById('sabaq-detail-modal');
   if (modal) modal.classList.remove('active');
 }
+
+let currentStudentDetailId = null;
+
+// Student Detail (Majid 2026-12-01): tap a Directory row to open one
+// student's full profile — photo, name, course and ID, then the
+// Information / Attendance / Result / Fees tabs, all from real data.
+// No date of birth, age, height or weight: the LMS holds none of those,
+// so they are never shown or invented.
+function openStudentDetailModal(studentId, event) {
+  if (event) {
+    // A tap on a control inside the row (checkbox, menu, popovers,
+    // family filter) keeps its own behaviour — only a tap on the row
+    // itself opens the detail. While a contact/timetable popover is open
+    // for this student, taps do nothing (the popover owns the row).
+    const t = event.target;
+    if (t && t.closest && t.closest('button, a, input, select, textarea, label')) return;
+    if (AppState.activeStudentContactPopoverId === studentId || AppState.activeStudentSchedulePopoverId === studentId) return;
+  }
+  const modal = document.getElementById('student-detail-modal');
+  const body = document.getElementById('student-detail-body');
+  if (!modal || !body) return;
+  const student = (AppState.students || []).find((x) => x.id === studentId);
+  if (!student) return;
+  if (AppState.authRole === 'teacher' && !getTeacherStudents().some((x) => x.id === student.id)) {
+    showToastNotification('You can only view your own students.', 'error');
+    return;
+  }
+  currentStudentDetailId = student.id;
+  AppState.studentDetailTab = AppState.studentDetailTab || 'info';
+  const display = getStudentDisplay(student, 'teacher');
+  const avatar = student.avatar || student.photo || getAvatarUrl(display.displayName);
+  const feeStatus = getStudentFeeStatus(student);
+  const balance = getStudentBalanceDue(student);
+  const enrolled = (() => { try { return formatFullDate(student.enrollmentDate); } catch (e) { return student.enrollmentDate || ''; } })();
+  body.innerHTML = `
+    <div class="flex items-center gap-3">
+      <img src="${avatar}" alt="${display.displayName}" class="w-16 h-16 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h3 class="text-base font-bold text-[#141F1E]">${display.displayName}</h3>
+          ${ledgerStatusPillHtml(feeStatus.code)}
+        </div>
+        <p class="text-xs text-[#7A8684] mt-0.5">${student.course || 'Quran Class'} \u2022 ${student.id}</p>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Student ID</span><p class="modal-detail-value">${student.id}</p></div>
+      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Enrolled</span><p class="modal-detail-value">${enrolled}</p></div>
+      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Teacher</span><p class="modal-detail-value">${student.teacherName || 'Unassigned'}</p></div>
+      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Monthly Fee</span><p class="modal-detail-value">${studentFeePKRHtml(student)} /mo</p></div>
+    </div>
+    <div class="flex gap-1 border-b border-[#ECEAE4]">
+      <button type="button" data-student-detail-tab="info" onclick="setStudentDetailTab('info')" class="student-detail-tab">Information</button>
+      <button type="button" data-student-detail-tab="attendance" onclick="setStudentDetailTab('attendance')" class="student-detail-tab">Attendance</button>
+      <button type="button" data-student-detail-tab="result" onclick="setStudentDetailTab('result')" class="student-detail-tab">Result</button>
+      <button type="button" data-student-detail-tab="fees" onclick="setStudentDetailTab('fees')" class="student-detail-tab">Fees</button>
+    </div>
+    <div id="student-detail-tab-info">${renderStudentDetailInfoTab(student)}</div>
+    <div id="student-detail-tab-attendance" class="hidden">${renderStudentDetailAttendanceTab(student)}</div>
+    <div id="student-detail-tab-result" class="hidden">${renderStudentDetailResultTab(student)}</div>
+    <div id="student-detail-tab-fees" class="hidden">${renderStudentDetailFeesTab(student)}</div>
+  `;
+  const foot = document.getElementById('student-detail-balance');
+  if (foot) foot.innerHTML = balance > 0 ? `Balance due: ${studentDuePKRHtml(student, balance)}` : 'Fees clear \u2014 nothing due';
+  setStudentDetailTab(AppState.studentDetailTab);
+  modal.classList.add('active');
+}
+
+function closeStudentDetailModal() {
+  const modal = document.getElementById('student-detail-modal');
+  if (modal) modal.classList.remove('active');
+}
+
+function setStudentDetailTab(tab) {
+  AppState.studentDetailTab = tab;
+  ['info', 'attendance', 'result', 'fees'].forEach((t) => {
+    const panel = document.getElementById('student-detail-tab-' + t);
+    if (panel) panel.classList.toggle('hidden', t !== tab);
+    const btn = document.querySelector('[data-student-detail-tab="' + t + '"]');
+    if (btn) btn.classList.toggle('student-detail-tab-active', t === tab);
+  });
+}
+
+function editStudentFromDetail() {
+  if (!currentStudentDetailId) return;
+  const id = currentStudentDetailId;
+  closeStudentDetailModal();
+  openEditStudentModal(id);
+}
+
+function receiveFeeFromDetail() {
+  if (!currentStudentDetailId) return;
+  const id = currentStudentDetailId;
+  closeStudentDetailModal();
+  openReceiveFeeModal(id);
+}
+
+// Information tab: label-above-value, only fields the LMS actually holds.
+function renderStudentDetailInfoTab(student) {
+  const row = (label, value) => value ? `<div><span class="modal-detail-label">${label}</span><p class="modal-detail-value">${value}</p></div>` : '';
+  const fee = (student.currency || '$') + formatFeeAmount(student.monthlyFee || 0) + ' / month';
+  const enrolled = (() => { try { return formatFullDate(student.enrollmentDate); } catch (e) { return student.enrollmentDate || ''; } })();
+  return `<div class="grid grid-cols-2 gap-x-3 gap-y-4">
+    ${row('Guardian', student.guardianName)}
+    ${row('Phone', student.phone || student.whatsapp)}
+    ${row('Email', student.email)}
+    ${row('Country', student.country)}
+    ${row('Course', student.course)}
+    ${row('Teacher', student.teacherName)}
+    ${row('Monthly Fee', fee)}
+    ${row('Enrolled', enrolled)}
+    ${row('Family', student.familyId || student.familyTag)}
+    <div class="col-span-2">${row('Address', student.address)}</div>
+  </div>`;
+}
+
+// Attendance tab: real % from the timetable + Sabaq logs; '—' when there
+// is no timetable (never guessed).
+function renderStudentDetailAttendanceTab(student) {
+  const p = getStudentProgress(student);
+  const monthLabel = `${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
+  const pct = p.attendancePct === null ? '\u2014' : p.attendancePct + '%';
+  const sched = p.scheduledDays === null ? '\u2014' : String(p.scheduledDays);
+  const dates = Array.from(getStudentAttendedDates(student) || []).sort().reverse().slice(0, 8);
+  return `
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div><p class="text-[10px] font-semibold text-[#7A8684]">Attendance</p><p class="text-lg font-bold text-[#0E4D45] tabular-nums">${pct}</p><p class="text-[10px] text-[#7A8684]">${monthLabel}</p></div>
+      <div><p class="text-[10px] font-semibold text-[#7A8684]">Attended</p><p class="text-lg font-bold text-[#0E4D45] tabular-nums">${p.attendedThisMonth}</p><p class="text-[10px] text-[#7A8684]">days this month</p></div>
+      <div><p class="text-[10px] font-semibold text-[#7A8684]">Scheduled</p><p class="text-lg font-bold text-[#0E4D45] tabular-nums">${sched}</p><p class="text-[10px] text-[#7A8684]">days this month</p></div>
+    </div>
+    ${p.scheduledDays === null ? `<p class="text-xs text-[#7A8684]">No weekly timetable set for this student, so attendance shows as \u2014 (never guessed).</p>` : ''}
+    ${dates.length ? `<div><span class="modal-detail-label">Recent attended days</span><div class="flex flex-wrap gap-1.5 mt-1.5">${dates.map((d) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${formatShortDate(d)}</span>`).join('')}</div></div>` : ''}
+  `;
+}
+
+// Result tab: last Sabaq + recent lessons + (Hifz) surahs covered.
+function renderStudentDetailResultTab(student) {
+  const p = getStudentProgress(student);
+  const last = p.lastSabaq;
+  const isHifz = /hifz/i.test(student.course || '');
+  const fmtDate = (iso) => { try { return formatFullDate(iso); } catch (e) { return iso || ''; } };
+  return `
+    ${last ? `
+    <div>
+      <span class="modal-detail-label">Last Sabaq</span>
+      <p class="modal-detail-value">${last.surah || 'Sabaq'}</p>
+      <p class="text-xs text-[#7A8684] mt-1">${fmtDate(last.date)} \u2022 ${last.type || ''}</p>
+      <div class="flex items-center gap-2 mt-2">${sabaqStatusBadge(last)}${renderStars(last.rating || 5)}</div>
+      ${(last.tags || []).length ? `<div class="flex flex-wrap gap-1.5 mt-2">${last.tags.map((t) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${t}</span>`).join('')}</div>` : ''}
+      ${last.teacherNote ? `<p class="text-xs text-[#334E4B] italic mt-2">"${last.teacherNote}"</p>` : ''}
+    </div>` : `<p class="text-xs text-[#7A8684]">No lessons logged yet.</p>`}
+    ${(p.recentHistory || []).length > 1 ? `
+    <div>
+      <span class="modal-detail-label">Recent lessons</span>
+      <div class="divide-y divide-[#F1EFEA] mt-1">
+        ${p.recentHistory.slice(0, 10).map((e) => `<div class="flex items-center justify-between gap-2 py-2"><span class="text-xs text-[#141F1E] font-semibold truncate">${e.surah || 'Sabaq'}</span><span class="text-[11px] text-[#7A8684] whitespace-nowrap">${fmtDate(e.date)} \u2022 ${e.type || ''}</span></div>`).join('')}
+      </div>
+    </div>` : ''}
+    ${isHifz && (p.distinctSurahs || []).length ? `
+    <div>
+      <span class="modal-detail-label">Surahs Covered</span>
+      <div class="flex flex-wrap gap-1.5 mt-1.5">${p.distinctSurahs.map((s) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${s}</span>`).join('')}</div>
+    </div>` : ''}
+  `;
+}
+
+// Fees tab: balance, current month (due-day aware), 12-month dot strip.
+function renderStudentDetailFeesTab(student) {
+  const balance = getStudentBalanceDue(student);
+  const cur = (student.months || [])[CURRENT_MONTH_INDEX];
+  let curLine = '';
+  if (cur) {
+    const label = `${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
+    if (cur.status === 'upcoming') {
+      const dd = getMonthlyDueDay();
+      const ord = dd === 1 ? 'st' : dd === 2 ? 'nd' : dd === 3 ? 'rd' : 'th';
+      curLine = `<p class="text-xs text-[#7A8684]">${label} \u2014 Not yet due (due ${dd}${ord} of the month).</p>`;
+    } else if (cur.status === 'paid' || cur.status === 'advance') {
+      curLine = `<p class="text-xs text-[#7A8684]">${label} \u2014 Paid.</p>`;
+    } else if (cur.status === 'partial') {
+      curLine = `<p class="text-xs text-[#7A8684]">${label} \u2014 Partially paid, ${studentDuePKRHtml(student, cur.remainingDue || 0)} left.</p>`;
+    } else if (cur.status === 'defaulter') {
+      curLine = `<p class="text-xs text-[#7A8684]">${label} \u2014 Overdue: ${studentDuePKRHtml(student, cur.remainingDue || 0)}.</p>`;
+    }
+  }
+  return `
+    <div class="flex items-center justify-between gap-2">
+      <div><span class="modal-detail-label">Monthly Fee</span><p class="modal-detail-value">${studentFeePKRHtml(student)} /mo</p></div>
+      <div class="text-right"><span class="modal-detail-label">Balance Due</span><p class="modal-detail-value">${studentDuePKRHtml(student, balance)}</p></div>
+    </div>
+    ${curLine}
+    <div><span class="modal-detail-label">12-Month Fee Status</span><div class="mt-1.5">${renderLedgerMonthDotStrip(student)}</div></div>
+  `;
+}
+
 
 function relogSabaqFromDetail() {
   const id = currentDetailStudentId;

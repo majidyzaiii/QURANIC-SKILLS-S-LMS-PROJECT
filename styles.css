@@ -552,135 +552,60 @@ html, body {
     display: none !important;
   }
 
-  /* Student Directory mobile cards — professional redesign (2026-11-29):
-     header (checkbox + avatar + name/subline + status + menu) over a
-     2-column label-above-value fact grid, Guardian Contact full-width.
-     Same DOM/handlers; scoped to #student-directory-table so the other
-     responsive-table-cards tables keep the old card style. */
+    /* Student Directory mobile list (Majid 2026-12-01): photo + name + ID
+     only — one clean row per student; tap the row to open the student
+     detail. Desktop table untouched; scoped to #student-directory-table
+     so the other responsive-table-cards tables keep the old card style. */
   #student-directory-table tbody tr {
-    display: grid !important;
-    grid-template-columns: 1fr 1fr !important;
-    column-gap: 0 !important;
-    row-gap: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    padding: 12px 16px !important;
+    border-bottom: 1px solid #F1EFEA !important;
+    cursor: pointer !important;
     position: relative !important;
-    padding: 16px !important;
   }
   #student-directory-table tbody tr:has(td[colspan]) {
     display: block !important;
+    cursor: default !important;
   }
   #student-directory-table tbody td {
     display: block !important;
-    text-align: left !important;
-    padding: 10px 0 !important;
-    border-bottom: 1px solid #F8F6F1 !important;
+    padding: 0 !important;
+    border: none !important;
     width: auto !important;
-    justify-content: flex-start !important;
   }
   #student-directory-table tbody td[data-label]::before {
-    display: block !important;
-    margin-bottom: 3px !important;
-    padding-right: 0 !important;
-  }
-  /* Header row: full width, room for the checkbox (left) and status + menu (right) */
-  #student-directory-table tbody td[data-label="Student"] {
-    grid-column: 1 / -1 !important;
-    grid-row: 1 !important;
-    padding: 0 104px 12px 28px !important;
-    border-bottom: 1px solid #F1EFEA !important;
-  }
-  #student-directory-table tbody td[data-label="Student"]::before {
     display: none !important;
+  }
+  /* Only the Student cell shows on mobile: avatar + name + ID pill. The
+     family tag is desktop-only (the ID is the identity on mobile). */
+  #student-directory-table tbody td[data-label="Course Track"],
+  #student-directory-table tbody td[data-label="Assigned Teacher"],
+  #student-directory-table tbody td[data-label="Guardian Contact"],
+  #student-directory-table tbody td[data-label="Agreed Fee"],
+  #student-directory-table tbody td[data-label="Timetable"],
+  #student-directory-table tbody td[data-label="Status"],
+  #student-directory-table tbody td[data-label="Select"] {
+    display: none !important;
+  }
+  #student-directory-table tbody td[data-label="Student"] {
+    flex: 1 !important;
+    min-width: 0 !important;
+    padding-right: 44px !important;
   }
   #student-directory-table tbody td[data-label="Student"] img {
     width: 40px !important;
     height: 40px !important;
   }
-  #student-directory-table tbody td[data-label="Student"] .student-cell-wrap {
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 4px !important;
-  }
-  #student-directory-table tbody td[data-label="Student"] .student-cell-name {
-    font-size: 15px !important;
-  }
-  /* Subline spans into the td's 104px right padding (the status pill +
-     menu sit at y<=44px, the subline at y 60-78px, so they never meet):
-     at a 360px viewport the row is only ~140px wide, the text needs
-     ~157px — this gives it ~228px. */
-  #student-directory-table tbody td[data-label="Student"] .student-cell-subline {
-    margin-right: -88px !important;
-  }
-  #student-directory-table tbody td[data-label="Student"] .student-cell-id,
   #student-directory-table tbody td[data-label="Student"] .student-cell-family {
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-    font-size: 12px !important;
-    color: #7A8684 !important;
-    font-weight: 500 !important;
+    display: none !important;
   }
   #student-directory-table tbody td[data-label="Student"] .student-cell-id::after {
-    content: "\2022";
-    margin: 0 5px;
-    color: #B9BDBA;
+    content: none !important;
   }
-  #student-directory-table tbody td[data-label="Student"] .student-cell-family:hover {
-    background: transparent !important;
-    color: #0E4D45 !important;
-  }
-  /* Fact grid: two columns, vertical hairline divider on the right column */
-  #student-directory-table tbody td[data-label="Course Track"] {
-    grid-column: 1 !important;
-    grid-row: 2 !important;
-    padding-right: 14px !important;
-  }
-  #student-directory-table tbody td[data-label="Teacher"] {
-    grid-column: 2 !important;
-    grid-row: 2 !important;
-    padding-left: 14px !important;
-    border-left: 1px solid #F8F6F1 !important;
-  }
-  #student-directory-table tbody td[data-label="Agreed Fee"] {
-    grid-column: 1 !important;
-    grid-row: 3 !important;
-    padding-right: 14px !important;
-  }
-  #student-directory-table tbody td[data-label="Timetable"] {
-    grid-column: 2 !important;
-    grid-row: 3 !important;
-    padding-left: 14px !important;
-    border-left: 1px solid #F8F6F1 !important;
-  }
-  #student-directory-table tbody td[data-label="Guardian Contact"] {
-    grid-column: 1 / -1 !important;
-    grid-row: 4 !important;
-    border-bottom: none !important;
-    padding-bottom: 0 !important;
-  }
-  /* Header chrome: checkbox, status pill and menu float top-left / top-right */
-  #student-directory-table tbody td[data-label="Select"] {
-    position: absolute !important;
-    top: 28px !important;
-    left: 16px !important;
-    width: auto !important;
-    border: none !important;
-    padding: 0 !important;
-  }
-  #student-directory-table tbody td[data-label="Select"]::before {
-    display: none !important;
-  }
-  #student-directory-table tbody td[data-label="Status"] {
-    position: absolute !important;
-    top: 16px !important;
-    right: 52px !important;
-    width: auto !important;
-    border: none !important;
-    padding: 0 !important;
-  }
-  #student-directory-table tbody td[data-label="Status"]::before {
-    display: none !important;
-  }
+  /* The menu keeps its absolute top-right anchor (its flip logic is
+     unchanged); the row tap ignores it. */
   #student-directory-table tbody td[data-label="Actions"] {
     position: absolute !important;
     top: 12px !important;
@@ -1019,6 +944,8 @@ html, body {
    inline and are left untouched. */
 .modal-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 24px; }
 .modal-detail-label { font-size: 11px; font-weight: 600; color: #7A8684; display: block; margin-bottom: 2px; }
+.student-detail-tab { padding: 8px 10px; font-size: 12px; font-weight: 600; color: #7A8684; background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
+.student-detail-tab-active { color: #0E4D45; border-color: #0E4D45; }
 .modal-detail-value { font-size: 13px; font-weight: 600; color: #141F1E; display: block; }
 @media (max-width: 640px) { .modal-detail-grid { grid-template-columns: 1fr; } }
 

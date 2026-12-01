@@ -39,7 +39,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261201-palette-students">
+  <link rel="stylesheet" href="styles.css?v=20261201-student-detail">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -1226,7 +1226,41 @@
     </div>
   </div>
 
+  
   <!-- ==========================================================================
+       MODAL: STUDENT DETAIL (MOBILE DIRECTORY — Majid 2026-12-01)
+       ========================================================================== -->
+  <div id="student-detail-modal" class="modal-backdrop">
+    <div class="modal-content max-w-2xl sm:max-w-3xl">
+      <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
+        <div>
+          <div class="flex items-center gap-2.5">
+            <div class="modal-icon-tile">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.5 20a8.5 8.5 0 0119 0"/></svg>
+            </div>
+            <h3 class="text-base font-bold text-[#141F1E]">Student Details</h3>
+          </div>
+          <p class="text-xs text-[#7A8684] mt-0.5">Full profile, attendance, lessons and fees for one student.</p>
+        </div>
+        <button onclick="closeStudentDetailModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+
+      <div id="student-detail-body" class="p-6 space-y-4 max-h-[calc(88vh-140px)] overflow-y-auto text-xs">
+        <!-- Injected dynamically by openStudentDetailModal(studentId) -->
+      </div>
+
+      <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex flex-wrap items-center justify-between gap-2">
+        <span id="student-detail-balance" class="text-[11px] text-[#7A8684]"></span>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="closeStudentDetailModal()" class="px-4 py-2 text-xs font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#141F1E] hover:bg-[#F8F6F1] cursor-pointer">Close</button>
+          <button onclick="editStudentFromDetail()" class="px-4 py-2 text-xs font-semibold rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] cursor-pointer">Edit Student</button>
+          <button onclick="receiveFeeFromDetail()" class="px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-xs cursor-pointer">Receive Fee</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<!-- ==========================================================================
        MODAL: EDIT STUDENT RECORD (APPLE / STRIPE MINIMALIST STANDARD)
        ========================================================================== -->
   <div id="edit-student-modal" class="modal-backdrop">
@@ -3586,7 +3620,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261201-palette-students"></script>
+  <script src="app.js?v=20261201-student-detail"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

@@ -2023,7 +2023,7 @@ function setupFirestoreRealtimeListeners() {
       saveCache('lms_payment_ledger', PAYMENT_LEDGER);
       try { localStorage.setItem('lms_payment_ledger', JSON.stringify(PAYMENT_LEDGER)); } catch (e) {}
       reconcileStudentsWithPaymentLedger();
-      if (AppState.activeNav === 'fee-matrix') renderFeeMatrixTab();
+      if (AppState.activeNav === 'fee-matrix') renderApp();
       else if (AppState.activeNav === 'dashboard') renderApp();
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
@@ -2045,7 +2045,7 @@ function setupFirestoreRealtimeListeners() {
       });
       saveCache('lms_notices', ACADEMY_NOTICES);
       try { localStorage.setItem('lms_notices', JSON.stringify(ACADEMY_NOTICES)); } catch (e) {}
-      if (AppState.activeNav === 'trials-notices') renderTrialsNoticesTab();
+      if (AppState.activeNav === 'trials-notices') renderApp();
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
       console.warn('[Firestore] Notices cloud snapshot is empty; keeping local data.');
@@ -2065,7 +2065,7 @@ function setupFirestoreRealtimeListeners() {
         TRIAL_PIPELINE.push(item);
       });
       saveCache('lms_trial_pipeline', TRIAL_PIPELINE);
-      if (AppState.activeNav === 'trials-notices') renderTrialsNoticesTab();
+      if (AppState.activeNav === 'trials-notices') renderApp();
     }
   }, (err) => {
     console.warn('[Firestore] Trial pipeline listener warning:', err.code, err.message);
@@ -3724,8 +3724,7 @@ function renderCommandPaletteResults(query) {
     { label: 'Schedule Student Trial Candidate', category: 'Quick Action', icon: 'calendar', action: () => openAddTrialModal() },
     { label: 'Add New Manager (+)', category: 'Quick Action', icon: 'teacher', action: () => openAddManagerModal() },
     { label: 'Post Academy Notice', category: 'Quick Action', icon: 'notice', action: () => openPublishNoticeModal() },
-    { label: 'Lesson Logger', category: 'Quick Action', icon: 'log', action: () => openSabaqLoggerModal() },
-    { label: 'Keyboard Shortcuts Cheatsheet', category: 'Quick Action', icon: 'shortcuts', action: () => openKeyboardShortcutsModal() }
+    { label: 'Lesson Logger', category: 'Quick Action', icon: 'log', action: () => openSabaqLoggerModal() }
   ];
 
   const studentItems = (AppState.students || []).map(s => ({
@@ -4139,10 +4138,10 @@ window.addEventListener('keydown', (event) => {
   const isInputActive = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
   if (isInputActive) return;
 
-  // Question mark (?) -> Open Keyboard Shortcuts
+  // Question mark (?) -> Open Command Palette
   if (event.key === '?' || (event.shiftKey && event.key === '/')) {
     event.preventDefault();
-    openKeyboardShortcutsModal();
+    openCommandPalette();
     return;
   }
 
@@ -7694,8 +7693,10 @@ function openAvatarPickerModal(target = 'edit') {
   } else {
     currentAvatar = document.getElementById('add-student-avatar')?.value || 
                     document.getElementById('add-student-avatar-preview')?.src || '';
-    firstName = document.getElementById('add-student-first-name')?.value?.trim() || '';
-    lastName = document.getElementById('add-student-last-name')?.value?.trim() || '';
+    const addFullName = document.getElementById('add-student-full-name')?.value?.trim() || '';
+    const addNameParts = addFullName.split(/\s+/).filter(Boolean);
+    firstName = addNameParts[0] || '';
+    lastName = addNameParts.slice(1).join(' ') || '';
   }
 
   // Derive initials
@@ -8995,6 +8996,9 @@ function openEditTeacherModal(teacherId) {
   const meetingLinkInput = document.getElementById('edit-teacher-meeting-link');
   if (meetingLinkInput) meetingLinkInput.value = teacher.meetingLink || '';
 
+  const hafizInput = document.getElementById('edit-teacher-is-hafiz');
+  if (hafizInput) hafizInput.checked = Boolean(teacher.isHafiz);
+
   clearAllFormErrors('edit-teacher-modal');
   modal.classList.add('active');
 }
@@ -9041,6 +9045,7 @@ async function handleSaveEditTeacher() {
   teacher.meetingLink = document.getElementById('edit-teacher-meeting-link')?.value?.trim() || '';
   teacher.phone = phone;
   teacher.whatsapp = phone;
+  teacher.isHafiz = Boolean(document.getElementById('edit-teacher-is-hafiz')?.checked);
   // Keep avatar initials in step with the name (only for generated
   // avatars — a custom uploaded photo is left alone).
   if (name !== oldName && (!teacher.avatar || String(teacher.avatar).includes('ui-avatars.com'))) {
@@ -18602,7 +18607,7 @@ function renderManagerPortalView() {
         </div>
         <h3 class="text-base font-bold text-[#141F1E]">No Managers Onboarded</h3>
         <p class="text-xs text-[#7A8684] mt-1 max-w-sm mx-auto">Switch back to Admin view to onboard a manager into the academy.</p>
-        <button onclick="setRole('admin')" class="mt-4 px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-sm cursor-pointer">
+        <button onclick="switchRole('admin')" class="mt-4 px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-sm cursor-pointer">
           Return to Admin Portal
         </button>
       </div>
@@ -18687,7 +18692,7 @@ function renderTeacherPortalView() {
         </div>
         <h3 class="text-base font-bold text-[#141F1E]">No Faculty Profiles Onboarded</h3>
         <p class="text-xs text-[#7A8684] mt-1 max-w-sm mx-auto">Switch back to Admin view to onboard certified Quran teachers into the academy.</p>
-        <button onclick="setRole('admin')" class="mt-4 px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-sm cursor-pointer">
+        <button onclick="switchRole('admin')" class="mt-4 px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-sm cursor-pointer">
           Return to Admin Portal
         </button>
       </div>

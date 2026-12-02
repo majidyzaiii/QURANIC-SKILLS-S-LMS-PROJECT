@@ -5535,7 +5535,7 @@ function renderTeacherSalaryTab(teacher) {
           <h3 class="text-base font-bold text-[#141F1E]">My Salary</h3>
           <span class="ts-badge ${calc.isPaid ? 'ts-badge-paid' : 'ts-badge-partial'}">${calc.isPaid ? 'Paid' : 'Pending'}</span>
         </div>
-        <p class="text-xs text-[#7A8684] mb-5">${monthLabel} • ${calc.activeCount} Active Student${calc.activeCount === 1 ? '' : 's'} • ${formatPayrollUnits(calc.units)} units</p>
+        <p class="text-xs text-[#7A8684] mb-5">${monthLabel} • ${calc.activeCount} Active Student${calc.activeCount === 1 ? '' : 's'} • ${formatPayrollCount(calc.units, 'unit', 'units')}</p>
         <p class="text-[11px] font-semibold text-[#7A8684]">Net Payable • ${monthLabel}</p>
         <p class="text-3xl font-bold text-[#0E4D45] tabular-nums">${formatPKR(calc.netPayable)}</p>
         ${calc.isPaid ? `<p class="text-[11px] text-[#065F46] font-semibold mt-1">Paid on ${paidDate} — ${formatPKR(calc.paidAmount)}</p>` : `<p class="text-[11px] text-[#7A8684] mt-1">The admin has not paid this month's salary yet.</p>`}
@@ -5615,7 +5615,7 @@ function renderManagerSalaryTab(manager) {
           <h3 class="text-base font-bold text-[#141F1E]">My Salary</h3>
           <span class="ts-badge ${calc.isPaid ? 'ts-badge-paid' : 'ts-badge-partial'}">${calc.isPaid ? 'Paid' : 'Pending'}</span>
         </div>
-        <p class="text-xs text-[#7A8684] mb-5">${monthLabel} • ${calc.activeCount} Active Student${calc.activeCount === 1 ? '' : 's'} • ${formatPayrollUnits(calc.units)} units</p>
+        <p class="text-xs text-[#7A8684] mb-5">${monthLabel} • ${calc.activeCount} Active Student${calc.activeCount === 1 ? '' : 's'} • ${formatPayrollCount(calc.units, 'unit', 'units')}</p>
         <p class="text-[11px] font-semibold text-[#7A8684]">Net Payable • ${monthLabel}</p>
         <p class="text-3xl font-bold text-[#0E4D45] tabular-nums">${formatPKR(calc.netPayable)}</p>
         ${calc.isPaid ? `<p class="text-[11px] text-[#065F46] font-semibold mt-1">Paid on ${paidDate} — ${formatPKR(calc.paidAmount)}</p>` : `<p class="text-[11px] text-[#7A8684] mt-1">The admin has not paid this month's salary yet.</p>`}
@@ -17088,6 +17088,13 @@ function formatPayrollUnits(units) {
   return String(r);
 }
 
+// Count + word with the right plural: "1 unit", "0.7 units", "1 class",
+// "3 classes". A bare "1 units" reads like placeholder text, not a record.
+function formatPayrollCount(value, singular, plural) {
+  const v = formatPayrollUnits(value);
+  return `${v} ${Number(v) === 1 ? singular : plural}`;
+}
+
 function getPayrollSettings() {
   return { ...DEFAULT_PAYROLL_SETTINGS, ...(AppState.payrollSettings || {}) };
 }
@@ -18334,7 +18341,7 @@ async function handleTeacherStudentUnitsCustomChange(teacherId, studentId, rawUn
   renderApp();
   if (ok) {
     const name = ((student.firstName || '') + ' ' + (student.lastName || '')).trim() || studentId;
-    showToastNotification(`Units for ${name}: Custom ${formatPayrollUnits(units)} units (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+    showToastNotification(`Units for ${name}: Custom ${formatPayrollCount(units, 'unit', 'units')} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
   } else {
     showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
@@ -18513,7 +18520,7 @@ async function handleManagerStudentUnitsCustomChange(managerId, studentId, rawUn
   renderApp();
   if (ok) {
     const name = ((student.firstName || '') + ' ' + (student.lastName || '')).trim() || studentId;
-    showToastNotification(`Units for ${name}: Custom ${formatPayrollUnits(units)} units (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+    showToastNotification(`Units for ${name}: Custom ${formatPayrollCount(units, 'unit', 'units')} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
   } else {
     showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
@@ -18618,7 +18625,7 @@ function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
     const baseUnits = getStudentClassUnits(s);
     const paidUnits = baseUnits * factor;
     const name = ((s.firstName || '') + ' ' + (s.lastName || '')).trim() || s.id;
-    const attText = !att ? 'No schedule set' : att.scheduled === 0 ? 'No classes yet this month' : `Attended ${att.attended} of ${att.scheduled} classes • ${att.presentPct}% present • ${att.absentPct}% absent`;
+    const attText = !att ? 'No schedule set' : att.scheduled === 0 ? 'No classes yet this month' : `Attended ${att.attended} of ${formatPayrollCount(att.scheduled, 'class', 'classes')} • ${att.presentPct}% present • ${att.absentPct}% absent`;
     // Which pill looks selected comes from the STORED value, not the
     // computed factor: a custom number (e.g. 0.5) must select Custom, not
     // Half. The admin types units directly — what is typed is what shows.
@@ -18639,7 +18646,7 @@ function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
       <div class="flex flex-col sm:flex-row sm:items-center gap-2 py-2.5 border-b border-[#F8F6F1] last:border-0">
         <div class="flex-1 min-w-0">
           <p class="text-xs font-bold text-[#141F1E] truncate">${escapePayrollText(name)}</p>
-          <p class="text-[11px] text-[#7A8684]">${formatPayrollUnits(baseUnits)} units • ${attText}</p>
+          <p class="text-[11px] text-[#7A8684]">${formatPayrollCount(baseUnits, 'unit', 'units')} • ${attText}</p>
         </div>
         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
           ${seg('full', 'full', 'Full')}
@@ -18647,7 +18654,7 @@ function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
           ${seg('none', 'none', 'None')}
           ${seg('custom', 'custom', 'Custom')}
           ${customInput}
-          <span class="text-[11px] font-bold text-[#0E4D45] tabular-nums ml-1">${formatPayrollUnits(paidUnits)} units</span>
+          ${customInput ? '' : `<span class="text-[11px] font-bold text-[#0E4D45] tabular-nums ml-1">${formatPayrollCount(paidUnits, 'unit', 'units')}</span>`}
         </div>
       </div>`;
   }).join('');
@@ -18658,7 +18665,7 @@ function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
       <div class="mt-3">
         <label class="text-[11px] font-bold text-[#334E4B]">Payroll note <span class="font-medium text-[#7A8684]">(shown to the teacher)</span></label>
         ${editable
-          ? `<textarea rows="2" onchange="${noteFn}('${person.id}', this)" placeholder="e.g. Ahmed Khan did not attend, so 1.5 units removed" class="mt-1 w-full bg-white border border-[#ECEAE4] rounded-xl px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] resize-y">${escapePayrollText(note)}</textarea>`
+          ? `<textarea rows="2" onchange="${noteFn}('${person.id}', this)" placeholder="Add a reason for this change" class="mt-1 w-full bg-white border border-[#ECEAE4] rounded-xl px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] resize-y">${escapePayrollText(note)}</textarea>`
           : (note ? `<p class="text-xs text-[#141F1E] mt-1">${escapePayrollText(note)}</p>` : `<p class="text-[11px] text-[#7A8684] mt-1">No note.</p>`)}
       </div>
     </div>`;
@@ -18728,7 +18735,7 @@ function renderAdminTeacherPayrollView() {
     const c = computeTeacherPayroll(t);
     const isPaid = c.isPaid;
     const detailOpen = !!(AppState.payrollUnitsExpanded && AppState.payrollUnitsExpanded['teacher-' + t.id]);
-    const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('teacher', '${t.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollUnits(c.units)} units <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
+    const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('teacher', '${t.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollCount(c.units, 'unit', 'units')} <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
     const bonusCell = isPaid
       ? `<span class="font-semibold text-[#141F1E] tabular-nums">${formatPKR(c.bonus)}</span>`
       : `<span class="inline-flex items-center gap-1">
@@ -18808,7 +18815,7 @@ function renderAdminTeacherPayrollView() {
     const c = computeTeacherPayroll(t);
     const isPaid = c.isPaid;
     const detailOpen = !!(AppState.payrollUnitsExpanded && AppState.payrollUnitsExpanded['teacher-' + t.id]);
-    const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('teacher', '${t.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollUnits(c.units)} units <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
+    const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('teacher', '${t.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollCount(c.units, 'unit', 'units')} <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
     const bonusRow = isPaid
       ? `<div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F8F6F1]">
            <span class="text-[11px] font-semibold text-[#7A8684]">Bonus (Paid)</span>
@@ -18851,7 +18858,7 @@ function renderAdminTeacherPayrollView() {
             />
             <div class="min-w-0">
               <p class="text-sm font-bold text-[#141F1E] truncate cursor-pointer hover:text-[#0E4D45]" onclick="openEditTeacherModal('${t.id}')" title="Edit Teacher">${t.name}</p>
-              <p class="text-[11px] text-[#7A8684]">${c.activeCount} Active Student${c.activeCount === 1 ? '' : 's'} • ${formatPayrollUnits(c.units)} units</p>
+              <p class="text-[11px] text-[#7A8684]">${c.activeCount} Active Student${c.activeCount === 1 ? '' : 's'} • ${formatPayrollCount(c.units, 'unit', 'units')}</p>
             </div>
           </div>
           <span class="ts-badge ${isPaid ? 'ts-badge-paid' : 'ts-badge-partial'} shrink-0">${isPaid ? 'Paid' : 'Pending'}</span>
@@ -18861,7 +18868,7 @@ function renderAdminTeacherPayrollView() {
         <div class="mt-3 grid grid-cols-4 gap-2 rounded-xl bg-[#F8F6F1] border border-[#ECEAE4] px-2 py-2.5 text-center">
           <div class="min-w-0">
             <p class="text-[10px] font-semibold text-[#7A8684]">Units</p>
-            <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPayrollUnits(c.units)} units">${formatPayrollUnits(c.units)}</p>
+            <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPayrollCount(c.units, 'unit', 'units')}">${formatPayrollUnits(c.units)}</p>
           </div>
           <div class="min-w-0">
             <p class="text-[10px] font-semibold text-[#7A8684]">Basic+Extra</p>
@@ -19082,7 +19089,7 @@ function renderAdminManagerPayrollSection() {
     const c = computeManagerPayroll(m);
     const isPaid = c.isPaid;
     const detailOpen = !!(AppState.payrollUnitsExpanded && AppState.payrollUnitsExpanded['manager-' + m.id]);
-    const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('manager', '${m.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollUnits(c.units)} units <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
+    const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('manager', '${m.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollCount(c.units, 'unit', 'units')} <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
     const bonusCell = isPaid
       ? `<span class="font-semibold text-[#141F1E] tabular-nums">${formatPKR(c.bonus)}</span>`
       : `<span class="inline-flex items-center gap-1">
@@ -19162,7 +19169,7 @@ function renderAdminManagerPayrollSection() {
     const c = computeManagerPayroll(m);
     const isPaid = c.isPaid;
     const detailOpen = !!(AppState.payrollUnitsExpanded && AppState.payrollUnitsExpanded['manager-' + m.id]);
-    const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('manager', '${m.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollUnits(c.units)} units <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
+    const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('manager', '${m.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollCount(c.units, 'unit', 'units')} <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
     const bonusRow = isPaid
       ? `<div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F8F6F1]">
            <span class="text-[11px] font-semibold text-[#7A8684]">Bonus (Paid)</span>
@@ -19205,7 +19212,7 @@ function renderAdminManagerPayrollSection() {
             />
             <div class="min-w-0">
               <p class="text-sm font-bold text-[#141F1E] truncate cursor-pointer hover:text-[#0E4D45]" onclick="openEditManagerModal('${m.id}')" title="Edit Manager">${m.name}</p>
-              <p class="text-[11px] text-[#7A8684]">${c.activeCount} Active Student${c.activeCount === 1 ? '' : 's'} • ${formatPayrollUnits(c.units)} units</p>
+              <p class="text-[11px] text-[#7A8684]">${c.activeCount} Active Student${c.activeCount === 1 ? '' : 's'} • ${formatPayrollCount(c.units, 'unit', 'units')}</p>
             </div>
           </div>
           <span class="ts-badge ${isPaid ? 'ts-badge-paid' : 'ts-badge-partial'} shrink-0">${isPaid ? 'Paid' : 'Pending'}</span>
@@ -19215,7 +19222,7 @@ function renderAdminManagerPayrollSection() {
         <div class="mt-3 grid grid-cols-4 gap-2 rounded-xl bg-[#F8F6F1] border border-[#ECEAE4] px-2 py-2.5 text-center">
           <div class="min-w-0">
             <p class="text-[10px] font-semibold text-[#7A8684]">Units</p>
-            <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPayrollUnits(c.units)} units">${formatPayrollUnits(c.units)}</p>
+            <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPayrollCount(c.units, 'unit', 'units')}">${formatPayrollUnits(c.units)}</p>
           </div>
           <div class="min-w-0">
             <p class="text-[10px] font-semibold text-[#7A8684]">Basic+Extra</p>

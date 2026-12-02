@@ -646,7 +646,7 @@ function initAuthGate() {
 window.initAuthGate = initAuthGate;
 
 // ---------- Logout (also clears sensitive local data caches) ----------
-const LOGOUT_CLEAR_KEYS = ['lms_students', 'lms_teachers', 'lms_payment_ledger', 'lms_notices', 'lms_trial_pipeline', 'lms_attendance_logs', 'lms_live_classes', 'lms_leave_requests', 'lms_notifications'];
+const LOGOUT_CLEAR_KEYS = ['lms_students', 'lms_teachers', 'lms_payment_ledger', 'lms_notices', 'lms_trial_pipeline', 'lms_attendance_logs', 'lms_class_sessions', 'lms_live_classes', 'lms_leave_requests', 'lms_notifications'];
 
 function clearLocalDataCaches() {
   try {
@@ -1784,6 +1784,29 @@ async function dbSaveAttendanceLog(logDoc) {
   }
 }
 
+// Save class session doc to Firestore & cache
+async function dbSaveClassSession(sessionDoc) {
+  if (!sessionDoc || !sessionDoc.id) return;
+  if (!AppState.classSessions) AppState.classSessions = [];
+  const idx = AppState.classSessions.findIndex(s => s.id === sessionDoc.id);
+  if (idx >= 0) {
+    AppState.classSessions[idx] = sessionDoc;
+  } else {
+    AppState.classSessions.unshift(sessionDoc);
+  }
+  saveCache('lms_class_sessions', AppState.classSessions);
+
+  if (db) {
+    try {
+      await db.collection('class_sessions').doc(String(sessionDoc.id)).set(sessionDoc, { merge: true });
+      console.log(`[Firestore] Class session ${sessionDoc.id} synced to Firestore`);
+    } catch (e) {
+      console.warn(`[Firestore] Error saving class session ${sessionDoc.id}:`, e.message);
+    }
+  }
+}
+window.dbSaveClassSession = dbSaveClassSession;
+
 // Save live class doc to Firestore & cache
 async function dbSaveLiveClass(clsDoc) {
   if (!clsDoc || !clsDoc.id) return;
@@ -1846,6 +1869,7 @@ async function syncCollectionToFirestore(key, data) {
     'lms_notices': 'notices',
     'lms_trial_pipeline': 'trial_pipeline',
     'lms_attendance_logs': 'attendance_logs',
+    'lms_class_sessions': 'class_sessions',
     'lms_live_classes': 'live_classes',
     'lms_leave_requests': 'leave_requests'
   };
@@ -2085,6 +2109,22 @@ function setupFirestoreRealtimeListeners() {
     }
   }, (err) => {
     console.warn('[Firestore] Attendance logs listener warning:', err.code, err.message);
+    handleListenerError(err);
+  }));
+
+  // 6b. CLASS SESSIONS REAL-TIME SYNC (last 90 days only — read-quota bound)
+  firestoreUnsubscribers.push(db.collection('class_sessions').where('date', '>=', attendanceLogsCutoffISO()).onSnapshot((snapshot) => {
+    if (!snapshot.empty) {
+      const liveSessions = [];
+      snapshot.forEach(doc => liveSessions.push(doc.data()));
+      AppState.classSessions = liveSessions;
+      saveCache('lms_class_sessions', liveSessions);
+      if (AppState.activeNav === 'teacher-schedule') {
+        renderApp();
+      }
+    }
+  }, (err) => {
+    console.warn('[Firestore] Class sessions listener warning:', err.code, err.message);
     handleListenerError(err);
   }));
 
@@ -3101,6 +3141,7 @@ const AppState = {
   attendanceTimeframe: 'month', // 'week' | 'month' | 'year'
   attendanceSelectedYear: CURRENT_YEAR,
   attendanceLogs: loadFromStorage('lms_attendance_logs', []),
+  classSessions: loadFromStorage('lms_class_sessions', []),
   leaveRequests: loadFromStorage('lms_leave_requests', []),
   students: loadFromStorage('lms_students', []),
   teachers: loadFromStorage('lms_teachers', []),
@@ -4742,6 +4783,126 @@ function joinClassRoom(studentId) {
 }
 window.joinClassRoom = joinClassRoom;
 
+// ---------- Class sessions — Start / End Class time ----------
+// A teacher starts the class (the meeting link opens as before) and ends
+// it when the lesson finishes. The session records the verified start,
+// end, minutes taught and lateness — nothing is self-reported. Late means
+// started more than LATE_AFTER_MINUTES after the scheduled PKT start.
+const LATE_AFTER_MINUTES = 5;
+
+// Pure helpers (sliced by class_session_check.js — keep them side-effect
+// free and free of AppState access).
+function calcSessionLateMinutes(startMinutes, scheduledStart) {
+  const late = (startMinutes || 0) - (scheduledStart || 0);
+  return late > 0 ? late : 0;
+}
+function calcSessionMinutesTaught(startedAt, endedAt) {
+  const mins = Math.round(((endedAt || 0) - (startedAt || 0)) / 60000);
+  return mins > 0 ? mins : 1;
+}
+function formatSessionClock(ms) {
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Karachi', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+  } catch (e) {
+    const d = new Date(ms);
+    return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+}
+
+// Today's session for one student at one scheduled PKT start (live first,
+// else the completed one). Null when no session was recorded.
+function getClassSessionFor(studentId, dateIso, scheduledStart) {
+  const list = (AppState.classSessions || []).filter(sn => sn && sn.studentId === studentId && sn.date === dateIso && Number(sn.scheduledStart) === Number(scheduledStart));
+  if (!list.length) return null;
+  const live = list.find(sn => sn.status === 'live');
+  if (live) return live;
+  return list.slice().sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0))[0];
+}
+function getLiveClassSession(studentId, dateIso, scheduledStart) {
+  const sn = getClassSessionFor(studentId, dateIso, scheduledStart);
+  return sn && sn.status === 'live' ? sn : null;
+}
+
+// One line of session truth for a schedule row: live state, or the ended
+// time, minutes taught and lateness.
+function classSessionLine(session) {
+  if (!session) return '';
+  if (session.status === 'live') return `Live - started ${session.startedAtLabel || ''}`;
+  const late = (session.lateMinutes || 0) > LATE_AFTER_MINUTES ? ` • Started ${session.lateMinutes} min late` : '';
+  return `Ended ${session.startedAtLabel || ''}-${session.endedAtLabel || ''} • ${session.minutesTaught || 0} min${late}`;
+}
+
+// Start a class: record the session, then open the real meeting room.
+// Without a meeting link nothing is recorded — the teacher cannot join.
+function startClassSession(studentId, pktTime) {
+  const student = (AppState.students || []).find(x => x.id === studentId);
+  const link = getClassJoinLink(student);
+  if (!link) {
+    showToastNotification('No meeting link set for this class — ask the admin to add it in Edit Teacher or Edit Student.', 'error');
+    return;
+  }
+  const dateIso = getPktTodayIso();
+  const scheduledStart = parsePktTimeToMinutes(pktTime);
+  const live = getLiveClassSession(studentId, dateIso, scheduledStart);
+  if (live) {
+    joinClassRoom(studentId);
+    return;
+  }
+  // Admin previewing a teacher's portal must not record a session as them.
+  if (AppState.authRole !== 'teacher') {
+    showToastNotification('Preview - sessions are not recorded. The teacher must start the class themselves.');
+    joinClassRoom(studentId);
+    return;
+  }
+  const teacher = getCurrentTeacher();
+  const slots = getStudentScheduleSlots(student) || [];
+  const slot = slots.find(x => parsePktTimeToMinutes(x.pktTime) === scheduledStart);
+  const now = Date.now();
+  const session = {
+    id: `cs-${studentId}-${dateIso}-${now}`,
+    studentId,
+    teacherId: teacher ? teacher.id : '',
+    date: dateIso,
+    scheduledStart,
+    scheduledDuration: slot ? railMinutesForDuration(slot.duration) : 45,
+    startedAt: now,
+    startedAtLabel: formatSessionClock(now),
+    endedAt: null,
+    endedAtLabel: '',
+    lateMinutes: calcSessionLateMinutes(getNowPktMinutes(), scheduledStart),
+    minutesTaught: null,
+    status: 'live'
+  };
+  dbSaveClassSession(session);
+  showToastNotification('Class started');
+  joinClassRoom(studentId);
+  renderApp();
+}
+window.startClassSession = startClassSession;
+
+// End a live class: freeze the end time and the minutes actually taught.
+function endClassSession(studentId, pktTime) {
+  const dateIso = getPktTodayIso();
+  const scheduledStart = parsePktTimeToMinutes(pktTime);
+  const live = getLiveClassSession(studentId, dateIso, scheduledStart);
+  if (!live) return;
+  // Admin previewing a teacher's portal must not record a session as them.
+  if (AppState.authRole !== 'teacher') {
+    showToastNotification('Preview - sessions are not recorded. The teacher must end the class themselves.');
+    return;
+  }
+  const now = Date.now();
+  live.endedAt = now;
+  live.endedAtLabel = formatSessionClock(now);
+  live.minutesTaught = calcSessionMinutesTaught(live.startedAt, now);
+  live.status = 'completed';
+  dbSaveClassSession(live);
+  const late = (live.lateMinutes || 0) > LATE_AFTER_MINUTES ? ` • Started ${live.lateMinutes} min late` : '';
+  showToastNotification(`Class ended - ${live.minutesTaught} minutes taught${late}`);
+  renderApp();
+}
+window.endClassSession = endClassSession;
+
 // ---------- Teacher schedule — Tours-style timeline ----------
 // The academy runs on PKT: "today" is the PKT date, and the strip shows
 // Mon–Sun of the current PKT week with each day's real class count.
@@ -4901,11 +5062,16 @@ function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
     const avatar = s.avatar || getAvatarUrl(display.displayName);
     const pktLabel = String(slot.pktTime || '').replace(/\s*PKT\s*$/i, '');
     const status = getTimelineClassStatus(s, selDay.iso, e.start, nowMinutes, isToday);
-    const dot = status === 'Completed' ? 'bg-[#0E4D45]' : status === 'Not logged' ? 'bg-[#D97706]' : 'bg-[#65A30D]';
-    const statusColor = status === 'Completed' ? 'text-[#0E4D45]' : status === 'Not logged' ? 'text-[#92400E]' : 'text-[#141F1E]';
+    const session = getClassSessionFor(s.id, selDay.iso, e.start);
+    const liveSession = session && session.status === 'live' ? session : null;
+    const displayStatus = liveSession ? 'Live now' : status;
+    const dot = liveSession ? 'bg-[#0E4D45]' : status === 'Completed' ? 'bg-[#0E4D45]' : status === 'Not logged' ? 'bg-[#D97706]' : 'bg-[#65A30D]';
+    const statusColor = liveSession ? 'text-[#0E4D45]' : status === 'Completed' ? 'text-[#0E4D45]' : status === 'Not logged' ? 'text-[#92400E]' : 'text-[#141F1E]';
     const isActionToday = isToday && status === 'Scheduled';
-    const action = isActionToday
-      ? { on: `joinClassRoom('${s.id}')`, title: 'Join the class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>' }
+    const action = liveSession
+      ? { on: `endClassSession('${s.id}', '${slot.pktTime}')`, title: 'End the class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>' }
+      : isActionToday
+      ? { on: `startClassSession('${s.id}', '${slot.pktTime}')`, title: 'Join the class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>' }
       : (status === 'Completed' || status === 'Not logged')
       ? { on: `openSabaqLoggerModal('${s.id}')`, title: 'Open the lesson log', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' }
       : null;
@@ -4922,7 +5088,7 @@ function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
         </div>
         <div class="text-[10px] text-[#7A8684] truncate mt-1">${s.course || 'Quran Class'} • ${slot.duration || '45m'} • ${slot.day ? slot.day + ' ' : ''}${format24hTo12h(slot.time)} student time</div>
         <div class="flex items-center justify-between gap-1 mt-1.5">
-          <span class="text-[10px] font-bold ${statusColor}">${status}</span>
+          <span class="text-[10px] font-bold ${statusColor}">${displayStatus}${session && session.status === 'completed' ? ' • ' + session.minutesTaught + ' min' : ''}</span>
           ${action ? `<span class="w-5 h-5 rounded-full bg-[#0E4D45] text-white inline-flex items-center justify-center shrink-0">${action.icon}</span>` : '<span></span>'}
         </div>
       </div>`;
@@ -4993,8 +5159,12 @@ function renderTeacherScheduleTimeline(teacher) {
       : status === 'Not logged'
       ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>Not logged</span>`
       : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EFEDE6] text-[#141F1E] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#65A30D]"></span>Scheduled</span>`;
-    const action = isToday && status === 'Scheduled'
-      ? `<button onclick="joinClassRoom('${s.id}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Start Class</button>`
+    const session = getClassSessionFor(s.id, selDay.iso, r.start);
+    const liveSession = session && session.status === 'live' ? session : null;
+    const action = liveSession
+      ? `<button onclick="endClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">End Class</button>`
+      : isToday && status === 'Scheduled'
+      ? `<button onclick="startClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Start Class</button>`
       : (status === 'Completed' || status === 'Not logged')
       ? `<button onclick="openSabaqLoggerModal('${s.id}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">+ Log Lesson</button>`
       : '';
@@ -5010,6 +5180,7 @@ function renderTeacherScheduleTimeline(teacher) {
               <div class="text-xs font-bold text-[#141F1E] truncate">${display.displayName}</div>
               <div class="text-[11px] text-[#7A8684] mt-0.5">${s.course || 'Quran Class'} • ${slot.duration || '45m'}</div>
               <div class="text-[11px] text-[#7A8684]">${slot.day ? slot.day + ' ' : ''}${format24hTo12h(slot.time)} student time</div>
+              ${session ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${classSessionLine(session)}</div>` : ''}
             </div>
             <div class="shrink-0 flex flex-col items-end gap-1.5">
               ${pill}
@@ -5232,6 +5403,9 @@ function getStudentAttendedDates(student) {
   });
   (AppState.attendanceLogs || []).forEach(log => {
     if (log && log.studentId === student.id && log.date && isAttendedStatus(log.status)) dates.add(log.date);
+  });
+  (AppState.classSessions || []).forEach(sn => {
+    if (sn && sn.studentId === student.id && sn.date && sn.status === 'completed') dates.add(sn.date);
   });
   return dates;
 }
@@ -20210,14 +20384,20 @@ function renderStudentDetailAttendanceTab(student) {
   const pct = p.attendancePct === null ? '\u2014' : p.attendancePct + '%';
   const sched = p.scheduledDays === null ? '\u2014' : String(p.scheduledDays);
   const dates = Array.from(getStudentAttendedDates(student) || []).sort().reverse().slice(0, 8);
+  const sessionByDate = {};
+  (AppState.classSessions || []).forEach(sn => { if (sn && sn.studentId === student.id && sn.status === 'completed' && sn.date) sessionByDate[sn.date] = sn; });
+  const monthPrefix = `${CURRENT_YEAR}-${String(CURRENT_MONTH_INDEX + 1).padStart(2, '0')}`;
+  let monthMinutes = 0;
+  Object.values(sessionByDate).forEach(sn => { if (String(sn.date || '').startsWith(monthPrefix)) monthMinutes += (sn.minutesTaught || 0); });
   return `
     <div class="grid grid-cols-3 gap-2 text-center">
       <div><p class="text-[10px] font-semibold text-[#7A8684]">Attendance</p><p class="text-lg font-bold text-[#0E4D45] tabular-nums">${pct}</p><p class="text-[10px] text-[#7A8684]">${monthLabel}</p></div>
       <div><p class="text-[10px] font-semibold text-[#7A8684]">Attended</p><p class="text-lg font-bold text-[#0E4D45] tabular-nums">${p.attendedThisMonth}</p><p class="text-[10px] text-[#7A8684]">days this month</p></div>
       <div><p class="text-[10px] font-semibold text-[#7A8684]">Scheduled</p><p class="text-lg font-bold text-[#0E4D45] tabular-nums">${sched}</p><p class="text-[10px] text-[#7A8684]">days this month</p></div>
     </div>
+    ${monthMinutes > 0 ? `<p class="text-xs text-[#7A8684] mt-2">${monthMinutes} minutes taught in ${monthLabel}.</p>` : ''}
     ${p.scheduledDays === null ? `<p class="text-xs text-[#7A8684]">No weekly timetable set for this student, so attendance shows as \u2014 (never guessed).</p>` : ''}
-    ${dates.length ? `<div><span class="modal-detail-label">Recent attended days</span><div class="flex flex-wrap gap-1.5 mt-1.5">${dates.map((d) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${formatShortDate(d)}</span>`).join('')}</div></div>` : ''}
+    ${dates.length ? `<div><span class="modal-detail-label">Recent attended days</span><div class="flex flex-wrap gap-1.5 mt-1.5">${dates.map((d) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${formatShortDate(d)}${sessionByDate[d] ? ' • ' + (sessionByDate[d].minutesTaught || 0) + ' min' + ((sessionByDate[d].lateMinutes || 0) > LATE_AFTER_MINUTES ? ' • Late ' + sessionByDate[d].lateMinutes + ' min' : '') : ''}</span>`).join('')}</div></div>` : ''}
   `;
 }
 

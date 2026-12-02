@@ -18546,11 +18546,14 @@ function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
     const paidUnits = baseUnits * factor;
     const name = ((s.firstName || '') + ' ' + (s.lastName || '')).trim() || s.id;
     const attText = !att ? 'No schedule set' : att.scheduled === 0 ? 'No classes yet this month' : `Attended ${att.attended} of ${att.scheduled} classes • ${att.presentPct}% present • ${att.absentPct}% absent`;
-    const seg = (val, label) => {
-      const selected = factor === val;
+    // The factor is numeric (1 / 0.5 / 0) while the handler takes the word
+    // ('full' / 'half' / 'none') — compare against the number, or no pill
+    // ever looks selected.
+    const seg = (factorVal, key, label) => {
+      const selected = factor === factorVal;
       const cls = selected ? 'bg-[#0E4D45] text-white' : 'bg-white border border-[#ECEAE4] text-[#334E4B]';
       return editable
-        ? `<button type="button" onclick="${changeFn}('${person.id}', '${s.id}', '${val}')" class="px-2.5 py-1 text-[11px] font-bold rounded-full cursor-pointer transition-colors ${cls} ${selected ? '' : 'hover:border-[#0E4D45]'}">${label}</button>`
+        ? `<button type="button" onclick="${changeFn}('${person.id}', '${s.id}', '${key}')" class="px-2.5 py-1 text-[11px] font-bold rounded-full cursor-pointer transition-colors ${cls} ${selected ? '' : 'hover:border-[#0E4D45]'}">${label}</button>`
         : `<span class="px-2.5 py-1 text-[11px] font-bold rounded-full ${cls}">${label}</span>`;
     };
     return `
@@ -18560,9 +18563,9 @@ function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
           <p class="text-[11px] text-[#7A8684]">${formatPayrollUnits(baseUnits)} units • ${attText}</p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          ${seg('full', 'Full')}
-          ${seg('half', 'Half')}
-          ${seg('none', 'None')}
+          ${seg(1, 'full', 'Full')}
+          ${seg(0.5, 'half', 'Half')}
+          ${seg(0, 'none', 'None')}
           <span class="text-[11px] font-bold text-[#0E4D45] tabular-nums ml-1">${formatPayrollUnits(paidUnits)} units</span>
         </div>
       </div>`;

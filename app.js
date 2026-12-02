@@ -3744,40 +3744,68 @@ function renderCommandPaletteResults(query) {
   const q = (query || '').trim().toLowerCase();
   _commandPaletteItems = [];
 
+  // Role filter (Majid 2026-12-02, from his phone screenshot): this palette
+  // is shared by all four portals, but it used to show the same admin quick
+  // actions and navigation in every portal — Receive Fee and Enroll New
+  // Student inside the Teacher Portal, and student search rows carrying
+  // guardian names and phone numbers a teacher must never see. The palette
+  // now shows only what the portal on screen may do. currentRole is the
+  // portal being viewed (for a signed-in teacher or manager it is always
+  // their own portal — switchRole guards that); when it is missing it
+  // defaults to the admin palette.
+  const paletteRole = AppState.currentRole || 'admin';
+  const forRole = (item) => (item.roles || ['admin']).includes(paletteRole);
+
   const navItems = [
-    { label: 'Admin Dashboard', category: 'Navigation', icon: 'dashboard', action: () => { switchRole('admin'); setNavTab('dashboard'); } },
-    { label: '12-Month Fee Ledger', category: 'Navigation', icon: 'fee', action: () => { switchRole('admin'); setNavTab('fee-matrix'); } },
-    { label: 'Student Directory', category: 'Navigation', icon: 'user', action: () => { switchRole('admin'); setNavTab('students'); } },
-    { label: 'Staff Payroll', category: 'Navigation', icon: 'teacher', action: () => { switchRole('admin'); setNavTab('teachers'); } },
-    { label: 'Trials & Notices', category: 'Navigation', icon: 'notice', action: () => { switchRole('admin'); setNavTab('trials-notices'); } },
-    { label: 'Library', category: 'Navigation', icon: 'book', action: () => { switchRole('admin'); setNavTab('library'); } },
-    { label: 'Manager Radar & Live Sessions', category: 'Navigation', icon: 'radar', action: () => { switchRole('manager'); setNavTab('manager-radar'); } },
-    { label: 'Teacher Schedule & Log', category: 'Navigation', icon: 'calendar', action: () => { switchRole('teacher'); setNavTab('teacher-schedule'); } },
-    { label: 'Student & Parent Portal', category: 'Navigation', icon: 'user', action: () => { switchRole('student'); setNavTab('student-portal'); } },
-    { label: 'Academy Settings', category: 'Navigation', icon: 'settings', action: () => openSettingsModal() },
-    { label: 'Full System Activity Log', category: 'Navigation', icon: 'log', action: () => openFullActivityLogModal() }
-  ];
+    { label: 'Admin Dashboard', category: 'Navigation', icon: 'dashboard', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('dashboard'); } },
+    { label: '12-Month Fee Ledger', category: 'Navigation', icon: 'fee', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('fee-matrix'); } },
+    { label: 'Student Directory', category: 'Navigation', icon: 'user', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('students'); } },
+    { label: 'Staff Payroll', category: 'Navigation', icon: 'teacher', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('teachers'); } },
+    { label: 'Trials & Notices', category: 'Navigation', icon: 'notice', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('trials-notices'); } },
+    { label: 'Library', category: 'Navigation', icon: 'book', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('library'); } },
+    { label: 'Manager Radar & Live Sessions', category: 'Navigation', icon: 'radar', roles: ['admin', 'manager'], action: () => { switchRole('manager'); setNavTab('manager-radar'); } },
+    { label: 'Teacher Schedule & Log', category: 'Navigation', icon: 'calendar', roles: ['admin', 'teacher'], action: () => { switchRole('teacher'); setNavTab('teacher-schedule'); } },
+    { label: 'Student & Parent Portal', category: 'Navigation', icon: 'user', roles: ['admin', 'student'], action: () => { switchRole('student'); setNavTab('student-portal'); } },
+    { label: 'Academy Settings', category: 'Navigation', icon: 'settings', roles: ['admin'], action: () => openSettingsModal() },
+    { label: 'Full System Activity Log', category: 'Navigation', icon: 'log', roles: ['admin'], action: () => openFullActivityLogModal() }
+  ].filter(forRole);
 
   const actionItems = [
-    { label: 'Receive Fee (FIFO Waterfall)', category: 'Quick Action', icon: 'fee', action: () => openReceiveFeeModal() },
-    { label: 'Enroll New Student (+)', category: 'Quick Action', icon: 'user', action: () => openAddStudentModal() },
-    { label: 'Add New Teacher / Faculty (+)', category: 'Quick Action', icon: 'teacher', action: () => openAddTeacherModal() },
-    { label: 'Schedule Student Trial Candidate', category: 'Quick Action', icon: 'calendar', action: () => openAddTrialModal() },
-    { label: 'Add New Manager (+)', category: 'Quick Action', icon: 'teacher', action: () => openAddManagerModal() },
-    { label: 'Post Academy Notice', category: 'Quick Action', icon: 'notice', action: () => openPublishNoticeModal() },
-    { label: 'Lesson Logger', category: 'Quick Action', icon: 'log', action: () => openSabaqLoggerModal() }
-  ];
+    { label: 'Receive Fee (FIFO Waterfall)', category: 'Quick Action', icon: 'fee', roles: ['admin'], action: () => openReceiveFeeModal() },
+    { label: 'Enroll New Student (+)', category: 'Quick Action', icon: 'user', roles: ['admin'], action: () => openAddStudentModal() },
+    { label: 'Add New Teacher / Faculty (+)', category: 'Quick Action', icon: 'teacher', roles: ['admin'], action: () => openAddTeacherModal() },
+    { label: 'Schedule Student Trial Candidate', category: 'Quick Action', icon: 'calendar', roles: ['admin'], action: () => openAddTrialModal() },
+    { label: 'Add New Manager (+)', category: 'Quick Action', icon: 'teacher', roles: ['admin'], action: () => openAddManagerModal() },
+    { label: 'Post Academy Notice', category: 'Quick Action', icon: 'notice', roles: ['admin'], action: () => openPublishNoticeModal() },
+    { label: 'Lesson Logger', category: 'Quick Action', icon: 'log', roles: ['admin', 'teacher'], action: () => openSabaqLoggerModal() }
+  ].filter(forRole);
 
-  const studentItems = (AppState.students || []).map(s => ({
-    label: `${s.firstName} ${s.lastName} (${s.id}) - ${s.course || 'Quran'}`,
-    subLabel: `Teacher: ${s.teacherName || 'Unassigned'} • Guardian: ${s.guardianName || ''} (${s.phone || ''})`,
-    category: 'Students',
-    icon: 'user',
-    avatar: s.avatar || getAvatarUrl(`${s.firstName} ${s.lastName}`),
-    action: () => { switchRole('admin'); setNavTab('students'); openEditStudentModal(s.id); }
-  }));
+  // Students: the admin sees everyone, and the guardian name and phone in
+  // the row are admin-only — the admin is the only role that holds parent
+  // contacts. A teacher sees only their own assigned students, with the
+  // course only and no guardian details, and the row opens the teacher's
+  // My Students tab instead of the admin edit form. Managers and parents
+  // get no student search rows at all.
+  const studentItems = paletteRole === 'admin'
+    ? (AppState.students || []).map(s => ({
+      label: `${s.firstName} ${s.lastName} (${s.id}) - ${s.course || 'Quran'}`,
+      subLabel: `Teacher: ${s.teacherName || 'Unassigned'} • Guardian: ${s.guardianName || ''} (${s.phone || ''})`,
+      category: 'Students',
+      icon: 'user',
+      avatar: s.avatar || getAvatarUrl(`${s.firstName} ${s.lastName}`),
+      action: () => { switchRole('admin'); setNavTab('students'); openEditStudentModal(s.id); }
+    }))
+    : paletteRole === 'teacher'
+      ? getTeacherStudents().map(s => ({
+        label: `${s.firstName} ${s.lastName} (${s.id}) - ${s.course || 'Quran'}`,
+        category: 'Students',
+        icon: 'user',
+        avatar: s.avatar || getAvatarUrl(`${s.firstName} ${s.lastName}`),
+        action: () => { setNavTab('teacher-my-students'); }
+      }))
+      : [];
 
-  const teacherItems = (AppState.teachers || []).map(t => {
+  const teacherItems = paletteRole === 'admin' ? (AppState.teachers || []).map(t => {
     const activeCount = (AppState.students || []).filter(s => s.teacherId === t.id && (s.academicStatus || 'Active') === 'Active').length;
     return {
       label: `${t.name} (${t.id})`,
@@ -3787,7 +3815,7 @@ function renderCommandPaletteResults(query) {
       avatar: t.avatar || getAvatarUrl(t.name),
       action: () => { switchRole('admin'); setNavTab('teachers'); }
     };
-  });
+  }) : [];
 
   const allItems = [...actionItems, ...navItems, ...studentItems, ...teacherItems];
   const matched = q 

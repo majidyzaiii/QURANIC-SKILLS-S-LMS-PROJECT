@@ -646,7 +646,7 @@ function initAuthGate() {
 window.initAuthGate = initAuthGate;
 
 // ---------- Logout (also clears sensitive local data caches) ----------
-const LOGOUT_CLEAR_KEYS = ['lms_students', 'lms_teachers', 'lms_payment_ledger', 'lms_notices', 'lms_trial_pipeline', 'lms_attendance_logs', 'lms_class_sessions', 'lms_live_classes', 'lms_leave_requests', 'lms_notifications'];
+const LOGOUT_CLEAR_KEYS = ['lms_students', 'lms_teachers', 'lms_payment_ledger', 'lms_notices', 'lms_trial_pipeline', 'lms_attendance_logs', 'lms_class_sessions', 'lms_live_classes', 'lms_leave_requests', 'lms_schedule_overrides', 'lms_time_change_requests', 'lms_substitutions', 'lms_notifications'];
 
 function clearLocalDataCaches() {
   try {
@@ -1871,7 +1871,10 @@ async function syncCollectionToFirestore(key, data) {
     'lms_attendance_logs': 'attendance_logs',
     'lms_class_sessions': 'class_sessions',
     'lms_live_classes': 'live_classes',
-    'lms_leave_requests': 'leave_requests'
+    'lms_leave_requests': 'leave_requests',
+    'lms_schedule_overrides': 'schedule_overrides',
+    'lms_time_change_requests': 'time_change_requests',
+    'lms_substitutions': 'substitutions'
   };
 
   const colName = collectionMap[key];
@@ -2157,6 +2160,54 @@ function setupFirestoreRealtimeListeners() {
     }
   }, (err) => {
     console.warn('[Firestore] Live classes listener warning:', err.code, err.message);
+    handleListenerError(err);
+  }));
+
+  // 8b. SCHEDULE OVERRIDES REAL-TIME SYNC (one-day time moves)
+  firestoreUnsubscribers.push(db.collection('schedule_overrides').onSnapshot((snapshot) => {
+    if (!snapshot.empty) {
+      const liveList = [];
+      snapshot.forEach(doc => liveList.push(doc.data()));
+      AppState.scheduleOverrides = liveList;
+      saveCache('lms_schedule_overrides', liveList);
+      if (AppState.activeNav === 'teacher-schedule' || AppState.activeNav === 'dashboard') {
+        renderApp();
+      }
+    }
+  }, (err) => {
+    console.warn('[Firestore] Schedule overrides listener warning:', err.code, err.message);
+    handleListenerError(err);
+  }));
+
+  // 8c. TIME CHANGE REQUESTS REAL-TIME SYNC
+  firestoreUnsubscribers.push(db.collection('time_change_requests').onSnapshot((snapshot) => {
+    if (!snapshot.empty) {
+      const liveList = [];
+      snapshot.forEach(doc => liveList.push(doc.data()));
+      AppState.timeChangeRequests = liveList;
+      saveCache('lms_time_change_requests', liveList);
+      if (AppState.activeNav === 'manager-substitute' || AppState.activeNav === 'dashboard') {
+        renderApp();
+      }
+    }
+  }, (err) => {
+    console.warn('[Firestore] Time change requests listener warning:', err.code, err.message);
+    handleListenerError(err);
+  }));
+
+  // 8d. SUBSTITUTIONS REAL-TIME SYNC (one-day cover for a late student)
+  firestoreUnsubscribers.push(db.collection('substitutions').onSnapshot((snapshot) => {
+    if (!snapshot.empty) {
+      const liveList = [];
+      snapshot.forEach(doc => liveList.push(doc.data()));
+      AppState.substitutions = liveList;
+      saveCache('lms_substitutions', liveList);
+      if (AppState.activeNav === 'teacher-schedule' || AppState.activeNav === 'dashboard') {
+        renderApp();
+      }
+    }
+  }, (err) => {
+    console.warn('[Firestore] Substitutions listener warning:', err.code, err.message);
     handleListenerError(err);
   }));
 }
@@ -3143,6 +3194,9 @@ const AppState = {
   attendanceLogs: loadFromStorage('lms_attendance_logs', []),
   classSessions: loadFromStorage('lms_class_sessions', []),
   leaveRequests: loadFromStorage('lms_leave_requests', []),
+  scheduleOverrides: loadFromStorage('lms_schedule_overrides', []),
+  timeChangeRequests: loadFromStorage('lms_time_change_requests', []),
+  substitutions: loadFromStorage('lms_substitutions', []),
   students: loadFromStorage('lms_students', []),
   teachers: loadFromStorage('lms_teachers', []),
   managers: loadFromStorage('lms_managers', []),
@@ -4756,18 +4810,137 @@ function parsePktTimeToMinutes(pktTime) {
 
 // Today's real classes for one teacher: { student, slot } sorted by PKT time.
 function getTeacherTodayClasses(teacher) {
-  const students = getTeacherStudents(teacher);
+  const week = getTeacherWeekClasses(teacher);
   const todayKey = getTodayDayShortPKT();
   const dayLabel = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' }[todayKey];
-  const classes = [];
+  const classes = (week[dayLabel] || []).slice();
+  classes.sort((a, b) => parsePktTimeToMinutes(a.slot.pktTime) - parsePktTimeToMinutes(b.slot.pktTime));
+  return classes;
+}
+
+// Add N days to a YYYY-MM-DD date (UTC math, so no local-timezone drift).
+function addDaysToIso(iso, n) {
+  const d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().split('T')[0];
+}
+
+// Convert a Pakistan date + time to the student's local date and time.
+// Mirrors convertStudentTimeToPkt in reverse: student time is PKT minus the
+// offset difference, so an evening PKT class can land on the previous
+// student day (and a morning one on the next).
+function convertPktToStudentLocal(pktDateIso, pktMinutes, studentTzStr) {
+  const diffHours = 5 - parseTimezoneOffset(studentTzStr);
+  let mins = pktMinutes - diffHours * 60;
+  let dayShift = 0;
+  while (mins < 0) { mins += 1440; dayShift -= 1; }
+  while (mins >= 1440) { mins -= 1440; dayShift += 1; }
+  const date = addDaysToIso(pktDateIso, dayShift);
+  const dayIdx = new Date(date + 'T12:00:00Z').getUTCDay();
+  const dayLabel = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dayIdx];
+  return { date, dayLabel, timeLabel: formatMinutesTo12h(mins), minutes: mins };
+}
+
+// Active (not cancelled) schedule overrides.
+function getActiveScheduleOverrides() {
+  return (AppState.scheduleOverrides || []).filter(o => o && o.status === 'active');
+}
+
+// Apply one-day time moves to one day's classes: classes moved away from
+// this date leave the list, classes moved into this date join it at their
+// new time with a "Moved from ..." marker on the slot. The weekly
+// timetable is never touched — only this date changes.
+function applyScheduleOverridesToClasses(classes, dateIso, teacher) {
+  const overrides = getActiveScheduleOverrides();
+  if (!overrides.length) return classes;
+  let out = classes.slice();
+  overrides.forEach(ov => {
+    if (ov.originalDate !== dateIso) return;
+    out = out.filter(c => !(c.student.id === ov.studentId && parsePktTimeToMinutes(c.slot.pktTime) === Number(ov.originalPktStart)));
+  });
+  overrides.forEach(ov => {
+    if (ov.newDate !== dateIso) return;
+    const student = (AppState.students || []).find(s => s.id === ov.studentId);
+    if (!student) return;
+    if (teacher && !getTeacherStudents(teacher).some(s => s.id === ov.studentId)) return;
+    const origSlot = (getStudentScheduleSlots(student) || []).find(x => parsePktTimeToMinutes(x.pktTime) === Number(ov.originalPktStart));
+    if (!origSlot) return;
+    if (out.some(c => c.student.id === ov.studentId && parsePktTimeToMinutes(c.slot.pktTime) === Number(ov.newPktStart))) return;
+    out.push({
+      student,
+      slot: { ...origSlot, pktTime: ov.newPktLabel, pktDay: ov.newPktDay, day: ov.newStudentDay, time: ov.newStudentTime, movedFromLabel: ov.originalPktLabel, overrideId: ov.id }
+    });
+  });
+  out.sort((a, b) => parsePktTimeToMinutes(a.slot.pktTime) - parsePktTimeToMinutes(b.slot.pktTime));
+  return out;
+}
+
+// Active (not cancelled) substitutions.
+function getActiveSubstitutions() {
+  return (AppState.substitutions || []).filter(o => o && o.status === 'active');
+}
+
+// The substitution covering one class (student + date + PKT start), if any.
+function getSubstitutionFor(studentId, dateIso, pktStart) {
+  return getActiveSubstitutions().find(o => o.studentId === studentId && o.date === dateIso && (pktStart === undefined || Number(o.originalPktStart) === Number(pktStart))) || null;
+}
+
+// Classes this teacher covers for other teachers on one date: a class the
+// substitute was assigned to joins their day at its (possibly moved) time,
+// marked "Covering for ...". Depth-capped so a chain of covers (A covers B
+// covers C) cannot loop forever. Payroll is untouched by this: units come
+// from assigned students, so the assigned teacher keeps the credit and the
+// substitute earns nothing extra.
+function addSubstitutedClassesForDate(classes, teacher, dateIso, depth) {
+  if ((depth || 0) >= 2) return classes;
+  const out = classes.slice();
+  getActiveSubstitutions().forEach(sub => {
+    if (sub.substituteTeacherId !== teacher.id || sub.date !== dateIso) return;
+    const assignedTeacher = (AppState.teachers || []).find(t => t.id === sub.teacherId) || (AppState.managers || []).find(m => m.id === sub.teacherId) || null;
+    if (!assignedTeacher) return;
+    const dayClasses = getTeacherClassesForDate(assignedTeacher, dateIso, depth + 1);
+    const match = dayClasses.find(c => c.student.id === sub.studentId && (parsePktTimeToMinutes(c.slot.pktTime) === Number(sub.originalPktStart) || c.slot.movedFromLabel === sub.originalPktLabel));
+    if (!match) return;
+    if (out.some(c => c.student.id === sub.studentId && parsePktTimeToMinutes(c.slot.pktTime) === parsePktTimeToMinutes(match.slot.pktTime))) return;
+    out.push({ student: match.student, slot: { ...match.slot, substitutedFrom: sub.teacherName, substitutionId: sub.id } });
+  });
+  out.sort((a, b) => parsePktTimeToMinutes(a.slot.pktTime) - parsePktTimeToMinutes(b.slot.pktTime));
+  return out;
+}
+
+// Classes for one teacher on one PKT date (any date, not just this week):
+// the recurring slots for that weekday, with one-day moves applied, plus
+// any classes this teacher covers for someone else that day.
+function getTeacherClassesForDate(teacher, dateIso, depth) {
+  const students = getTeacherStudents(teacher);
+  const dayIdx = new Date(dateIso + 'T12:00:00Z').getUTCDay();
+  const dayLabel = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dayIdx];
+  let classes = [];
   students.forEach(s => {
     if (!hasExplicitSchedule(s)) return;
     getStudentScheduleSlots(s).forEach(slot => {
       if ((slot.pktDay || slot.day) === dayLabel) classes.push({ student: s, slot });
     });
   });
+  classes = applyScheduleOverridesToClasses(classes, dateIso, teacher);
+  classes = addSubstitutedClassesForDate(classes, teacher, dateIso, depth || 0);
   classes.sort((a, b) => parsePktTimeToMinutes(a.slot.pktTime) - parsePktTimeToMinutes(b.slot.pktTime));
   return classes;
+}
+
+// Classes moved AWAY from one date (for the muted "Moved to ..." row on
+// the day the class left). The moved class itself appears on its new day.
+function getMovedAwayEntries(teacher, dateIso) {
+  const out = [];
+  getActiveScheduleOverrides().forEach(ov => {
+    if (ov.originalDate !== dateIso) return;
+    const student = (AppState.students || []).find(s => s.id === ov.studentId);
+    if (!student) return;
+    if (!getTeacherStudents(teacher).some(s => s.id === ov.studentId)) return;
+    out.push({ student, override: ov });
+  });
+  out.sort((a, b) => Number(a.override.originalPktStart) - Number(b.override.originalPktStart));
+  return out;
 }
 
 // Whole-week classes for one teacher, grouped by day label, for the
@@ -4781,6 +4954,11 @@ function getTeacherWeekClasses(teacher) {
       const pktDay = slot.pktDay || slot.day;
       if (week[pktDay]) week[pktDay].push({ student: s, slot });
     });
+  });
+  const days = getPktWeekDays();
+  days.forEach(d => {
+    week[d.label] = applyScheduleOverridesToClasses(week[d.label] || [], d.iso, teacher);
+    week[d.label] = addSubstitutedClassesForDate(week[d.label] || [], teacher, d.iso, 1);
   });
   Object.keys(week).forEach(d => week[d].sort((a, b) => parsePktTimeToMinutes(a.slot.pktTime) - parsePktTimeToMinutes(b.slot.pktTime)));
   return week;
@@ -4885,6 +5063,7 @@ function startClassSession(studentId, pktTime) {
   const teacher = getCurrentTeacher();
   const slots = getStudentScheduleSlots(student) || [];
   const slot = slots.find(x => parsePktTimeToMinutes(x.pktTime) === scheduledStart);
+  const movedOv = !slot ? getActiveScheduleOverrides().find(o => o.studentId === studentId && o.newDate === dateIso && Number(o.newPktStart) === scheduledStart) : null;
   const now = Date.now();
   const session = {
     id: `cs-${studentId}-${dateIso}-${now}`,
@@ -4892,7 +5071,7 @@ function startClassSession(studentId, pktTime) {
     teacherId: teacher ? teacher.id : '',
     date: dateIso,
     scheduledStart,
-    scheduledDuration: slot ? railMinutesForDuration(slot.duration) : 45,
+    scheduledDuration: slot ? railMinutesForDuration(slot.duration) : (movedOv ? Number(movedOv.duration) || 45 : 45),
     startedAt: now,
     startedAtLabel: formatSessionClock(now),
     endedAt: null,
@@ -5092,11 +5271,18 @@ function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
     const status = getTimelineClassStatus(s, selDay.iso, e.start, nowMinutes, isToday);
     const session = getClassSessionFor(s.id, selDay.iso, e.start);
     const liveSession = session && session.status === 'live' ? session : null;
-    const displayStatus = liveSession ? 'Live now' : status;
-    const dot = liveSession ? 'bg-[#0E4D45]' : status === 'Completed' ? 'bg-[#0E4D45]' : status === 'Not logged' ? 'bg-[#D97706]' : 'bg-[#65A30D]';
-    const statusColor = liveSession ? 'text-[#0E4D45]' : status === 'Completed' ? 'text-[#0E4D45]' : status === 'Not logged' ? 'text-[#92400E]' : 'text-[#141F1E]';
+    const attLog = getAttendanceLogFor(s.id, selDay.iso);
+    const attLabel = attendancePillLabel(attLog);
+    const railSub = getSubstitutionFor(s.id, selDay.iso, e.start);
+    const railTeacher = getCurrentTeacher();
+    const railCovering = !!(railSub && railTeacher && railTeacher.id === railSub.substituteTeacherId);
+    const railSubstitutedAway = !!(railSub && !railCovering);
+    const subLabel = railSub ? (railCovering || slot.substitutedFrom ? ' • Covering' : ` • Sub: ${railSub.substituteTeacherName}`) : (slot.substitutedFrom ? ' • Covering' : '');
+    const displayStatus = liveSession ? 'Live now' : (attLabel || status);
+    const dot = liveSession ? 'bg-[#0E4D45]' : attLabel === 'Late' ? 'bg-[#D97706]' : attLabel === 'Absent' ? 'bg-[#DC2626]' : attLabel === 'Leave' ? 'bg-[#7A8684]' : status === 'Completed' ? 'bg-[#0E4D45]' : status === 'Not logged' ? 'bg-[#D97706]' : 'bg-[#65A30D]';
+    const statusColor = liveSession ? 'text-[#0E4D45]' : attLabel === 'Late' ? 'text-[#92400E]' : attLabel === 'Absent' ? 'text-[#991B1B]' : attLabel === 'Leave' ? 'text-[#334E4B]' : status === 'Completed' ? 'text-[#0E4D45]' : status === 'Not logged' ? 'text-[#92400E]' : 'text-[#141F1E]';
     const isActionToday = isToday && status === 'Scheduled';
-    const action = liveSession
+    const action = railSubstitutedAway ? null : liveSession
       ? { on: `endClassSession('${s.id}', '${slot.pktTime}')`, title: 'End the class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>' }
       : isActionToday
       ? { on: `startClassSession('${s.id}', '${slot.pktTime}')`, title: 'Join the class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>' }
@@ -5116,7 +5302,7 @@ function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
         </div>
         <div class="text-[10px] text-[#7A8684] truncate mt-1">${s.course || 'Quran Class'} • ${slot.duration || '45m'} • ${slot.day ? slot.day + ' ' : ''}${format24hTo12h(slot.time)} student time</div>
         <div class="flex items-center justify-between gap-1 mt-1.5">
-          <span class="text-[10px] font-bold ${statusColor}">${displayStatus}${session && session.status === 'completed' ? ' • ' + session.minutesTaught + ' min' : ''}</span>
+          <span class="text-[10px] font-bold ${statusColor}">${displayStatus}${session && session.status === 'completed' ? ' • ' + session.minutesTaught + ' min' : ''}${subLabel}</span>
           ${action ? `<span class="w-5 h-5 rounded-full bg-[#0E4D45] text-white inline-flex items-center justify-center shrink-0">${action.icon}</span>` : '<span></span>'}
         </div>
       </div>`;
@@ -5182,14 +5368,53 @@ function renderTeacherScheduleTimeline(teacher) {
     const avatar = s.avatar || getAvatarUrl(display.displayName);
     const pktLabel = String(slot.pktTime || '').replace(/\s*PKT\s*$/i, '');
     const status = getTimelineClassStatus(s, selDay.iso, r.start, nowMinutes, isToday);
-    const pill = status === 'Completed'
+    const attLog = getAttendanceLogFor(s.id, selDay.iso);
+    const displayStatus = attendancePillLabel(attLog) || status;
+    const pill = displayStatus === 'Completed'
       ? `<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-[#0E4D45] text-white text-[10px] font-bold">Completed</span>`
-      : status === 'Not logged'
+      : displayStatus === 'Late'
+      ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>Late</span>`
+      : displayStatus === 'Absent'
+      ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEE2E2] text-[#991B1B] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#DC2626]"></span>Absent</span>`
+      : displayStatus === 'Leave'
+      ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EFEDE6] text-[#334E4B] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#7A8684]"></span>Leave</span>`
+      : displayStatus === 'Not logged'
       ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>Not logged</span>`
       : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EFEDE6] text-[#141F1E] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#65A30D]"></span>Scheduled</span>`;
+    // One-click attendance: today and past days only, signed-in teacher
+    // only (admin preview sees the pill, not the buttons).
+    const canMarkAttendance = AppState.authRole === 'teacher' && selDay.iso <= todayIso && !isSubstitutedAway;
+    const attBtn = (label) => {
+      const active = attLog && attLog.status === label;
+      const activeCls = label === 'Present' ? 'bg-[#0E4D45] text-white border-[#0E4D45]'
+        : label === 'Absent' ? 'bg-[#991B1B] text-white border-[#991B1B]'
+        : label === 'Late' ? 'bg-[#D97706] text-white border-[#D97706]'
+        : 'bg-[#334E4B] text-white border-[#334E4B]';
+      return `<button onclick="markClassAttendance('${s.id}', '${selDay.iso}', '${label}')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border transition-colors cursor-pointer ${active ? activeCls : 'bg-white border-[#ECEAE4] text-[#141F1E] hover:border-[#0E4D45]'}">${label}</button>`;
+    };
+    // Move / request: today and future days only. Only the Admin or
+    // Manager can move a class; a teacher can only ask for a move.
+    const canChangeTime = (AppState.authRole === 'admin' || AppState.authRole === 'manager') && selDay.iso >= todayIso;
+    const canRequestTime = AppState.authRole === 'teacher' && selDay.iso >= todayIso && !isSubstitutedAway;
+    const timeActionBtn = canChangeTime
+      ? `<button onclick="openTimeChangeModal('${s.id}', '${selDay.iso}', '${slot.pktTime}', 'move')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Move class</button> <button onclick="openClassSubstituteModal('${s.id}', '${selDay.iso}', '${slot.pktTime}')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Substitute</button>`
+      : canRequestTime
+      ? `<button onclick="openTimeChangeModal('${s.id}', '${selDay.iso}', '${slot.pktTime}', 'request')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Request time change</button>`
+      : '';
+    const footerParts = [];
+    if (canMarkAttendance) footerParts.push(`
+            <div class="text-[10px] font-bold text-[#7A8684] mb-1.5">Mark attendance</div>
+            <div class="flex flex-wrap gap-1.5">${['Present', 'Absent', 'Late', 'Leave'].map(attBtn).join('')}</div>`);
+    if (timeActionBtn) footerParts.push(`<div class="flex flex-wrap gap-1.5">${timeActionBtn}</div>`);
+    const cardFooter = footerParts.length ? `
+          <div class="mt-2.5 pt-2.5 border-t border-[#ECEAE4] space-y-2.5">${footerParts.join('')}</div>` : '';
     const session = getClassSessionFor(s.id, selDay.iso, r.start);
     const liveSession = session && session.status === 'live' ? session : null;
-    const action = liveSession
+    const sub = getSubstitutionFor(s.id, selDay.iso, r.start);
+    const currentTeacher = getCurrentTeacher();
+    const isCovering = !!(sub && currentTeacher && currentTeacher.id === sub.substituteTeacherId);
+    const isSubstitutedAway = !!(sub && !isCovering);
+    const action = isSubstitutedAway ? '' : liveSession
       ? `<button onclick="endClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">End Class</button>`
       : isToday && status === 'Scheduled'
       ? `<button onclick="startClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Start Class</button>`
@@ -5208,6 +5433,9 @@ function renderTeacherScheduleTimeline(teacher) {
               <div class="text-xs font-bold text-[#141F1E] truncate">${display.displayName}</div>
               <div class="text-[11px] text-[#7A8684] mt-0.5">${s.course || 'Quran Class'} • ${slot.duration || '45m'}</div>
               <div class="text-[11px] text-[#7A8684]">${slot.day ? slot.day + ' ' : ''}${format24hTo12h(slot.time)} student time</div>
+              ${slot.movedFromLabel ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Moved from ${slot.movedFromLabel}${(AppState.authRole === 'admin' || AppState.authRole === 'manager') && slot.overrideId ? ` <button onclick="cancelScheduleMove('${slot.overrideId}')" class="ml-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Cancel move</button>` : ''}</div>` : ''}
+              ${sub ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${isCovering ? `Covering for ${sub.teacherName}` : `Substitute: ${sub.substituteTeacherName}`}</div>` : ''}
+              ${slot.substitutedFrom ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Covering for ${slot.substitutedFrom}</div>` : ''}
               ${session ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${classSessionLine(session)}</div>` : ''}
             </div>
             <div class="shrink-0 flex flex-col items-end gap-1.5">
@@ -5215,6 +5443,27 @@ function renderTeacherScheduleTimeline(teacher) {
               ${action}
             </div>
           </div>
+          ${cardFooter}
+        </div>
+      </div>`;
+  }).join('');
+
+  // Classes moved away from this day: a muted row shows where they went.
+  const movedAway = getMovedAwayEntries(teacher, selDay.iso);
+  const movedAwayHtml = movedAway.map(m => {
+    const s = m.student;
+    const ov = m.override;
+    const display = getStudentDisplay(s, 'teacher');
+    const canCancel = AppState.authRole === 'admin' || AppState.authRole === 'manager';
+    return `
+      <div class="flex gap-3 mb-3 opacity-80">
+        <div class="w-[64px] shrink-0 text-right pt-3">
+          <div class="text-xs font-bold text-[#7A8684] whitespace-nowrap">${String(ov.originalPktLabel || '').replace(/\s*PKT\s*$/i, '')}</div>
+        </div>
+        <div class="flex-1 min-w-0 bg-[#F8F6F1] border border-dashed border-[#ECEAE4] rounded-2xl p-3">
+          <div class="text-xs font-bold text-[#141F1E] truncate">${display.displayName}</div>
+          <div class="text-[11px] text-[#7A8684] mt-0.5">Moved to ${formatShortDate(ov.newDate)}, ${String(ov.newPktLabel || '').replace(/\s*PKT\s*$/i, '')} — the class will be held then.</div>
+          ${canCancel ? `<button onclick="cancelScheduleMove('${ov.id}')" class="mt-1.5 px-2.5 py-1 text-[10px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Cancel move</button>` : ''}
         </div>
       </div>`;
   }).join('');
@@ -5239,6 +5488,7 @@ function renderTeacherScheduleTimeline(teacher) {
         </div>
         ${railHtml ? `<div class="hidden md:block">${railHtml}</div>` : ''}
         <div class="${railHtml ? 'md:hidden' : ''}">${timeline}</div>
+        ${movedAwayHtml}
         ${unscheduledCount > 0 ? `<p class="text-[11px] text-[#7A8684] mt-3">${unscheduledCount} student${unscheduledCount === 1 ? '' : 's'} have no weekly schedule set — Admin can set it in Edit Student → Weekly Timetable.</p>` : ''}
       </div>
     `;
@@ -5438,6 +5688,105 @@ function getStudentAttendedDates(student) {
   return dates;
 }
 
+// Latest attendance log for one student on one date (YYYY-MM-DD). The
+// one-click buttons and the live-class status both write the ATT-<id>-<date>
+// doc; the lesson logger writes a LOG-<ts> doc. The latest entry by
+// timestamp wins, so a correction after a lesson (or a lesson after a
+// correction) is what the schedule shows.
+function getAttendanceLogFor(studentId, dateIso) {
+  const logs = (AppState.attendanceLogs || []).filter(l => l && l.studentId === studentId && l.date === dateIso);
+  if (!logs.length) return null;
+  const ts = (l) => {
+    const t = l.timestamp;
+    if (typeof t === 'number') return t;
+    const p = Date.parse(t || '');
+    return isNaN(p) ? 0 : p;
+  };
+  return logs.slice().sort((a, b) => ts(b) - ts(a))[0];
+}
+
+// Pill text for an attendance log: a logged lesson reads 'Completed', the
+// way the schedule always worded it; Late / Absent / Leave are shown as
+// themselves so the teacher sees what was actually marked.
+function attendancePillLabel(log) {
+  if (!log) return null;
+  if (log.status === 'Present' || log.status === 'Attended') return 'Completed';
+  if (log.status === 'Late') return 'Late';
+  if (log.status === 'Absent') return 'Absent';
+  if (log.status === 'Leave') return 'Leave';
+  return null;
+}
+
+// One-click attendance on the teacher schedule. One record per student per
+// day (ATT-<studentId>-<date>, shared with the live-class status), so
+// tapping a different status later updates the same record instead of
+// adding another. Admin preview cannot mark — the teacher must do it
+// themselves, the same guard as Start / End Class.
+function markClassAttendance(studentId, dateIso, status) {
+  if (!studentId || !dateIso || !['Present', 'Absent', 'Late', 'Leave'].includes(status)) return;
+  if (AppState.authRole !== 'teacher') {
+    showToastNotification('Preview - attendance is not recorded. The teacher must mark it themselves.');
+    return;
+  }
+  const student = (AppState.students || []).find(x => x.id === studentId);
+  const display = student ? getStudentDisplay(student, 'teacher') : null;
+  const name = display ? display.displayName : (student ? ((student.firstName || '') + ' ' + (student.lastName || '')).trim() : studentId);
+  const teacher = getCurrentTeacher();
+  const logDoc = {
+    id: 'ATT-' + studentId + '-' + dateIso,
+    studentId,
+    studentName: name,
+    teacherId: teacher ? teacher.id : '',
+    teacherName: teacher ? teacher.name : '',
+    date: dateIso,
+    status,
+    timestamp: new Date().toISOString()
+  };
+  dbSaveAttendanceLog(logDoc);
+  if (typeof addSystemNotification === 'function') {
+    addSystemNotification({
+      title: 'Attendance marked',
+      desc: `${name} - ${status}, ${formatShortDate(dateIso)}`,
+      type: 'teacher'
+    });
+  }
+  showToastNotification(`Attendance marked: ${status} for ${name}`);
+  renderApp();
+}
+window.markClassAttendance = markClassAttendance;
+
+// Excused days this month: Leave logs on days the student was actually
+// scheduled. A Leave day is removed from the attendance % denominator, so
+// an excused absence never lowers the %.
+function getStudentExcusedDaysThisMonth(student) {
+  if (!student || !hasExplicitSchedule(student)) return 0;
+  const sched = getStudentWeeklySchedule(student);
+  const now = new Date();
+  const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const excused = new Set();
+  (AppState.attendanceLogs || []).forEach(log => {
+    if (!log || log.studentId !== student.id || log.status !== 'Leave' || !log.date) return;
+    if (!String(log.date).startsWith(monthPrefix)) return;
+    const d = new Date(String(log.date) + 'T12:00:00');
+    if (isNaN(d) || d.getDate() > now.getDate()) return;
+    const key = dayKeys[d.getDay()];
+    if (sched[key] && sched[key].active) excused.add(log.date);
+  });
+  // A class moved to another day excuses the day it left (the same-day
+  // part of a move does not: the day still has its class).
+  getActiveScheduleOverrides().forEach(ov => {
+    if (!ov || ov.studentId !== student.id || !ov.originalStudentDate) return;
+    if (ov.newStudentDate === ov.originalStudentDate) return;
+    if (!String(ov.originalStudentDate).startsWith(monthPrefix)) return;
+    const d = new Date(String(ov.originalStudentDate) + 'T12:00:00');
+    if (isNaN(d) || d.getDate() > now.getDate()) return;
+    const key = dayKeys[d.getDay()];
+    if (sched[key] && sched[key].active) excused.add(ov.originalStudentDate);
+  });
+  return excused.size;
+}
+
 // Scheduled class days from the 1st of the current month through today,
 // from the student's weekly timetable. Null when no explicit schedule is
 // set — then no honest attendance % exists.
@@ -5464,7 +5813,8 @@ function getStudentProgress(student) {
   const monthPrefix = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
   let attendedThisMonth = 0;
   attended.forEach(d => { if (d.startsWith(monthPrefix)) attendedThisMonth++; });
-  const scheduledDays = getStudentScheduledDaysThisMonth(student);
+  const scheduledBase = getStudentScheduledDaysThisMonth(student);
+  const scheduledDays = scheduledBase === null ? null : Math.max(0, scheduledBase - getStudentExcusedDaysThisMonth(student));
   const attendancePct = (scheduledDays === null || scheduledDays === 0)
     ? null
     : Math.min(100, Math.round((attendedThisMonth / scheduledDays) * 100));
@@ -5585,6 +5935,60 @@ async function dbSaveLeaveRequest(req) {
       console.log(`[Firestore] Leave request ${req.id} synced to Firestore`);
     } catch (e) {
       console.warn(`[Firestore] Error saving leave request ${req.id}:`, e.message);
+    }
+  }
+}
+
+// Save a schedule override doc to Firestore & cache (same pattern as leave requests).
+async function dbSaveScheduleOverride(ov) {
+  if (!ov || !ov.id) return;
+  if (!AppState.scheduleOverrides) AppState.scheduleOverrides = [];
+  const idx = AppState.scheduleOverrides.findIndex(o => o.id === ov.id);
+  if (idx >= 0) AppState.scheduleOverrides[idx] = ov;
+  else AppState.scheduleOverrides.unshift(ov);
+  saveCache('lms_schedule_overrides', AppState.scheduleOverrides);
+  if (db) {
+    try {
+      await db.collection('schedule_overrides').doc(String(ov.id)).set(ov, { merge: true });
+      console.log(`[Firestore] Schedule override ${ov.id} synced to Firestore`);
+    } catch (e) {
+      console.warn(`[Firestore] Error saving schedule override ${ov.id}:`, e.message);
+    }
+  }
+}
+
+// Save a time change request doc to Firestore & cache (same pattern as leave requests).
+async function dbSaveTimeChangeRequest(req) {
+  if (!req || !req.id) return;
+  if (!AppState.timeChangeRequests) AppState.timeChangeRequests = [];
+  const idx = AppState.timeChangeRequests.findIndex(r => r.id === req.id);
+  if (idx >= 0) AppState.timeChangeRequests[idx] = req;
+  else AppState.timeChangeRequests.unshift(req);
+  saveCache('lms_time_change_requests', AppState.timeChangeRequests);
+  if (db) {
+    try {
+      await db.collection('time_change_requests').doc(String(req.id)).set(req, { merge: true });
+      console.log(`[Firestore] Time change request ${req.id} synced to Firestore`);
+    } catch (e) {
+      console.warn(`[Firestore] Error saving time change request ${req.id}:`, e.message);
+    }
+  }
+}
+
+// Save a substitution doc to Firestore & cache (same pattern as leave requests).
+async function dbSaveSubstitution(sub) {
+  if (!sub || !sub.id) return;
+  if (!AppState.substitutions) AppState.substitutions = [];
+  const idx = AppState.substitutions.findIndex(o => o.id === sub.id);
+  if (idx >= 0) AppState.substitutions[idx] = sub;
+  else AppState.substitutions.unshift(sub);
+  saveCache('lms_substitutions', AppState.substitutions);
+  if (db) {
+    try {
+      await db.collection('substitutions').doc(String(sub.id)).set(sub, { merge: true });
+      console.log(`[Firestore] Substitution ${sub.id} synced to Firestore`);
+    } catch (e) {
+      console.warn(`[Firestore] Error saving substitution ${sub.id}:`, e.message);
     }
   }
 }
@@ -5766,6 +6170,300 @@ function renderManagerLeaveRequests() {
     </div>`;
   }).join('')}</div>`;
 }
+
+// ---------- One-day time moves / time-change requests ----------
+// A class can move to another time or another day, for one day only. The
+// weekly timetable never changes. Parents and teachers can only REQUEST;
+// only the Admin or Manager can move a class or decide a request.
+let timeChangeContext = null;
+
+function openTimeChangeModal(studentId, dateIso, pktTime, mode) {
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  if (!student) return;
+  if (mode === 'move' && AppState.authRole !== 'admin' && AppState.authRole !== 'manager') {
+    showToastNotification('Only the Admin or Manager can move a class. Teachers and parents can only send a request.');
+    return;
+  }
+  if (mode === 'request' && AppState.authRole !== 'teacher' && AppState.authRole !== 'student') {
+    showToastNotification('Only a teacher or parent can request a time change.');
+    return;
+  }
+  const pktStart = parsePktTimeToMinutes(pktTime);
+  const display = getStudentDisplay(student, AppState.currentRole || 'teacher');
+  const title = document.getElementById('time-change-title');
+  const subtitle = document.getElementById('time-change-subtitle');
+  const saveBtn = document.getElementById('time-change-save-btn');
+  const note = document.getElementById('time-change-note');
+  if (title) title.textContent = mode === 'move' ? 'Move Class' : 'Request Time Change';
+  if (subtitle) subtitle.textContent = mode === 'move'
+    ? 'Change this class to another day or time. The weekly timetable stays the same.'
+    : 'Ask the Admin or Manager to move this class to another day or time. The weekly timetable stays the same.';
+  if (saveBtn) saveBtn.textContent = mode === 'move' ? 'Move Class' : 'Send Request';
+  if (note) note.textContent = mode === 'move'
+    ? 'Only this one class moves. The class returns to its usual time afterwards.'
+    : 'Only the Admin or Manager can change the time — this sends them a request to approve.';
+  const classLine = document.getElementById('time-change-class-line');
+  if (classLine) classLine.textContent = display.displayName + ' — ' + (student.course || 'Quran Class');
+  const currentLine = document.getElementById('time-change-current-line');
+  if (currentLine) currentLine.textContent = 'Current: ' + formatShortDate(dateIso) + ', ' + formatMinutesTo12h(pktStart) + ' Pakistan time';
+  const dateInput = document.getElementById('time-change-new-date');
+  if (dateInput) dateInput.value = dateIso;
+  const timeInput = document.getElementById('time-change-new-time');
+  if (timeInput) {
+    const h = Math.floor(pktStart / 60), m = pktStart % 60;
+    timeInput.value = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  }
+  const reasonInput = document.getElementById('time-change-reason');
+  if (reasonInput) reasonInput.value = '';
+  timeChangeContext = { studentId, dateIso, pktStart, pktLabel: pktTime, mode };
+  const modal = document.getElementById('time-change-modal');
+  if (modal) modal.classList.add('active');
+}
+window.openTimeChangeModal = openTimeChangeModal;
+
+function closeTimeChangeModal() {
+  const modal = document.getElementById('time-change-modal');
+  if (modal) modal.classList.remove('active');
+  timeChangeContext = null;
+}
+window.closeTimeChangeModal = closeTimeChangeModal;
+
+// Does the teacher already have a class overlapping this time on this
+// date? The class being moved is ignored (it leaves its old slot).
+function teacherHasClash(teacher, dateIso, startMinutes, durationMinutes, ignore) {
+  if (!teacher) return false;
+  const end = startMinutes + durationMinutes;
+  return getTeacherClassesForDate(teacher, dateIso).some(c => {
+    if (ignore && c.student.id === ignore.studentId && parsePktTimeToMinutes(c.slot.pktTime) === ignore.pktStart) return false;
+    const s = parsePktTimeToMinutes(c.slot.pktTime);
+    const e = s + railMinutesForDuration(c.slot.duration);
+    return startMinutes < e && s < end;
+  });
+}
+
+async function handleSaveTimeChange() {
+  const ctx = timeChangeContext;
+  if (!ctx) return;
+  const student = (AppState.students || []).find(s => s.id === ctx.studentId);
+  if (!student) return;
+  const newDate = (document.getElementById('time-change-new-date')?.value || '').trim();
+  const newTimeVal = (document.getElementById('time-change-new-time')?.value || '').trim();
+  const reason = (document.getElementById('time-change-reason')?.value || '').trim();
+  if (!newDate || !newTimeVal) {
+    showToastNotification('Please choose a new date and time.');
+    return;
+  }
+  const todayIso = getPktTodayIso();
+  if (newDate < todayIso) {
+    showToastNotification('A class cannot be moved to a past date.');
+    return;
+  }
+  const parts = newTimeVal.split(':');
+  const newPktStart = (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
+  if (newDate === ctx.dateIso && newPktStart === ctx.pktStart) {
+    showToastNotification('The new time is the same as the current time.');
+    return;
+  }
+  const slots = getStudentScheduleSlots(student) || [];
+  const origSlot = slots.find(x => parsePktTimeToMinutes(x.pktTime) === ctx.pktStart);
+  const duration = origSlot ? railMinutesForDuration(origSlot.duration) : 45;
+  const teacher = (AppState.teachers || []).find(t => t.id === student.teacherId) || (AppState.managers || []).find(m => m.id === student.teacherId) || null;
+  if (teacherHasClash(teacher, newDate, newPktStart, duration, { studentId: student.id, pktStart: ctx.pktStart })) {
+    showToastNotification('That time clashes with another class for this teacher. Please choose another time.');
+    return;
+  }
+  const tz = student.timezone || 'GMT-5 (CST)';
+  const newLocal = convertPktToStudentLocal(newDate, newPktStart, tz);
+  const origLocal = convertPktToStudentLocal(ctx.dateIso, ctx.pktStart, tz);
+  const newPktDayIdx = new Date(newDate + 'T12:00:00Z').getUTCDay();
+  const newPktDay = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][newPktDayIdx];
+  const display = getStudentDisplay(student, AppState.currentRole || 'teacher');
+  const teacherName = teacher ? teacher.name : (student.teacherName || '');
+  if (ctx.mode === 'move') {
+    const mover = AppState.authRole === 'admin' ? 'Admin' : ((getCurrentManager() || {}).name || 'Manager');
+    const override = {
+      id: 'OV-' + Date.now(),
+      studentId: student.id, studentName: display.displayName,
+      teacherId: teacher ? teacher.id : '', teacherName,
+      originalDate: ctx.dateIso, originalPktStart: ctx.pktStart, originalPktLabel: ctx.pktLabel, originalStudentDate: origLocal.date,
+      newDate, newPktStart, newPktLabel: formatMinutesTo12h(newPktStart) + ' PKT', newPktDay,
+      newStudentDate: newLocal.date, newStudentTime: newLocal.timeLabel, newStudentDay: newLocal.dayLabel,
+      duration, reason,
+      movedBy: mover, movedByRole: AppState.authRole, movedAt: new Date().toISOString(),
+      status: 'active', requestId: ''
+    };
+    await dbSaveScheduleOverride(override);
+    addSystemNotification({ title: 'Class moved', desc: `${display.displayName} - moved to ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}`, type: 'teacher' });
+    closeModalAfterFold('time-change-modal', () => {
+      renderApp();
+      showToastNotification(`Class moved to ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}.`);
+    });
+  } else {
+    const requester = AppState.authRole === 'teacher' ? ((getCurrentTeacher() || {}).name || 'Teacher') : (student.guardianName || 'Parent');
+    const req = {
+      id: 'TCR-' + Date.now(),
+      studentId: student.id, studentName: display.displayName,
+      teacherId: teacher ? teacher.id : '', teacherName,
+      requestedByRole: AppState.authRole === 'teacher' ? 'teacher' : 'parent',
+      requestedByName: requester,
+      originalDate: ctx.dateIso, originalPktStart: ctx.pktStart, originalPktLabel: ctx.pktLabel, originalStudentDate: origLocal.date,
+      newDate, newPktStart, newPktLabel: formatMinutesTo12h(newPktStart) + ' PKT', newPktDay,
+      newStudentDate: newLocal.date, newStudentTime: newLocal.timeLabel, newStudentDay: newLocal.dayLabel,
+      duration, reason,
+      status: 'Pending', createdAt: new Date().toISOString(),
+      decidedBy: '', decidedByRole: '', decidedAt: null
+    };
+    await dbSaveTimeChangeRequest(req);
+    addSystemNotification({ title: 'Time change requested', desc: `${display.displayName} - asked for ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}`, type: 'teacher' });
+    closeModalAfterFold('time-change-modal', () => {
+      renderApp();
+      showToastNotification('Request sent — the Manager or Admin will respond.');
+    });
+  }
+}
+window.handleSaveTimeChange = handleSaveTimeChange;
+
+// Admin / Manager decision on a pending request. Approving applies the move
+// exactly as requested; declining leaves the class where it is.
+async function handleTimeChangeDecision(requestId, decision) {
+  if (AppState.authRole !== 'admin' && AppState.authRole !== 'manager') {
+    showToastNotification('Only the Admin or Manager can decide time change requests.');
+    return Promise.resolve(false);
+  }
+  const req = (AppState.timeChangeRequests || []).find(r => r.id === requestId);
+  if (!req || req.status !== 'Pending') return Promise.resolve(false);
+  const decider = AppState.authRole === 'admin' ? 'Admin' : ((getCurrentManager() || {}).name || 'Manager');
+  if (decision === 'Approved') {
+    const teacher = (AppState.teachers || []).find(t => t.id === req.teacherId) || (AppState.managers || []).find(m => m.id === req.teacherId) || null;
+    if (teacherHasClash(teacher, req.newDate, req.newPktStart, req.duration, { studentId: req.studentId, pktStart: req.originalPktStart })) {
+      showToastNotification('That time now clashes with another class for this teacher. The request cannot be approved as asked.');
+      return Promise.resolve(false);
+    }
+    const override = {
+      id: 'OV-' + Date.now(),
+      studentId: req.studentId, studentName: req.studentName,
+      teacherId: req.teacherId, teacherName: req.teacherName,
+      originalDate: req.originalDate, originalPktStart: req.originalPktStart, originalPktLabel: req.originalPktLabel, originalStudentDate: req.originalStudentDate,
+      newDate: req.newDate, newPktStart: req.newPktStart, newPktLabel: req.newPktLabel, newPktDay: req.newPktDay,
+      newStudentDate: req.newStudentDate, newStudentTime: req.newStudentTime, newStudentDay: req.newStudentDay,
+      duration: req.duration, reason: req.reason || '',
+      movedBy: decider, movedByRole: AppState.authRole, movedAt: new Date().toISOString(),
+      status: 'active', requestId: req.id
+    };
+    await dbSaveScheduleOverride(override);
+    req.status = 'Approved';
+    req.decidedBy = decider; req.decidedByRole = AppState.authRole; req.decidedAt = new Date().toISOString();
+    await dbSaveTimeChangeRequest(req);
+    addSystemNotification({ title: 'Time change approved', desc: `${req.studentName} - moved to ${formatShortDate(req.newDate)}, ${formatMinutesTo12h(req.newPktStart)}`, type: 'teacher' });
+    showToastNotification(`Time change approved for ${req.studentName}.`);
+  } else if (decision === 'Declined') {
+    req.status = 'Declined';
+    req.decidedBy = decider; req.decidedByRole = AppState.authRole; req.decidedAt = new Date().toISOString();
+    await dbSaveTimeChangeRequest(req);
+    showToastNotification('Time change request declined.');
+  } else {
+    return Promise.resolve(false);
+  }
+  renderApp();
+  return true;
+}
+window.handleTimeChangeDecision = handleTimeChangeDecision;
+
+// Cancel a move: the class returns to its usual time. The override is kept
+// as 'cancelled' so the change stays visible in the record.
+async function cancelScheduleMove(overrideId) {
+  if (AppState.authRole !== 'admin' && AppState.authRole !== 'manager') {
+    showToastNotification('Only the Admin or Manager can cancel a class move.');
+    return Promise.resolve(false);
+  }
+  const ov = (AppState.scheduleOverrides || []).find(o => o.id === overrideId);
+  if (!ov || ov.status !== 'active') return Promise.resolve(false);
+  ov.status = 'cancelled';
+  await dbSaveScheduleOverride(ov);
+  addSystemNotification({ title: 'Class move cancelled', desc: `${ov.studentName} - back to ${formatShortDate(ov.originalDate)}, ${formatMinutesTo12h(ov.originalPktStart)}`, type: 'teacher' });
+  showToastNotification('Class move cancelled — the class is back at its usual time.');
+  renderApp();
+  return true;
+}
+window.cancelScheduleMove = cancelScheduleMove;
+
+// Time-change requests for the Manager's Substitute Dispatch tab.
+function renderManagerTimeChangeRequests() {
+  const reqs = (AppState.timeChangeRequests || []).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  if (reqs.length === 0) return `<p class="text-xs text-[#7A8684]">There are no time change requests yet.</p>`;
+  return `<div class="space-y-3">${reqs.map(r => `
+    <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-[#F8F6F1]/50">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <p class="text-xs font-bold text-[#141F1E]">${r.studentName || 'Student'} <span class="text-[#7A8684] font-medium">• ${r.requestedByRole === 'parent' ? 'Parent' : 'Teacher'} request</span></p>
+          <p class="text-[11px] text-[#7A8684] mt-0.5">${formatShortDate(r.originalDate)}, ${formatMinutesTo12h(r.originalPktStart)} → ${formatShortDate(r.newDate)}, ${formatMinutesTo12h(r.newPktStart)}</p>
+          ${r.reason ? `<p class="text-[11px] text-[#7A8684] mt-0.5">${r.reason}</p>` : ''}
+          ${r.status !== 'Pending' ? `<p class="text-[11px] font-semibold mt-0.5 ${r.status === 'Approved' ? 'text-[#065F46]' : 'text-[#991B1B]'}">${r.status}${r.decidedBy ? ' by ' + r.decidedBy : ''}</p>` : ''}
+        </div>
+        ${leaveStatusBadge(r.status)}
+      </div>
+      ${r.status === 'Pending' ? `
+      <div class="flex flex-wrap items-center gap-2 mt-3">
+        <button onclick="handleTimeChangeDecision('${r.id}', 'Approved')" class="px-4 py-2 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Approve</button>
+        <button onclick="handleTimeChangeDecision('${r.id}', 'Declined')" class="px-4 py-2 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Decline</button>
+      </div>` : ''}
+    </div>`).join('')}</div>`;
+}
+
+// Pending time-change requests on the Admin dashboard (decided inline).
+function renderPendingTimeChangeWidgetMarkup() {
+  const pending = (AppState.timeChangeRequests || []).filter(r => r.status === 'Pending');
+  const head = `
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <h3 class="text-base font-bold text-[#141F1E]">Pending Time Change Requests</h3>
+        <p class="text-[11px] text-[#7A8684] mt-1">${pending.length === 0 ? 'Nothing awaiting review' : pending.length + ' awaiting review'}</p>
+      </div>
+      <button type="button" onclick="switchRole('manager'); setNavTab('manager-substitute')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer shrink-0">Review</button>
+    </div>`;
+  if (pending.length === 0) {
+    return head + `<p class="text-xs text-[#7A8684] mt-4">No pending time change requests. Requests from parents and teachers will appear here.</p>`;
+  }
+  const rows = pending.slice(0, 4).map(r => `
+      <div class="py-3 border-b border-[#ECEAE4] last:border-0">
+        <p class="text-xs font-bold text-[#141F1E]">${r.studentName || 'Student'} <span class="text-[#7A8684] font-medium">• ${formatShortDate(r.originalDate)}, ${formatMinutesTo12h(r.originalPktStart)} → ${formatShortDate(r.newDate)}, ${formatMinutesTo12h(r.newPktStart)}</span></p>
+        <p class="text-[11px] text-[#7A8684] mt-0.5">${r.requestedByRole === 'parent' ? 'Parent' : 'Teacher'} request${r.reason ? ' — ' + r.reason : ''}</p>
+        <div class="flex gap-2 mt-2">
+          <button onclick="handleTimeChangeDecision('${r.id}', 'Approved')" class="px-3 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Approve</button>
+          <button onclick="handleTimeChangeDecision('${r.id}', 'Declined')" class="px-3 py-1.5 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Decline</button>
+        </div>
+      </div>`).join('');
+  return head + `<div class="mt-2">${rows}</div>` + (pending.length > 4 ? `<p class="text-[11px] text-[#7A8684] mt-2">+ ${pending.length - 4} more pending request${pending.length - 4 === 1 ? '' : 's'}</p>` : '');
+}
+
+// The student's next class (today or later, moves applied) — the parent's
+// request starts from this class.
+function getNextClassForStudent(student) {
+  if (!student || !hasExplicitSchedule(student)) return null;
+  const teacher = (AppState.teachers || []).find(t => t.id === student.teacherId) || (AppState.managers || []).find(m => m.id === student.teacherId) || null;
+  if (!teacher) return null;
+  const todayIso = getPktTodayIso();
+  for (let off = 0; off < 14; off++) {
+    const dateIso = addDaysToIso(todayIso, off);
+    const todays = getTeacherClassesForDate(teacher, dateIso).filter(c => c.student.id === student.id);
+    if (!todays.length) continue;
+    const slot = todays[0].slot;
+    return { dateIso, pktStart: parsePktTimeToMinutes(slot.pktTime), pktLabel: slot.pktTime, slot };
+  }
+  return null;
+}
+
+function openTimeChangeModalForParent(studentId) {
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  if (!student) return;
+  const next = getNextClassForStudent(student);
+  if (!next) {
+    showToastNotification('This student has no scheduled class to move.');
+    return;
+  }
+  openTimeChangeModal(student.id, next.dateIso, next.pktLabel, 'request');
+}
+window.openTimeChangeModalForParent = openTimeChangeModalForParent;
 
 function getSchedulePillSummary(student) {
   const sched = getStudentWeeklySchedule(student);
@@ -12043,6 +12741,9 @@ function renderAdminDashboardView() {
       </div>
       <div class="ts-card p-6" id="pending-leave-card">
         ${renderPendingLeaveWidgetMarkup()}
+      </div>
+      <div class="ts-card p-6" id="pending-time-change-card">
+        ${renderPendingTimeChangeWidgetMarkup()}
       </div>
       <div class="ts-card p-6" id="trials-followup-card">
         ${renderTrialsFollowupWidgetMarkup()}
@@ -18703,6 +19404,14 @@ function renderManagerPortalView() {
         </div>
         ${renderManagerLeaveRequests()}
       </div>
+      <!-- Time Change Requests -->
+      <div class="ts-card p-6 mb-4">
+        <div class="mb-4">
+          <h3 class="text-base font-bold text-[#141F1E]">Time Change Requests</h3>
+          <p class="text-xs text-[#7A8684]">Parents and teachers can only request a new time — approve it here and the class moves.</p>
+        </div>
+        ${renderManagerTimeChangeRequests()}
+      </div>
       <!-- Substitute Teacher Dispatch Panel -->
       <div class="ts-card p-6">
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-[#ECEAE4]">
@@ -18727,6 +19436,9 @@ function renderManagerPortalView() {
                   <span class="text-[10px] text-[#065F46] font-semibold">Available for On-Demand Cover</span>
                 </div>
               </div>
+              <button onclick="previewTeacherPortal('${t.id}')" class="px-3 py-1.5 text-xs font-bold rounded-full bg-[#FFFFFF] border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#0E4D45] hover:text-white transition-all shadow-sm">
+                Schedule
+              </button>
               <button onclick="openSubstituteModal()" class="px-3 py-1.5 text-xs font-bold rounded-full bg-[#FFFFFF] border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#0E4D45] hover:text-white transition-all shadow-sm">
                 Assign Cover
               </button>
@@ -19228,6 +19940,9 @@ function renderStudentParentPortalView() {
             Teacher: Ustadh Bilal Tariq • Daily 30 min Live One-on-One Session
           </p>
         </div>
+        <button onclick="openTimeChangeModalForParent('${activeStudent.id}')" class="inline-flex items-center gap-2 px-5 py-3 rounded-full border border-white/40 text-white font-bold text-sm hover:bg-white/10 transition-all cursor-pointer">
+          <span>Request Time Change</span>
+        </button>
         <button onclick="simulateJoinRoom('C-201')" class="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#FFFFFF] text-[#0E4D45] font-bold text-sm hover:bg-[#F8F6F1] transition-all shadow-md">
           <svg class="w-4 h-4 text-[#0E4D45]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
           <span>Join Live Class</span>
@@ -20606,14 +21321,90 @@ function openSubstituteModal() {
   }
 }
 
+// Open the substitute modal for ONE class (from the teacher schedule row).
+// Only the Admin or Manager can assign a substitute — never the teacher.
+// The assigned teacher is fixed; only the covering teacher is chosen.
+let substituteContext = null;
+function openClassSubstituteModal(studentId, dateIso, pktTime) {
+  if (AppState.authRole !== 'admin' && AppState.authRole !== 'manager') {
+    showToastNotification('Only the Admin or Manager can assign a substitute.');
+    return;
+  }
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  if (!student) return;
+  const teacher = (AppState.teachers || []).find(t => t.id === student.teacherId) || (AppState.managers || []).find(m => m.id === student.teacherId) || null;
+  const origSelect = document.getElementById('substitute-original-teacher');
+  const targetSelect = document.getElementById('substitute-target-teacher');
+  const staff = getTeachingStaff();
+  if (origSelect) {
+    origSelect.innerHTML = staff.map(t => `<option value="${t.id}" ${teacher && t.id === teacher.id ? 'selected' : ''}>${t.name}</option>`).join('');
+    if (teacher) origSelect.value = teacher.id;
+    origSelect.disabled = true;
+  }
+  if (targetSelect) {
+    targetSelect.innerHTML = staff.filter(t => !teacher || t.id !== teacher.id).map(t => `<option value="${t.id}">${t.name} (${t.status || 'Available'})</option>`).join('');
+  }
+  substituteContext = { studentId, dateIso, pktStart: parsePktTimeToMinutes(pktTime), pktLabel: pktTime, teacherId: teacher ? teacher.id : '' };
+  const modal = document.getElementById('substitute-modal');
+  if (modal) modal.classList.add('active');
+}
+window.openClassSubstituteModal = openClassSubstituteModal;
+
 function closeSubstituteModal() {
   const modal = document.getElementById('substitute-modal');
   if (modal) modal.classList.remove('active');
 }
 
-function handleAssignSubstitute() {
+async function handleAssignSubstitute() {
+  // No class attached (the manager dispatch panel): point to the schedule
+  // instead of pretending an assignment happened.
+  if (!substituteContext) {
+    closeSubstituteModal();
+    showToastNotification('To assign a substitute, open the teacher\'s schedule and use Substitute on the class.');
+    return;
+  }
+  const ctx = substituteContext;
+  const targetId = document.getElementById('substitute-target-teacher')?.value || '';
+  const target = (AppState.teachers || []).find(t => t.id === targetId) || null;
+  if (!target) {
+    showToastNotification('Please choose a substitute teacher.');
+    return;
+  }
+  if (target.id === ctx.teacherId) {
+    showToastNotification('The substitute must be a different teacher.');
+    return;
+  }
+  const student = (AppState.students || []).find(s => s.id === ctx.studentId);
+  if (!student) return;
+  const slots = getStudentScheduleSlots(student) || [];
+  const origSlot = slots.find(x => parsePktTimeToMinutes(x.pktTime) === ctx.pktStart);
+  const duration = origSlot ? railMinutesForDuration(origSlot.duration) : 45;
+  if (teacherHasClash(target, ctx.dateIso, ctx.pktStart, duration, { studentId: student.id, pktStart: ctx.pktStart })) {
+    showToastNotification('That teacher already has a class at this time. Please choose another substitute.');
+    return;
+  }
+  if (getSubstitutionFor(ctx.studentId, ctx.dateIso, ctx.pktStart)) {
+    showToastNotification('A substitute is already assigned for this class.');
+    return;
+  }
+  const teacher = (AppState.teachers || []).find(t => t.id === ctx.teacherId) || (AppState.managers || []).find(m => m.id === ctx.teacherId) || null;
+  const display = getStudentDisplay(student, AppState.currentRole || 'teacher');
+  const assigner = AppState.authRole === 'admin' ? 'Admin' : ((getCurrentManager() || {}).name || 'Manager');
+  const sub = {
+    id: 'SUB-' + Date.now(),
+    studentId: student.id, studentName: display.displayName,
+    teacherId: ctx.teacherId, teacherName: teacher ? teacher.name : (student.teacherName || ''),
+    substituteTeacherId: target.id, substituteTeacherName: target.name,
+    date: ctx.dateIso, originalPktStart: ctx.pktStart, originalPktLabel: ctx.pktLabel,
+    assignedBy: assigner, assignedByRole: AppState.authRole, assignedAt: new Date().toISOString(),
+    status: 'active'
+  };
+  await dbSaveSubstitution(sub);
+  addSystemNotification({ title: 'Substitute assigned', desc: `${target.name} will cover ${display.displayName} on ${formatShortDate(ctx.dateIso)}`, type: 'teacher' });
+  substituteContext = null;
   closeSubstituteModal();
-  showToastNotification('✓ Substitute teacher assigned and automated alert dispatched via Academy Gateway!');
+  showToastNotification(`Substitute assigned: ${target.name} will cover this class.`);
+  renderApp();
 }
 
 /**

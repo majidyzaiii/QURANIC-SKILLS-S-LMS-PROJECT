@@ -564,6 +564,52 @@
     </div>
   </div>
 
+  <!-- Time Change Modal: move a class (Admin/Manager) or request a move (teacher/parent) -->
+  <div id="time-change-modal" class="modal-backdrop">
+    <div class="modal-content">
+      <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
+        <div>
+          <div class="flex items-center gap-2.5">
+            <div class="modal-icon-tile">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+            <h3 id="time-change-title" class="text-base font-bold text-[#141F1E]">Move Class</h3>
+          </div>
+          <p id="time-change-subtitle" class="text-xs text-[#7A8684] mt-0.5">Change this class to another day or time. The weekly timetable stays the same.</p>
+        </div>
+        <button onclick="closeTimeChangeModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+
+      <div class="p-6 space-y-4 text-xs">
+        <div>
+          <p class="text-[11px] font-bold text-[#7A8684]">Class</p>
+          <p id="time-change-class-line" class="text-xs font-bold text-[#141F1E] mt-0.5"></p>
+          <p id="time-change-current-line" class="text-[11px] text-[#7A8684] mt-0.5"></p>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">New Date</label>
+            <input id="time-change-new-date" type="date" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">New Time (Pakistan time)</label>
+            <input id="time-change-new-time" type="time" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45]" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1">Reason (optional)</label>
+          <textarea id="time-change-reason" rows="2" placeholder="Why is this class moving?" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] resize-y"></textarea>
+        </div>
+        <p id="time-change-note" class="text-[11px] text-[#7A8684]"></p>
+      </div>
+
+      <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex items-center justify-end gap-2">
+        <button onclick="closeTimeChangeModal()" class="px-4 py-2 text-xs font-semibold text-[#7A8684] hover:text-[#141F1E] transition-colors cursor-pointer">Cancel</button>
+        <button id="time-change-save-btn" onclick="handleSaveTimeChange()" class="px-6 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B]">Move Class</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==========================================================================
        MODAL 4: OFFICIAL AUDITED RECEIPT MODAL
        ========================================================================== -->
@@ -3636,7 +3682,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261202-palette-role"></script>
+  <script src="app.js?v=20261203-attendance"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

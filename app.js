@@ -17111,13 +17111,16 @@ function getStudentClassUnits(student) {
 
 // Manual per-student unit factor for one payroll month, from that month's
 // payroll record. The admin decides per student whether the teacher gets
-// the full units, half, or none — there is no automatic deduction from
-// attendance. 'full' is the default (nothing stored); only 'half' / 'none'
-// are kept in the record. Any unknown value counts as full.
+// the full units, half, none, or a custom amount — there is no automatic
+// deduction from attendance. 'full' is the default (nothing stored);
+// 'half' / 'none' are kept as words, and a custom amount is kept as the
+// factor itself (a number, e.g. 0.75 for three quarters of the student's
+// units). Any unknown value counts as full.
 function getStudentUnitFactor(record, studentId) {
   const adj = record && record.studentUnits ? record.studentUnits[studentId] : null;
   if (adj === 'half') return 0.5;
   if (adj === 'none') return 0;
+  if (typeof adj === 'number' && isFinite(adj) && adj >= 0) return adj;
   return 1;
 }
 
@@ -18278,7 +18281,7 @@ window.handleTeacherExtraChange = handleTeacherExtraChange;
 async function handleTeacherStudentUnitsChange(teacherId, studentId, factor) {
   const teacher = (AppState.teachers || []).find(t => t.id === teacherId);
   if (!teacher || !studentId) return;
-  if (!['full', 'half', 'none'].includes(factor)) return;
+  if (!['full', 'half', 'none', 'custom'].includes(factor)) return;
   const monthKey = getPayrollMonthKey();
   const calc = computeTeacherPayroll(teacher);
   if (calc.isPaid) { renderApp(); return; }
@@ -18286,6 +18289,7 @@ async function handleTeacherStudentUnitsChange(teacherId, studentId, factor) {
   const prev = teacher.payrollMonths[monthKey] || {};
   const studentUnits = { ...(prev.studentUnits || {}) };
   if (factor === 'full') delete studentUnits[studentId];
+  else if (factor === 'custom') studentUnits[studentId] = getStudentUnitFactor(prev, studentId);
   else studentUnits[studentId] = factor;
   teacher.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', studentUnits };
   saveCache('lms_teachers', AppState.teachers);
@@ -18294,12 +18298,48 @@ async function handleTeacherStudentUnitsChange(teacherId, studentId, factor) {
   if (ok) {
     const student = (AppState.students || []).find(s => s.id === studentId);
     const name = student ? ((student.firstName || '') + ' ' + (student.lastName || '')).trim() : studentId;
-    showToastNotification(`Units for ${name}: ${factor === 'full' ? 'Full' : factor === 'half' ? 'Half' : 'None'} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+    showToastNotification(`Units for ${name}: ${factor === 'full' ? 'Full' : factor === 'half' ? 'Half' : factor === 'custom' ? 'Custom' : 'None'} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
   } else {
     showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
 }
 window.handleTeacherStudentUnitsChange = handleTeacherStudentUnitsChange;
+
+// Custom units for one student (admin only): the admin types the units
+// directly — what is typed is what the student is paid for, e.g. 0.75
+// units. Stored as the factor (typed units / the student's full units);
+// typing the full units counts as Full, typing 0 counts as None. Blocked
+// once the month is Paid.
+async function handleTeacherStudentUnitsCustomChange(teacherId, studentId, rawUnits) {
+  const teacher = (AppState.teachers || []).find(t => t.id === teacherId);
+  if (!teacher || !studentId) return;
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  if (!student) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeTeacherPayroll(teacher);
+  if (calc.isPaid) { renderApp(); return; }
+  const baseUnits = getStudentClassUnits(student);
+  let units = parseFloat(rawUnits);
+  if (isNaN(units)) return;
+  units = Math.max(0, Math.min(baseUnits, units));
+  if (!teacher.payrollMonths) teacher.payrollMonths = {};
+  const prev = teacher.payrollMonths[monthKey] || {};
+  const studentUnits = { ...(prev.studentUnits || {}) };
+  if (units >= baseUnits) delete studentUnits[studentId];
+  else if (units <= 0) studentUnits[studentId] = 'none';
+  else studentUnits[studentId] = units / baseUnits;
+  teacher.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', studentUnits };
+  saveCache('lms_teachers', AppState.teachers);
+  const ok = await dbSaveTeacher(teacher);
+  renderApp();
+  if (ok) {
+    const name = ((student.firstName || '') + ' ' + (student.lastName || '')).trim() || studentId;
+    showToastNotification(`Units for ${name}: Custom ${formatPayrollUnits(units)} units (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleTeacherStudentUnitsCustomChange = handleTeacherStudentUnitsCustomChange;
 
 // Manual payroll note (admin only): the reason for a unit adjustment,
 // shown to the teacher on their My Salary tab. Saved into the month's
@@ -18424,7 +18464,7 @@ window.handleManagerExtraChange = handleManagerExtraChange;
 async function handleManagerStudentUnitsChange(managerId, studentId, factor) {
   const manager = (AppState.managers || []).find(m => m.id === managerId);
   if (!manager || !studentId) return;
-  if (!['full', 'half', 'none'].includes(factor)) return;
+  if (!['full', 'half', 'none', 'custom'].includes(factor)) return;
   const monthKey = getPayrollMonthKey();
   const calc = computeManagerPayroll(manager);
   if (calc.isPaid) { renderApp(); return; }
@@ -18432,6 +18472,7 @@ async function handleManagerStudentUnitsChange(managerId, studentId, factor) {
   const prev = manager.payrollMonths[monthKey] || {};
   const studentUnits = { ...(prev.studentUnits || {}) };
   if (factor === 'full') delete studentUnits[studentId];
+  else if (factor === 'custom') studentUnits[studentId] = getStudentUnitFactor(prev, studentId);
   else studentUnits[studentId] = factor;
   manager.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', studentUnits };
   saveCache('lms_managers', AppState.managers);
@@ -18440,12 +18481,44 @@ async function handleManagerStudentUnitsChange(managerId, studentId, factor) {
   if (ok) {
     const student = (AppState.students || []).find(s => s.id === studentId);
     const name = student ? ((student.firstName || '') + ' ' + (student.lastName || '')).trim() : studentId;
-    showToastNotification(`Units for ${name}: ${factor === 'full' ? 'Full' : factor === 'half' ? 'Half' : 'None'} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+    showToastNotification(`Units for ${name}: ${factor === 'full' ? 'Full' : factor === 'half' ? 'Half' : factor === 'custom' ? 'Custom' : 'None'} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
   } else {
     showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
 }
 window.handleManagerStudentUnitsChange = handleManagerStudentUnitsChange;
+
+// Custom units for one student, manager version (mirrors the teacher one).
+async function handleManagerStudentUnitsCustomChange(managerId, studentId, rawUnits) {
+  const manager = (AppState.managers || []).find(m => m.id === managerId);
+  if (!manager || !studentId) return;
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  if (!student) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeManagerPayroll(manager);
+  if (calc.isPaid) { renderApp(); return; }
+  const baseUnits = getStudentClassUnits(student);
+  let units = parseFloat(rawUnits);
+  if (isNaN(units)) return;
+  units = Math.max(0, Math.min(baseUnits, units));
+  if (!manager.payrollMonths) manager.payrollMonths = {};
+  const prev = manager.payrollMonths[monthKey] || {};
+  const studentUnits = { ...(prev.studentUnits || {}) };
+  if (units >= baseUnits) delete studentUnits[studentId];
+  else if (units <= 0) studentUnits[studentId] = 'none';
+  else studentUnits[studentId] = units / baseUnits;
+  manager.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', studentUnits };
+  saveCache('lms_managers', AppState.managers);
+  const ok = await dbSaveManager(manager);
+  renderApp();
+  if (ok) {
+    const name = ((student.firstName || '') + ' ' + (student.lastName || '')).trim() || studentId;
+    showToastNotification(`Units for ${name}: Custom ${formatPayrollUnits(units)} units (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleManagerStudentUnitsCustomChange = handleManagerStudentUnitsCustomChange;
 
 // Manual payroll note for managers (mirrors the teacher handler).
 async function handleManagerPayrollNoteChange(managerId, inputEl) {
@@ -18546,26 +18619,34 @@ function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
     const paidUnits = baseUnits * factor;
     const name = ((s.firstName || '') + ' ' + (s.lastName || '')).trim() || s.id;
     const attText = !att ? 'No schedule set' : att.scheduled === 0 ? 'No classes yet this month' : `Attended ${att.attended} of ${att.scheduled} classes • ${att.presentPct}% present • ${att.absentPct}% absent`;
-    // The factor is numeric (1 / 0.5 / 0) while the handler takes the word
-    // ('full' / 'half' / 'none') — compare against the number, or no pill
-    // ever looks selected.
-    const seg = (factorVal, key, label) => {
-      const selected = factor === factorVal;
+    // Which pill looks selected comes from the STORED value, not the
+    // computed factor: a custom number (e.g. 0.5) must select Custom, not
+    // Half. The admin types units directly — what is typed is what shows.
+    const storedAdj = record && record.studentUnits ? record.studentUnits[s.id] : undefined;
+    const mode = storedAdj === 'half' ? 'half' : storedAdj === 'none' ? 'none' : (typeof storedAdj === 'number' && isFinite(storedAdj) ? 'custom' : 'full');
+    const customFn = isManager ? 'handleManagerStudentUnitsCustomChange' : 'handleTeacherStudentUnitsCustomChange';
+    const seg = (modeVal, key, label) => {
+      const selected = mode === modeVal;
       const cls = selected ? 'bg-[#0E4D45] text-white' : 'bg-white border border-[#ECEAE4] text-[#334E4B]';
       return editable
         ? `<button type="button" onclick="${changeFn}('${person.id}', '${s.id}', '${key}')" class="px-2.5 py-1 text-[11px] font-bold rounded-full cursor-pointer transition-colors ${cls} ${selected ? '' : 'hover:border-[#0E4D45]'}">${label}</button>`
         : `<span class="px-2.5 py-1 text-[11px] font-bold rounded-full ${cls}">${label}</span>`;
     };
+    const customInput = editable && mode === 'custom'
+      ? `<input type="number" min="0" max="${formatPayrollUnits(baseUnits)}" step="0.05" value="${formatPayrollUnits(paidUnits)}" onchange="${customFn}('${person.id}', '${s.id}', this.value)" aria-label="Custom units for ${escapePayrollText(name)}" class="w-16 px-2 py-1 text-[11px] font-bold text-center text-[#141F1E] bg-white border border-[#ECEAE4] rounded-full outline-none focus:border-[#0E4D45]"> <span class="text-[11px] font-bold text-[#7A8684]">units</span>`
+      : '';
     return `
       <div class="flex flex-col sm:flex-row sm:items-center gap-2 py-2.5 border-b border-[#F8F6F1] last:border-0">
         <div class="flex-1 min-w-0">
           <p class="text-xs font-bold text-[#141F1E] truncate">${escapePayrollText(name)}</p>
           <p class="text-[11px] text-[#7A8684]">${formatPayrollUnits(baseUnits)} units • ${attText}</p>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          ${seg(1, 'full', 'Full')}
-          ${seg(0.5, 'half', 'Half')}
-          ${seg(0, 'none', 'None')}
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          ${seg('full', 'full', 'Full')}
+          ${seg('half', 'half', 'Half')}
+          ${seg('none', 'none', 'None')}
+          ${seg('custom', 'custom', 'Custom')}
+          ${customInput}
           <span class="text-[11px] font-bold text-[#0E4D45] tabular-nums ml-1">${formatPayrollUnits(paidUnits)} units</span>
         </div>
       </div>`;

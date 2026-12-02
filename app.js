@@ -5516,7 +5516,7 @@ function getTeacherPayrollHistory(teacher) {
       const net = (r.status === 'Paid' && typeof r.paidAmount === 'number')
         ? r.paidAmount
         : (Number(r.basicExtra) || 0) + (Number(r.allowance) || 0) + (Number(r.bonus) || 0) + (Number(r.extra) || 0) - (Number(r.deduction) || 0);
-      return { monthKey: k, status: r.status || 'Pending', net, paidAt: r.paidAt || null };
+      return { monthKey: k, status: r.status || 'Pending', net, paidAt: r.paidAt || null, note: r.payrollNote || '' };
     });
 }
 
@@ -5573,6 +5573,7 @@ function renderTeacherSalaryTab(teacher) {
             <span class="text-sm font-bold text-[#0E4D45] tabular-nums">${formatPKR(calc.netPayable)}</span>
           </div>
         </div>
+        ${renderPayrollUnitsDetail(teacher, 'teacher', calc, getPayrollMonthKey(), false)}
         <p class="text-[11px] text-[#7A8684] mt-4">Units: based on each active student's class duration — 15 min = 0.5, 30 min = 1, 45 min = 1.5, 60 min = 2 units. Basic covers up to ${formatPayrollUnits(settings.basicUnits)} units; extra pay applies above that.</p>
       </div>
       ${history.length === 0 ? '' : `
@@ -5580,12 +5581,15 @@ function renderTeacherSalaryTab(teacher) {
         <h3 class="text-base font-bold text-[#141F1E] mb-4">Previous Months</h3>
         <div class="space-y-2">
           ${history.map(h => `
-          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1] last:border-0">
-            <span class="text-xs font-bold text-[#141F1E]">${formatPayrollMonthKey(h.monthKey)}</span>
-            <span class="flex items-center gap-2">
-              <span class="ts-badge ${h.status === 'Paid' ? 'ts-badge-paid' : 'ts-badge-partial'}">${h.status}</span>
-              <span class="text-xs font-bold text-[#0E4D45] tabular-nums">${formatPKR(h.net)}</span>
-            </span>
+          <div class="py-2 border-b border-[#F8F6F1] last:border-0">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[#141F1E]">${formatPayrollMonthKey(h.monthKey)}</span>
+              <span class="flex items-center gap-2">
+                <span class="ts-badge ${h.status === 'Paid' ? 'ts-badge-paid' : 'ts-badge-partial'}">${h.status}</span>
+                <span class="text-xs font-bold text-[#0E4D45] tabular-nums">${formatPKR(h.net)}</span>
+              </span>
+            </div>
+            ${h.note ? `<p class="text-[11px] text-[#7A8684] mt-1">${escapePayrollText(h.note)}</p>` : ''}
           </div>`).join('')}
         </div>
       </div>`}
@@ -5649,6 +5653,7 @@ function renderManagerSalaryTab(manager) {
             <span class="text-sm font-bold text-[#0E4D45] tabular-nums">${formatPKR(calc.netPayable)}</span>
           </div>
         </div>
+        ${renderPayrollUnitsDetail(manager, 'manager', calc, getPayrollMonthKey(), false)}
         <p class="text-[11px] text-[#7A8684] mt-4">Units: based on each active student's class duration — 15 min = 0.5, 30 min = 1, 45 min = 1.5, 60 min = 2 units. Basic Salary covers your manager duties — every teaching unit is extra pay.</p>
       </div>
       ${history.length === 0 ? '' : `
@@ -5656,12 +5661,15 @@ function renderManagerSalaryTab(manager) {
         <h3 class="text-base font-bold text-[#141F1E] mb-4">Previous Months</h3>
         <div class="space-y-2">
           ${history.map(h => `
-          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1] last:border-0">
-            <span class="text-xs font-bold text-[#141F1E]">${formatPayrollMonthKey(h.monthKey)}</span>
-            <span class="flex items-center gap-2">
-              <span class="ts-badge ${h.status === 'Paid' ? 'ts-badge-paid' : 'ts-badge-partial'}">${h.status}</span>
-              <span class="text-xs font-bold text-[#0E4D45] tabular-nums">${formatPKR(h.net)}</span>
-            </span>
+          <div class="py-2 border-b border-[#F8F6F1] last:border-0">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[#141F1E]">${formatPayrollMonthKey(h.monthKey)}</span>
+              <span class="flex items-center gap-2">
+                <span class="ts-badge ${h.status === 'Paid' ? 'ts-badge-paid' : 'ts-badge-partial'}">${h.status}</span>
+                <span class="text-xs font-bold text-[#0E4D45] tabular-nums">${formatPKR(h.net)}</span>
+              </span>
+            </div>
+            ${h.note ? `<p class="text-[11px] text-[#7A8684] mt-1">${escapePayrollText(h.note)}</p>` : ''}
           </div>`).join('')}
         </div>
       </div>`}
@@ -5832,6 +5840,67 @@ function getStudentProgress(student) {
     distinctSurahs: surahs,
     recentHistory: history.slice(0, 10)
   };
+}
+
+// Monthly class attendance for payroll: scheduled vs attended CLASSES
+// (not days — one day can hold two classes). The denominator is the
+// student's OWN scheduled classes in the payroll month, so a student with
+// 8 classes who attended 8 reads 100%, while a 4-classes-a-week student
+// who attended 8 of about 16 reads 50%. Leave counts as absent here —
+// unlike getStudentProgress, nothing is excused from the denominator,
+// because the admin uses this % to decide the manual unit adjustment.
+// A class moved to another day counts on the day it moved to, not the day
+// it left. A class with no attendance record at all counts as absent
+// (same as the attendance %); the counts are shown alongside so the admin
+// can see when a teacher simply did not mark attendance. Attendance is
+// recorded per day, so all of a day's classes share that day's status.
+// Returns null when the student has no explicit schedule.
+function getStudentMonthlyClassAttendance(student, monthIndex, year) {
+  if (!student || !hasExplicitSchedule(student)) return null;
+  const idx = (typeof monthIndex === 'number' && !isNaN(monthIndex)) ? monthIndex : CURRENT_MONTH_INDEX;
+  const yr = (typeof year === 'number' && !isNaN(year)) ? year : CURRENT_YEAR;
+  const sched = getStudentWeeklySchedule(student);
+  const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const now = new Date();
+  const daysInMonth = new Date(yr, idx + 1, 0).getDate();
+  const isCurrentMonth = yr === now.getFullYear() && idx === now.getMonth();
+  const lastDay = isCurrentMonth ? Math.min(now.getDate(), daysInMonth) : daysInMonth;
+  const monthPrefix = `${yr}-${String(idx + 1).padStart(2, '0')}`;
+  const lastIso = `${monthPrefix}-${String(lastDay).padStart(2, '0')}`;
+  // Classes per scheduled date (YYYY-MM-DD -> count): one per active main
+  // slot plus one per extra slot on that weekday.
+  const perDate = {};
+  for (let d = 1; d <= lastDay; d++) {
+    const day = new Date(yr, idx, d);
+    const daySched = sched[dayKeys[day.getDay()]];
+    if (!daySched || !daySched.active) continue;
+    const n = 1 + (Array.isArray(daySched.extraSlots) ? daySched.extraSlots.length : 0);
+    perDate[`${monthPrefix}-${String(d).padStart(2, '0')}`] = n;
+  }
+  // One-day moves: a class that left a date in this month no longer counts
+  // there; a class that moved into this month counts on its new date.
+  getActiveScheduleOverrides().forEach(ov => {
+    if (!ov || ov.studentId !== student.id) return;
+    if (!ov.originalStudentDate || !ov.newStudentDate) return;
+    if (ov.originalStudentDate === ov.newStudentDate) return;
+    if (String(ov.originalStudentDate).startsWith(monthPrefix) && perDate[ov.originalStudentDate]) {
+      perDate[ov.originalStudentDate] -= 1;
+      if (perDate[ov.originalStudentDate] <= 0) delete perDate[ov.originalStudentDate];
+    }
+    if (String(ov.newStudentDate).startsWith(monthPrefix) && ov.newStudentDate <= lastIso) {
+      perDate[ov.newStudentDate] = (perDate[ov.newStudentDate] || 0) + 1;
+    }
+  });
+  let scheduled = 0;
+  let attended = 0;
+  const attendedDates = getStudentAttendedDates(student);
+  Object.keys(perDate).forEach(dateIso => {
+    scheduled += perDate[dateIso];
+    if (attendedDates.has(dateIso)) attended += perDate[dateIso];
+  });
+  if (scheduled === 0) return { scheduled: 0, attended: 0, presentPct: null, absentPct: null };
+  const presentPct = Math.round((attended / scheduled) * 100);
+  return { scheduled, attended, presentPct, absentPct: 100 - presentPct };
 }
 
 let currentTeacherProgressStudentId = null;
@@ -17040,6 +17109,18 @@ function getStudentClassUnits(student) {
   return CLASS_DURATION_UNITS[getStudentClassDurationMinutes(student)] || 1;
 }
 
+// Manual per-student unit factor for one payroll month, from that month's
+// payroll record. The admin decides per student whether the teacher gets
+// the full units, half, or none — there is no automatic deduction from
+// attendance. 'full' is the default (nothing stored); only 'half' / 'none'
+// are kept in the record. Any unknown value counts as full.
+function getStudentUnitFactor(record, studentId) {
+  const adj = record && record.studentUnits ? record.studentUnits[studentId] : null;
+  if (adj === 'half') return 0.5;
+  if (adj === 'none') return 0;
+  return 1;
+}
+
 // Assigned students with an Active academic status (missing status counts
 // as Active, matching the rest of the app).
 function getTeacherActiveStudents(teacher) {
@@ -17060,11 +17141,14 @@ function computeTeacherPayroll(teacher, monthIndex) {
   const settings = getPayrollSettings();
   const monthKey = getPayrollMonthKey(monthIndex);
   const activeStudents = getTeacherActiveStudents(teacher);
-  const units = activeStudents.reduce((sum, s) => sum + getStudentClassUnits(s), 0);
+  const record = getTeacherPayrollRecord(teacher, monthKey);
+  // Manual per-student adjustment (see getStudentUnitFactor): the admin may
+  // pay half or none of one student's units when the student came less or
+  // not at all. Nothing is deducted automatically from attendance.
+  const units = activeStudents.reduce((sum, s) => sum + getStudentClassUnits(s) * getStudentUnitFactor(record, s.id), 0);
   const extraUnits = Math.max(0, units - settings.basicUnits);
   const extraPay = extraUnits * settings.extraRate;
   const basicExtra = settings.basicSalary + extraPay;
-  const record = getTeacherPayrollRecord(teacher, monthKey);
   const bonus = record ? (Number(record.bonus) || 0) : 0;
   // "Extra" is a separate manual amount, like Bonus — NOT the Extra Pay from
   // classes above the basic units (that one already lives in basicExtra).
@@ -17073,7 +17157,7 @@ function computeTeacherPayroll(teacher, monthIndex) {
   if (record && record.status === 'Paid' && typeof record.paidAmount === 'number') {
     return {
       monthKey,
-      units,
+      units: (record && typeof record.units === 'number' ? record.units : units),
       activeCount: activeStudents.length,
       extraUnits,
       extraPay,
@@ -17140,12 +17224,15 @@ function computeManagerPayroll(manager, monthIndex) {
   const settings = getManagerPayrollSettings();
   const monthKey = getPayrollMonthKey(monthIndex);
   const activeStudents = getTeacherActiveStudents(manager);
-  const units = activeStudents.reduce((sum, s) => sum + getStudentClassUnits(s), 0);
+  const record = getTeacherPayrollRecord(manager, monthKey);
+  // Manual per-student adjustment, as in computeTeacherPayroll: the admin
+  // may pay half or none of one student's units. Nothing is deducted
+  // automatically from attendance.
+  const units = activeStudents.reduce((sum, s) => sum + getStudentClassUnits(s) * getStudentUnitFactor(record, s.id), 0);
   // All teaching units are extra (see above) — no basicUnits threshold.
   const extraUnits = units;
   const extraPay = extraUnits * settings.extraRate;
   const basicExtra = settings.basicSalary + extraPay;
-  const record = getTeacherPayrollRecord(manager, monthKey);
   const bonus = record ? (Number(record.bonus) || 0) : 0;
   // "Extra" is a separate manual amount, like Bonus — NOT the Extra Pay from
   // classes (that one already lives in basicExtra).
@@ -17154,7 +17241,7 @@ function computeManagerPayroll(manager, monthIndex) {
   if (record && record.status === 'Paid' && typeof record.paidAmount === 'number') {
     return {
       monthKey,
-      units,
+      units: (record && typeof record.units === 'number' ? record.units : units),
       activeCount: activeStudents.length,
       extraUnits,
       extraPay,
@@ -17209,6 +17296,9 @@ function migrateLegacyPayrollStatus() {
       basicExtra: calc.basicExtra,
       allowance: calc.allowance,
       deduction: calc.deduction,
+      units: calc.units,
+      studentUnits: {},
+      payrollNote: '',
       paidAmount: calc.netPayable,
       paidAt: new Date().toISOString(),
       migratedFromLegacy: true
@@ -18182,6 +18272,56 @@ async function handleTeacherExtraChange(teacherId, inputEl) {
 }
 window.handleTeacherExtraChange = handleTeacherExtraChange;
 
+// Manual per-student unit adjustment (admin only): Full / Half / None of one
+// student's units for the displayed month. Saved into the month's payroll
+// record like Bonus / Extra; blocked once the month is Paid.
+async function handleTeacherStudentUnitsChange(teacherId, studentId, factor) {
+  const teacher = (AppState.teachers || []).find(t => t.id === teacherId);
+  if (!teacher || !studentId) return;
+  if (!['full', 'half', 'none'].includes(factor)) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeTeacherPayroll(teacher);
+  if (calc.isPaid) { renderApp(); return; }
+  if (!teacher.payrollMonths) teacher.payrollMonths = {};
+  const prev = teacher.payrollMonths[monthKey] || {};
+  const studentUnits = { ...(prev.studentUnits || {}) };
+  if (factor === 'full') delete studentUnits[studentId];
+  else studentUnits[studentId] = factor;
+  teacher.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', studentUnits };
+  saveCache('lms_teachers', AppState.teachers);
+  const ok = await dbSaveTeacher(teacher);
+  renderApp();
+  if (ok) {
+    const student = (AppState.students || []).find(s => s.id === studentId);
+    const name = student ? ((student.firstName || '') + ' ' + (student.lastName || '')).trim() : studentId;
+    showToastNotification(`Units for ${name}: ${factor === 'full' ? 'Full' : factor === 'half' ? 'Half' : 'None'} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleTeacherStudentUnitsChange = handleTeacherStudentUnitsChange;
+
+// Manual payroll note (admin only): the reason for a unit adjustment,
+// shown to the teacher on their My Salary tab. Saved into the month's
+// payroll record; blocked once the month is Paid.
+async function handleTeacherPayrollNoteChange(teacherId, inputEl) {
+  const teacher = (AppState.teachers || []).find(t => t.id === teacherId);
+  if (!teacher || !inputEl) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeTeacherPayroll(teacher);
+  if (calc.isPaid) { renderApp(); return; }
+  const note = String(inputEl.value || '').trim();
+  if (!teacher.payrollMonths) teacher.payrollMonths = {};
+  const prev = teacher.payrollMonths[monthKey] || {};
+  teacher.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', payrollNote: note };
+  saveCache('lms_teachers', AppState.teachers);
+  const ok = await dbSaveTeacher(teacher);
+  renderApp();
+  if (ok) showToastNotification(`Payroll note saved for ${teacher.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  else showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+}
+window.handleTeacherPayrollNoteChange = handleTeacherPayrollNoteChange;
+
 // Mark the displayed month's Net Payable as Paid (snapshot frozen), or
 // revert a Paid month back to Pending (bonus and extra are kept, snapshot dropped).
 async function toggleTeacherSalaryStatus(teacherId) {
@@ -18200,6 +18340,7 @@ async function toggleTeacherSalaryStatus(teacherId) {
     if (ok) showToastNotification(`Salary reverted to Pending for ${teacher.name}`);
     else showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   } else {
+    const prev = teacher.payrollMonths[monthKey] || {};
     teacher.payrollMonths[monthKey] = {
       status: 'Paid',
       bonus: calc.bonus,
@@ -18207,6 +18348,9 @@ async function toggleTeacherSalaryStatus(teacherId) {
       basicExtra: calc.basicExtra,
       allowance: calc.allowance,
       deduction: calc.deduction,
+      units: calc.units,
+      studentUnits: { ...(prev.studentUnits || {}) },
+      payrollNote: prev.payrollNote || '',
       paidAmount: calc.netPayable,
       paidAt: new Date().toISOString()
     };
@@ -18275,6 +18419,53 @@ async function handleManagerExtraChange(managerId, inputEl) {
 }
 window.handleManagerExtraChange = handleManagerExtraChange;
 
+// Manual per-student unit adjustment for managers (mirrors the teacher
+// handler exactly, on the managers collection).
+async function handleManagerStudentUnitsChange(managerId, studentId, factor) {
+  const manager = (AppState.managers || []).find(m => m.id === managerId);
+  if (!manager || !studentId) return;
+  if (!['full', 'half', 'none'].includes(factor)) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeManagerPayroll(manager);
+  if (calc.isPaid) { renderApp(); return; }
+  if (!manager.payrollMonths) manager.payrollMonths = {};
+  const prev = manager.payrollMonths[monthKey] || {};
+  const studentUnits = { ...(prev.studentUnits || {}) };
+  if (factor === 'full') delete studentUnits[studentId];
+  else studentUnits[studentId] = factor;
+  manager.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', studentUnits };
+  saveCache('lms_managers', AppState.managers);
+  const ok = await dbSaveManager(manager);
+  renderApp();
+  if (ok) {
+    const student = (AppState.students || []).find(s => s.id === studentId);
+    const name = student ? ((student.firstName || '') + ' ' + (student.lastName || '')).trim() : studentId;
+    showToastNotification(`Units for ${name}: ${factor === 'full' ? 'Full' : factor === 'half' ? 'Half' : 'None'} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleManagerStudentUnitsChange = handleManagerStudentUnitsChange;
+
+// Manual payroll note for managers (mirrors the teacher handler).
+async function handleManagerPayrollNoteChange(managerId, inputEl) {
+  const manager = (AppState.managers || []).find(m => m.id === managerId);
+  if (!manager || !inputEl) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeManagerPayroll(manager);
+  if (calc.isPaid) { renderApp(); return; }
+  const note = String(inputEl.value || '').trim();
+  if (!manager.payrollMonths) manager.payrollMonths = {};
+  const prev = manager.payrollMonths[monthKey] || {};
+  manager.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', payrollNote: note };
+  saveCache('lms_managers', AppState.managers);
+  const ok = await dbSaveManager(manager);
+  renderApp();
+  if (ok) showToastNotification(`Payroll note saved for ${manager.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  else showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+}
+window.handleManagerPayrollNoteChange = handleManagerPayrollNoteChange;
+
 // Mark the displayed month's Net Payable as Paid (snapshot frozen), or
 // revert a Paid month back to Pending (bonus and extra are kept, snapshot dropped).
 async function toggleManagerSalaryStatus(managerId) {
@@ -18293,6 +18484,7 @@ async function toggleManagerSalaryStatus(managerId) {
     if (ok) showToastNotification(`Salary reverted to Pending for ${manager.name}`);
     else showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   } else {
+    const prev = manager.payrollMonths[monthKey] || {};
     manager.payrollMonths[monthKey] = {
       status: 'Paid',
       bonus: calc.bonus,
@@ -18300,6 +18492,9 @@ async function toggleManagerSalaryStatus(managerId) {
       basicExtra: calc.basicExtra,
       allowance: calc.allowance,
       deduction: calc.deduction,
+      units: calc.units,
+      studentUnits: { ...(prev.studentUnits || {}) },
+      payrollNote: prev.payrollNote || '',
       paidAmount: calc.netPayable,
       paidAt: new Date().toISOString()
     };
@@ -18312,6 +18507,78 @@ async function toggleManagerSalaryStatus(managerId) {
   }
 }
 window.toggleManagerSalaryStatus = toggleManagerSalaryStatus;
+
+// Minimal HTML escape for admin-typed payroll notes and student names in
+// the payroll detail (the codebase has no shared escape helper).
+function escapePayrollText(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// Expand / collapse one staff member's per-student units detail on Staff
+// Payroll. State lives on AppState so it survives renderApp.
+function togglePayrollUnitsDetail(kind, id) {
+  if (!AppState.payrollUnitsExpanded) AppState.payrollUnitsExpanded = {};
+  const key = kind + '-' + id;
+  AppState.payrollUnitsExpanded[key] = !AppState.payrollUnitsExpanded[key];
+  renderApp();
+}
+window.togglePayrollUnitsDetail = togglePayrollUnitsDetail;
+
+// Per-student units detail for one staff member's payroll month: each
+// active student with their monthly class attendance % and a Full / Half /
+// None control, plus the manual payroll note. Admin view (adminView true)
+// is editable while the month is Pending; the teacher's own My Salary tab
+// (adminView false) is always read-only.
+function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
+  const isManager = kind === 'manager';
+  const editable = adminView !== false && !calc.isPaid;
+  const students = getTeacherActiveStudents(person);
+  const record = getTeacherPayrollRecord(person, monthKey);
+  const note = record && record.payrollNote ? String(record.payrollNote) : '';
+  const changeFn = isManager ? 'handleManagerStudentUnitsChange' : 'handleTeacherStudentUnitsChange';
+  const noteFn = isManager ? 'handleManagerPayrollNoteChange' : 'handleTeacherPayrollNoteChange';
+  const rows = students.length === 0 ? `<p class="text-xs text-[#7A8684]">No active students assigned.</p>` : students.map(s => {
+    const att = getStudentMonthlyClassAttendance(s, CURRENT_MONTH_INDEX, CURRENT_YEAR);
+    const factor = getStudentUnitFactor(record, s.id);
+    const baseUnits = getStudentClassUnits(s);
+    const paidUnits = baseUnits * factor;
+    const name = ((s.firstName || '') + ' ' + (s.lastName || '')).trim() || s.id;
+    const attText = !att ? 'No schedule set' : att.scheduled === 0 ? 'No classes yet this month' : `Attended ${att.attended} of ${att.scheduled} classes • ${att.presentPct}% present • ${att.absentPct}% absent`;
+    const seg = (val, label) => {
+      const selected = factor === val;
+      const cls = selected ? 'bg-[#0E4D45] text-white' : 'bg-white border border-[#ECEAE4] text-[#334E4B]';
+      return editable
+        ? `<button type="button" onclick="${changeFn}('${person.id}', '${s.id}', '${val}')" class="px-2.5 py-1 text-[11px] font-bold rounded-full cursor-pointer transition-colors ${cls} ${selected ? '' : 'hover:border-[#0E4D45]'}">${label}</button>`
+        : `<span class="px-2.5 py-1 text-[11px] font-bold rounded-full ${cls}">${label}</span>`;
+    };
+    return `
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2 py-2.5 border-b border-[#F8F6F1] last:border-0">
+        <div class="flex-1 min-w-0">
+          <p class="text-xs font-bold text-[#141F1E] truncate">${escapePayrollText(name)}</p>
+          <p class="text-[11px] text-[#7A8684]">${formatPayrollUnits(baseUnits)} units • ${attText}</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          ${seg('full', 'Full')}
+          ${seg('half', 'Half')}
+          ${seg('none', 'None')}
+          <span class="text-[11px] font-bold text-[#0E4D45] tabular-nums ml-1">${formatPayrollUnits(paidUnits)} units</span>
+        </div>
+      </div>`;
+  }).join('');
+  return `
+    <div class="mt-1 rounded-xl bg-[#F8F6F1] border border-[#ECEAE4] p-3.5">
+      <p class="text-[11px] font-bold text-[#0E4D45] mb-1">Student units • ${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}</p>
+      ${rows}
+      <div class="mt-3">
+        <label class="text-[11px] font-bold text-[#334E4B]">Payroll note <span class="font-medium text-[#7A8684]">(shown to the teacher)</span></label>
+        ${editable
+          ? `<textarea rows="2" onchange="${noteFn}('${person.id}', this)" placeholder="e.g. Ahmed Khan did not attend, so 1.5 units removed" class="mt-1 w-full bg-white border border-[#ECEAE4] rounded-xl px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] resize-y">${escapePayrollText(note)}</textarea>`
+          : (note ? `<p class="text-xs text-[#141F1E] mt-1">${escapePayrollText(note)}</p>` : `<p class="text-[11px] text-[#7A8684] mt-1">No note.</p>`)}
+      </div>
+    </div>`;
+}
 
 // ==========================================
 // 8. TEACHER PAYROLL VIEW
@@ -18329,6 +18596,7 @@ function renderAdminTeacherPayrollView() {
     });
   }
   const monthLabel = `${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
+  const monthKey = getPayrollMonthKey();
   const teachers = AppState.teachers || [];
 
   // KPI totals for the displayed month (Paid months use their recorded
@@ -18375,6 +18643,8 @@ function renderAdminTeacherPayrollView() {
   ` : displayedTeachers.map(t => {
     const c = computeTeacherPayroll(t);
     const isPaid = c.isPaid;
+    const detailOpen = !!(AppState.payrollUnitsExpanded && AppState.payrollUnitsExpanded['teacher-' + t.id]);
+    const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('teacher', '${t.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollUnits(c.units)} units <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
     const bonusCell = isPaid
       ? `<span class="font-semibold text-[#141F1E] tabular-nums">${formatPKR(c.bonus)}</span>`
       : `<span class="inline-flex items-center gap-1">
@@ -18393,7 +18663,7 @@ function renderAdminTeacherPayrollView() {
              class="w-20 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-8 px-2 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
              title="Manual extra for ${monthLabel} (PKR)" />
          </span>`;
-    return `
+    const mainRow = `
       <tr class="hover:bg-[#F8F6F1]/50 transition-colors">
         <td class="py-3.5 font-bold text-[#141F1E]" data-label="Teacher">
           <div class="flex items-center gap-2">
@@ -18406,7 +18676,7 @@ function renderAdminTeacherPayrollView() {
             <span class="cursor-pointer hover:text-[#0E4D45] hover:underline" onclick="openEditTeacherModal('${t.id}')" title="Edit Teacher">${t.name}</span>
           </div>
         </td>
-        <td class="py-3.5 font-semibold text-[#0E4D45] tabular-nums" data-label="Student Units">${formatPayrollUnits(c.units)} units</td>
+        <td class="py-3.5 font-semibold text-[#0E4D45] tabular-nums" data-label="Student Units">${unitsCell}</td>
         <td class="py-3.5 text-[#141F1E] font-medium tabular-nums" data-label="Basic + Extra">${formatPKR(c.basicExtra)}</td>
         <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Allowance">${formatPKR(c.allowance)}</td>
         <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Deduction">${formatPKR(c.deduction)}</td>
@@ -18443,6 +18713,9 @@ function renderAdminTeacherPayrollView() {
         </td>
       </tr>
     `;
+    return mainRow + (detailOpen ? `
+      <tr class="bg-[#F8F6F1]/40"><td colspan="10" class="py-3 px-3 sm:px-4">${renderPayrollUnitsDetail(t, 'teacher', c, monthKey)}</td></tr>
+    ` : '');
   }).join('');
 
   const cardsHtml = displayedTeachers.length === 0 ? `
@@ -18450,6 +18723,8 @@ function renderAdminTeacherPayrollView() {
   ` : displayedTeachers.map(t => {
     const c = computeTeacherPayroll(t);
     const isPaid = c.isPaid;
+    const detailOpen = !!(AppState.payrollUnitsExpanded && AppState.payrollUnitsExpanded['teacher-' + t.id]);
+    const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('teacher', '${t.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollUnits(c.units)} units <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
     const bonusRow = isPaid
       ? `<div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F8F6F1]">
            <span class="text-[11px] font-semibold text-[#7A8684]">Bonus (Paid)</span>
@@ -18517,6 +18792,8 @@ function renderAdminTeacherPayrollView() {
             <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPKR(c.deduction)}">${formatPKR(c.deduction)}</p>
           </div>
         </div>
+        <button type="button" onclick="togglePayrollUnitsDetail('teacher', '${t.id}')" class="mt-3 w-full px-3 py-2 text-xs font-bold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Student units • ${detailOpen ? 'Hide details' : 'Show details'}</button>
+        ${detailOpen ? renderPayrollUnitsDetail(t, 'teacher', c, monthKey) : ''}
         ${bonusRow}
         ${extraRow}
         <div class="mt-3 flex items-center gap-2">
@@ -18672,6 +18949,7 @@ function renderAdminTeacherPayrollView() {
 // ==========================================
 function renderAdminManagerPayrollSection() {
   const monthLabel = `${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
+  const monthKey = getPayrollMonthKey();
   const managers = AppState.managers || [];
 
   // KPI totals for the displayed month (Paid months use their recorded
@@ -18719,6 +18997,8 @@ function renderAdminManagerPayrollSection() {
   ` : displayedManagers.map(m => {
     const c = computeManagerPayroll(m);
     const isPaid = c.isPaid;
+    const detailOpen = !!(AppState.payrollUnitsExpanded && AppState.payrollUnitsExpanded['manager-' + m.id]);
+    const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('manager', '${m.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollUnits(c.units)} units <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
     const bonusCell = isPaid
       ? `<span class="font-semibold text-[#141F1E] tabular-nums">${formatPKR(c.bonus)}</span>`
       : `<span class="inline-flex items-center gap-1">
@@ -18737,7 +19017,7 @@ function renderAdminManagerPayrollSection() {
              class="w-20 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-8 px-2 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
              title="Manual extra for ${monthLabel} (PKR)" />
          </span>`;
-    return `
+    const mainRow = `
       <tr class="hover:bg-[#F8F6F1]/50 transition-colors">
         <td class="py-3.5 font-bold text-[#141F1E]" data-label="Manager">
           <div class="flex items-center gap-2">
@@ -18750,7 +19030,7 @@ function renderAdminManagerPayrollSection() {
             <span class="cursor-pointer hover:text-[#0E4D45] hover:underline" onclick="openEditManagerModal('${m.id}')" title="Edit Manager">${m.name}</span>
           </div>
         </td>
-        <td class="py-3.5 font-semibold text-[#0E4D45] tabular-nums" data-label="Student Units">${formatPayrollUnits(c.units)} units</td>
+        <td class="py-3.5 font-semibold text-[#0E4D45] tabular-nums" data-label="Student Units">${unitsCell}</td>
         <td class="py-3.5 text-[#141F1E] font-medium tabular-nums" data-label="Basic + Extra">${formatPKR(c.basicExtra)}</td>
         <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Allowance">${formatPKR(c.allowance)}</td>
         <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Deduction">${formatPKR(c.deduction)}</td>
@@ -18787,6 +19067,9 @@ function renderAdminManagerPayrollSection() {
         </td>
       </tr>
     `;
+    return mainRow + (detailOpen ? `
+      <tr class="bg-[#F8F6F1]/40"><td colspan="10" class="py-3 px-3 sm:px-4">${renderPayrollUnitsDetail(m, 'manager', c, monthKey)}</td></tr>
+    ` : '');
   }).join('');
 
   const cardsHtml = displayedManagers.length === 0 ? `
@@ -18794,6 +19077,8 @@ function renderAdminManagerPayrollSection() {
   ` : displayedManagers.map(m => {
     const c = computeManagerPayroll(m);
     const isPaid = c.isPaid;
+    const detailOpen = !!(AppState.payrollUnitsExpanded && AppState.payrollUnitsExpanded['manager-' + m.id]);
+    const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('manager', '${m.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollUnits(c.units)} units <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
     const bonusRow = isPaid
       ? `<div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F8F6F1]">
            <span class="text-[11px] font-semibold text-[#7A8684]">Bonus (Paid)</span>
@@ -18861,6 +19146,8 @@ function renderAdminManagerPayrollSection() {
             <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPKR(c.deduction)}">${formatPKR(c.deduction)}</p>
           </div>
         </div>
+        <button type="button" onclick="togglePayrollUnitsDetail('manager', '${m.id}')" class="mt-3 w-full px-3 py-2 text-xs font-bold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Student units • ${detailOpen ? 'Hide details' : 'Show details'}</button>
+        ${detailOpen ? renderPayrollUnitsDetail(m, 'manager', c, monthKey) : ''}
         ${bonusRow}
         ${extraRow}
         <div class="mt-3 flex items-center gap-2">

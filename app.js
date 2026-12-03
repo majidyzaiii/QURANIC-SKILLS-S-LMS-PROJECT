@@ -6374,6 +6374,10 @@ function handleSubmitAdvanceRequest() {
   }
   const teacher = getCurrentTeacher();
   if (!teacher) return Promise.resolve(false);
+  if (!areAdvanceRequestsEnabled()) {
+    showToastNotification('Advance / Loan requests are closed by the Admin.', 'error');
+    return Promise.resolve(false);
+  }
   const amount = Math.round(Number(document.getElementById('adv-amount')?.value || 0));
   const plan = document.getElementById('adv-plan')?.value || 'full';
   let months = parseInt(document.getElementById('adv-months')?.value || '1', 10);
@@ -6439,6 +6443,7 @@ function handleAdvanceRequestDecision(requestId, decision) {
 // Request form + own requests on the teacher's My Salary tab.
 function renderTeacherAdvanceCard(teacher) {
   const mine = getMyAdvanceRequests(teacher);
+  const requestsOpen = areAdvanceRequestsEnabled();
   return `
       <!-- Advance / Loan Request -->
       <div class="ts-card p-6">
@@ -6446,6 +6451,7 @@ function renderTeacherAdvanceCard(teacher) {
           <h3 class="text-base font-bold text-[#141F1E]">Advance / Loan</h3>
           <p class="text-xs text-[#7A8684]">Request an advance or a loan — the Admin approves it and can change the repayment plan. An approved amount is deducted automatically from your salary, starting next month.</p>
         </div>
+        ${requestsOpen ? `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="text-[11px] font-bold text-[#7A8684]">Amount (PKR)</label>
@@ -6467,7 +6473,8 @@ function renderTeacherAdvanceCard(teacher) {
             <input id="adv-note" type="text" placeholder="Why do you need it?" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white" />
           </div>
         </div>
-        <button onclick="handleSubmitAdvanceRequest()" class="mt-4 px-5 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Send Request</button>
+        <button onclick="handleSubmitAdvanceRequest()" class="mt-4 px-5 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Send Request</button>` : `
+        <p class="text-xs text-[#7A8684]">Advance / Loan requests are closed by the Admin. Your earlier requests are listed below.</p>`}
       </div>
       <div class="ts-card p-6">
         <h3 class="text-base font-bold text-[#141F1E] mb-4">My Requests</h3>
@@ -6500,7 +6507,7 @@ function renderAdvanceRequestsAdminCard() {
       <div class="flex items-start justify-between gap-3 mb-4">
         <div>
           <h3 class="text-base font-bold text-[#141F1E]">Advance / Loan Requests</h3>
-          <p class="text-[11px] text-[#7A8684] mt-1">${pending.length === 0 ? 'Nothing awaiting review' : pending.length + ' awaiting review'} — teachers ask from My Salary. Approving starts automatic monthly deductions from next month.</p>
+          <p class="text-[11px] text-[#7A8684] mt-1">${pending.length === 0 ? 'Nothing awaiting review' : pending.length + ' awaiting review'} — teachers ask from My Salary. Approving starts automatic monthly deductions from next month.${areAdvanceRequestsEnabled() ? '' : ' Requests are currently closed.'}</p>
         </div>
       </div>
       ${reqs.length === 0 ? `<p class="text-xs text-[#7A8684]">No advance or loan request yet.</p>` : `
@@ -6546,7 +6553,9 @@ function renderPendingAdvanceWidgetMarkup() {
       <button type="button" onclick="setNavTab('teachers')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer shrink-0">Review</button>
     </div>`;
   if (pending.length === 0) {
-    return head + `<p class="text-xs text-[#7A8684] mt-4">No pending advance requests. New requests from teachers will appear here.</p>`;
+    return head + (areAdvanceRequestsEnabled()
+      ? `<p class="text-xs text-[#7A8684] mt-4">No pending advance requests. New requests from teachers will appear here.</p>`
+      : `<p class="text-xs text-[#7A8684] mt-4">Advance / Loan requests are closed — teachers cannot send new ones.</p>`);
   }
   const rows = pending.slice(0, 4).map(r => `
       <div class="py-3 border-b border-[#ECEAE4] last:border-0">
@@ -17433,7 +17442,8 @@ const DEFAULT_PAYROLL_SETTINGS = {
   basicUnits: 9,
   extraRate: 2250,
   allowance: 3500,
-  deduction: 2000
+  deduction: 2000,
+  advanceRequestsEnabled: true
 };
 const PAYROLL_SETTINGS_CACHE_KEY = 'lms_payroll_settings';
 // Class duration (minutes) -> student units for payroll weighting.
@@ -17461,6 +17471,13 @@ function formatPayrollCount(value, singular, plural) {
 
 function getPayrollSettings() {
   return { ...DEFAULT_PAYROLL_SETTINGS, ...(AppState.payrollSettings || {}) };
+}
+
+// Whether teachers may send new Advance / Loan requests. The Admin can
+// close requests from Payroll Settings; closing stops NEW requests only —
+// pending requests can still be decided and approved ones keep deducting.
+function areAdvanceRequestsEnabled() {
+  return getPayrollSettings().advanceRequestsEnabled !== false;
 }
 
 // Month key for the displayed/selected payroll month, e.g. "2026-11".
@@ -17836,6 +17853,8 @@ function openPayrollSettingsModal() {
   set('payroll-setting-extra-rate', s.extraRate);
   set('payroll-setting-allowance', s.allowance);
   set('payroll-setting-deduction', s.deduction);
+  const advChk = document.getElementById('payroll-setting-advance-requests');
+  if (advChk) advChk.checked = s.advanceRequestsEnabled !== false;
   const m = getManagerPayrollSettings();
   set('payroll-setting-manager-basic-salary', m.basicSalary);
   set('payroll-setting-manager-extra-rate', m.extraRate);
@@ -17869,7 +17888,8 @@ async function handleSavePayrollSettings() {
     managerBasicSalary: read('payroll-setting-manager-basic-salary', mgrCurrent.basicSalary, 0),
     managerExtraRate: read('payroll-setting-manager-extra-rate', mgrCurrent.extraRate, 0),
     managerAllowance: read('payroll-setting-manager-allowance', mgrCurrent.allowance, 0),
-    managerDeduction: read('payroll-setting-manager-deduction', mgrCurrent.deduction, 0)
+    managerDeduction: read('payroll-setting-manager-deduction', mgrCurrent.deduction, 0),
+    advanceRequestsEnabled: document.getElementById('payroll-setting-advance-requests')?.checked !== false
   };
   const ok = await savePayrollSettingsToCloud(next);
   if (!ok) {

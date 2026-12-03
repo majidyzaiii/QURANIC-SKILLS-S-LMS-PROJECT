@@ -595,6 +595,8 @@ function handleAuthStateChange(user) {
     AppState.authRole = 'admin';
     AppState.currentTeacher = null;
     AppState.previewTeacherId = null;
+    AppState.previewManagerId = null;
+    clearPreviewSession();
     AppState.currentRole = 'admin';
     AppState.activeNav = 'dashboard';
     stopSessionHeartbeat();
@@ -1150,10 +1152,20 @@ function bootPortalAfterAuth() {
   reconcileStudentsWithPaymentLedger();
   seedInitialActivityNotifications();
   updateHeaderDateDisplay();
-  if (window.location.hash) {
-    const hash = window.location.hash.replace('#', '');
-    if (['dashboard', 'fee-matrix', 'students', 'teachers', 'trials-notices', 'library'].includes(hash)) {
-      AppState.activeNav = hash;
+  // Refresh restore (Majid 2026-12-04): the signed-in account's real role
+  // first (a teacher's email forces the Teacher Portal whatever the hash
+  // says), then the tab from the URL hash — every portal tab, not just the
+  // admin ones — so a refresh on the Teacher/Manager/Student Portal
+  // reopens that portal instead of the Admin Dashboard. Also restores
+  // which teacher/manager the admin was previewing (this tab only).
+  resolveAuthRole();
+  restorePreviewFromSession();
+  const bootNav = navFromHash();
+  if (bootNav) {
+    const targetRole = bootNav.role;
+    if (!((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager'))) {
+      AppState.currentRole = targetRole;
+      AppState.activeNav = bootNav.tab;
     }
   }
   renderApp();
@@ -4107,27 +4119,39 @@ function renderNotFoundView(requestedRoute) {
 }
 window.renderNotFoundView = renderNotFoundView;
 
+// One map from URL hash to role + tab, shared by boot (refresh) and
+// hashchange (Back/forward). The boot list used to cover only the six admin
+// tabs, so a refresh on a teacher/manager/student tab always fell back to
+// the Admin Dashboard — a second list here would drift again.
+function navFromHash() {
+  const raw = (window.location.hash || '').replace('#/', '').replace('#', '').trim();
+  const validNavs = [
+    'dashboard', 'fee-matrix', 'students', 'teachers', 'trials-notices',
+    'manager-radar', 'manager-trials', 'manager-substitute', 'manager-students', 'manager-salary',
+    'teacher-schedule', 'teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave',
+    'student-portal', 'student-ledger', 'student-receipts', 'library'
+  ];
+  if (!validNavs.includes(raw)) return null;
+  let targetRole = 'admin';
+  if (['manager-radar', 'manager-trials', 'manager-substitute', 'manager-students', 'manager-salary'].includes(raw)) {
+    targetRole = 'manager';
+  } else if (['teacher-schedule', 'teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave'].includes(raw)) {
+    targetRole = 'teacher';
+  } else if (['student-portal', 'student-ledger', 'student-receipts'].includes(raw)) {
+    targetRole = 'student';
+  } else if (raw === 'library') {
+    // Library is shared by all four portals — keep the current role.
+    targetRole = AppState.currentRole;
+  }
+  return { tab: raw, role: targetRole };
+}
+
 function handleRouteHash() {
   if (window.location.hash) {
     const raw = window.location.hash.replace('#/', '').replace('#', '').trim();
-    const validNavs = [
-      'dashboard', 'fee-matrix', 'students', 'teachers', 'trials-notices',
-      'manager-radar', 'manager-trials', 'manager-substitute', 'manager-students', 'manager-salary',
-      'teacher-schedule', 'teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave',
-      'student-portal', 'student-ledger', 'student-receipts', 'library'
-    ];
-    if (validNavs.includes(raw)) {
-      let targetRole = 'admin';
-      if (['manager-radar', 'manager-trials', 'manager-substitute', 'manager-students', 'manager-salary'].includes(raw)) {
-        targetRole = 'manager';
-      } else if (['teacher-schedule', 'teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave'].includes(raw)) {
-        targetRole = 'teacher';
-      } else if (['student-portal', 'student-ledger', 'student-receipts'].includes(raw)) {
-        targetRole = 'student';
-      } else if (raw === 'library') {
-        // Library is shared by all four portals — keep the current role.
-        targetRole = AppState.currentRole;
-      }
+    const nav = navFromHash();
+    if (nav) {
+      const targetRole = nav.role;
       // A signed-in teacher can only live in the Teacher Portal (same guard
       // as switchRole): never let a back/forward step drop them into Admin.
       if ((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager')) {
@@ -4138,7 +4162,7 @@ function handleRouteHash() {
         return;
       }
       AppState.currentRole = targetRole;
-      AppState.activeNav = raw;
+      AppState.activeNav = nav.tab;
       updateRolePillUI();
       renderApp();
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -11738,6 +11762,7 @@ function getCurrentTeacher() {
 function setPreviewTeacher(teacherId) {
   if (AppState.authRole === 'teacher') return;
   AppState.previewTeacherId = teacherId || null;
+  savePreviewSession();
   renderApp();
 }
 window.setPreviewTeacher = setPreviewTeacher;
@@ -11745,6 +11770,7 @@ window.setPreviewTeacher = setPreviewTeacher;
 function previewTeacherPortal(teacherId) {
   if (AppState.authRole === 'teacher') return;
   AppState.previewTeacherId = teacherId || null;
+  savePreviewSession();
   switchRole('teacher');
   setNavTab('teacher-schedule');
 }
@@ -11766,6 +11792,7 @@ function getCurrentManager() {
 function setPreviewManager(managerId) {
   if (AppState.authRole === 'teacher' || AppState.authRole === 'manager') return;
   AppState.previewManagerId = managerId || null;
+  savePreviewSession();
   renderApp();
 }
 window.setPreviewManager = setPreviewManager;
@@ -11773,10 +11800,43 @@ window.setPreviewManager = setPreviewManager;
 function previewManagerPortal(managerId) {
   if (AppState.authRole === 'teacher' || AppState.authRole === 'manager') return;
   AppState.previewManagerId = managerId || null;
+  savePreviewSession();
   switchRole('manager');
   setNavTab('manager-radar');
 }
 window.previewManagerPortal = previewManagerPortal;
+
+// Admin preview memory (Majid 2026-12-04): which teacher/manager portal the
+// admin was previewing. Kept in sessionStorage — this tab only — so a
+// refresh restores the same teacher instead of falling back to the first
+// teacher, and closing the tab forgets it. Never localStorage: a preview
+// must not leak into the next session or another tab.
+const PREVIEW_TEACHER_SESSION_KEY = 'lms_preview_teacher';
+const PREVIEW_MANAGER_SESSION_KEY = 'lms_preview_manager';
+function savePreviewSession() {
+  try {
+    if (AppState.previewTeacherId) sessionStorage.setItem(PREVIEW_TEACHER_SESSION_KEY, String(AppState.previewTeacherId));
+    else sessionStorage.removeItem(PREVIEW_TEACHER_SESSION_KEY);
+    if (AppState.previewManagerId) sessionStorage.setItem(PREVIEW_MANAGER_SESSION_KEY, String(AppState.previewManagerId));
+    else sessionStorage.removeItem(PREVIEW_MANAGER_SESSION_KEY);
+  } catch (e) {}
+}
+function restorePreviewFromSession() {
+  // Admin previews only — a signed-in teacher/manager never previews.
+  if (AppState.authRole !== 'admin') return;
+  try {
+    const t = sessionStorage.getItem(PREVIEW_TEACHER_SESSION_KEY);
+    if (t) AppState.previewTeacherId = t;
+    const m = sessionStorage.getItem(PREVIEW_MANAGER_SESSION_KEY);
+    if (m) AppState.previewManagerId = m;
+  } catch (e) {}
+}
+function clearPreviewSession() {
+  try {
+    sessionStorage.removeItem(PREVIEW_TEACHER_SESSION_KEY);
+    sessionStorage.removeItem(PREVIEW_MANAGER_SESSION_KEY);
+  } catch (e) {}
+}
 
 // Everyone who teaches (and therefore earns units): teachers + managers.
 // Used by every Assigned Teacher / substitute / trial select, so a manager
@@ -11826,6 +11886,15 @@ function switchRole(role) {
   if (role === 'manager') AppState.activeNav = 'manager-radar';
   if (role === 'teacher') AppState.activeNav = 'teacher-schedule';
   if (role === 'student') AppState.activeNav = 'student-portal';
+
+  // Keep the URL on the tab actually on screen, without a new history
+  // entry: role switches that do not go through setNavTab (profile
+  // dropdown, empty-state "Return to Admin" buttons) used to leave a stale
+  // hash behind, so a refresh restored the wrong portal. replaceState (not
+  // location.hash): no new Back step, no re-render loop.
+  if (window.history && window.history.replaceState) {
+    try { window.history.replaceState(null, '', '#' + AppState.activeNav); } catch (e) {}
+  }
 
   updateRolePillUI();
   renderApp();

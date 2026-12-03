@@ -648,7 +648,7 @@ function initAuthGate() {
 window.initAuthGate = initAuthGate;
 
 // ---------- Logout (also clears sensitive local data caches) ----------
-const LOGOUT_CLEAR_KEYS = ['lms_students', 'lms_teachers', 'lms_payment_ledger', 'lms_notices', 'lms_trial_pipeline', 'lms_attendance_logs', 'lms_class_sessions', 'lms_live_classes', 'lms_leave_requests', 'lms_schedule_overrides', 'lms_time_change_requests', 'lms_substitutions', 'lms_notifications'];
+const LOGOUT_CLEAR_KEYS = ['lms_students', 'lms_teachers', 'lms_payment_ledger', 'lms_notices', 'lms_trial_pipeline', 'lms_attendance_logs', 'lms_class_sessions', 'lms_live_classes', 'lms_leave_requests', 'lms_advance_requests', 'lms_schedule_overrides', 'lms_time_change_requests', 'lms_substitutions', 'lms_notifications'];
 
 function clearLocalDataCaches() {
   try {
@@ -1884,6 +1884,7 @@ async function syncCollectionToFirestore(key, data) {
     'lms_class_sessions': 'class_sessions',
     'lms_live_classes': 'live_classes',
     'lms_leave_requests': 'leave_requests',
+    'lms_advance_requests': 'advance_requests',
     'lms_schedule_overrides': 'schedule_overrides',
     'lms_time_change_requests': 'time_change_requests',
     'lms_substitutions': 'substitutions'
@@ -2156,6 +2157,22 @@ function setupFirestoreRealtimeListeners() {
     }
   }, (err) => {
     console.warn('[Firestore] Leave requests listener warning:', err.code, err.message);
+    handleListenerError(err);
+  }));
+
+  // ADVANCE / LOAN REQUESTS REAL-TIME SYNC
+  firestoreUnsubscribers.push(db.collection('advance_requests').onSnapshot((snapshot) => {
+    if (!snapshot.empty) {
+      const liveReqs = [];
+      snapshot.forEach(doc => liveReqs.push(doc.data()));
+      AppState.advanceRequests = liveReqs;
+      saveCache('lms_advance_requests', liveReqs);
+      if (AppState.activeNav === 'teacher-salary' || AppState.activeNav === 'teachers') {
+        renderApp();
+      }
+    }
+  }, (err) => {
+    console.warn('[Firestore] Advance requests listener warning:', err.code, err.message);
     handleListenerError(err);
   }));
 
@@ -3206,6 +3223,7 @@ const AppState = {
   attendanceLogs: loadFromStorage('lms_attendance_logs', []),
   classSessions: loadFromStorage('lms_class_sessions', []),
   leaveRequests: loadFromStorage('lms_leave_requests', []),
+  advanceRequests: loadFromStorage('lms_advance_requests', []),
   scheduleOverrides: loadFromStorage('lms_schedule_overrides', []),
   timeChangeRequests: loadFromStorage('lms_time_change_requests', []),
   substitutions: loadFromStorage('lms_substitutions', []),
@@ -5539,7 +5557,7 @@ function getTeacherPayrollHistory(teacher) {
       const r = months[k] || {};
       const net = (r.status === 'Paid' && typeof r.paidAmount === 'number')
         ? r.paidAmount
-        : (Number(r.basicExtra) || 0) + (Number(r.allowance) || 0) + (Number(r.bonus) || 0) + (Number(r.extra) || 0) - (Number(r.deduction) || 0);
+        : (Number(r.basicExtra) || 0) + (Number(r.allowance) || 0) + (Number(r.bonus) || 0) + (Number(r.referenceBonus) || 0) + (Number(r.extra) || 0) - (Number(r.deduction) || 0) - (Number(r.missedDeduction) || 0) - (Number(r.advanceDeduction) || 0);
       return { monthKey: k, status: r.status || 'Pending', net, paidAt: r.paidAt || null, note: r.payrollNote || '' };
     });
 }
@@ -5581,16 +5599,28 @@ function renderTeacherSalaryTab(teacher) {
             <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.allowance)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
-            <span class="text-xs font-semibold text-[#334E4B]">Bonus</span>
+            <span class="text-xs font-semibold text-[#334E4B]">Performance Bonus</span>
             <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.bonus)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Reference Bonus</span>
+            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.referenceBonus)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
             <span class="text-xs font-semibold text-[#334E4B]">Extra</span>
             <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.extra)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
-            <span class="text-xs font-semibold text-[#334E4B]">Deduction</span>
+            <span class="text-xs font-semibold text-[#334E4B]">Fund Contribution</span>
             <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.deduction)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Missed Classes Deduction</span>
+            <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.missedDeduction)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Advance / Loan</span>
+            <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.advanceDeduction)}</span>
           </div>
           <div class="flex items-center justify-between py-2">
             <span class="text-xs font-bold text-[#141F1E]">Net Payable</span>
@@ -5617,6 +5647,7 @@ function renderTeacherSalaryTab(teacher) {
           </div>`).join('')}
         </div>
       </div>`}
+      ${renderTeacherAdvanceCard(teacher)}
   `;
 }
 
@@ -5661,16 +5692,28 @@ function renderManagerSalaryTab(manager) {
             <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.allowance)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
-            <span class="text-xs font-semibold text-[#334E4B]">Bonus</span>
+            <span class="text-xs font-semibold text-[#334E4B]">Performance Bonus</span>
             <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.bonus)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Reference Bonus</span>
+            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.referenceBonus)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
             <span class="text-xs font-semibold text-[#334E4B]">Extra</span>
             <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.extra)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
-            <span class="text-xs font-semibold text-[#334E4B]">Deduction</span>
+            <span class="text-xs font-semibold text-[#334E4B]">Fund Contribution</span>
             <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.deduction)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Missed Classes Deduction</span>
+            <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.missedDeduction)}</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
+            <span class="text-xs font-semibold text-[#334E4B]">Advance / Loan</span>
+            <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.advanceDeduction)}</span>
           </div>
           <div class="flex items-center justify-between py-2">
             <span class="text-xs font-bold text-[#141F1E]">Net Payable</span>
@@ -6262,6 +6305,255 @@ function renderManagerLeaveRequests() {
       </div>` : ''}
     </div>`;
   }).join('')}</div>`;
+}
+
+// ---------- Advance / Loan requests (Majid 2026-12-04) ----------
+// Advance and Loan are ONE thing: a teacher asks for money from their own
+// portal (My Salary), only the Admin approves or declines, and the Admin
+// may change the repayment plan on approval (e.g. a 3-month plan becomes
+// full repayment next month). Approval schedules whole-rupee monthly
+// installments starting next month, and the amount is deducted
+// automatically from salary — no hand-typed deduction needed. Managers
+// cannot request; teachers cannot decide. Same storage pattern as leave
+// requests (Firestore advance_requests + local cache + listener).
+async function dbSaveAdvanceRequest(req) {
+  if (!req || !req.id) return;
+  if (!AppState.advanceRequests) AppState.advanceRequests = [];
+  const idx = AppState.advanceRequests.findIndex(r => r.id === req.id);
+  if (idx >= 0) AppState.advanceRequests[idx] = req;
+  else AppState.advanceRequests.unshift(req);
+  saveCache('lms_advance_requests', AppState.advanceRequests);
+  if (db) {
+    try {
+      await db.collection('advance_requests').doc(String(req.id)).set(req, { merge: true });
+      console.log(`[Firestore] Advance request ${req.id} synced to Firestore`);
+    } catch (e) {
+      console.warn(`[Firestore] Error saving advance request ${req.id}:`, e.message);
+    }
+  }
+}
+
+function getMyAdvanceRequests(teacher) {
+  return (AppState.advanceRequests || [])
+    .filter(r => r.personId === teacher.id)
+    .slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+}
+
+function getAllAdvanceRequests() {
+  return (AppState.advanceRequests || [])
+    .slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+}
+
+function advanceStatusBadge(status) {
+  const cls = status === 'Approved' ? 'ts-badge-paid' : status === 'Declined' ? 'ts-badge-defaulter' : 'ts-badge-partial';
+  return `<span class="ts-badge ${cls} shrink-0">${status}</span>`;
+}
+
+// Requested (or approved) repayment plan in words: 1 month is full
+// repayment next month, more months are monthly installments.
+function formatAdvancePlan(req) {
+  const months = Number(req.status === 'Approved' ? (req.approvedMonths || req.repayMonths) : req.repayMonths) || 1;
+  return months <= 1 ? 'Full next month' : `Over ${months} months`;
+}
+
+// One request's installments as "Jan 2027: Rs. 3,334 (Paid) • ...".
+function renderAdvanceScheduleText(req, person) {
+  if (!req || !req.installments || req.installments.length === 0) return '';
+  const months = (person && person.payrollMonths) || {};
+  return req.installments.map(inst => {
+    const paid = months[inst.monthKey] && months[inst.monthKey].status === 'Paid';
+    return `${formatPayrollMonthKey(inst.monthKey)}: ${formatPKR(inst.amount)}${paid ? ' (Paid)' : ''}`;
+  }).join(' • ');
+}
+
+function handleSubmitAdvanceRequest() {
+  // Admin previewing a teacher's portal must not file a request as them.
+  if (AppState.authRole !== 'teacher') {
+    showToastNotification('⚠️ Requests cannot be sent from Preview — the teacher must log in themselves.');
+    return Promise.resolve(false);
+  }
+  const teacher = getCurrentTeacher();
+  if (!teacher) return Promise.resolve(false);
+  const amount = Math.round(Number(document.getElementById('adv-amount')?.value || 0));
+  const plan = document.getElementById('adv-plan')?.value || 'full';
+  let months = parseInt(document.getElementById('adv-months')?.value || '1', 10);
+  if (isNaN(months) || months < 1) months = 1;
+  const note = (document.getElementById('adv-note')?.value || '').trim();
+  if (!amount || amount <= 0) {
+    showToastNotification('⚠️ Please enter an amount greater than zero.');
+    return Promise.resolve(false);
+  }
+  if (plan === 'installments' && months > 24) {
+    showToastNotification('⚠️ Repayment can be spread over 24 months at most.');
+    return Promise.resolve(false);
+  }
+  const req = {
+    id: 'ADV-' + Date.now(),
+    personId: teacher.id, personKind: 'teacher', personName: teacher.name,
+    amount, repayMonths: plan === 'full' ? 1 : months, note,
+    status: 'Pending',
+    createdAt: new Date().toISOString(),
+    decidedAt: null, decidedBy: '', decidedByRole: '',
+    approvedMonths: null, installments: []
+  };
+  return dbSaveAdvanceRequest(req).then(() => {
+    showToastNotification('✓ Advance / Loan request sent — the Admin will respond.');
+    renderApp();
+    return true;
+  });
+}
+
+// Admin decision on a pending request. Approving fixes the repayment
+// plan (the Admin may change the months the teacher asked for) and
+// schedules the installments from next month; the deduction then happens
+// automatically through computeAdvanceDeduction.
+function handleAdvanceRequestDecision(requestId, decision) {
+  if (AppState.authRole !== 'admin') {
+    showToastNotification('Only the Admin can decide advance requests.', 'error');
+    return Promise.resolve(false);
+  }
+  const req = (AppState.advanceRequests || []).find(r => r.id === requestId);
+  if (!req || req.status !== 'Pending') return Promise.resolve(false);
+  if (decision === 'Declined') {
+    req.status = 'Declined';
+  } else if (decision === 'Approved') {
+    let months = parseInt(document.getElementById('adv-months-' + requestId)?.value || String(req.repayMonths || 1), 10);
+    if (isNaN(months) || months < 1) months = 1;
+    if (months > 24) months = 24;
+    req.status = 'Approved';
+    req.approvedMonths = months;
+    req.installments = buildAdvanceSchedule(req.amount, months, addMonthsToKey(getPayrollMonthKey(), 1));
+  } else {
+    return Promise.resolve(false);
+  }
+  req.decidedAt = new Date().toISOString();
+  req.decidedBy = 'Admin';
+  req.decidedByRole = AppState.authRole;
+  return dbSaveAdvanceRequest(req).then(() => {
+    showToastNotification(decision === 'Approved' ? '✓ Advance / Loan request approved — deductions start next month.' : 'Advance / Loan request declined.');
+    renderApp();
+    return true;
+  });
+}
+
+// Request form + own requests on the teacher's My Salary tab.
+function renderTeacherAdvanceCard(teacher) {
+  const mine = getMyAdvanceRequests(teacher);
+  return `
+      <!-- Advance / Loan Request -->
+      <div class="ts-card p-6">
+        <div class="mb-4">
+          <h3 class="text-base font-bold text-[#141F1E]">Advance / Loan</h3>
+          <p class="text-xs text-[#7A8684]">Request an advance or a loan — the Admin approves it and can change the repayment plan. An approved amount is deducted automatically from your salary, starting next month.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] font-bold text-[#7A8684]">Amount (PKR)</label>
+            <input id="adv-amount" type="number" min="0" step="any" placeholder="e.g. 10000" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-[#7A8684]">Repayment</label>
+            <select id="adv-plan" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white cursor-pointer">
+              <option value="full">Full next month</option>
+              <option value="installments">Monthly installments</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-[#7A8684]">Months (installments only, up to 24)</label>
+            <input id="adv-months" type="number" min="1" max="24" value="3" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-[#7A8684]">Note (optional)</label>
+            <input id="adv-note" type="text" placeholder="Why do you need it?" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white" />
+          </div>
+        </div>
+        <button onclick="handleSubmitAdvanceRequest()" class="mt-4 px-5 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Send Request</button>
+      </div>
+      <div class="ts-card p-6">
+        <h3 class="text-base font-bold text-[#141F1E] mb-4">My Requests</h3>
+        ${mine.length === 0 ? `<p class="text-xs text-[#7A8684]">No request sent yet.</p>` : `
+        <div class="space-y-3">
+          ${mine.map(r => `
+          <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-[#F8F6F1]/50">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <p class="text-xs font-bold text-[#141F1E]">${formatPKR(r.amount)} <span class="text-[#7A8684] font-medium">• ${formatAdvancePlan(r)}</span></p>
+                ${r.note ? `<p class="text-[11px] text-[#7A8684] mt-0.5">${escapePayrollText(r.note)}</p>` : ''}
+                ${r.status === 'Approved' ? `<p class="text-[11px] text-[#065F46] font-semibold mt-0.5">Remaining: ${formatPKR(getAdvanceRemaining(r, teacher))}</p>
+                <p class="text-[11px] text-[#7A8684] mt-0.5">${renderAdvanceScheduleText(r, teacher)}</p>` : ''}
+                ${r.status === 'Declined' ? `<p class="text-[11px] text-[#991B1B] font-semibold mt-0.5">Declined by the Admin.</p>` : ''}
+              </div>
+              ${advanceStatusBadge(r.status)}
+            </div>
+          </div>`).join('')}
+        </div>`}
+      </div>
+  `;
+}
+
+// Admin review card on Staff Payroll: every request, pending first.
+function renderAdvanceRequestsAdminCard() {
+  const reqs = getAllAdvanceRequests();
+  const pending = reqs.filter(r => r.status === 'Pending');
+  return `
+    <div class="ts-card p-6 mb-6">
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div>
+          <h3 class="text-base font-bold text-[#141F1E]">Advance / Loan Requests</h3>
+          <p class="text-[11px] text-[#7A8684] mt-1">${pending.length === 0 ? 'Nothing awaiting review' : pending.length + ' awaiting review'} — teachers ask from My Salary. Approving starts automatic monthly deductions from next month.</p>
+        </div>
+      </div>
+      ${reqs.length === 0 ? `<p class="text-xs text-[#7A8684]">No advance or loan request yet.</p>` : `
+      <div class="space-y-3">
+        ${reqs.map(r => {
+          const person = (AppState.teachers || []).find(t => t.id === r.personId) || null;
+          return `
+        <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-[#F8F6F1]/50">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-xs font-bold text-[#141F1E]">${escapePayrollText(r.personName || 'Teacher')} <span class="text-[#7A8684] font-medium">• ${formatPKR(r.amount)} • ${formatAdvancePlan(r)}</span></p>
+              ${r.note ? `<p class="text-[11px] text-[#7A8684] mt-0.5">${escapePayrollText(r.note)}</p>` : ''}
+              ${r.status === 'Approved' ? `<p class="text-[11px] text-[#065F46] font-semibold mt-0.5">Remaining: ${formatPKR(getAdvanceRemaining(r, person))}</p>
+              <p class="text-[11px] text-[#7A8684] mt-0.5">${renderAdvanceScheduleText(r, person)}</p>` : ''}
+              ${r.status === 'Declined' ? `<p class="text-[11px] text-[#991B1B] font-semibold mt-0.5">Declined.</p>` : ''}
+            </div>
+            ${advanceStatusBadge(r.status)}
+          </div>
+          ${r.status === 'Pending' ? `
+          <div class="flex flex-wrap items-center gap-2 mt-3">
+            <label class="text-[11px] font-bold text-[#7A8684]">Repay over</label>
+            <input id="adv-months-${r.id}" type="number" min="1" max="24" value="${Number(r.repayMonths) || 1}" class="w-20 bg-white border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45]" />
+            <span class="text-[11px] font-semibold text-[#7A8684]">month(s) — 1 is full next month</span>
+            <button onclick="handleAdvanceRequestDecision('${r.id}', 'Approved')" class="px-4 py-2 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Approve</button>
+            <button onclick="handleAdvanceRequestDecision('${r.id}', 'Declined')" class="px-4 py-2 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Decline</button>
+          </div>` : ''}
+        </div>`;
+        }).join('')}
+      </div>`}
+    </div>
+  `;
+}
+
+// Dashboard widget: pending advance requests (same pattern as the leave widget).
+function renderPendingAdvanceWidgetMarkup() {
+  const pending = getAllAdvanceRequests().filter(r => r.status === 'Pending');
+  const head = `
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <h3 class="text-base font-bold text-[#141F1E]">Pending Advance Requests</h3>
+        <p class="text-[11px] text-[#7A8684] mt-1">${pending.length === 0 ? 'Nothing awaiting review' : pending.length + ' awaiting review'}</p>
+      </div>
+      <button type="button" onclick="setNavTab('teachers')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer shrink-0">Review</button>
+    </div>`;
+  if (pending.length === 0) {
+    return head + `<p class="text-xs text-[#7A8684] mt-4">No pending advance requests. New requests from teachers will appear here.</p>`;
+  }
+  const rows = pending.slice(0, 4).map(r => `
+      <div class="py-3 border-b border-[#ECEAE4] last:border-0">
+        <p class="text-xs font-bold text-[#141F1E]">${escapePayrollText(r.personName || 'Teacher')} <span class="text-[#7A8684] font-medium">&bull; ${formatPKR(r.amount)} &bull; ${formatAdvancePlan(r)}</span></p>
+        ${r.note ? `<p class="text-[11px] text-[#7A8684] mt-0.5">${escapePayrollText(r.note)}</p>` : ''}
+      </div>`).join('');
+  return head + `<div class="mt-2">${rows}</div>` + (pending.length > 4 ? `<p class="text-[11px] text-[#7A8684] mt-2">+ ${pending.length - 4} more pending request${pending.length - 4 === 1 ? '' : 's'}</p>` : '');
 }
 
 // ---------- One-day time moves / time-change requests ----------
@@ -12880,6 +13172,9 @@ function renderAdminDashboardView() {
       <div class="ts-card p-6" id="pending-leave-card">
         ${renderPendingLeaveWidgetMarkup()}
       </div>
+      <div class="ts-card p-6" id="pending-advance-card">
+        ${renderPendingAdvanceWidgetMarkup()}
+      </div>
       <div class="ts-card p-6" id="pending-time-change-card">
         ${renderPendingTimeChangeWidgetMarkup()}
       </div>
@@ -17213,6 +17508,53 @@ function getTeacherPayrollRecord(teacher, monthKey) {
   return teacher.payrollMonths[monthKey] || null;
 }
 
+// One monthKey step forward ("2026-12" + 1 -> "2027-01").
+function addMonthsToKey(monthKey, n) {
+  const parts = String(monthKey || '').split('-');
+  let y = Number(parts[0]) || CURRENT_YEAR;
+  let m = (Number(parts[1]) || 1) - 1 + (Number(n) || 0);
+  y += Math.floor(m / 12);
+  m = ((m % 12) + 12) % 12;
+  return `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
+// Split an amount into N whole-rupee monthly installments starting at
+// startMonthKey; any remainder from rounding goes on the last one.
+function buildAdvanceSchedule(amount, months, startMonthKey) {
+  const total = Math.max(0, Math.round(Number(amount) || 0));
+  const n = Math.max(1, Math.min(24, Math.round(Number(months) || 1)));
+  if (total === 0) return [];
+  const base = Math.floor(total / n);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const inst = (i === n - 1) ? (total - base * (n - 1)) : base;
+    if (inst > 0) out.push({ monthKey: addMonthsToKey(startMonthKey, i), amount: inst });
+  }
+  return out;
+}
+
+// PKR auto-deducted from this person's salary in one month: the approved
+// installments scheduled for that month. Pending months compute it live;
+// Paid months use their frozen record instead (see computeTeacherPayroll).
+function computeAdvanceDeduction(personId, monthKey) {
+  if (!personId || !monthKey) return 0;
+  return (AppState.advanceRequests || []).reduce((sum, r) => {
+    if (!r || r.status !== 'Approved' || r.personId !== personId) return sum;
+    return sum + (r.installments || []).reduce((s2, inst) => s2 + ((inst && inst.monthKey === monthKey) ? (Number(inst.amount) || 0) : 0), 0);
+  }, 0);
+}
+
+// What is still owed on an approved request: the amount minus the
+// installments whose months are already Paid in the person's payroll.
+function getAdvanceRemaining(req, person) {
+  if (!req || req.status !== 'Approved') return 0;
+  const months = (person && person.payrollMonths) || {};
+  return (req.installments || []).reduce((sum, inst) => {
+    if (inst && months[inst.monthKey] && months[inst.monthKey].status === 'Paid') return sum;
+    return sum + (Number(inst && inst.amount) || 0);
+  }, 0);
+}
+
 // Full payroll computation for one teacher for the displayed month.
 // Paid months return their recorded snapshot (frozen history); Pending
 // months are computed live from the current settings + bonus.
@@ -17232,6 +17574,19 @@ function computeTeacherPayroll(teacher, monthIndex) {
   // "Extra" is a separate manual amount, like Bonus — NOT the Extra Pay from
   // classes above the basic units (that one already lives in basicExtra).
   const extra = record ? (Number(record.extra) || 0) : 0;
+  // Reference Bonus: a second manual bonus, like Bonus (editable per month).
+  const referenceBonus = record ? (Number(record.referenceBonus) || 0) : 0;
+  // Fund Contribution: the monthly deduction, editable per month — a value
+  // stored on the month's record overrides the Payroll Settings default.
+  const deduction = record && typeof record.deduction === 'number' ? record.deduction : settings.deduction;
+  // Missed Classes Deduction: a manual PKR amount the admin deducts for
+  // missed classes. It is separate from the per-student unit adjustment
+  // (which already lowers Extra Pay) — use one or the other for the same
+  // missed classes, not both, or the teacher is charged twice.
+  const missedDeduction = record ? (Number(record.missedDeduction) || 0) : 0;
+  // Advance / Loan: installments approved for this month, deducted
+  // automatically (see computeAdvanceDeduction). Paid months freeze it.
+  const advanceDeduction = computeAdvanceDeduction(teacher.id, monthKey);
 
   if (record && record.status === 'Paid' && typeof record.paidAmount === 'number') {
     return {
@@ -17244,7 +17599,10 @@ function computeTeacherPayroll(teacher, monthIndex) {
       allowance: (typeof record.allowance === 'number' ? record.allowance : settings.allowance),
       deduction: (typeof record.deduction === 'number' ? record.deduction : settings.deduction),
       bonus: (typeof record.bonus === 'number' ? record.bonus : bonus),
+      referenceBonus: (typeof record.referenceBonus === 'number' ? record.referenceBonus : referenceBonus),
       extra: (typeof record.extra === 'number' ? record.extra : extra),
+      missedDeduction: (typeof record.missedDeduction === 'number' ? record.missedDeduction : missedDeduction),
+      advanceDeduction: (typeof record.advanceDeduction === 'number' ? record.advanceDeduction : advanceDeduction),
       netPayable: record.paidAmount,
       isPaid: true,
       paidAmount: record.paidAmount,
@@ -17260,10 +17618,13 @@ function computeTeacherPayroll(teacher, monthIndex) {
     extraPay,
     basicExtra,
     allowance: settings.allowance,
-    deduction: settings.deduction,
+    deduction,
     bonus,
+    referenceBonus,
     extra,
-    netPayable: basicExtra + settings.allowance + bonus + extra - settings.deduction,
+    missedDeduction,
+    advanceDeduction,
+    netPayable: basicExtra + settings.allowance + bonus + referenceBonus + extra - deduction - missedDeduction - advanceDeduction,
     isPaid: false,
     paidAmount: null,
     paidAt: null
@@ -17316,6 +17677,19 @@ function computeManagerPayroll(manager, monthIndex) {
   // "Extra" is a separate manual amount, like Bonus — NOT the Extra Pay from
   // classes (that one already lives in basicExtra).
   const extra = record ? (Number(record.extra) || 0) : 0;
+  // Reference Bonus: a second manual bonus, like Bonus (editable per month).
+  const referenceBonus = record ? (Number(record.referenceBonus) || 0) : 0;
+  // Fund Contribution: the monthly deduction, editable per month — a value
+  // stored on the month's record overrides the Payroll Settings default.
+  const deduction = record && typeof record.deduction === 'number' ? record.deduction : settings.deduction;
+  // Missed Classes Deduction: a manual PKR amount the admin deducts for
+  // missed classes. It is separate from the per-student unit adjustment
+  // (which already lowers Extra Pay) — use one or the other for the same
+  // missed classes, not both, or the teacher is charged twice.
+  const missedDeduction = record ? (Number(record.missedDeduction) || 0) : 0;
+  // Advance / Loan: installments approved for this month, deducted
+  // automatically (see computeAdvanceDeduction). Paid months freeze it.
+  const advanceDeduction = computeAdvanceDeduction(manager.id, monthKey);
 
   if (record && record.status === 'Paid' && typeof record.paidAmount === 'number') {
     return {
@@ -17328,7 +17702,10 @@ function computeManagerPayroll(manager, monthIndex) {
       allowance: (typeof record.allowance === 'number' ? record.allowance : settings.allowance),
       deduction: (typeof record.deduction === 'number' ? record.deduction : settings.deduction),
       bonus: (typeof record.bonus === 'number' ? record.bonus : bonus),
+      referenceBonus: (typeof record.referenceBonus === 'number' ? record.referenceBonus : referenceBonus),
       extra: (typeof record.extra === 'number' ? record.extra : extra),
+      missedDeduction: (typeof record.missedDeduction === 'number' ? record.missedDeduction : missedDeduction),
+      advanceDeduction: (typeof record.advanceDeduction === 'number' ? record.advanceDeduction : advanceDeduction),
       netPayable: record.paidAmount,
       isPaid: true,
       paidAmount: record.paidAmount,
@@ -17344,10 +17721,13 @@ function computeManagerPayroll(manager, monthIndex) {
     extraPay,
     basicExtra,
     allowance: settings.allowance,
-    deduction: settings.deduction,
+    deduction,
     bonus,
+    referenceBonus,
     extra,
-    netPayable: basicExtra + settings.allowance + bonus + extra - settings.deduction,
+    missedDeduction,
+    advanceDeduction,
+    netPayable: basicExtra + settings.allowance + bonus + referenceBonus + extra - deduction - missedDeduction - advanceDeduction,
     isPaid: false,
     paidAmount: null,
     paidAt: null
@@ -17371,7 +17751,10 @@ function migrateLegacyPayrollStatus() {
     t.payrollMonths[monthKey] = {
       status: 'Paid',
       bonus: calc.bonus,
+      referenceBonus: calc.referenceBonus,
       extra: calc.extra,
+      missedDeduction: calc.missedDeduction,
+      advanceDeduction: calc.advanceDeduction,
       basicExtra: calc.basicExtra,
       allowance: calc.allowance,
       deduction: calc.deduction,
@@ -18319,7 +18702,7 @@ async function handleTeacherBonusChange(teacherId, inputEl) {
   const ok = await dbSaveTeacher(teacher);
   renderApp();
   if (ok) {
-    showToastNotification(`✓ Bonus of ${formatPKR(bonus)} saved for ${teacher.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+    showToastNotification(`✓ Performance Bonus of ${formatPKR(bonus)} saved for ${teacher.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
   } else {
     showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
@@ -18350,6 +18733,82 @@ async function handleTeacherExtraChange(teacherId, inputEl) {
   }
 }
 window.handleTeacherExtraChange = handleTeacherExtraChange;
+// Reference Bonus — a second manual bonus, like Bonus (not class Extra Pay).
+// Saved per teacher per month, exactly like the bonus handler above.
+async function handleTeacherReferenceBonusChange(teacherId, inputEl) {
+  const teacher = (AppState.teachers || []).find(t => t.id === teacherId);
+  if (!teacher || !inputEl) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeTeacherPayroll(teacher);
+  if (calc.isPaid) { renderApp(); return; }
+  let referenceBonus = Number(inputEl.value);
+  if (isNaN(referenceBonus) || referenceBonus < 0) referenceBonus = 0;
+  referenceBonus = Math.round(referenceBonus);
+  if (!teacher.payrollMonths) teacher.payrollMonths = {};
+  const prev = teacher.payrollMonths[monthKey] || {};
+  teacher.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', referenceBonus };
+  saveCache('lms_teachers', AppState.teachers);
+  const ok = await dbSaveTeacher(teacher);
+  renderApp();
+  if (ok) {
+    showToastNotification(`✓ Reference Bonus of ${formatPKR(referenceBonus)} saved for ${teacher.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleTeacherReferenceBonusChange = handleTeacherReferenceBonusChange;
+
+// Fund Contribution — the monthly deduction, editable per teacher per
+// month. A value stored here overrides the Payroll Settings default for
+// this month only; Paid months freeze it.
+async function handleTeacherDeductionChange(teacherId, inputEl) {
+  const teacher = (AppState.teachers || []).find(t => t.id === teacherId);
+  if (!teacher || !inputEl) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeTeacherPayroll(teacher);
+  if (calc.isPaid) { renderApp(); return; }
+  let deduction = Number(inputEl.value);
+  if (isNaN(deduction) || deduction < 0) deduction = 0;
+  deduction = Math.round(deduction);
+  if (!teacher.payrollMonths) teacher.payrollMonths = {};
+  const prev = teacher.payrollMonths[monthKey] || {};
+  teacher.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', deduction };
+  saveCache('lms_teachers', AppState.teachers);
+  const ok = await dbSaveTeacher(teacher);
+  renderApp();
+  if (ok) {
+    showToastNotification(`✓ Fund Contribution of ${formatPKR(deduction)} saved for ${teacher.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleTeacherDeductionChange = handleTeacherDeductionChange;
+
+// Missed Classes Deduction — a manual PKR amount for missed classes,
+// decided by the admin (see the note in computeTeacherPayroll: it sits
+// beside the per-student unit adjustment, not on top of it).
+async function handleTeacherMissedDeductionChange(teacherId, inputEl) {
+  const teacher = (AppState.teachers || []).find(t => t.id === teacherId);
+  if (!teacher || !inputEl) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeTeacherPayroll(teacher);
+  if (calc.isPaid) { renderApp(); return; }
+  let missedDeduction = Number(inputEl.value);
+  if (isNaN(missedDeduction) || missedDeduction < 0) missedDeduction = 0;
+  missedDeduction = Math.round(missedDeduction);
+  if (!teacher.payrollMonths) teacher.payrollMonths = {};
+  const prev = teacher.payrollMonths[monthKey] || {};
+  teacher.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', missedDeduction };
+  saveCache('lms_teachers', AppState.teachers);
+  const ok = await dbSaveTeacher(teacher);
+  renderApp();
+  if (ok) {
+    showToastNotification(`✓ Missed Classes Deduction of ${formatPKR(missedDeduction)} saved for ${teacher.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleTeacherMissedDeductionChange = handleTeacherMissedDeductionChange;
 
 // Manual per-student unit adjustment (admin only): Full / Half / None of one
 // student's units for the displayed month. Saved into the month's payroll
@@ -18460,7 +18919,10 @@ async function toggleTeacherSalaryStatus(teacherId) {
     teacher.payrollMonths[monthKey] = {
       status: 'Paid',
       bonus: calc.bonus,
+      referenceBonus: calc.referenceBonus,
       extra: calc.extra,
+      missedDeduction: calc.missedDeduction,
+      advanceDeduction: calc.advanceDeduction,
       basicExtra: calc.basicExtra,
       allowance: calc.allowance,
       deduction: calc.deduction,
@@ -18503,7 +18965,7 @@ async function handleManagerBonusChange(managerId, inputEl) {
   const ok = await dbSaveManager(manager);
   renderApp();
   if (ok) {
-    showToastNotification(`✓ Bonus of ${formatPKR(bonus)} saved for ${manager.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+    showToastNotification(`✓ Performance Bonus of ${formatPKR(bonus)} saved for ${manager.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
   } else {
     showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
@@ -18534,6 +18996,82 @@ async function handleManagerExtraChange(managerId, inputEl) {
   }
 }
 window.handleManagerExtraChange = handleManagerExtraChange;
+// Reference Bonus — a second manual bonus, like Bonus (not class Extra Pay).
+// Saved per manager per month, exactly like the bonus handler above.
+async function handleManagerReferenceBonusChange(managerId, inputEl) {
+  const manager = (AppState.managers || []).find(m => m.id === managerId);
+  if (!manager || !inputEl) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeManagerPayroll(manager);
+  if (calc.isPaid) { renderApp(); return; }
+  let referenceBonus = Number(inputEl.value);
+  if (isNaN(referenceBonus) || referenceBonus < 0) referenceBonus = 0;
+  referenceBonus = Math.round(referenceBonus);
+  if (!manager.payrollMonths) manager.payrollMonths = {};
+  const prev = manager.payrollMonths[monthKey] || {};
+  manager.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', referenceBonus };
+  saveCache('lms_managers', AppState.managers);
+  const ok = await dbSaveManager(manager);
+  renderApp();
+  if (ok) {
+    showToastNotification(`✓ Reference Bonus of ${formatPKR(referenceBonus)} saved for ${manager.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleManagerReferenceBonusChange = handleManagerReferenceBonusChange;
+
+// Fund Contribution — the monthly deduction, editable per manager per
+// month. A value stored here overrides the Payroll Settings default for
+// this month only; Paid months freeze it.
+async function handleManagerDeductionChange(managerId, inputEl) {
+  const manager = (AppState.managers || []).find(m => m.id === managerId);
+  if (!manager || !inputEl) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeManagerPayroll(manager);
+  if (calc.isPaid) { renderApp(); return; }
+  let deduction = Number(inputEl.value);
+  if (isNaN(deduction) || deduction < 0) deduction = 0;
+  deduction = Math.round(deduction);
+  if (!manager.payrollMonths) manager.payrollMonths = {};
+  const prev = manager.payrollMonths[monthKey] || {};
+  manager.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', deduction };
+  saveCache('lms_managers', AppState.managers);
+  const ok = await dbSaveManager(manager);
+  renderApp();
+  if (ok) {
+    showToastNotification(`✓ Fund Contribution of ${formatPKR(deduction)} saved for ${manager.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleManagerDeductionChange = handleManagerDeductionChange;
+
+// Missed Classes Deduction — a manual PKR amount for missed classes,
+// decided by the admin (see the note in computeManagerPayroll: it sits
+// beside the per-student unit adjustment, not on top of it).
+async function handleManagerMissedDeductionChange(managerId, inputEl) {
+  const manager = (AppState.managers || []).find(m => m.id === managerId);
+  if (!manager || !inputEl) return;
+  const monthKey = getPayrollMonthKey();
+  const calc = computeManagerPayroll(manager);
+  if (calc.isPaid) { renderApp(); return; }
+  let missedDeduction = Number(inputEl.value);
+  if (isNaN(missedDeduction) || missedDeduction < 0) missedDeduction = 0;
+  missedDeduction = Math.round(missedDeduction);
+  if (!manager.payrollMonths) manager.payrollMonths = {};
+  const prev = manager.payrollMonths[monthKey] || {};
+  manager.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', missedDeduction };
+  saveCache('lms_managers', AppState.managers);
+  const ok = await dbSaveManager(manager);
+  renderApp();
+  if (ok) {
+    showToastNotification(`✓ Missed Classes Deduction of ${formatPKR(missedDeduction)} saved for ${manager.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+  } else {
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+  }
+}
+window.handleManagerMissedDeductionChange = handleManagerMissedDeductionChange;
 
 // Manual per-student unit adjustment for managers (mirrors the teacher
 // handler exactly, on the managers collection).
@@ -18637,7 +19175,10 @@ async function toggleManagerSalaryStatus(managerId) {
     manager.payrollMonths[monthKey] = {
       status: 'Paid',
       bonus: calc.bonus,
+      referenceBonus: calc.referenceBonus,
       extra: calc.extra,
+      missedDeduction: calc.missedDeduction,
+      advanceDeduction: calc.advanceDeduction,
       basicExtra: calc.basicExtra,
       allowance: calc.allowance,
       deduction: calc.deduction,
@@ -18663,6 +19204,47 @@ function escapePayrollText(value) {
   return String(value == null ? '' : value)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// Which handler saves one editable payroll amount (table + mobile card).
+function payrollAmountHandler(kind, field) {
+  const handlers = kind === 'manager'
+    ? { deduction: 'handleManagerDeductionChange', referenceBonus: 'handleManagerReferenceBonusChange', missedDeduction: 'handleManagerMissedDeductionChange' }
+    : { deduction: 'handleTeacherDeductionChange', referenceBonus: 'handleTeacherReferenceBonusChange', missedDeduction: 'handleTeacherMissedDeductionChange' };
+  return handlers[field] || '';
+}
+
+// One editable PKR cell for Staff Payroll (table): Paid months show the
+// frozen value as text; Pending months get the same Rs. input as Bonus.
+function payrollAmountInput(kind, personId, value, field, isPaid, monthLabel) {
+  const title = field === 'deduction' ? 'Fund Contribution' : field === 'referenceBonus' ? 'Reference Bonus' : 'Missed Classes Deduction';
+  if (isPaid) return `<span class="font-semibold text-[#141F1E] tabular-nums">${formatPKR(value)}</span>`;
+  return `<span class="inline-flex items-center gap-1">
+           <span class="text-[#7A8684] text-[11px]">Rs.</span>
+           <input type="number" min="0" step="any" value="${value}"
+             onchange="${payrollAmountHandler(kind, field)}('${personId}', this)"
+             class="w-20 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-8 px-2 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
+             title="${title} for ${monthLabel} (PKR)" />
+         </span>`;
+}
+
+// One editable PKR row for the mobile payroll card: same Paid/Pending
+// split as the Bonus / Extra rows.
+function payrollAmountCardRow(kind, personId, label, value, field, isPaid, monthLabel) {
+  if (isPaid) return `<div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F8F6F1]">
+           <span class="text-[11px] font-semibold text-[#7A8684]">${label} (Paid)</span>
+           <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(value)}</span>
+         </div>`;
+  return `<div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-[#F8F6F1]">
+           <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add ${label}</label>
+           <span class="inline-flex items-center gap-1">
+             <span class="text-[#7A8684] text-[11px]">Rs.</span>
+             <input type="number" min="0" step="any" value="${value}"
+               onchange="${payrollAmountHandler(kind, field)}('${personId}', this)"
+               class="w-24 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
+               title="${label} for ${monthLabel} (PKR)" />
+           </span>
+         </div>`;
 }
 
 // Expand / collapse one staff member's per-student units detail on Staff
@@ -18798,7 +19380,7 @@ function renderAdminTeacherPayrollView() {
 
   const rowsHtml = displayedTeachers.length === 0 ? `
     <tr>
-      <td colspan="10" class="py-12 text-center">${emptyStateHtml}</td>
+      <td colspan="12" class="py-12 text-center">${emptyStateHtml}</td>
     </tr>
   ` : displayedTeachers.map(t => {
     const c = computeTeacherPayroll(t);
@@ -18839,8 +19421,10 @@ function renderAdminTeacherPayrollView() {
         <td class="py-3.5 font-semibold text-[#0E4D45] tabular-nums" data-label="Student Units">${unitsCell}</td>
         <td class="py-3.5 text-[#141F1E] font-medium tabular-nums" data-label="Basic + Extra">${formatPKR(c.basicExtra)}</td>
         <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Allowance">${formatPKR(c.allowance)}</td>
-        <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Deduction">${formatPKR(c.deduction)}</td>
-        <td class="py-3.5" data-label="Bonus">${bonusCell}</td>
+        <td class="py-3.5" data-label="Fund Contribution">${payrollAmountInput('teacher', t.id, c.deduction, 'deduction', isPaid, monthLabel)}</td>
+        <td class="py-3.5" data-label="Missed Deduction">${payrollAmountInput('teacher', t.id, c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}</td>
+        <td class="py-3.5" data-label="Performance Bonus">${bonusCell}</td>
+        <td class="py-3.5" data-label="Reference Bonus">${payrollAmountInput('teacher', t.id, c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}</td>
         <td class="py-3.5" data-label="Extra">${extraCell}</td>
         <td class="py-3.5 font-bold text-[#0E4D45] tabular-nums" data-label="Net Payable">${formatPKR(c.netPayable)}</td>
         <td class="py-3.5 text-center" data-label="Status">
@@ -18874,7 +19458,7 @@ function renderAdminTeacherPayrollView() {
       </tr>
     `;
     return mainRow + (detailOpen ? `
-      <tr class="bg-[#F8F6F1]/40"><td colspan="10" class="py-3 px-3 sm:px-4">${renderPayrollUnitsDetail(t, 'teacher', c, monthKey)}</td></tr>
+      <tr class="bg-[#F8F6F1]/40"><td colspan="12" class="py-3 px-3 sm:px-4">${renderPayrollUnitsDetail(t, 'teacher', c, monthKey)}</td></tr>
     ` : '');
   }).join('');
 
@@ -18887,11 +19471,11 @@ function renderAdminTeacherPayrollView() {
     const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('teacher', '${t.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollCount(c.units, 'unit', 'units')} <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
     const bonusRow = isPaid
       ? `<div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F8F6F1]">
-           <span class="text-[11px] font-semibold text-[#7A8684]">Bonus (Paid)</span>
+           <span class="text-[11px] font-semibold text-[#7A8684]">Performance Bonus (Paid)</span>
            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(c.bonus)}</span>
          </div>`
       : `<div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-[#F8F6F1]">
-           <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add Bonus</label>
+           <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add Performance Bonus</label>
            <span class="inline-flex items-center gap-1">
              <span class="text-[#7A8684] text-[11px]">Rs.</span>
              <input type="number" min="0" step="any" value="${c.bonus}"
@@ -18948,7 +19532,7 @@ function renderAdminTeacherPayrollView() {
             <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPKR(c.allowance)}">${formatPKR(c.allowance)}</p>
           </div>
           <div class="min-w-0">
-            <p class="text-[10px] font-semibold text-[#7A8684]">Deduct</p>
+            <p class="text-[10px] font-semibold text-[#7A8684]">Fund</p>
             <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPKR(c.deduction)}">${formatPKR(c.deduction)}</p>
           </div>
         </div>
@@ -18956,6 +19540,12 @@ function renderAdminTeacherPayrollView() {
         ${detailOpen ? renderPayrollUnitsDetail(t, 'teacher', c, monthKey) : ''}
         ${bonusRow}
         ${extraRow}
+        ${payrollAmountCardRow('manager', m.id, 'Reference Bonus', c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}
+        ${payrollAmountCardRow('manager', m.id, 'Fund Contribution', c.deduction, 'deduction', isPaid, monthLabel)}
+        ${payrollAmountCardRow('manager', m.id, 'Missed Classes Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
+        ${payrollAmountCardRow('teacher', t.id, 'Reference Bonus', c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}
+        ${payrollAmountCardRow('teacher', t.id, 'Fund Contribution', c.deduction, 'deduction', isPaid, monthLabel)}
+        ${payrollAmountCardRow('teacher', t.id, 'Missed Classes Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
         <div class="mt-3 flex items-center gap-2">
           <button onclick="toggleTeacherSalaryStatus('${t.id}')"
             class="flex-1 px-3 py-2 text-xs font-bold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors cursor-pointer">
@@ -19068,15 +19658,17 @@ function renderAdminTeacherPayrollView() {
 
       <!-- Desktop table (hidden on mobile) -->
       <div class="hidden md:block overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[960px]">
+        <table class="w-full text-left border-collapse min-w-[1120px]">
           <thead>
             <tr class="border-b border-[#ECEAE4] text-[11px] font-semibold text-[#7A8684]">
               <th class="pb-3">Teacher Name</th>
               <th class="pb-3">Student Units</th>
               <th class="pb-3">Basic + Extra</th>
               <th class="pb-3">Allowance</th>
-              <th class="pb-3">Deduction</th>
-              <th class="pb-3">Bonus (Editable)</th>
+              <th class="pb-3">Fund Contribution</th>
+              <th class="pb-3">Missed Deduction (Editable)</th>
+              <th class="pb-3">Performance Bonus (Editable)</th>
+              <th class="pb-3">Reference Bonus (Editable)</th>
               <th class="pb-3">Extra (Editable)</th>
               <th class="pb-3">Net Payable (PKR)</th>
               <th class="pb-3 text-center">Status</th>
@@ -19094,6 +19686,8 @@ function renderAdminTeacherPayrollView() {
         ${cardsHtml}
       </div>
     </div>
+
+    ${renderAdvanceRequestsAdminCard()}
 
     ${renderAdminManagerPayrollSection()}
   `;
@@ -19152,7 +19746,7 @@ function renderAdminManagerPayrollSection() {
 
   const rowsHtml = displayedManagers.length === 0 ? `
     <tr>
-      <td colspan="10" class="py-12 text-center">${emptyStateHtml}</td>
+      <td colspan="12" class="py-12 text-center">${emptyStateHtml}</td>
     </tr>
   ` : displayedManagers.map(m => {
     const c = computeManagerPayroll(m);
@@ -19193,8 +19787,10 @@ function renderAdminManagerPayrollSection() {
         <td class="py-3.5 font-semibold text-[#0E4D45] tabular-nums" data-label="Student Units">${unitsCell}</td>
         <td class="py-3.5 text-[#141F1E] font-medium tabular-nums" data-label="Basic + Extra">${formatPKR(c.basicExtra)}</td>
         <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Allowance">${formatPKR(c.allowance)}</td>
-        <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Deduction">${formatPKR(c.deduction)}</td>
-        <td class="py-3.5" data-label="Bonus">${bonusCell}</td>
+        <td class="py-3.5" data-label="Fund Contribution">${payrollAmountInput('manager', m.id, c.deduction, 'deduction', isPaid, monthLabel)}</td>
+        <td class="py-3.5" data-label="Missed Deduction">${payrollAmountInput('manager', m.id, c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}</td>
+        <td class="py-3.5" data-label="Performance Bonus">${bonusCell}</td>
+        <td class="py-3.5" data-label="Reference Bonus">${payrollAmountInput('manager', m.id, c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}</td>
         <td class="py-3.5" data-label="Extra">${extraCell}</td>
         <td class="py-3.5 font-bold text-[#0E4D45] tabular-nums" data-label="Net Payable">${formatPKR(c.netPayable)}</td>
         <td class="py-3.5 text-center" data-label="Status">
@@ -19228,7 +19824,7 @@ function renderAdminManagerPayrollSection() {
       </tr>
     `;
     return mainRow + (detailOpen ? `
-      <tr class="bg-[#F8F6F1]/40"><td colspan="10" class="py-3 px-3 sm:px-4">${renderPayrollUnitsDetail(m, 'manager', c, monthKey)}</td></tr>
+      <tr class="bg-[#F8F6F1]/40"><td colspan="12" class="py-3 px-3 sm:px-4">${renderPayrollUnitsDetail(m, 'manager', c, monthKey)}</td></tr>
     ` : '');
   }).join('');
 
@@ -19241,11 +19837,11 @@ function renderAdminManagerPayrollSection() {
     const unitsCell = `<button type="button" onclick="togglePayrollUnitsDetail('manager', '${m.id}')" class="inline-flex items-center gap-1 font-semibold text-[#0E4D45] tabular-nums hover:underline cursor-pointer" title="Show per-student units">${formatPayrollCount(c.units, 'unit', 'units')} <svg class="w-3 h-3 transition-transform ${detailOpen ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
     const bonusRow = isPaid
       ? `<div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F8F6F1]">
-           <span class="text-[11px] font-semibold text-[#7A8684]">Bonus (Paid)</span>
+           <span class="text-[11px] font-semibold text-[#7A8684]">Performance Bonus (Paid)</span>
            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(c.bonus)}</span>
          </div>`
       : `<div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-[#F8F6F1]">
-           <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add Bonus</label>
+           <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add Performance Bonus</label>
            <span class="inline-flex items-center gap-1">
              <span class="text-[#7A8684] text-[11px]">Rs.</span>
              <input type="number" min="0" step="any" value="${c.bonus}"
@@ -19302,7 +19898,7 @@ function renderAdminManagerPayrollSection() {
             <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPKR(c.allowance)}">${formatPKR(c.allowance)}</p>
           </div>
           <div class="min-w-0">
-            <p class="text-[10px] font-semibold text-[#7A8684]">Deduct</p>
+            <p class="text-[10px] font-semibold text-[#7A8684]">Fund</p>
             <p class="text-[11px] font-bold text-[#141F1E] tabular-nums truncate" title="${formatPKR(c.deduction)}">${formatPKR(c.deduction)}</p>
           </div>
         </div>
@@ -19380,15 +19976,17 @@ function renderAdminManagerPayrollSection() {
 
       <!-- Desktop table (hidden on mobile) -->
       <div class="hidden md:block overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[960px]">
+        <table class="w-full text-left border-collapse min-w-[1120px]">
           <thead>
             <tr class="border-b border-[#ECEAE4] text-[11px] font-semibold text-[#7A8684]">
               <th class="pb-3">Manager Name</th>
               <th class="pb-3">Student Units</th>
               <th class="pb-3">Basic + Extra</th>
               <th class="pb-3">Allowance</th>
-              <th class="pb-3">Deduction</th>
-              <th class="pb-3">Bonus (Editable)</th>
+              <th class="pb-3">Fund Contribution</th>
+              <th class="pb-3">Missed Deduction (Editable)</th>
+              <th class="pb-3">Performance Bonus (Editable)</th>
+              <th class="pb-3">Reference Bonus (Editable)</th>
               <th class="pb-3">Extra (Editable)</th>
               <th class="pb-3">Net Payable (PKR)</th>
               <th class="pb-3 text-center">Status</th>

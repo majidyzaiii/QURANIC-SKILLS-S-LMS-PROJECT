@@ -5647,7 +5647,7 @@ function renderTeacherSalaryTab(teacher) {
           </div>`).join('')}
         </div>
       </div>`}
-      ${renderTeacherAdvanceCard(teacher)}
+      ${renderAdvanceRequestCard(teacher)}
   `;
 }
 
@@ -5740,6 +5740,7 @@ function renderManagerSalaryTab(manager) {
           </div>`).join('')}
         </div>
       </div>`}
+      ${renderAdvanceRequestCard(manager)}
   `;
 }
 
@@ -6308,13 +6309,13 @@ function renderManagerLeaveRequests() {
 }
 
 // ---------- Advance / Loan requests (Majid 2026-12-04) ----------
-// Advance and Loan are ONE thing: a teacher asks for money from their own
-// portal (My Salary), only the Admin approves or declines, and the Admin
-// may change the repayment plan on approval (e.g. a 3-month plan becomes
-// full repayment next month). Approval schedules whole-rupee monthly
-// installments starting next month, and the amount is deducted
-// automatically from salary — no hand-typed deduction needed. Managers
-// cannot request; teachers cannot decide. Same storage pattern as leave
+// Advance and Loan are ONE thing: a teacher or manager asks for money
+// from their own portal (My Salary), only the Admin approves or declines,
+// and the Admin may change the repayment plan on approval (e.g. a 3-month
+// plan becomes full repayment next month). Approval schedules whole-rupee
+// monthly installments starting next month, and the amount is deducted
+// automatically from salary — no hand-typed deduction needed. Teachers and
+// managers can request; neither can decide. Same storage pattern as leave
 // requests (Firestore advance_requests + local cache + listener).
 async function dbSaveAdvanceRequest(req) {
   if (!req || !req.id) return;
@@ -6333,9 +6334,9 @@ async function dbSaveAdvanceRequest(req) {
   }
 }
 
-function getMyAdvanceRequests(teacher) {
+function getMyAdvanceRequests(person) {
   return (AppState.advanceRequests || [])
-    .filter(r => r.personId === teacher.id)
+    .filter(r => r.personId === person.id)
     .slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 }
 
@@ -6367,13 +6368,14 @@ function renderAdvanceScheduleText(req, person) {
 }
 
 function handleSubmitAdvanceRequest() {
-  // Admin previewing a teacher's portal must not file a request as them.
-  if (AppState.authRole !== 'teacher') {
-    showToastNotification('⚠️ Requests cannot be sent from Preview — the teacher must log in themselves.');
+  // Admin previewing a teacher's or manager's portal must not file a
+  // request as them — the person must log in themselves.
+  if (AppState.authRole !== 'teacher' && AppState.authRole !== 'manager') {
+    showToastNotification('⚠️ Requests cannot be sent from Preview — the teacher or manager must log in themselves.');
     return Promise.resolve(false);
   }
-  const teacher = getCurrentTeacher();
-  if (!teacher) return Promise.resolve(false);
+  const person = AppState.authRole === 'teacher' ? getCurrentTeacher() : getCurrentManager();
+  if (!person) return Promise.resolve(false);
   if (!areAdvanceRequestsEnabled()) {
     showToastNotification('Advance / Loan requests are closed by the Admin.', 'error');
     return Promise.resolve(false);
@@ -6393,7 +6395,7 @@ function handleSubmitAdvanceRequest() {
   }
   const req = {
     id: 'ADV-' + Date.now(),
-    personId: teacher.id, personKind: 'teacher', personName: teacher.name,
+    personId: person.id, personKind: AppState.authRole, personName: person.name,
     amount, repayMonths: plan === 'full' ? 1 : months, note,
     status: 'Pending',
     createdAt: new Date().toISOString(),
@@ -6440,9 +6442,9 @@ function handleAdvanceRequestDecision(requestId, decision) {
   });
 }
 
-// Request form + own requests on the teacher's My Salary tab.
-function renderTeacherAdvanceCard(teacher) {
-  const mine = getMyAdvanceRequests(teacher);
+// Request form + own requests on the teacher's or manager's My Salary tab.
+function renderAdvanceRequestCard(person) {
+  const mine = getMyAdvanceRequests(person);
   const requestsOpen = areAdvanceRequestsEnabled();
   return `
       <!-- Advance / Loan Request -->
@@ -6486,8 +6488,8 @@ function renderTeacherAdvanceCard(teacher) {
               <div>
                 <p class="text-xs font-bold text-[#141F1E]">${formatPKR(r.amount)} <span class="text-[#7A8684] font-medium">• ${formatAdvancePlan(r)}</span></p>
                 ${r.note ? `<p class="text-[11px] text-[#7A8684] mt-0.5">${escapePayrollText(r.note)}</p>` : ''}
-                ${r.status === 'Approved' ? `<p class="text-[11px] text-[#065F46] font-semibold mt-0.5">Remaining: ${formatPKR(getAdvanceRemaining(r, teacher))}</p>
-                <p class="text-[11px] text-[#7A8684] mt-0.5">${renderAdvanceScheduleText(r, teacher)}</p>` : ''}
+                ${r.status === 'Approved' ? `<p class="text-[11px] text-[#065F46] font-semibold mt-0.5">Remaining: ${formatPKR(getAdvanceRemaining(r, person))}</p>
+                <p class="text-[11px] text-[#7A8684] mt-0.5">${renderAdvanceScheduleText(r, person)}</p>` : ''}
                 ${r.status === 'Declined' ? `<p class="text-[11px] text-[#991B1B] font-semibold mt-0.5">Declined by the Admin.</p>` : ''}
               </div>
               ${advanceStatusBadge(r.status)}
@@ -6507,18 +6509,18 @@ function renderAdvanceRequestsAdminCard() {
       <div class="flex items-start justify-between gap-3 mb-4">
         <div>
           <h3 class="text-base font-bold text-[#141F1E]">Advance / Loan Requests</h3>
-          <p class="text-[11px] text-[#7A8684] mt-1">${pending.length === 0 ? 'Nothing awaiting review' : pending.length + ' awaiting review'} — teachers ask from My Salary. Approving starts automatic monthly deductions from next month.${areAdvanceRequestsEnabled() ? '' : ' Requests are currently closed.'}</p>
+          <p class="text-[11px] text-[#7A8684] mt-1">${pending.length === 0 ? 'Nothing awaiting review' : pending.length + ' awaiting review'} — teachers and managers ask from My Salary. Approving starts automatic monthly deductions from next month.${areAdvanceRequestsEnabled() ? '' : ' Requests are currently closed.'}</p>
         </div>
       </div>
       ${reqs.length === 0 ? `<p class="text-xs text-[#7A8684]">No advance or loan request yet.</p>` : `
       <div class="space-y-3">
         ${reqs.map(r => {
-          const person = (AppState.teachers || []).find(t => t.id === r.personId) || null;
+          const person = (AppState.teachers || []).find(t => t.id === r.personId) || (AppState.managers || []).find(m => m.id === r.personId) || null;
           return `
         <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-[#F8F6F1]/50">
           <div class="flex items-start justify-between gap-3">
             <div>
-              <p class="text-xs font-bold text-[#141F1E]">${escapePayrollText(r.personName || 'Teacher')} <span class="text-[#7A8684] font-medium">• ${formatPKR(r.amount)} • ${formatAdvancePlan(r)}</span></p>
+              <p class="text-xs font-bold text-[#141F1E]">${escapePayrollText(r.personName || (r.personKind === 'manager' ? 'Manager' : 'Teacher'))} <span class="text-[#7A8684] font-medium">• ${formatPKR(r.amount)} • ${formatAdvancePlan(r)}</span></p>
               ${r.note ? `<p class="text-[11px] text-[#7A8684] mt-0.5">${escapePayrollText(r.note)}</p>` : ''}
               ${r.status === 'Approved' ? `<p class="text-[11px] text-[#065F46] font-semibold mt-0.5">Remaining: ${formatPKR(getAdvanceRemaining(r, person))}</p>
               <p class="text-[11px] text-[#7A8684] mt-0.5">${renderAdvanceScheduleText(r, person)}</p>` : ''}
@@ -6554,12 +6556,12 @@ function renderPendingAdvanceWidgetMarkup() {
     </div>`;
   if (pending.length === 0) {
     return head + (areAdvanceRequestsEnabled()
-      ? `<p class="text-xs text-[#7A8684] mt-4">No pending advance requests. New requests from teachers will appear here.</p>`
-      : `<p class="text-xs text-[#7A8684] mt-4">Advance / Loan requests are closed — teachers cannot send new ones.</p>`);
+      ? `<p class="text-xs text-[#7A8684] mt-4">No pending advance requests. New requests from teachers and managers will appear here.</p>`
+      : `<p class="text-xs text-[#7A8684] mt-4">Advance / Loan requests are closed — teachers and managers cannot send new ones.</p>`);
   }
   const rows = pending.slice(0, 4).map(r => `
       <div class="py-3 border-b border-[#ECEAE4] last:border-0">
-        <p class="text-xs font-bold text-[#141F1E]">${escapePayrollText(r.personName || 'Teacher')} <span class="text-[#7A8684] font-medium">&bull; ${formatPKR(r.amount)} &bull; ${formatAdvancePlan(r)}</span></p>
+        <p class="text-xs font-bold text-[#141F1E]">${escapePayrollText(r.personName || (r.personKind === 'manager' ? 'Manager' : 'Teacher'))} <span class="text-[#7A8684] font-medium">&bull; ${formatPKR(r.amount)} &bull; ${formatAdvancePlan(r)}</span></p>
         ${r.note ? `<p class="text-[11px] text-[#7A8684] mt-0.5">${escapePayrollText(r.note)}</p>` : ''}
       </div>`).join('');
   return head + `<div class="mt-2">${rows}</div>` + (pending.length > 4 ? `<p class="text-[11px] text-[#7A8684] mt-2">+ ${pending.length - 4} more pending request${pending.length - 4 === 1 ? '' : 's'}</p>` : '');

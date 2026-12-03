@@ -5615,7 +5615,7 @@ function renderTeacherSalaryTab(teacher) {
             <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.deduction)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
-            <span class="text-xs font-semibold text-[#334E4B]">Missed Classes Deduction</span>
+            <span class="text-xs font-semibold text-[#334E4B]">Teacher Absence Deduction</span>
             <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.missedDeduction)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
@@ -5708,7 +5708,7 @@ function renderManagerSalaryTab(manager) {
             <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.deduction)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
-            <span class="text-xs font-semibold text-[#334E4B]">Missed Classes Deduction</span>
+            <span class="text-xs font-semibold text-[#334E4B]">Teacher Absence Deduction</span>
             <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.missedDeduction)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
@@ -17579,10 +17579,11 @@ function computeTeacherPayroll(teacher, monthIndex) {
   // Fund Contribution: the monthly deduction, editable per month — a value
   // stored on the month's record overrides the Payroll Settings default.
   const deduction = record && typeof record.deduction === 'number' ? record.deduction : settings.deduction;
-  // Missed Classes Deduction: a manual PKR amount the admin deducts for
-  // missed classes. It is separate from the per-student unit adjustment
-  // (which already lowers Extra Pay) — use one or the other for the same
-  // missed classes, not both, or the teacher is charged twice.
+  // Teacher Absence Deduction: a manual PKR amount the admin deducts when
+  // the TEACHER was absent (ghair hazir), by the admin's own calculation.
+  // It has nothing to do with students missing classes — that is handled
+  // by the per-student unit adjustment (Full/Half/None/Custom), which
+  // lowers Extra Pay. The two are different things, not a double charge.
   const missedDeduction = record ? (Number(record.missedDeduction) || 0) : 0;
   // Advance / Loan: installments approved for this month, deducted
   // automatically (see computeAdvanceDeduction). Paid months freeze it.
@@ -17682,10 +17683,11 @@ function computeManagerPayroll(manager, monthIndex) {
   // Fund Contribution: the monthly deduction, editable per month — a value
   // stored on the month's record overrides the Payroll Settings default.
   const deduction = record && typeof record.deduction === 'number' ? record.deduction : settings.deduction;
-  // Missed Classes Deduction: a manual PKR amount the admin deducts for
-  // missed classes. It is separate from the per-student unit adjustment
-  // (which already lowers Extra Pay) — use one or the other for the same
-  // missed classes, not both, or the teacher is charged twice.
+  // Teacher Absence Deduction: a manual PKR amount the admin deducts when
+  // the TEACHER was absent (ghair hazir), by the admin's own calculation.
+  // It has nothing to do with students missing classes — that is handled
+  // by the per-student unit adjustment (Full/Half/None/Custom), which
+  // lowers Extra Pay. The two are different things, not a double charge.
   const missedDeduction = record ? (Number(record.missedDeduction) || 0) : 0;
   // Advance / Loan: installments approved for this month, deducted
   // automatically (see computeAdvanceDeduction). Paid months freeze it.
@@ -18784,9 +18786,9 @@ async function handleTeacherDeductionChange(teacherId, inputEl) {
 }
 window.handleTeacherDeductionChange = handleTeacherDeductionChange;
 
-// Missed Classes Deduction — a manual PKR amount for missed classes,
-// decided by the admin (see the note in computeTeacherPayroll: it sits
-// beside the per-student unit adjustment, not on top of it).
+// Teacher Absence Deduction — a manual PKR amount the admin deducts when
+// the teacher was absent, by the admin's own calculation (see the note in
+// computeTeacherPayroll). It is not tied to student attendance.
 async function handleTeacherMissedDeductionChange(teacherId, inputEl) {
   const teacher = (AppState.teachers || []).find(t => t.id === teacherId);
   if (!teacher || !inputEl) return;
@@ -18803,7 +18805,7 @@ async function handleTeacherMissedDeductionChange(teacherId, inputEl) {
   const ok = await dbSaveTeacher(teacher);
   renderApp();
   if (ok) {
-    showToastNotification(`✓ Missed Classes Deduction of ${formatPKR(missedDeduction)} saved for ${teacher.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+    showToastNotification(`✓ Teacher Absence Deduction of ${formatPKR(missedDeduction)} saved for ${teacher.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
   } else {
     showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
@@ -19047,9 +19049,9 @@ async function handleManagerDeductionChange(managerId, inputEl) {
 }
 window.handleManagerDeductionChange = handleManagerDeductionChange;
 
-// Missed Classes Deduction — a manual PKR amount for missed classes,
-// decided by the admin (see the note in computeManagerPayroll: it sits
-// beside the per-student unit adjustment, not on top of it).
+// Teacher Absence Deduction — a manual PKR amount the admin deducts when
+// the teacher was absent, by the admin's own calculation (see the note in
+// computeManagerPayroll). It is not tied to student attendance.
 async function handleManagerMissedDeductionChange(managerId, inputEl) {
   const manager = (AppState.managers || []).find(m => m.id === managerId);
   if (!manager || !inputEl) return;
@@ -19066,7 +19068,7 @@ async function handleManagerMissedDeductionChange(managerId, inputEl) {
   const ok = await dbSaveManager(manager);
   renderApp();
   if (ok) {
-    showToastNotification(`✓ Missed Classes Deduction of ${formatPKR(missedDeduction)} saved for ${manager.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+    showToastNotification(`✓ Teacher Absence Deduction of ${formatPKR(missedDeduction)} saved for ${manager.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
   } else {
     showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
@@ -19217,7 +19219,7 @@ function payrollAmountHandler(kind, field) {
 // One editable PKR cell for Staff Payroll (table): Paid months show the
 // frozen value as text; Pending months get the same Rs. input as Bonus.
 function payrollAmountInput(kind, personId, value, field, isPaid, monthLabel) {
-  const title = field === 'deduction' ? 'Fund Contribution' : field === 'referenceBonus' ? 'Reference Bonus' : 'Missed Classes Deduction';
+  const title = field === 'deduction' ? 'Fund Contribution' : field === 'referenceBonus' ? 'Reference Bonus' : 'Teacher Absence Deduction';
   if (isPaid) return `<span class="font-semibold text-[#141F1E] tabular-nums">${formatPKR(value)}</span>`;
   return `<span class="inline-flex items-center gap-1">
            <span class="text-[#7A8684] text-[11px]">Rs.</span>
@@ -19422,7 +19424,7 @@ function renderAdminTeacherPayrollView() {
         <td class="py-3.5 text-[#141F1E] font-medium tabular-nums" data-label="Basic + Extra">${formatPKR(c.basicExtra)}</td>
         <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Allowance">${formatPKR(c.allowance)}</td>
         <td class="py-3.5" data-label="Fund Contribution">${payrollAmountInput('teacher', t.id, c.deduction, 'deduction', isPaid, monthLabel)}</td>
-        <td class="py-3.5" data-label="Missed Deduction">${payrollAmountInput('teacher', t.id, c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}</td>
+        <td class="py-3.5" data-label="Teacher Absence">${payrollAmountInput('teacher', t.id, c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}</td>
         <td class="py-3.5" data-label="Performance Bonus">${bonusCell}</td>
         <td class="py-3.5" data-label="Reference Bonus">${payrollAmountInput('teacher', t.id, c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}</td>
         <td class="py-3.5" data-label="Extra">${extraCell}</td>
@@ -19542,10 +19544,10 @@ function renderAdminTeacherPayrollView() {
         ${extraRow}
         ${payrollAmountCardRow('manager', m.id, 'Reference Bonus', c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}
         ${payrollAmountCardRow('manager', m.id, 'Fund Contribution', c.deduction, 'deduction', isPaid, monthLabel)}
-        ${payrollAmountCardRow('manager', m.id, 'Missed Classes Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
+        ${payrollAmountCardRow('manager', m.id, 'Teacher Absence Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
         ${payrollAmountCardRow('teacher', t.id, 'Reference Bonus', c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}
         ${payrollAmountCardRow('teacher', t.id, 'Fund Contribution', c.deduction, 'deduction', isPaid, monthLabel)}
-        ${payrollAmountCardRow('teacher', t.id, 'Missed Classes Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
+        ${payrollAmountCardRow('teacher', t.id, 'Teacher Absence Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
         <div class="mt-3 flex items-center gap-2">
           <button onclick="toggleTeacherSalaryStatus('${t.id}')"
             class="flex-1 px-3 py-2 text-xs font-bold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors cursor-pointer">
@@ -19666,7 +19668,7 @@ function renderAdminTeacherPayrollView() {
               <th class="pb-3">Basic + Extra</th>
               <th class="pb-3">Allowance</th>
               <th class="pb-3">Fund Contribution</th>
-              <th class="pb-3">Missed Deduction (Editable)</th>
+              <th class="pb-3">Teacher Absence (Editable)</th>
               <th class="pb-3">Performance Bonus (Editable)</th>
               <th class="pb-3">Reference Bonus (Editable)</th>
               <th class="pb-3">Extra (Editable)</th>
@@ -19788,7 +19790,7 @@ function renderAdminManagerPayrollSection() {
         <td class="py-3.5 text-[#141F1E] font-medium tabular-nums" data-label="Basic + Extra">${formatPKR(c.basicExtra)}</td>
         <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Allowance">${formatPKR(c.allowance)}</td>
         <td class="py-3.5" data-label="Fund Contribution">${payrollAmountInput('manager', m.id, c.deduction, 'deduction', isPaid, monthLabel)}</td>
-        <td class="py-3.5" data-label="Missed Deduction">${payrollAmountInput('manager', m.id, c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}</td>
+        <td class="py-3.5" data-label="Teacher Absence">${payrollAmountInput('manager', m.id, c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}</td>
         <td class="py-3.5" data-label="Performance Bonus">${bonusCell}</td>
         <td class="py-3.5" data-label="Reference Bonus">${payrollAmountInput('manager', m.id, c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}</td>
         <td class="py-3.5" data-label="Extra">${extraCell}</td>
@@ -19984,7 +19986,7 @@ function renderAdminManagerPayrollSection() {
               <th class="pb-3">Basic + Extra</th>
               <th class="pb-3">Allowance</th>
               <th class="pb-3">Fund Contribution</th>
-              <th class="pb-3">Missed Deduction (Editable)</th>
+              <th class="pb-3">Teacher Absence (Editable)</th>
               <th class="pb-3">Performance Bonus (Editable)</th>
               <th class="pb-3">Reference Bonus (Editable)</th>
               <th class="pb-3">Extra (Editable)</th>

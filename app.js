@@ -19564,9 +19564,6 @@ function renderAdminTeacherPayrollView() {
         ${detailOpen ? renderPayrollUnitsDetail(t, 'teacher', c, monthKey) : ''}
         ${bonusRow}
         ${extraRow}
-        ${payrollAmountCardRow('manager', m.id, 'Reference Bonus', c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}
-        ${payrollAmountCardRow('manager', m.id, 'Fund Contribution', c.deduction, 'deduction', isPaid, monthLabel)}
-        ${payrollAmountCardRow('manager', m.id, 'Teacher Absence Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
         ${payrollAmountCardRow('teacher', t.id, 'Reference Bonus', c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}
         ${payrollAmountCardRow('teacher', t.id, 'Fund Contribution', c.deduction, 'deduction', isPaid, monthLabel)}
         ${payrollAmountCardRow('teacher', t.id, 'Teacher Absence Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
@@ -19930,6 +19927,9 @@ function renderAdminManagerPayrollSection() {
         ${detailOpen ? renderPayrollUnitsDetail(m, 'manager', c, monthKey) : ''}
         ${bonusRow}
         ${extraRow}
+        ${payrollAmountCardRow('manager', m.id, 'Reference Bonus', c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}
+        ${payrollAmountCardRow('manager', m.id, 'Fund Contribution', c.deduction, 'deduction', isPaid, monthLabel)}
+        ${payrollAmountCardRow('manager', m.id, 'Teacher Absence Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
         <div class="mt-3 flex items-center gap-2">
           <button onclick="toggleManagerSalaryStatus('${m.id}')"
             class="flex-1 px-3 py-2 text-xs font-bold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors cursor-pointer">

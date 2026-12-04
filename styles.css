@@ -1207,3 +1207,20 @@ body:not(.auth-locked) #auth-screen-root { display: none; }
   }
   #auth-screen-root .max-w-md > .bg-white > h1 { font-size: 26px; }
 }
+
+/* ---------- Hold-to-repeat stepper ---------- */
+/* Minus / typeable value / plus. Teal pill buttons on cream; the value
+   swaps instantly on press (no animation, so nothing to guard for
+   reduced motion). The native number-input spinner arrows are hidden
+   inside steppers — the buttons are the steppers now. */
+.qs-stepper { display: inline-flex; align-items: stretch; gap: 4px; }
+.qs-stepper--wide { display: flex; width: 100%; }
+.qs-stepper input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+.qs-stepper input[type="number"]::-webkit-outer-spin-button,
+.qs-stepper input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.qs-stepper-btn { flex: 0 0 auto; width: 34px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; background: #0E4D45; color: #fff; border: none; border-radius: 999px; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.qs-stepper-btn:hover { background: #14534B; }
+.qs-stepper-btn:focus-visible { outline: 2px solid #0E4D45; outline-offset: 2px; }
+.qs-stepper-btn:disabled { background: #E8E6DF; color: #9AA5A3; cursor: not-allowed; }
+.qs-stepper-btn:disabled:hover { background: #E8E6DF; }
+.qs-stepper-btn svg { width: 14px; height: 14px; }

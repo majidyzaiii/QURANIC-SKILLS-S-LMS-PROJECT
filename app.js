@@ -6457,18 +6457,19 @@ function renderAdvanceRequestCard(person) {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="text-[11px] font-bold text-[#7A8684]">Amount (PKR)</label>
-            <input id="adv-amount" type="number" min="0" step="any" placeholder="e.g. 10000" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white" />
+            <input id="adv-amount" type="number" min="0" step="any" placeholder="e.g. 10000" oninput="updateAdvancePreview()" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white" />
           </div>
           <div>
             <label class="text-[11px] font-bold text-[#7A8684]">Repayment</label>
-            <select id="adv-plan" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white cursor-pointer">
+            <select id="adv-plan" onchange="updateAdvancePreview()" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white cursor-pointer">
               <option value="full">Full next month</option>
               <option value="installments">Monthly installments</option>
             </select>
           </div>
           <div>
             <label class="text-[11px] font-bold text-[#7A8684]">Months (installments only, up to 24)</label>
-            <input id="adv-months" type="number" min="1" max="24" value="3" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white" />
+            ${renderStepperInput({ id: 'adv-months', value: '3', min: 1, max: 24, step: 1, onchange: 'updateAdvancePreview()', wrapperClass: 'qs-stepper--wide mt-1', inputClass: 'flex-1 min-w-0 bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-center text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white' })}
+            <p id="adv-preview" class="text-[11px] text-[#7A8684] mt-1">${advancePreviewText(0, 'full', 3)}</p>
           </div>
           <div>
             <label class="text-[11px] font-bold text-[#7A8684]">Note (optional)</label>
@@ -6531,11 +6532,12 @@ function renderAdvanceRequestsAdminCard() {
           ${r.status === 'Pending' ? `
           <div class="flex flex-wrap items-center gap-2 mt-3">
             <label class="text-[11px] font-bold text-[#7A8684]">Repay over</label>
-            <input id="adv-months-${r.id}" type="number" min="1" max="24" value="${Number(r.repayMonths) || 1}" class="w-20 bg-white border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45]" />
+            ${renderStepperInput({ id: `adv-months-${r.id}`, value: String(Number(r.repayMonths) || 1), min: 1, max: 24, step: 1, onchange: `updateAdvanceReviewPreview('${r.id}')`, inputClass: 'w-20 bg-white border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-center text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45]' })}
             <span class="text-[11px] font-semibold text-[#7A8684]">month(s) — 1 is full next month</span>
             <button onclick="handleAdvanceRequestDecision('${r.id}', 'Approved')" class="px-4 py-2 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Approve</button>
             <button onclick="handleAdvanceRequestDecision('${r.id}', 'Declined')" class="px-4 py-2 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Decline</button>
-          </div>` : ''}
+          </div>
+          <p id="adv-review-preview-${r.id}" class="text-[11px] text-[#7A8684] mt-1.5">${advancePreviewText(Number(r.amount) || 0, (Number(r.repayMonths) || 1) <= 1 ? 'full' : 'installments', Number(r.repayMonths) || 1)}</p>` : ''}
         </div>`;
         }).join('')}
       </div>`}
@@ -18870,6 +18872,9 @@ window.handleTeacherStudentUnitsChange = handleTeacherStudentUnitsChange;
 // typing the full units counts as Full, typing 0 counts as None. Blocked
 // once the month is Paid.
 async function handleTeacherStudentUnitsCustomChange(teacherId, studentId, rawUnits) {
+  // Steps from the hold-to-repeat stepper stay quiet — the toast
+  // fires once, on release, with the final value (see stepperStopHold).
+  const quietToast = !!(AppState && AppState.stepperQuietToast);
   const teacher = (AppState.teachers || []).find(t => t.id === teacherId);
   if (!teacher || !studentId) return;
   const student = (AppState.students || []).find(s => s.id === studentId);
@@ -18893,7 +18898,7 @@ async function handleTeacherStudentUnitsCustomChange(teacherId, studentId, rawUn
   renderApp();
   if (ok) {
     const name = ((student.firstName || '') + ' ' + (student.lastName || '')).trim() || studentId;
-    showToastNotification(`Units for ${name}: Custom ${formatPayrollCount(units, 'unit', 'units')} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+    if (!quietToast) showToastNotification(`Units for ${name}: Custom ${formatPayrollCount(units, 'unit', 'units')} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
   } else {
     showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
@@ -19128,6 +19133,9 @@ window.handleManagerStudentUnitsChange = handleManagerStudentUnitsChange;
 
 // Custom units for one student, manager version (mirrors the teacher one).
 async function handleManagerStudentUnitsCustomChange(managerId, studentId, rawUnits) {
+  // Steps from the hold-to-repeat stepper stay quiet — the toast
+  // fires once, on release, with the final value (see stepperStopHold).
+  const quietToast = !!(AppState && AppState.stepperQuietToast);
   const manager = (AppState.managers || []).find(m => m.id === managerId);
   if (!manager || !studentId) return;
   const student = (AppState.students || []).find(s => s.id === studentId);
@@ -19151,7 +19159,7 @@ async function handleManagerStudentUnitsCustomChange(managerId, studentId, rawUn
   renderApp();
   if (ok) {
     const name = ((student.firstName || '') + ' ' + (student.lastName || '')).trim() || studentId;
-    showToastNotification(`Units for ${name}: Custom ${formatPayrollCount(units, 'unit', 'units')} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+    if (!quietToast) showToastNotification(`Units for ${name}: Custom ${formatPayrollCount(units, 'unit', 'units')} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
   } else {
     showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
@@ -19281,6 +19289,225 @@ function togglePayrollUnitsDetail(kind, id) {
 }
 window.togglePayrollUnitsDetail = togglePayrollUnitsDetail;
 
+// ---------- Hold-to-repeat stepper ----------
+// One shared stepper for every number the LMS steps up and down: the
+// Custom units input on Staff Payroll and the Advance / Loan repayment
+// months inputs. Behaviour (Instagram reel by cielowebdesign, 1 Dec
+// 2026): the value swaps instantly on press — no roll, slide or flip
+// animation. Press steps once at once; holding repeats after a short
+// wait and speeds up the longer it is held; lifting the finger (or
+// sliding off the button) stops at once. The centre value stays a plain
+// typeable number input, so typing still works exactly as before. The
+// value swap is instant, so there is no animation to guard for reduced
+// motion.
+const STEPPER_HOLD_DELAY_MS = 400;
+const STEPPER_FIRST_REPEAT_MS = 180;
+const STEPPER_MIN_REPEAT_MS = 60;
+const STEPPER_ACCEL = 0.85;
+const STEPPER_TAP_GUARD_MS = 500;
+let stepperHold = null;
+let stepperLastPointerPressAt = 0;
+let stepperWindowStopBound = false;
+
+// Stop the active hold when the pointer lifts anywhere on the page (the
+// button may already be gone — stepping re-renders the payroll view) or
+// the window loses focus. Bound once, lazily, on the first press.
+function stepperBindWindowStop() {
+  if (stepperWindowStopBound) return;
+  if (typeof window === 'undefined' || !window.addEventListener) return;
+  stepperWindowStopBound = true;
+  window.addEventListener('pointerup', stepperStopHold);
+  window.addEventListener('pointercancel', stepperStopHold);
+  window.addEventListener('blur', stepperStopHold);
+}
+window.stepperBindWindowStop = stepperBindWindowStop;
+
+// The input a stepper button controls, looked up fresh on every step —
+// the payroll view re-renders after each step, so a stored element
+// would go stale mid-hold.
+function stepperTargetInput(btn) {
+  if (!btn || !btn.dataset || !btn.dataset.target) return null;
+  if (typeof document === 'undefined' || !document.getElementById) return null;
+  return document.getElementById(btn.dataset.target);
+}
+
+// One step in the button's direction, clamped to the input's min and
+// max. Returns false when nothing changed (already at a bound, or the
+// input is gone) so the hold stops instead of spinning.
+function stepperDoStep() {
+  const hold = stepperHold;
+  if (!hold) return false;
+  const input = (typeof document === 'undefined' || !document.getElementById) ? null : document.getElementById(hold.inputId);
+  if (!input || input.disabled) { stepperStopHold(); return false; }
+  const step = parseFloat((input.getAttribute && input.getAttribute('step')) || input.step || '1') || 1;
+  const min = (input.min === '' || input.min == null) ? NaN : parseFloat(input.min);
+  const max = (input.max === '' || input.max == null) ? NaN : parseFloat(input.max);
+  const cur = parseFloat(input.value);
+  let next = (isNaN(cur) ? (hold.dir > 0 ? (isNaN(min) ? 0 : min) : (isNaN(max) ? 0 : max)) : cur) + hold.dir * step;
+  next = Math.round(next * 100) / 100;
+  if (!isNaN(min) && next < min) next = min;
+  if (!isNaN(max) && next > max) next = max;
+  if (!isNaN(cur) && next === cur) { stepperStopHold(); return false; }
+  input.value = String(next);
+  hold.changed = true;
+  hold.lastValue = next;
+  stepperUpdateButtons(input);
+  // Fire the input's own change path — the same live recompute typing
+  // triggers. Steps stay quiet: the toast fires once, on release, with
+  // the final value (see stepperStopHold).
+  if (typeof AppState !== 'undefined' && AppState) AppState.stepperQuietToast = true;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  if (typeof AppState !== 'undefined' && AppState) AppState.stepperQuietToast = false;
+  return true;
+}
+
+// Repeat tick: step, then schedule the next repeat sooner, down to the
+// fastest interval. The hold keeps accelerating the longer it is held.
+function stepperRepeatTick() {
+  if (!stepperHold) return;
+  stepperHold.repeatStarted = true;
+  if (!stepperDoStep()) return;
+  stepperHold.interval = Math.max(STEPPER_MIN_REPEAT_MS, Math.round(stepperHold.interval * STEPPER_ACCEL));
+  stepperHold.timer = setTimeout(stepperRepeatTick, stepperHold.interval);
+}
+
+// Press: step at once, then repeat while held. Cancelling pointerdown
+// also suppresses the compatibility click, so a tap steps exactly once.
+function stepperButtonPress(event, btn) {
+  if (event && event.preventDefault) event.preventDefault();
+  if (!btn || btn.disabled) return;
+  const input = stepperTargetInput(btn);
+  if (!input || input.disabled) return;
+  stepperBindWindowStop();
+  stepperStopHold();
+  stepperLastPointerPressAt = Date.now();
+  stepperHold = { inputId: input.id, dir: (btn.dataset && Number(btn.dataset.dir)) || 1, changed: false, lastValue: null, repeatStarted: false, interval: STEPPER_FIRST_REPEAT_MS, timer: null };
+  stepperDoStep();
+  if (stepperHold) stepperHold.timer = setTimeout(stepperRepeatTick, STEPPER_HOLD_DELAY_MS);
+}
+window.stepperButtonPress = stepperButtonPress;
+
+// Keyboard activation (Enter / Space) fires click with no pointerdown:
+// step exactly once. A click arriving just after a pointer press is
+// ignored — the press already stepped.
+function stepperButtonTap(event, btn) {
+  if (!btn || btn.disabled) return;
+  if (Date.now() - stepperLastPointerPressAt < STEPPER_TAP_GUARD_MS) return;
+  const input = stepperTargetInput(btn);
+  if (!input || input.disabled) return;
+  stepperBindWindowStop();
+  stepperStopHold();
+  stepperHold = { inputId: input.id, dir: (btn.dataset && Number(btn.dataset.dir)) || 1, changed: false, lastValue: null, repeatStarted: false, interval: STEPPER_FIRST_REPEAT_MS, timer: null };
+  stepperDoStep();
+  stepperStopHold();
+}
+window.stepperButtonTap = stepperButtonTap;
+
+// End the active hold: clear the timer, then run the input's own change
+// path once more with the toast allowed, so the final value is
+// confirmed a single time. Skipped when nothing changed or the input
+// is gone (the row re-rendered into another state).
+function stepperStopHold() {
+  const hold = stepperHold;
+  stepperHold = null;
+  if (!hold) return;
+  if (hold.timer) clearTimeout(hold.timer);
+  if (!hold.changed) return;
+  const input = (typeof document === 'undefined' || !document.getElementById) ? null : document.getElementById(hold.inputId);
+  if (!input) return;
+  if (typeof AppState !== 'undefined' && AppState) AppState.stepperQuietToast = false;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+window.stepperStopHold = stepperStopHold;
+
+// Grey out the minus button at the minimum and the plus button at the
+// maximum, from the input's current value. Re-rendering does the same
+// for the payroll rows; this covers inputs that do not re-render.
+function stepperUpdateButtons(input) {
+  if (!input || !input.closest) return;
+  const wrap = input.closest('.qs-stepper');
+  if (!wrap || !wrap.querySelectorAll) return;
+  const cur = parseFloat(input.value);
+  const min = (input.min === '' || input.min == null) ? NaN : parseFloat(input.min);
+  const max = (input.max === '' || input.max == null) ? NaN : parseFloat(input.max);
+  wrap.querySelectorAll('.qs-stepper-btn').forEach(function (btn) {
+    const dir = (btn.dataset && Number(btn.dataset.dir)) || 0;
+    btn.disabled = (dir < 0 && !isNaN(cur) && !isNaN(min) && cur <= min) ||
+      (dir > 0 && !isNaN(cur) && !isNaN(max) && cur >= max);
+  });
+}
+
+// One number stepper: minus button, the (still typeable) number input,
+// plus button. The buttons step on press and repeat while held; the
+// input keeps its own onchange, so typing still works exactly as before.
+function renderStepperInput(opts) {
+  const o = opts || {};
+  const id = String(o.id || '');
+  const min = (o.min === undefined || o.min === null) ? '' : String(o.min);
+  const max = (o.max === undefined || o.max === null) ? '' : String(o.max);
+  const step = (o.step === undefined || o.step === null) ? '1' : String(o.step);
+  const value = (o.value === undefined || o.value === null) ? '' : String(o.value);
+  const cur = parseFloat(value);
+  const minusOff = !isNaN(cur) && min !== '' && cur <= parseFloat(min);
+  const plusOff = !isNaN(cur) && max !== '' && cur >= parseFloat(max);
+  const minusSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>';
+  const plusSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  const btn = function (dir, off, label, svg) {
+    return `<button type="button" class="qs-stepper-btn" data-target="${id}" data-dir="${dir}"${off ? ' disabled' : ''} onpointerdown="stepperButtonPress(event, this)" onclick="stepperButtonTap(event, this)" onpointerleave="stepperStopHold()" oncontextmenu="return false" aria-label="${label}" title="${label} (hold to repeat)">${svg}</button>`;
+  };
+  const input = `<input id="${id}" type="number" min="${min}" max="${max}" step="${step}" value="${value}"${o.onchange ? ` onchange="${o.onchange}"` : ''}${o.ariaLabel ? ` aria-label="${o.ariaLabel}"` : ''} class="${o.inputClass || ''}" />`;
+  return `<span class="qs-stepper${o.wrapperClass ? ' ' + o.wrapperClass : ''}">${btn(-1, minusOff, 'Decrease', minusSvg)}${input}${btn(1, plusOff, 'Increase', plusSvg)}</span>`;
+}
+
+// One line of installment preview text for an Advance / Loan amount:
+// full repayment, or the monthly amount across the months with the
+// month range. Pure — no DOM — so the form, the admin card and the
+// tests share it.
+function advancePreviewText(amount, plan, months) {
+  const total = Math.round(Number(amount) || 0);
+  if (total <= 0) return 'Enter an amount to see the monthly installment.';
+  let n = Math.round(Number(months) || 1);
+  if (n < 1) n = 1;
+  if (n > 24) n = 24;
+  const startKey = addMonthsToKey(getPayrollMonthKey(), 1);
+  if (plan === 'full' || n <= 1) return `Full ${formatPKR(total)} deducted next month (${formatPayrollMonthKey(startKey)}).`;
+  const schedule = buildAdvanceSchedule(total, n, startKey);
+  if (schedule.length === 0) return 'Enter an amount to see the monthly installment.';
+  const first = schedule[0].amount;
+  const last = schedule[schedule.length - 1];
+  const range = schedule.length > 1 ? ` (${formatPayrollMonthKey(schedule[0].monthKey)} - ${formatPayrollMonthKey(last.monthKey)})` : '';
+  const lastNote = last.amount !== first ? `, last month ${formatPKR(last.amount)}` : '';
+  return `${formatPKR(first)}/month × ${schedule.length} months${range}${lastNote}.`;
+}
+
+// Live installment preview under the teacher's Advance / Loan months
+// input: updates on every keystroke and every stepper step.
+function updateAdvancePreview() {
+  const el = (typeof document === 'undefined' || !document.getElementById) ? null : document.getElementById('adv-preview');
+  if (!el) return;
+  const amount = Math.round(Number(((typeof document !== 'undefined' && document.getElementById('adv-amount')) || {}).value || 0));
+  const plan = ((typeof document !== 'undefined' && document.getElementById('adv-plan')) || {}).value || 'full';
+  let months = parseInt(((typeof document !== 'undefined' && document.getElementById('adv-months')) || {}).value || '1', 10);
+  if (isNaN(months) || months < 1) months = 1;
+  if (months > 24) months = 24;
+  el.textContent = advancePreviewText(amount, plan, months);
+}
+window.updateAdvancePreview = updateAdvancePreview;
+
+// Live installment preview on one pending request in the Admin review
+// card: the per-month amount for the months the Admin has stepped to.
+function updateAdvanceReviewPreview(requestId) {
+  const el = (typeof document === 'undefined' || !document.getElementById) ? null : document.getElementById('adv-review-preview-' + requestId);
+  if (!el) return;
+  const req = (AppState.advanceRequests || []).find(function (r) { return r.id === requestId; });
+  if (!req) return;
+  let months = parseInt(((typeof document !== 'undefined' && document.getElementById('adv-months-' + requestId)) || {}).value || '1', 10);
+  if (isNaN(months) || months < 1) months = 1;
+  if (months > 24) months = 24;
+  el.textContent = advancePreviewText(Number(req.amount) || 0, months <= 1 ? 'full' : 'installments', months);
+}
+window.updateAdvanceReviewPreview = updateAdvanceReviewPreview;
+
 // Per-student units detail for one staff member's payroll month: each
 // active student with their monthly class attendance % and a Full / Half /
 // None control, plus the manual payroll note. Admin view (adminView true)
@@ -19315,7 +19542,7 @@ function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
         : `<span class="px-2.5 py-1 text-[11px] font-bold rounded-full ${cls}">${label}</span>`;
     };
     const customInput = editable && mode === 'custom'
-      ? `<input type="number" min="0" max="${formatPayrollUnits(baseUnits)}" step="0.05" value="${formatPayrollUnits(paidUnits)}" onchange="${customFn}('${person.id}', '${s.id}', this.value)" aria-label="Custom units for ${escapePayrollText(name)}" class="w-16 px-2 py-1 text-[11px] font-bold text-center text-[#141F1E] bg-white border border-[#ECEAE4] rounded-full outline-none focus:border-[#0E4D45]"> <span class="text-[11px] font-bold text-[#7A8684]">units</span>`
+      ? renderStepperInput({ id: `custom-units-${person.id}-${s.id}`, value: formatPayrollUnits(paidUnits), min: 0, max: formatPayrollUnits(baseUnits), step: 0.05, onchange: `${customFn}('${person.id}', '${s.id}', this.value)`, ariaLabel: `Custom units for ${escapePayrollText(name)}`, inputClass: 'w-16 px-2 py-1 text-[11px] font-bold text-center text-[#141F1E] bg-white border border-[#ECEAE4] rounded-full outline-none focus:border-[#0E4D45]' }) + ' <span class="text-[11px] font-bold text-[#7A8684]">units</span>'
       : '';
     return `
       <div class="flex flex-col sm:flex-row sm:items-center gap-2 py-2.5 border-b border-[#F8F6F1] last:border-0">

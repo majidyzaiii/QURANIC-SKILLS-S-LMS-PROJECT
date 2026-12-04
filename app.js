@@ -20945,6 +20945,20 @@ function renderStars(rating) {
   return `<span class="inline-flex items-center gap-0.5" title="${r} out of 5">${out}</span>`;
 }
 
+// Clickable stars for the Open Lesson detail modal only: the same star
+// shape and colours as renderStars, but each star sets the saved rating
+// in place. Display-only spots (Directory table, parent portal card)
+// keep renderStars and stay unclickable — parents do not rate lessons.
+function renderDetailStars(rating) {
+  const r = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
+  let out = '';
+  for (let i = 1; i <= 5; i++) {
+    const fill = i <= r ? '#F59E0B' : '#E8E6DF';
+    out += `<svg onclick="setDetailRating(${i})" class="w-5 h-5 inline-block shrink-0 cursor-pointer" viewBox="0 0 24 24" fill="${fill}"><path d="M12 2l2.9 6.26 6.6.57-5 4.4 1.5 6.47L12 16.9 5.99 19.7l1.5-6.47-5-4.4 6.6-.57L12 2z"/></svg>`;
+  }
+  return `<span class="inline-flex items-center gap-1" title="${r} out of 5">${out}</span>`;
+}
+
 function renderTeacherPortalView() {
   const currentTeacher = getCurrentTeacher();
   const activeNav = AppState.activeNav || 'teacher-schedule';
@@ -22219,10 +22233,15 @@ function setLoggerRating(n) {
   currentLoggerRating = Math.max(1, Math.min(5, n || 5));
   document.querySelectorAll('#logger-rating-row svg').forEach((svg, i) => {
     const on = i < currentLoggerRating;
-    svg.classList.toggle('fill-amber-400', on);
-    svg.classList.toggle('text-amber-400', on);
-    svg.classList.toggle('fill-[#E8E6DF]', !on);
-    svg.classList.toggle('text-[#E8E6DF]', !on);
+    // Colour set directly on the SVG — never through a toggled Tailwind
+    // class. The grey fill used to depend on the Tailwind Play CDN
+    // generating a rule for fill-[#E8E6DF], a class that only appears at
+    // runtime, so on a phone the stars could look stuck at 5 amber.
+    // Inline style beats the static fill-amber-400 class, so the colour
+    // always follows the tap.
+    const fill = on ? '#F59E0B' : '#E8E6DF';
+    if (typeof svg.setAttribute === 'function') svg.setAttribute('fill', fill);
+    if (svg.style) svg.style.fill = fill;
   });
   const label = document.getElementById('logger-rating-label');
   if (label) {
@@ -22335,7 +22354,8 @@ function openSabaqDetailModal(studentId) {
     <div>
       <span class="modal-detail-label">Surah</span>
       <p class="modal-detail-value">${last.surah || 'Sabaq'}</p>
-      <div class="mt-2">${renderStars(last.rating || 5)}</div>
+      <div class="mt-2">${renderDetailStars(last.rating || 5)}</div>
+      <p class="text-[11px] text-[#7A8684] mt-1">Tap a star to change the rating</p>
     </div>
     ${(last.tags || []).length ? `
     <div>
@@ -22350,6 +22370,41 @@ function openSabaqDetailModal(studentId) {
   `;
   modal.classList.add('active');
 }
+
+// Change the saved rating from the Open Lesson detail modal, in place:
+// tapping a star updates the lesson, its history entry and the matching
+// attendance log, then re-renders the modal so the stars show the new
+// rating. Same teacher guard as opening the modal — a teacher can only
+// change the rating for their own students.
+function setDetailRating(n) {
+  const rating = Math.max(1, Math.min(5, Number(n) || 5));
+  const student = (AppState.students || []).find((x) => x.id === currentDetailStudentId);
+  if (!student || !student.lastSabaq) return;
+  if (AppState.authRole === 'teacher' && !getTeacherStudents().some((x) => x.id === student.id)) {
+    showToastNotification('You can only edit your own students.', 'error');
+    return;
+  }
+  const last = student.lastSabaq;
+  last.rating = rating;
+  if (!student.sabaqHistory) student.sabaqHistory = [];
+  const idx = student.sabaqHistory.findIndex((h) => h.date === last.date && h.surah === last.surah);
+  if (idx >= 0) student.sabaqHistory[idx].rating = rating;
+  else student.sabaqHistory.push({ ...last });
+  saveToStorage('lms_students', AppState.students);
+  dbSaveStudent(student);
+  // Keep the attendance log in step: the log for this lesson's date
+  // carries the same rating, and passed follows the same rule as a
+  // fresh log — Present/Late and rating 3 or higher.
+  const log = typeof getAttendanceLogFor === 'function' ? getAttendanceLogFor(student.id, last.date) : null;
+  if (log) {
+    log.rating = rating;
+    log.passed = (log.status === 'Present' || log.status === 'Late') && rating >= 3;
+    if (typeof dbSaveAttendanceLog === 'function') dbSaveAttendanceLog(log);
+  }
+  openSabaqDetailModal(student.id);
+  showToastNotification(`Rating updated to ${rating}/5.`);
+}
+window.setDetailRating = setDetailRating;
 
 function closeSabaqDetailModal() {
   const modal = document.getElementById('sabaq-detail-modal');

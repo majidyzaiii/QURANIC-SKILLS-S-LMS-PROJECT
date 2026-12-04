@@ -3214,6 +3214,7 @@ const AppState = {
   activeStudentActionMenuId: null,
   activeLedgerActionMenuId: null,
   activeNoticeActionMenuId: null,
+  activePayrollActionMenuId: null,
   activeStudentSchedulePopoverId: null,
   activeStudentContactPopoverId: null,
   currentMonthIndex: CURRENT_MONTH_INDEX,
@@ -4294,6 +4295,10 @@ window.addEventListener('keydown', (event) => {
     if (typeof closeFeeFilterBottomSheet === 'function') closeFeeFilterBottomSheet();
     if (AppState.activeStudentActionMenuId) {
       AppState.activeStudentActionMenuId = null;
+      renderApp();
+    }
+    if (AppState.activePayrollActionMenuId) {
+      AppState.activePayrollActionMenuId = null;
       renderApp();
     }
     return;
@@ -12348,6 +12353,7 @@ document.addEventListener('keydown', (e) => {
     if (typeof closeStudentContactPopover === 'function') closeStudentContactPopover();
     if (typeof closeFeeFilterDropdown === 'function') closeFeeFilterDropdown();
     if (typeof closeNoticeActionMenu === 'function') closeNoticeActionMenu();
+    if (typeof closePayrollActionMenu === 'function') closePayrollActionMenu();
     if (typeof closeAddStudentModal === 'function') closeAddStudentModal();
     if (typeof closeAddTeacherModal === 'function') closeAddTeacherModal();
     if (typeof closeAddTrialModal === 'function') closeAddTrialModal();
@@ -17273,6 +17279,7 @@ if (typeof window !== 'undefined' && !window.__studentDirectoryListenerAttached)
   document.addEventListener('click', function (e) {
     let reRenderNeeded = false;
     let ledgerReRenderNeeded = false;
+    let payrollReRenderNeeded = false;
     if (!e.target.closest('.student-action-menu-container')) {
       if (AppState.activeStudentActionMenuId) {
         AppState.activeStudentActionMenuId = null;
@@ -17309,6 +17316,15 @@ if (typeof window !== 'undefined' && !window.__studentDirectoryListenerAttached)
       updateStudentDirectoryRowsOnly();
     }
     if (ledgerReRenderNeeded) {
+      renderApp();
+    }
+    if (!e.target.closest('.payroll-action-menu-container')) {
+      if (AppState.activePayrollActionMenuId) {
+        AppState.activePayrollActionMenuId = null;
+        payrollReRenderNeeded = true;
+      }
+    }
+    if (payrollReRenderNeeded) {
       renderApp();
     }
   });
@@ -20228,6 +20244,112 @@ function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
     </div>`;
 }
 
+// ---------- Staff Payroll row-actions menu (3-dots) ----------
+// The payroll table has 12 columns and the Action column used to hold
+// five buttons per row (Portal, Edit, Pay Salary, Slip, Delete) — about
+// 400px wide — squeezing the editable money inputs. Now the Action
+// column keeps only the primary Pay Salary / Mark Pending button plus
+// one small "..." button; everything else lives in this menu. Same
+// items, same handlers as the old inline buttons — presentation only.
+// One shared menu for the desktop table rows and the mobile cards,
+// teacher and manager alike (Majid 2026-12-05).
+function payrollActionMenuKey(kind, id) {
+  return kind + '-' + id;
+}
+
+function togglePayrollActionMenu(kind, id, event) {
+  if (event) event.stopPropagation();
+  const key = payrollActionMenuKey(kind, id);
+  AppState.activePayrollActionMenuId = (AppState.activePayrollActionMenuId === key) ? null : key;
+  renderApp();
+}
+window.togglePayrollActionMenu = togglePayrollActionMenu;
+
+function closePayrollActionMenu() {
+  if (AppState.activePayrollActionMenuId) {
+    AppState.activePayrollActionMenuId = null;
+    renderApp();
+  }
+}
+window.closePayrollActionMenu = closePayrollActionMenu;
+
+// The four menu items, in order: Slip first (one click from the row -
+// Majid uses it), then Portal, Edit, and Delete last, separated and
+// red. Each item calls the same function the old inline button called.
+function renderPayrollActionMenuItems(kind, id) {
+  const isTeacher = kind === 'teacher';
+  const previewFn = isTeacher ? 'previewTeacherPortal' : 'previewManagerPortal';
+  const editFn = isTeacher ? 'openEditTeacherModal' : 'openEditManagerModal';
+  const deleteFn = isTeacher ? 'deleteTeacher' : 'deleteManager';
+  const editLabel = isTeacher ? 'Edit Teacher' : 'Edit Manager';
+  const deleteLabel = isTeacher ? 'Delete Teacher' : 'Delete Manager';
+  const itemCls = 'w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer whitespace-nowrap';
+  return `
+    <button onclick="closePayrollActionMenu(); openSalarySlip('${id}', '${kind}')" class="${itemCls}">
+      <svg class="w-4 h-4 text-[#0E4D45] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+      <span>View Salary Slip</span>
+    </button>
+    <button onclick="closePayrollActionMenu(); ${previewFn}('${id}')" class="${itemCls}">
+      <svg class="w-4 h-4 text-[#7A8684] shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+      <span>Preview Portal</span>
+    </button>
+    <button onclick="closePayrollActionMenu(); ${editFn}('${id}')" class="${itemCls}">
+      <svg class="w-4 h-4 text-[#7A8684] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path stroke-linecap="round" stroke-linejoin="round" d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+      <span>${editLabel}</span>
+    </button>
+    <div class="my-1 border-t border-[#F1EFEA]"></div>
+    <button onclick="closePayrollActionMenu(); ${deleteFn}('${id}', event)" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2] transition-colors cursor-pointer whitespace-nowrap">
+      <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18"/><path stroke-linecap="round" stroke-linejoin="round" d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+      <span>${deleteLabel}</span>
+    </button>`;
+}
+
+// Action cell for the desktop payroll table: primary action + "..." only.
+// The menu opens downward, except for the last two rows, where it opens
+// upward so it is never cut off by the bottom of the card (same pattern
+// as the Directory 3-dots menu).
+function renderPayrollActionCell(kind, person, isPaid, isLowerRow) {
+  const key = payrollActionMenuKey(kind, person.id);
+  const isMenuOpen = AppState.activePayrollActionMenuId === key;
+  const toggleFn = kind === 'teacher' ? 'toggleTeacherSalaryStatus' : 'toggleManagerSalaryStatus';
+  return `
+    <td class="py-3.5 text-right pl-2 relative payroll-action-menu-container" data-label="Action">
+      <div class="flex items-center justify-end gap-1.5 whitespace-nowrap">
+        <button onclick="${toggleFn}('${person.id}')"
+          class="px-3 py-1 text-[11px] font-semibold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors whitespace-nowrap shadow-2xs cursor-pointer">
+          ${isPaid ? 'Mark Pending' : 'Pay Salary'}
+        </button>
+        <button onclick="togglePayrollActionMenu('${kind}', '${person.id}', event)"
+          class="w-8 h-8 rounded-lg bg-white border border-[#ECEAE4] text-[#141F1E] hover:border-[#0E4D45] hover:text-[#0E4D45] transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
+          title="More actions">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+        </button>
+      </div>
+      ${isMenuOpen ? `<div class="absolute right-0 ${isLowerRow ? 'bottom-10' : 'top-11'} rounded-xl shadow-lg border border-[#E8E6DF] p-1.5 w-48 bg-white z-50 text-left animate-in fade-in zoom-in-95 duration-150">${renderPayrollActionMenuItems(kind, person.id)}</div>` : ''}
+    </td>`;
+}
+
+// Same treatment on the mobile payroll cards: primary action (full
+// width) + "..." only; the menu holds the rest.
+function renderPayrollCardActions(kind, person, isPaid, isLowerRow) {
+  const key = payrollActionMenuKey(kind, person.id);
+  const isMenuOpen = AppState.activePayrollActionMenuId === key;
+  const toggleFn = kind === 'teacher' ? 'toggleTeacherSalaryStatus' : 'toggleManagerSalaryStatus';
+  return `
+    <div class="mt-3 flex items-center gap-2 relative payroll-action-menu-container">
+      <button onclick="${toggleFn}('${person.id}')"
+        class="flex-1 px-3 py-2 text-xs font-bold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors cursor-pointer">
+        ${isPaid ? 'Mark Pending' : 'Pay Salary'}
+      </button>
+      <button onclick="togglePayrollActionMenu('${kind}', '${person.id}', event)"
+        class="w-9 h-9 rounded-lg bg-white border border-[#ECEAE4] text-[#141F1E] hover:border-[#0E4D45] hover:text-[#0E4D45] transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
+        title="More actions">
+        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+      </button>
+      ${isMenuOpen ? `<div class="absolute right-0 ${isLowerRow ? 'bottom-11' : 'top-11'} rounded-xl shadow-lg border border-[#E8E6DF] p-1.5 w-48 bg-white z-50 text-left animate-in fade-in zoom-in-95 duration-150">${renderPayrollActionMenuItems(kind, person.id)}</div>` : ''}
+    </div>`;
+}
+
 // ==========================================
 // 8. TEACHER PAYROLL VIEW
 // ==========================================
@@ -20288,7 +20410,7 @@ function renderAdminTeacherPayrollView() {
     <tr>
       <td colspan="12" class="py-12 text-center">${emptyStateHtml}</td>
     </tr>
-  ` : displayedTeachers.map(t => {
+  ` : displayedTeachers.map((t, tIdx) => {
     const c = computeTeacherPayroll(t);
     const isPaid = c.isPaid;
     const detailOpen = !!(AppState.payrollUnitsExpanded && AppState.payrollUnitsExpanded['teacher-' + t.id]);
@@ -20338,34 +20460,7 @@ function renderAdminTeacherPayrollView() {
             ${isPaid ? 'Paid' : 'Pending'}
           </span>
         </td>
-        <td class="py-3.5 text-right pl-2" data-label="Action">
-          <div class="flex items-center justify-end gap-1.5 whitespace-nowrap">
-            <button onclick="previewTeacherPortal('${t.id}')"
-              class="px-3 py-1 text-[11px] font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors whitespace-nowrap cursor-pointer"
-              title="View this teacher's portal">
-              Portal
-            </button>
-            <button onclick="openEditTeacherModal('${t.id}')"
-              class="px-3 py-1 text-[11px] font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] hover:border-[#0E4D45] hover:text-[#0E4D45] transition-colors whitespace-nowrap cursor-pointer"
-              title="Edit Teacher">
-              Edit
-            </button>
-            <button onclick="toggleTeacherSalaryStatus('${t.id}')"
-              class="px-3 py-1 text-[11px] font-semibold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors whitespace-nowrap shadow-2xs cursor-pointer">
-              ${isPaid ? 'Mark Pending' : 'Pay Salary'}
-            </button>
-            <button onclick="openSalarySlip('${t.id}', 'teacher')"
-              class="px-3 py-1 text-[11px] font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors whitespace-nowrap cursor-pointer"
-              title="View salary slip for ${monthLabel}">
-              Slip
-            </button>
-            <button onclick="deleteTeacher('${t.id}', event)"
-              class="p-1.5 rounded-lg text-[#DC2626] hover:bg-red-50 hover:text-red-700 transition-colors cursor-pointer border border-transparent hover:border-red-200"
-              title="Delete Faculty Member">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-            </button>
-          </div>
-        </td>
+${renderPayrollActionCell('teacher', t, isPaid, tIdx >= displayedTeachers.length - 2)}
       </tr>
     `;
     return mainRow + (detailOpen ? `
@@ -20375,7 +20470,7 @@ function renderAdminTeacherPayrollView() {
 
   const cardsHtml = displayedTeachers.length === 0 ? `
     <div class="py-6 text-center">${emptyStateHtml}</div>
-  ` : displayedTeachers.map(t => {
+  ` : displayedTeachers.map((t, tIdx) => {
     const c = computeTeacherPayroll(t);
     const isPaid = c.isPaid;
     const detailOpen = !!(AppState.payrollUnitsExpanded && AppState.payrollUnitsExpanded['teacher-' + t.id]);
@@ -20454,26 +20549,7 @@ function renderAdminTeacherPayrollView() {
         ${payrollAmountCardRow('teacher', t.id, 'Reference Bonus', c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}
         ${payrollAmountCardRow('teacher', t.id, 'Fund Contribution', c.deduction, 'deduction', isPaid, monthLabel)}
         ${payrollAmountCardRow('teacher', t.id, 'Teacher Absence Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
-        <div class="mt-3 flex items-center gap-2">
-          <button onclick="toggleTeacherSalaryStatus('${t.id}')"
-            class="flex-1 px-3 py-2 text-xs font-bold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors cursor-pointer">
-            ${isPaid ? 'Mark Pending' : 'Pay Salary'}
-          </button>
-          <button onclick="openSalarySlip('${t.id}', 'teacher')"
-            class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors cursor-pointer"
-            title="View salary slip">
-            Slip
-          </button>
-          <button onclick="openEditTeacherModal('${t.id}')"
-            class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] hover:border-[#0E4D45] hover:text-[#0E4D45] transition-colors cursor-pointer">
-            Edit
-          </button>
-          <button onclick="previewTeacherPortal('${t.id}')"
-            class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors cursor-pointer"
-            title="View this teacher's portal">
-            Portal
-          </button>
-        </div>
+${renderPayrollCardActions('teacher', t, isPaid, tIdx >= displayedTeachers.length - 2)}
       </div>
     `;
   }).join('');
@@ -20661,7 +20737,7 @@ function renderAdminManagerPayrollSection() {
     <tr>
       <td colspan="12" class="py-12 text-center">${emptyStateHtml}</td>
     </tr>
-  ` : displayedManagers.map(m => {
+  ` : displayedManagers.map((m, mIdx) => {
     const c = computeManagerPayroll(m);
     const isPaid = c.isPaid;
     const detailOpen = !!(AppState.payrollUnitsExpanded && AppState.payrollUnitsExpanded['manager-' + m.id]);
@@ -20711,34 +20787,7 @@ function renderAdminManagerPayrollSection() {
             ${isPaid ? 'Paid' : 'Pending'}
           </span>
         </td>
-        <td class="py-3.5 text-right pl-2" data-label="Action">
-          <div class="flex items-center justify-end gap-1.5 whitespace-nowrap">
-            <button onclick="previewManagerPortal('${m.id}')"
-              class="px-3 py-1 text-[11px] font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors whitespace-nowrap cursor-pointer"
-              title="View this manager's portal">
-              Portal
-            </button>
-            <button onclick="openEditManagerModal('${m.id}')"
-              class="px-3 py-1 text-[11px] font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] hover:border-[#0E4D45] hover:text-[#0E4D45] transition-colors whitespace-nowrap cursor-pointer"
-              title="Edit Manager">
-              Edit
-            </button>
-            <button onclick="toggleManagerSalaryStatus('${m.id}')"
-              class="px-3 py-1 text-[11px] font-semibold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors whitespace-nowrap shadow-2xs cursor-pointer">
-              ${isPaid ? 'Mark Pending' : 'Pay Salary'}
-            </button>
-            <button onclick="openSalarySlip('${m.id}', 'manager')"
-              class="px-3 py-1 text-[11px] font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors whitespace-nowrap cursor-pointer"
-              title="View salary slip for ${monthLabel}">
-              Slip
-            </button>
-            <button onclick="deleteManager('${m.id}', event)"
-              class="p-1.5 rounded-lg text-[#DC2626] hover:bg-red-50 hover:text-red-700 transition-colors cursor-pointer border border-transparent hover:border-red-200"
-              title="Delete Manager">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-            </button>
-          </div>
-        </td>
+${renderPayrollActionCell('manager', m, isPaid, mIdx >= displayedManagers.length - 2)}
       </tr>
     `;
     return mainRow + (detailOpen ? `
@@ -20748,7 +20797,7 @@ function renderAdminManagerPayrollSection() {
 
   const cardsHtml = displayedManagers.length === 0 ? `
     <div class="py-6 text-center">${emptyStateHtml}</div>
-  ` : displayedManagers.map(m => {
+  ` : displayedManagers.map((m, mIdx) => {
     const c = computeManagerPayroll(m);
     const isPaid = c.isPaid;
     const detailOpen = !!(AppState.payrollUnitsExpanded && AppState.payrollUnitsExpanded['manager-' + m.id]);
@@ -20827,26 +20876,7 @@ function renderAdminManagerPayrollSection() {
         ${payrollAmountCardRow('manager', m.id, 'Reference Bonus', c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}
         ${payrollAmountCardRow('manager', m.id, 'Fund Contribution', c.deduction, 'deduction', isPaid, monthLabel)}
         ${payrollAmountCardRow('manager', m.id, 'Teacher Absence Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
-        <div class="mt-3 flex items-center gap-2">
-          <button onclick="toggleManagerSalaryStatus('${m.id}')"
-            class="flex-1 px-3 py-2 text-xs font-bold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors cursor-pointer">
-            ${isPaid ? 'Mark Pending' : 'Pay Salary'}
-          </button>
-          <button onclick="openSalarySlip('${m.id}', 'manager')"
-            class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors cursor-pointer"
-            title="View salary slip">
-            Slip
-          </button>
-          <button onclick="openEditManagerModal('${m.id}')"
-            class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] hover:border-[#0E4D45] hover:text-[#0E4D45] transition-colors cursor-pointer">
-            Edit
-          </button>
-          <button onclick="previewManagerPortal('${m.id}')"
-            class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors cursor-pointer"
-            title="View this manager's portal">
-            Portal
-          </button>
-        </div>
+${renderPayrollCardActions('manager', m, isPaid, mIdx >= displayedManagers.length - 2)}
       </div>
     `;
   }).join('');

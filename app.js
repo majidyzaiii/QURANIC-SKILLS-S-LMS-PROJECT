@@ -5679,6 +5679,7 @@ function renderTeacherSalaryTab(teacher) {
             <span class="text-sm font-bold text-[#0E4D45] tabular-nums">${formatPKR(calc.netPayable)}</span>
           </div>
         </div>
+        <button onclick="openSalarySlip('${teacher.id}', 'teacher')" class="mt-4 px-5 py-2.5 text-xs font-bold rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors cursor-pointer">View Salary Slip</button>
         ${renderPayrollUnitsDetail(teacher, 'teacher', calc, getPayrollMonthKey(), false)}
         <p class="text-[11px] text-[#7A8684] mt-4">Units: based on each active student's class duration — 15 min = 0.5, 30 min = 1, 45 min = 1.5, 60 min = 2 units. Basic covers up to ${formatPayrollUnits(settings.basicUnits)} units; extra pay applies above that.</p>
       </div>
@@ -5772,6 +5773,7 @@ function renderManagerSalaryTab(manager) {
             <span class="text-sm font-bold text-[#0E4D45] tabular-nums">${formatPKR(calc.netPayable)}</span>
           </div>
         </div>
+        <button onclick="openSalarySlip('${manager.id}', 'manager')" class="mt-4 px-5 py-2.5 text-xs font-bold rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors cursor-pointer">View Salary Slip</button>
         ${renderPayrollUnitsDetail(manager, 'manager', calc, getPayrollMonthKey(), false)}
         <p class="text-[11px] text-[#7A8684] mt-4">Units: based on each active student's class duration — 15 min = 0.5, 30 min = 1, 45 min = 1.5, 60 min = 2 units. Basic Salary covers your manager duties — every teaching unit is extra pay.</p>
       </div>
@@ -17529,6 +17531,91 @@ function formatPayrollCount(value, singular, plural) {
   return `${v} ${Number(v) === 1 ? singular : plural}`;
 }
 
+
+// ---------- Teacher absent days (Majid 2026-12-04: DONO — both) ----------
+// An absent day for one teacher in one month is a day on which the
+// teacher had at least one scheduled class AND taught nothing that day.
+// It counts when EITHER (a) the day falls inside an APPROVED leave
+// request, OR (b) none of that day's classes were taught by the assigned
+// teacher — no class session started and no attendance marked. A class
+// covered by a substitute counts as NOT taught by the assigned teacher.
+// Counted ONCE per day, however many classes that day. Moved classes
+// count on their NEW day (the original day is excused, as in the
+// attendance rule — getTeacherClassesForDate already applies moves).
+// Future days never count; days with no scheduled classes never count.
+// Cover classes (where this teacher is the substitute) are NOT the
+// teacher's own scheduled classes and never create an absent day.
+// Missing records never count as taught and never invent a class: a
+// class with no session and no attendance log is simply untaught.
+// "Today" is the PKT date (getPktTodayIso), as for the schedule itself.
+function getTeacherAbsentDays(teacherId, monthKey) {
+  if (!teacherId || !monthKey) return 0;
+  const person = (AppState.teachers || []).find(t => t.id === teacherId)
+    || (AppState.managers || []).find(m => m.id === teacherId)
+    || null;
+  if (!person) return 0;
+  const parts = String(monthKey).split('-');
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  if (!year || !month || month < 1 || month > 12) return 0;
+  // The schedule code is the source of truth for classes; when it is
+  // not loaded (a partial test harness rendering Staff Payroll), there
+  // is nothing to count — return 0 instead of throwing.
+  if (typeof getTeacherClassesForDate !== 'function') return 0;
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const todayIso = (typeof getPktTodayIso === 'function') ? getPktTodayIso() : '';
+  // Approved leave days for this teacher, as a set of YYYY-MM-DD.
+  const leaveDays = new Set();
+  (AppState.leaveRequests || []).forEach(r => {
+    if (!r || r.teacherId !== teacherId) return;
+    if (String(r.status || '').toLowerCase() !== 'approved') return;
+    const from = String(r.fromDate || '');
+    const to = String(r.toDate || from);
+    if (!from || !to || to < from) return;
+    let d = from;
+    while (d <= to) {
+      leaveDays.add(d);
+      d = addDaysToIso(d, 1);
+    }
+  });
+  let absent = 0;
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateIso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    if (todayIso && dateIso > todayIso) break; // future days never count
+    // Own scheduled classes only: getTeacherClassesForDate also adds
+    // cover classes for other teachers (slot.substitutedFrom) — those
+    // are not this teacher's timetable.
+    const classes = getTeacherClassesForDate(person, dateIso)
+      .filter(c => c && c.student && !(c.slot && c.slot.substitutedFrom));
+    if (!classes.length) continue; // no scheduled classes
+    if (leaveDays.has(dateIso)) { absent++; continue; }
+    // Today only: a class later today has not happened yet, so it is
+    // neither taught nor missed — ignore it. Without this, every
+    // teacher shows an absent day each morning before their first
+    // class. (A leave day above already counts for the whole day.)
+    let dayClasses = classes;
+    if (dateIso === todayIso && typeof getNowPktMinutes === 'function') {
+      const nowMinutes = getNowPktMinutes();
+      dayClasses = classes.filter(c => {
+        const start = parsePktTimeToMinutes(c.slot && c.slot.pktTime);
+        return Number.isNaN(start) || start <= nowMinutes;
+      });
+      if (!dayClasses.length) continue;
+    }
+    const taughtAny = dayClasses.some(c => {
+      const start = parsePktTimeToMinutes(c.slot && c.slot.pktTime);
+      // Covered by a substitute: not taught by the assigned teacher,
+      // even if the substitute started a session or marked attendance.
+      if (getSubstitutionForClass(c.student.id, dateIso, start, c.slot)) return false;
+      if (getClassSessionFor(c.student.id, dateIso, start)) return true;
+      if (getAttendanceLogFor(c.student.id, dateIso)) return true;
+      return false;
+    });
+    if (!taughtAny) absent++;
+  }
+  return absent;
+}
+
 function getPayrollSettings() {
   return { ...DEFAULT_PAYROLL_SETTINGS, ...(AppState.payrollSettings || {}) };
 }
@@ -17666,13 +17753,25 @@ function computeTeacherPayroll(teacher, monthIndex) {
   // automatically (see computeAdvanceDeduction). Paid months freeze it.
   const advanceDeduction = computeAdvanceDeduction(teacher.id, monthKey);
 
+  // Paid months are frozen: Extra Pay and the extra-units count come
+  // from the snapshot, never from a live recompute. The basic-units rule
+  // may have changed since the month was paid (0 at pay time, 9 now), so
+  // the live recompute shows Extra Pay Rs. 0 while Basic+Extra stays
+  // frozen at the paid figure. New freezes store extraPay/extraUnits
+  // directly; older records derive them from the frozen basicExtra.
+  const frozenExtraPay = Math.max(0, (record && typeof record.extraPay === 'number')
+    ? record.extraPay
+    : ((record && typeof record.basicExtra === 'number' ? record.basicExtra : basicExtra) - settings.basicSalary));
+  const frozenExtraUnits = (record && typeof record.extraUnits === 'number')
+    ? record.extraUnits
+    : (settings.extraRate > 0 ? Math.round((frozenExtraPay / settings.extraRate) * 100) / 100 : 0);
   if (record && record.status === 'Paid' && typeof record.paidAmount === 'number') {
     return {
       monthKey,
       units: (record && typeof record.units === 'number' ? record.units : units),
       activeCount: activeStudents.length,
-      extraUnits,
-      extraPay,
+      extraUnits: frozenExtraUnits,
+      extraPay: frozenExtraPay,
       basicExtra: (typeof record.basicExtra === 'number' ? record.basicExtra : basicExtra),
       allowance: (typeof record.allowance === 'number' ? record.allowance : settings.allowance),
       deduction: (typeof record.deduction === 'number' ? record.deduction : settings.deduction),
@@ -17770,13 +17869,25 @@ function computeManagerPayroll(manager, monthIndex) {
   // automatically (see computeAdvanceDeduction). Paid months freeze it.
   const advanceDeduction = computeAdvanceDeduction(manager.id, monthKey);
 
+  // Paid months are frozen: Extra Pay and the extra-units count come
+  // from the snapshot, never from a live recompute. The basic-units rule
+  // may have changed since the month was paid (0 at pay time, 9 now), so
+  // the live recompute shows Extra Pay Rs. 0 while Basic+Extra stays
+  // frozen at the paid figure. New freezes store extraPay/extraUnits
+  // directly; older records derive them from the frozen basicExtra.
+  const frozenExtraPay = Math.max(0, (record && typeof record.extraPay === 'number')
+    ? record.extraPay
+    : ((record && typeof record.basicExtra === 'number' ? record.basicExtra : basicExtra) - settings.basicSalary));
+  const frozenExtraUnits = (record && typeof record.extraUnits === 'number')
+    ? record.extraUnits
+    : (settings.extraRate > 0 ? Math.round((frozenExtraPay / settings.extraRate) * 100) / 100 : 0);
   if (record && record.status === 'Paid' && typeof record.paidAmount === 'number') {
     return {
       monthKey,
       units: (record && typeof record.units === 'number' ? record.units : units),
       activeCount: activeStudents.length,
-      extraUnits,
-      extraPay,
+      extraUnits: frozenExtraUnits,
+      extraPay: frozenExtraPay,
       basicExtra: (typeof record.basicExtra === 'number' ? record.basicExtra : basicExtra),
       allowance: (typeof record.allowance === 'number' ? record.allowance : settings.allowance),
       deduction: (typeof record.deduction === 'number' ? record.deduction : settings.deduction),
@@ -17835,6 +17946,8 @@ function migrateLegacyPayrollStatus() {
       missedDeduction: calc.missedDeduction,
       advanceDeduction: calc.advanceDeduction,
       basicExtra: calc.basicExtra,
+      extraPay: calc.extraPay,
+      extraUnits: calc.extraUnits,
       allowance: calc.allowance,
       deduction: calc.deduction,
       units: calc.units,
@@ -18997,6 +19110,7 @@ async function toggleTeacherSalaryStatus(teacherId) {
     saveCache('lms_teachers', AppState.teachers);
     const ok = await dbSaveTeacher(teacher);
     renderApp();
+    refreshSalarySlip(false);
     if (ok) showToastNotification(`Salary reverted to Pending for ${teacher.name}`);
     else showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   } else {
@@ -19009,6 +19123,8 @@ async function toggleTeacherSalaryStatus(teacherId) {
       missedDeduction: calc.missedDeduction,
       advanceDeduction: calc.advanceDeduction,
       basicExtra: calc.basicExtra,
+      extraPay: calc.extraPay,
+      extraUnits: calc.extraUnits,
       allowance: calc.allowance,
       deduction: calc.deduction,
       units: calc.units,
@@ -19021,6 +19137,7 @@ async function toggleTeacherSalaryStatus(teacherId) {
     saveCache('lms_teachers', AppState.teachers);
     const ok = await dbSaveTeacher(teacher);
     renderApp();
+    refreshSalarySlip(false);
     if (ok) showToastNotification(`✓ Salary of ${formatPKR(calc.netPayable)} marked as Paid for ${teacher.name}`);
     else showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
@@ -19256,6 +19373,7 @@ async function toggleManagerSalaryStatus(managerId) {
     saveCache('lms_managers', AppState.managers);
     const ok = await dbSaveManager(manager);
     renderApp();
+    refreshSalarySlip(false);
     if (ok) showToastNotification(`Salary reverted to Pending for ${manager.name}`);
     else showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   } else {
@@ -19268,6 +19386,8 @@ async function toggleManagerSalaryStatus(managerId) {
       missedDeduction: calc.missedDeduction,
       advanceDeduction: calc.advanceDeduction,
       basicExtra: calc.basicExtra,
+      extraPay: calc.extraPay,
+      extraUnits: calc.extraUnits,
       allowance: calc.allowance,
       deduction: calc.deduction,
       units: calc.units,
@@ -19280,11 +19400,479 @@ async function toggleManagerSalaryStatus(managerId) {
     saveCache('lms_managers', AppState.managers);
     const ok = await dbSaveManager(manager);
     renderApp();
+    refreshSalarySlip(false);
     if (ok) showToastNotification(`✓ Salary of ${formatPKR(calc.netPayable)} marked as Paid for ${manager.name}`);
     else showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
 }
 window.toggleManagerSalaryStatus = toggleManagerSalaryStatus;
+
+// ==========================================
+// SALARY SLIP (Majid 2026-12-04)
+// The approved slip design, wired into the LMS. The slip renders from
+// the live payroll computation for any teacher or manager and the
+// viewed month. Paid months show their frozen snapshot (see the Paid
+// branch of computeTeacherPayroll / computeManagerPayroll) — every line
+// comes from the record, never from a live recompute. Entry points: a
+// Slip button on each Staff Payroll row and card, and View Salary Slip
+// on My Salary. Pay Salary from the slip flips it to Signed in place
+// (no separate signing flow): the teacher's name + date appear in
+// Received by. Download saves a standalone .html copy; Print prints
+// the slip only. Absent days beside Teacher Absence Deduction come
+// from getTeacherAbsentDays (Majid 2026-12-04: DONO — both): an approved
+// leave day, or a day whose classes were all untaught (no session
+// started, no attendance marked; a substitute's cover is not the
+// assigned teacher teaching). Counted once per day; moved classes
+// count on their new day; future and no-class days never count.
+// ==========================================
+
+// Slip styles, adapted from the approved preview (brand green #0d4d2e +
+// gold #e08a1e, Barlow). One source: the same CSS renders the slip in
+// the modal and in the downloaded standalone file.
+const SALARY_SLIP_CSS = `
+.salary-slip { background:#ffffff; color:#1c2921; border:1px solid #dde3dd; border-radius:12px; box-shadow:0 20px 48px rgba(7,48,29,.16), 0 3px 10px rgba(7,48,29,.08); overflow:hidden; font-family:"Barlow", system-ui, sans-serif; }
+.sl-topbar { height:6px; background:#e08a1e; }
+.sl-pad { padding:0 clamp(20px, 5vw, 44px); }
+.sl-head { display:flex; align-items:center; justify-content:space-between; gap:28px; padding-top:30px; padding-bottom:24px; }
+.sl-brand { min-width:0; }
+.sl-logo { width:230px; max-width:100%; height:73px; object-fit:cover; object-position:50% 52.5%; display:block; }
+.sl-logo-text { display:none; font-family:"Barlow Condensed", sans-serif; font-weight:700; font-size:30px; letter-spacing:.04em; text-transform:uppercase; color:#0d4d2e; }
+.sl-tag { margin-top:8px; font-size:13px; font-style:italic; color:#176544; }
+.sl-doc { text-align:right; flex-shrink:0; }
+.sl-title { font-family:"Barlow Condensed", sans-serif; font-weight:700; font-size:40px; line-height:1; letter-spacing:.05em; text-transform:uppercase; color:#0d4d2e; margin:0; white-space:nowrap; }
+.sl-rule { width:64px; height:4px; background:#e08a1e; border-radius:2px; margin:12px 0 0 auto; }
+.sl-meta { display:grid; grid-template-columns:repeat(4,1fr); background:#eef3ee; border:1px solid #e9ede9; border-radius:10px; padding:14px 18px; gap:12px 18px; }
+.sl-k { font-size:11.5px; font-weight:700; letter-spacing:.11em; text-transform:uppercase; color:#7d8c82; margin-bottom:3px; }
+.sl-v { font-size:15.5px; font-weight:600; color:#1c2921; }
+.sl-emp { display:grid; grid-template-columns:repeat(3,1fr); gap:12px 24px; padding:24px 0 2px; }
+.sl-section { font-family:"Barlow Condensed", sans-serif; font-weight:600; font-size:24px; letter-spacing:.05em; text-transform:uppercase; color:#0d4d2e; margin:28px 0 12px; display:flex; align-items:center; gap:12px; }
+.sl-section::after { content:""; flex:1; height:1px; background:#dde3dd; }
+.sl-table { width:100%; border-collapse:separate; border-spacing:0; font-size:15.5px; border:1px solid #dde3dd; border-radius:10px; overflow:hidden; }
+.sl-table thead th { background:#0d4d2e; color:#fff; font-weight:600; letter-spacing:.09em; font-size:12.5px; text-transform:uppercase; padding:11px 16px; border-bottom:3px solid #e08a1e; }
+.sl-table th.sl-no, .sl-table td.sl-no { width:54px; text-align:center; }
+.sl-table th.sl-info, .sl-table td.sl-info { text-align:left; }
+.sl-table th.sl-amt, .sl-table td.sl-amt { width:170px; text-align:right; }
+.sl-table tbody td { padding:11px 16px; font-weight:500; color:#1c2921; border-bottom:1px solid #e9ede9; vertical-align:middle; }
+.sl-table tbody tr:nth-child(even) td { background:#f6f8f6; }
+.sl-table td.sl-amt { font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.sl-amt-sub { font-size:12px; font-weight:500; color:#7d8c82; }
+.sl-table td.sl-no { color:#7d8c82; }
+.sl-sub { display:block; font-size:12.5px; font-weight:400; color:#4a5a4f; margin-top:2px; }
+.sl-table tfoot td { background:#fdf4e4; padding:12px 16px; border-top:2px solid #e08a1e; font-weight:700; }
+.sl-table tfoot .sl-t-label { font-size:13.5px; letter-spacing:.08em; text-transform:uppercase; color:#07301d; text-align:right; }
+.sl-table tfoot .sl-t-amt { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; color:#07301d; font-size:16px; }
+.sl-net { margin-top:28px; background:#0d4d2e; border-radius:10px; padding:18px 22px; display:flex; align-items:center; justify-content:space-between; gap:20px; break-inside:avoid; }
+.sl-net-label { font-family:"Barlow Condensed", sans-serif; font-weight:600; font-size:26px; letter-spacing:.05em; text-transform:uppercase; color:#fff; line-height:1.1; }
+.sl-net-sub { font-size:13px; color:#bcd4c2; margin-top:3px; }
+.sl-net-amt { font-size:30px; font-weight:700; color:#fff; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.sl-net-amt .sl-cur { color:#e08a1e; font-size:20px; font-weight:600; margin-right:4px; }
+.sl-words { font-size:14px; color:#4a5a4f; margin:12px 2px 0; }
+.sl-words strong { color:#1c2921; }
+.sl-foot { display:grid; grid-template-columns:1fr 1fr 1fr; gap:28px; margin-top:34px; padding-top:24px; border-top:1px solid #dde3dd; break-inside:avoid; }
+.sl-foot-head { font-size:12px; font-weight:700; letter-spacing:.11em; text-transform:uppercase; color:#7d8c82; margin-bottom:10px; }
+.sl-pay-status { font-size:17px; font-weight:700; color:#0d4d2e; }
+.sl-foot p { margin:3px 0; font-size:14px; color:#4a5a4f; }
+.sl-sig-space { height:54px; }
+.sl-sig-line { border-bottom:1.5px solid #a9bcb0; margin:4px 0 7px; }
+.sl-sig-name { font-size:14.5px; font-weight:600; color:#1c2921; min-height:20px; }
+.sl-bottom { margin-top:32px; border-top:1px solid #dde3dd; padding:14px 0 20px; display:flex; justify-content:space-between; gap:12px; font-size:12.5px; color:#7d8c82; }
+.sl-site { font-weight:600; color:#176544; }
+@keyframes slSignIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+.sl-sign-in { animation:slSignIn .6s ease; }
+@media (max-width:640px) {
+  .sl-head { flex-direction:column; align-items:center; text-align:center; gap:20px; padding-top:26px; }
+  .sl-logo { width:210px; height:67px; margin:0 auto; }
+  .sl-tag { text-align:center; }
+  .sl-doc { text-align:center; }
+  .sl-title { font-size:34px; }
+  .sl-rule { margin:12px auto 0; }
+  .sl-meta { grid-template-columns:1fr 1fr; padding:14px 16px; }
+  .sl-emp { grid-template-columns:1fr; gap:10px; }
+  .sl-net { flex-direction:column; align-items:flex-start; gap:8px; }
+  .sl-foot { grid-template-columns:1fr; gap:28px; }
+  .sl-table { font-size:14.5px; }
+  .sl-table th.sl-amt, .sl-table td.sl-amt { width:112px; }
+  .sl-table thead th, .sl-table tbody td { padding:10px 12px; }
+  .sl-bottom { flex-direction:column; gap:2px; }
+}
+@media print {
+  body.slip-printing * { visibility:hidden !important; }
+  body.slip-printing #salary-slip-modal, body.slip-printing #salary-slip-modal * { visibility:visible !important; }
+  body.slip-printing #salary-slip-modal { position:absolute !important; left:0 !important; top:0 !important; width:100% !important; background:transparent !important; display:block !important; opacity:1 !important; padding:0 !important; }
+  body.slip-printing #salary-slip-modal .modal-content { border:none !important; box-shadow:none !important; max-width:100% !important; width:100% !important; max-height:none !important; overflow:visible !important; transform:none !important; }
+  body.slip-printing #salary-slip-body { max-height:none !important; overflow:visible !important; padding:0 !important; }
+  body.slip-printing .slip-no-print { display:none !important; }
+  body.slip-printing .salary-slip { box-shadow:none !important; border:none !important; border-radius:0 !important; }
+}
+`;
+
+// Number -> words for the slip's "In words" line (thousand / lakh /
+// crore grouping), e.g. 42250 -> "Forty-two thousand two hundred and
+// fifty". Whole rupees only; zero reads "Zero".
+function numberToWordsPKR(n) {
+  const num = Math.round(Number(n) || 0);
+  if (num === 0) return 'Zero';
+  if (num < 0) return 'Minus ' + numberToWordsPKR(-num);
+  const ones = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const twoDigits = (x) => x < 20 ? ones[x] : tens[Math.floor(x / 10)] + (x % 10 ? '-' + ones[x % 10] : '');
+  const threeDigits = (x) => {
+    const h = Math.floor(x / 100);
+    const r = x % 100;
+    return h ? ones[h] + ' hundred' + (r ? ' and ' + twoDigits(r) : '') : twoDigits(r);
+  };
+  const crore = Math.floor(num / 10000000);
+  const lakh = Math.floor((num % 10000000) / 100000);
+  const thousand = Math.floor((num % 100000) / 1000);
+  const rest = num % 1000;
+  const parts = [];
+  if (crore) parts.push(twoDigits(crore) + ' crore');
+  if (lakh) parts.push(twoDigits(lakh) + ' lakh');
+  if (thousand) parts.push(twoDigits(thousand) + ' thousand');
+  if (rest) parts.push(threeDigits(rest));
+  const words = parts.join(' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+// Slip data from the live payroll computation for a person + the viewed
+// month. Paid months read the frozen snapshot through computeTeacher-
+// Payroll / computeManagerPayroll (see their Paid branches). Lines are
+// whole rupees, like the rest of the LMS (formatPKR rounds): each line
+// is rounded first, then the totals come from the rounded lines, so the
+// slip always adds up as printed. Basic is basicExtra minus Extra Pay
+// (the basic salary itself is not stored in the frozen record).
+function getSalarySlipData(person, kind) {
+  const isManager = kind === 'manager';
+  const settings = isManager ? getManagerPayrollSettings() : getPayrollSettings();
+  const calc = isManager ? computeManagerPayroll(person) : computeTeacherPayroll(person);
+  const basic = Math.round(calc.basicExtra - calc.extraPay);
+  const extraPay = Math.round(calc.extraPay);
+  const allowance = Math.round(calc.allowance);
+  const bonus = Math.round(calc.bonus);
+  const referenceBonus = Math.round(calc.referenceBonus);
+  const extra = Math.round(calc.extra);
+  const deduction = Math.round(calc.deduction);
+  const missedDeduction = Math.round(calc.missedDeduction);
+  const advanceDeduction = Math.round(calc.advanceDeduction);
+  const monthKey = getPayrollMonthKey();
+  const paymentDate = calc.paidAt
+    ? new Date(calc.paidAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+    : '—';
+  const net = Math.round(calc.netPayable);
+  return {
+    personId: person.id,
+    personName: person.name || '',
+    roleLabel: isManager ? 'Manager' : 'Teacher',
+    monthKey: monthKey,
+    monthLabel: FULL_MONTHS_LIST[CURRENT_MONTH_INDEX] + ' ' + CURRENT_YEAR,
+    status: calc.isPaid ? 'Paid' : 'Pending',
+    isPaid: calc.isPaid,
+    paymentDate: paymentDate,
+    basic: basic,
+    extraPay: extraPay,
+    extraUnits: calc.extraUnits,
+    extraRate: settings.extraRate,
+    allowance: allowance,
+    bonus: bonus,
+    referenceBonus: referenceBonus,
+    extra: extra,
+    totalEarnings: basic + extraPay + allowance + bonus + referenceBonus + extra,
+    deduction: deduction,
+    missedDeduction: missedDeduction,
+    advanceDeduction: advanceDeduction,
+    totalDeductions: deduction + missedDeduction + advanceDeduction,
+    net: net,
+    absentDays: getTeacherAbsentDays(person.id, monthKey),
+    netInWords: numberToWordsPKR(net) + ' rupees only.'
+  };
+}
+
+// The slip itself, in the approved design. The logo is the repo asset
+// logo.jpeg (the official green/gold wordmark on white, cropped tight
+// with object-fit) — the white login wordmark would be invisible here.
+// opts.logoSrc defaults to 'assets/logo.jpeg'; pass null to render the
+// styled text wordmark instead. opts.signedJustNow plays the short
+// in-place Signed transition on the Received by name.
+function renderSalarySlipHTML(data, opts) {
+  const o = opts || {};
+  const logoSrc = (o.logoSrc === undefined) ? 'assets/logo.jpeg' : o.logoSrc;
+  const amt = (n) => formatPKRNumber(n);
+  const esc = (v) => escapePayrollText(v);
+  const logoImg = logoSrc
+    ? `<img class="sl-logo" src="${logoSrc}" alt="Quranic Skills — official logo" onerror="this.style.display='none';var t=this.parentNode.querySelector('.sl-logo-text');if(t){t.style.display='block';}" />`
+    : '';
+  const logoText = `<span class="sl-logo-text"${logoSrc ? '' : ' style="display:block;"'}>Quranic Skills</span>`;
+  const receivedName = data.isPaid ? esc(data.personName) : '';
+  const receivedRole = data.isPaid ? esc(data.roleLabel) + ' — ' + esc(data.personId) : '';
+  const signedCls = (o.signedJustNow && data.isPaid) ? ' sl-sign-in' : '';
+  return `<style>${SALARY_SLIP_CSS}</style>
+<article class="salary-slip" aria-label="Salary slip for ${esc(data.personName)}, ${esc(data.monthLabel)}">
+  <div class="sl-topbar"></div>
+  <div class="sl-pad">
+    <div class="sl-head">
+      <div class="sl-brand">
+        ${logoImg}${logoText}
+        <p class="sl-tag">Empowering minds through sacred learning.</p>
+      </div>
+      <div class="sl-doc">
+        <h2 class="sl-title">Salary Slip</h2>
+        <div class="sl-rule"></div>
+      </div>
+    </div>
+    <div class="sl-meta">
+      <div><div class="sl-k">Pay Period</div><div class="sl-v">${esc(data.monthLabel)}</div></div>
+      <div><div class="sl-k">Payment Date</div><div class="sl-v">${esc(data.paymentDate)}</div></div>
+      <div><div class="sl-k">Employee ID</div><div class="sl-v">${esc(data.personId)}</div></div>
+      <div><div class="sl-k">Currency</div><div class="sl-v">PKR</div></div>
+    </div>
+    <div class="sl-emp">
+      <div><div class="sl-k">Employee Name</div><div class="sl-v">${esc(data.personName)}</div></div>
+      <div><div class="sl-k">Role</div><div class="sl-v">${esc(data.roleLabel)}</div></div>
+      <div><div class="sl-k">Status</div><div class="sl-v">${esc(data.status)}</div></div>
+    </div>
+    <h3 class="sl-section">Earnings</h3>
+    <table class="sl-table">
+      <thead><tr><th class="sl-no">No.</th><th class="sl-info">Description</th><th class="sl-amt">Amount</th></tr></thead>
+      <tbody>
+        <tr><td class="sl-no">1</td><td>Basic Salary</td><td class="sl-amt">${amt(data.basic)}</td></tr>
+        <tr><td class="sl-no">2</td><td>Extra Pay<span class="sl-sub">${formatPayrollUnits(data.extraUnits)} extra units × Rs. ${amt(data.extraRate)} per unit</span></td><td class="sl-amt">${amt(data.extraPay)}</td></tr>
+        <tr><td class="sl-no">3</td><td>Allowance</td><td class="sl-amt">${amt(data.allowance)}</td></tr>
+        <tr><td class="sl-no">4</td><td>Performance Bonus</td><td class="sl-amt">${amt(data.bonus)}</td></tr>
+        <tr><td class="sl-no">5</td><td>Reference Bonus</td><td class="sl-amt">${amt(data.referenceBonus)}</td></tr>
+        <tr><td class="sl-no">6</td><td>Extra</td><td class="sl-amt">${amt(data.extra)}</td></tr>
+      </tbody>
+      <tfoot><tr><td colspan="2" class="sl-t-label">Total Earnings</td><td class="sl-t-amt">${formatPKR(data.totalEarnings)}</td></tr></tfoot>
+    </table>
+    <h3 class="sl-section">Deductions</h3>
+    <table class="sl-table">
+      <thead><tr><th class="sl-no">No.</th><th class="sl-info">Description</th><th class="sl-amt">Amount</th></tr></thead>
+      <tbody>
+        <tr><td class="sl-no">1</td><td>Fund Contribution</td><td class="sl-amt">${amt(data.deduction)}</td></tr>
+        <tr><td class="sl-no">2</td><td>Teacher Absence Deduction</td><td class="sl-amt">${amt(data.missedDeduction)} <span class="sl-amt-sub">(${data.absentDays} ${data.absentDays === 1 ? 'day' : 'days'})</span></td></tr>
+        <tr><td class="sl-no">3</td><td>Advance / Loan Repayment</td><td class="sl-amt">${amt(data.advanceDeduction)}</td></tr>
+      </tbody>
+      <tfoot><tr><td colspan="2" class="sl-t-label">Total Deductions</td><td class="sl-t-amt">${formatPKR(data.totalDeductions)}</td></tr></tfoot>
+    </table>
+    <div class="sl-net">
+      <div>
+        <div class="sl-net-label">${data.isPaid ? 'Net Salary Received' : 'Net Payable'}</div>
+        <div class="sl-net-sub">${esc(data.monthLabel)}${data.isPaid ? ' · ' + esc(data.paymentDate) : ''}</div>
+      </div>
+      <div class="sl-net-amt"><span class="sl-cur">Rs.</span>${amt(data.net)}</div>
+    </div>
+    <p class="sl-words"><strong>In words:</strong> ${esc(data.netInWords)}</p>
+    <div class="sl-foot">
+      <div>
+        <div class="sl-foot-head">Payment Date</div>
+        <div class="sl-pay-status">${esc(data.paymentDate)}</div>
+        <p>Pay period: ${esc(data.monthLabel)}</p>
+      </div>
+      <div>
+        <div class="sl-foot-head">Approved by</div>
+        <div class="sl-sig-space"></div>
+        <div class="sl-sig-line"></div>
+        <div class="sl-sig-name">Aamir Mahmood</div>
+        <p>Admin</p>
+      </div>
+      <div>
+        <div class="sl-foot-head">Received by</div>
+        <div class="sl-sig-space"></div>
+        <div class="sl-sig-line"></div>
+        <div class="sl-sig-name${signedCls}">${receivedName}</div>
+        <p>${receivedRole}</p>
+      </div>
+    </div>
+    <div class="sl-bottom">
+      <span>Quranic Skills — Salary Slip · ${esc(data.monthLabel)}</span>
+      <span class="sl-site">www.quranicskills.com</span>
+    </div>
+  </div>
+</article>`;
+}
+
+// Footer actions under the slip: Download / Print / Close, plus Pay
+// Salary for admins and managers while the viewed month is unpaid.
+function renderSalarySlipFooter(data) {
+  const canPay = (AppState.authRole === 'admin' || AppState.authRole === 'manager') && !data.isPaid;
+  return `<span class="text-[11px] text-[#7A8684]">Download a copy or print this slip</span>
+    <div class="flex items-center gap-2">
+      <button onclick="downloadSalarySlip()" class="px-4 py-2 text-xs font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#141F1E] hover:bg-[#F8F6F1] cursor-pointer">Download</button>
+      <button onclick="printSalarySlip()" class="px-4 py-2 text-xs font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#141F1E] hover:bg-[#F8F6F1] cursor-pointer">Print</button>
+      <button onclick="closeSalarySlip()" class="px-4 py-2 text-xs font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#141F1E] hover:bg-[#F8F6F1] cursor-pointer">Close</button>
+      ${canPay ? `<button onclick="paySalaryFromSlip()" class="px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-xs cursor-pointer">Pay Salary</button>` : ''}
+    </div>`;
+}
+
+let currentSlip = null; // { personId, kind, monthKey } while the slip is open
+
+// Render the slip into the modal for the open person + month.
+function renderSalarySlipIntoModal(opts) {
+  const body = document.getElementById('salary-slip-body');
+  const footer = document.getElementById('salary-slip-footer');
+  const subtitle = document.getElementById('salary-slip-subtitle');
+  const person = (currentSlip.kind === 'manager')
+    ? (AppState.managers || []).find((m) => m.id === currentSlip.personId)
+    : (AppState.teachers || []).find((t) => t.id === currentSlip.personId);
+  if (!person) return;
+  const data = getSalarySlipData(person, currentSlip.kind);
+  if (body) body.innerHTML = renderSalarySlipHTML(data, opts || {});
+  if (footer) footer.innerHTML = renderSalarySlipFooter(data);
+  if (subtitle) subtitle.textContent = data.personName + ' · ' + data.monthLabel;
+}
+
+// Open the slip for a teacher or manager for the viewed month. Teachers
+// see only their own slip (managers and admins may open any slip).
+function openSalarySlip(personId, kind) {
+  const isManager = kind === 'manager';
+  const list = isManager ? (AppState.managers || []) : (AppState.teachers || []);
+  const person = list.find((p) => p.id === personId);
+  if (!person) {
+    showToastNotification('Salary slip not found.', 'error');
+    return;
+  }
+  if (AppState.authRole === 'teacher') {
+    const me = (typeof getCurrentTeacher === 'function') ? getCurrentTeacher() : null;
+    if (!me || me.id !== personId || isManager) {
+      showToastNotification('You can only view your own salary slip.', 'error');
+      return;
+    }
+  }
+  currentSlip = { personId: personId, kind: kind, monthKey: getPayrollMonthKey() };
+  renderSalarySlipIntoModal();
+  const modal = document.getElementById('salary-slip-modal');
+  if (modal) modal.classList.add('active');
+}
+
+function closeSalarySlip() {
+  currentSlip = null;
+  const body = document.getElementById('salary-slip-body');
+  if (body) body.innerHTML = '';
+  const footer = document.getElementById('salary-slip-footer');
+  if (footer) footer.innerHTML = '';
+  const subtitle = document.getElementById('salary-slip-subtitle');
+  if (subtitle) subtitle.textContent = '';
+  const modal = document.getElementById('salary-slip-modal');
+  if (modal) modal.classList.remove('active');
+}
+
+// Re-render an open slip after a pay/revert save (no-op when the modal
+// is closed, or when the save is for another person or month). Pass
+// true to play the short in-place Signed transition on Received by.
+function refreshSalarySlip(signedJustNow) {
+  if (!currentSlip) return;
+  const modal = document.getElementById('salary-slip-modal');
+  if (!modal || !modal.classList.contains('active')) return;
+  const person = (currentSlip.kind === 'manager')
+    ? (AppState.managers || []).find((m) => m.id === currentSlip.personId)
+    : (AppState.teachers || []).find((t) => t.id === currentSlip.personId);
+  if (!person) return;
+  if (getPayrollMonthKey() !== currentSlip.monthKey) return;
+  renderSalarySlipIntoModal(signedJustNow ? { signedJustNow: true } : {});
+}
+
+// Pay Salary from inside the slip: the month becomes Paid and the slip
+// flips to Signed where it is — the teacher's name + date appear in
+// Received by, with no page change and no separate signing flow.
+async function paySalaryFromSlip() {
+  if (!currentSlip) return;
+  const isManager = currentSlip.kind === 'manager';
+  const person = isManager
+    ? (AppState.managers || []).find((m) => m.id === currentSlip.personId)
+    : (AppState.teachers || []).find((t) => t.id === currentSlip.personId);
+  if (!person) return;
+  if (isManager) await toggleManagerSalaryStatus(person.id);
+  else await toggleTeacherSalaryStatus(person.id);
+  // The toggle re-renders the page behind the modal; refresh the slip in
+  // place so Received by fills in with the short Signed transition.
+  refreshSalarySlip(true);
+}
+
+// The standalone file Download saves: the slip with its CSS inline, the
+// logo embedded as a data URI when it can be fetched, otherwise the
+// styled text wordmark.
+function buildSalarySlipDownloadHTML(data, logoSrc) {
+  const title = 'Salary Slip — ' + data.personName + ' — ' + data.monthLabel;
+  const head = `<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${escapePayrollText(title)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet" />`;
+  const body = `<div class="sl-stage">${renderSalarySlipHTML(data, { logoSrc: logoSrc })}</div>`;
+  const stageCSS = `<style>
+body { background:#F9F8F5; margin:0; padding:28px 16px; }
+.sl-stage { max-width:880px; margin:0 auto; }
+@media print {
+  body { background:#fff; padding:0; }
+  .sl-stage { max-width:100%; }
+  .salary-slip { box-shadow:none !important; border:none !important; border-radius:0 !important; }
+}
+</style>`;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+${head}
+</head>
+<body>
+${body}
+${stageCSS}
+</body>
+</html>`;
+}
+
+async function downloadSalarySlip() {
+  if (!currentSlip) return;
+  const person = (currentSlip.kind === 'manager')
+    ? (AppState.managers || []).find((m) => m.id === currentSlip.personId)
+    : (AppState.teachers || []).find((t) => t.id === currentSlip.personId);
+  if (!person) return;
+  const data = getSalarySlipData(person, currentSlip.kind);
+  let logoDataUri = null;
+  try {
+    const res = await fetch('assets/logo.jpeg');
+    if (res.ok) {
+      const blob = await res.blob();
+      logoDataUri = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    }
+  } catch (e) { logoDataUri = null; }
+  const html = buildSalarySlipDownloadHTML(data, logoDataUri);
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const fileName = ('Salary-Slip-' + data.personName + '-' + data.monthLabel)
+    .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') + '.html';
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Print the slip only: hide the rest of the page while printing, then
+// restore it (the slip modal itself stays open).
+function printSalarySlip() {
+  if (!currentSlip) return;
+  document.body.classList.add('slip-printing');
+  const cleanup = () => {
+    document.body.classList.remove('slip-printing');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+}
+
+window.openSalarySlip = openSalarySlip;
+window.closeSalarySlip = closeSalarySlip;
+window.paySalaryFromSlip = paySalaryFromSlip;
+window.downloadSalarySlip = downloadSalarySlip;
+window.printSalarySlip = printSalarySlip;
+
 
 // Minimal HTML escape for admin-typed payroll notes and student names in
 // the payroll detail (the codebase has no shared escape helper).
@@ -19306,23 +19894,34 @@ function payrollAmountHandler(kind, field) {
 // frozen value as text; Pending months get the same Rs. input as Bonus.
 function payrollAmountInput(kind, personId, value, field, isPaid, monthLabel) {
   const title = field === 'deduction' ? 'Fund Contribution' : field === 'referenceBonus' ? 'Reference Bonus' : 'Teacher Absence Deduction';
-  if (isPaid) return `<span class="font-semibold text-[#141F1E] tabular-nums">${formatPKR(value)}</span>`;
-  return `<span class="inline-flex items-center gap-1">
-           <span class="text-[#7A8684] text-[11px]">Rs.</span>
-           <input type="number" min="0" step="any" value="${value}"
-             onchange="${payrollAmountHandler(kind, field)}('${personId}', this)"
-             class="w-20 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-8 px-2 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
-             title="${title} for ${monthLabel} (PKR)" />
+  // Teacher Absence Deduction carries the absent-days count beside it —
+  // the decision aid for the amount (Majid 2026-12-04: DONO — both).
+  // Other fields show no count. The count is for the viewed month.
+  const absentDays = field === 'missedDeduction' ? getTeacherAbsentDays(personId, getPayrollMonthKey()) : null;
+  const absentNote = absentDays === null ? '' : `<span class="block text-[10px] font-medium text-[#7A8684] mt-0.5" title="${absentDays} absent ${absentDays === 1 ? 'day' : 'days'} in ${monthLabel}">${absentDays} absent ${absentDays === 1 ? 'day' : 'days'}</span>`;
+  if (isPaid) return `<span class="font-semibold text-[#141F1E] tabular-nums">${formatPKR(value)}</span>${absentNote}`;
+  return `<span class="inline-flex flex-col items-start gap-0">
+           <span class="inline-flex items-center gap-1">
+             <span class="text-[#7A8684] text-[11px]">Rs.</span>
+             <input type="number" min="0" step="any" value="${value}"
+               onchange="${payrollAmountHandler(kind, field)}('${personId}', this)"
+               class="w-20 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-8 px-2 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
+               title="${title} for ${monthLabel} (PKR)" />
+           </span>${absentNote}
          </span>`;
 }
 
 // One editable PKR row for the mobile payroll card: same Paid/Pending
 // split as the Bonus / Extra rows.
 function payrollAmountCardRow(kind, personId, label, value, field, isPaid, monthLabel) {
+  // Teacher Absence Deduction carries the absent-days count beside it —
+  // the decision aid for the amount (Majid 2026-12-04: DONO — both).
+  const absentDays = field === 'missedDeduction' ? getTeacherAbsentDays(personId, getPayrollMonthKey()) : null;
+  const absentNote = absentDays === null ? '' : `<div class="text-[10px] font-medium text-[#7A8684] mt-1">${absentDays} absent ${absentDays === 1 ? 'day' : 'days'} in ${monthLabel}</div>`;
   if (isPaid) return `<div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F8F6F1]">
            <span class="text-[11px] font-semibold text-[#7A8684]">${label} (Paid)</span>
            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(value)}</span>
-         </div>`;
+         </div>${absentNote}`;
   return `<div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-[#F8F6F1]">
            <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add ${label}</label>
            <span class="inline-flex items-center gap-1">
@@ -19332,7 +19931,7 @@ function payrollAmountCardRow(kind, personId, label, value, field, isPaid, month
                class="w-24 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
                title="${label} for ${monthLabel} (PKR)" />
            </span>
-         </div>`;
+         </div>${absentNote}`;
 }
 
 // Expand / collapse one staff member's per-student units detail on Staff
@@ -19755,6 +20354,11 @@ function renderAdminTeacherPayrollView() {
               class="px-3 py-1 text-[11px] font-semibold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors whitespace-nowrap shadow-2xs cursor-pointer">
               ${isPaid ? 'Mark Pending' : 'Pay Salary'}
             </button>
+            <button onclick="openSalarySlip('${t.id}', 'teacher')"
+              class="px-3 py-1 text-[11px] font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors whitespace-nowrap cursor-pointer"
+              title="View salary slip for ${monthLabel}">
+              Slip
+            </button>
             <button onclick="deleteTeacher('${t.id}', event)"
               class="p-1.5 rounded-lg text-[#DC2626] hover:bg-red-50 hover:text-red-700 transition-colors cursor-pointer border border-transparent hover:border-red-200"
               title="Delete Faculty Member">
@@ -19854,6 +20458,11 @@ function renderAdminTeacherPayrollView() {
           <button onclick="toggleTeacherSalaryStatus('${t.id}')"
             class="flex-1 px-3 py-2 text-xs font-bold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors cursor-pointer">
             ${isPaid ? 'Mark Pending' : 'Pay Salary'}
+          </button>
+          <button onclick="openSalarySlip('${t.id}', 'teacher')"
+            class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors cursor-pointer"
+            title="View salary slip">
+            Slip
           </button>
           <button onclick="openEditTeacherModal('${t.id}')"
             class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] hover:border-[#0E4D45] hover:text-[#0E4D45] transition-colors cursor-pointer">
@@ -20118,6 +20727,11 @@ function renderAdminManagerPayrollSection() {
               class="px-3 py-1 text-[11px] font-semibold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors whitespace-nowrap shadow-2xs cursor-pointer">
               ${isPaid ? 'Mark Pending' : 'Pay Salary'}
             </button>
+            <button onclick="openSalarySlip('${m.id}', 'manager')"
+              class="px-3 py-1 text-[11px] font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors whitespace-nowrap cursor-pointer"
+              title="View salary slip for ${monthLabel}">
+              Slip
+            </button>
             <button onclick="deleteManager('${m.id}', event)"
               class="p-1.5 rounded-lg text-[#DC2626] hover:bg-red-50 hover:text-red-700 transition-colors cursor-pointer border border-transparent hover:border-red-200"
               title="Delete Manager">
@@ -20217,6 +20831,11 @@ function renderAdminManagerPayrollSection() {
           <button onclick="toggleManagerSalaryStatus('${m.id}')"
             class="flex-1 px-3 py-2 text-xs font-bold rounded-lg ${isPaid ? 'bg-[#E8EFEE] text-[#0E4D45] hover:bg-[#FEE2E2] hover:text-[#991B1B]' : 'bg-[#0E4D45] text-white hover:bg-[#14534B]'} transition-colors cursor-pointer">
             ${isPaid ? 'Mark Pending' : 'Pay Salary'}
+          </button>
+          <button onclick="openSalarySlip('${m.id}', 'manager')"
+            class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] hover:border-[#0E4D45] transition-colors cursor-pointer"
+            title="View salary slip">
+            Slip
           </button>
           <button onclick="openEditManagerModal('${m.id}')"
             class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] hover:border-[#0E4D45] hover:text-[#0E4D45] transition-colors cursor-pointer">

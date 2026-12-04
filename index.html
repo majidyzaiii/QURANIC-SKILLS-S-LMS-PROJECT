@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 
   <!-- Tailwind CSS CDN (v3) -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -39,7 +40,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261204-detail-stars">
+  <link rel="stylesheet" href="styles.css?v=20261204-salary-slip">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -1293,6 +1294,35 @@
   </div>
 
   
+  <!-- ==========================================================================
+       MODAL: SALARY SLIP (Majid 2026-12-04)
+       The approved slip design, wired into the LMS: a slip renders from
+       the live payroll computation for the viewed teacher/manager and
+       month. Paid months show their frozen snapshot. Download saves a
+       standalone .html copy; Print prints the slip only. Pay Salary
+       from the slip flips it to Signed in place (Received by fills in).
+       ========================================================================== -->
+  <div id="salary-slip-modal" class="modal-backdrop">
+    <div class="modal-content w-[calc(100vw-16px)] max-w-2xl sm:max-w-3xl max-h-[88vh] relative flex flex-col">
+      <div class="flex items-start justify-between px-6 pt-5 pb-4 border-b border-[#E8E6DF]">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-full bg-[#E8EFEE] flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-[#141F1E]">Salary Slip</h3>
+            <p id="salary-slip-subtitle" class="text-xs text-[#7A8684] mt-0.5"></p>
+          </div>
+        </div>
+        <button onclick="closeSalarySlip()" class="w-8 h-8 rounded-full bg-[#F8F6F1] hover:bg-[#E8E6DF] flex items-center justify-center text-[#7A8684] transition-colors cursor-pointer" aria-label="Close salary slip">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="salary-slip-body" class="p-3 sm:p-4 max-h-[calc(88vh-140px)] overflow-y-auto"></div>
+      <div id="salary-slip-footer" class="slip-no-print px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex items-center justify-between"></div>
+    </div>
+  </div>
+
   <!-- ==========================================================================
        MODAL: STUDENT DETAIL (MOBILE DIRECTORY — Majid 2026-12-01)
        ========================================================================== -->
@@ -3709,7 +3739,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261204-detail-stars"></script>
+  <script src="app.js?v=20261204-salary-slip"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

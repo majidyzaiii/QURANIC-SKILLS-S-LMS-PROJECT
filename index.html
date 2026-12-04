@@ -39,7 +39,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261204-stepper">
+  <link rel="stylesheet" href="styles.css?v=20261204-move-substitute">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -551,6 +551,26 @@
           </select>
         </div>
 
+        <div id="substitute-move-section">
+          <label class="flex items-center gap-2 cursor-pointer select-none">
+            <input id="substitute-also-move" type="checkbox" onchange="toggleSubstituteMoveFields(this.checked)" class="w-4 h-4 accent-[#0E4D45] cursor-pointer" />
+            <span class="text-xs font-semibold text-[#141F1E]">Also move this class</span>
+          </label>
+          <div id="substitute-move-fields" class="hidden mt-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-[#141F1E] mb-1">New Date</label>
+                <input id="substitute-new-date" type="date" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45]" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-[#141F1E] mb-1">New Time (Pakistan time)</label>
+                <input id="substitute-new-time" type="time" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45]" />
+              </div>
+            </div>
+            <p class="text-[11px] text-[#7A8684] mt-2">The substitute covers the class at the new time. The weekly timetable stays the same.</p>
+          </div>
+        </div>
+
         <div class="text-[#334E4B] flex items-start gap-2.5 py-1">
           <svg class="w-4 h-4 text-[#0E4D45] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
           <span>System will automatically update the classroom link and dispatch an encrypted alert to the substitute teacher without exposing student contact information.</span>
@@ -559,7 +579,7 @@
 
       <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex items-center justify-end gap-2">
         <button onclick="closeSubstituteModal()" class="px-4 py-2 text-xs font-semibold text-[#7A8684] hover:text-[#141F1E] transition-colors cursor-pointer">Cancel</button>
-        <button onclick="handleAssignSubstitute()" class="px-6 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B]">Confirm Assignment</button>
+        <button id="substitute-save-btn" onclick="handleAssignSubstitute()" class="px-6 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B]">Assign Substitute</button>
       </div>
     </div>
   </div>
@@ -3689,7 +3709,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261204-stepper"></script>
+  <script src="app.js?v=20261204-move-substitute"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

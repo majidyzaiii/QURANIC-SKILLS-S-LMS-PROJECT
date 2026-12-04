@@ -4927,6 +4927,37 @@ function getSubstitutionFor(studentId, dateIso, pktStart) {
   return getActiveSubstitutions().find(o => o.studentId === studentId && o.date === dateIso && (pktStart === undefined || Number(o.originalPktStart) === Number(pktStart))) || null;
 }
 
+// The substitution covering one class AS SHOWN on a day: a class that
+// was moved is looked up by its ORIGINAL slot too, so a substitute
+// assigned before the move is still found on the new day (the schedule
+// row looks a moved class up by its new time, which the substitution
+// was never keyed to).
+function getSubstitutionForClass(studentId, dateIso, pktStart, slot) {
+  const direct = getSubstitutionFor(studentId, dateIso, pktStart);
+  if (direct) return direct;
+  let ov = null;
+  if (slot && slot.overrideId) {
+    ov = getActiveScheduleOverrides().find(o => o.id === slot.overrideId) || null;
+  }
+  if (!ov && slot && slot.movedFromLabel) {
+    ov = getActiveScheduleOverrides().find(o => o.studentId === studentId && o.newDate === dateIso && Number(o.newPktStart) === Number(pktStart)) || null;
+  }
+  if (!ov) return null;
+  return getSubstitutionFor(studentId, ov.originalDate, ov.originalPktStart);
+}
+
+// An active substitution already covering this class — checked by the
+// slot shown and, when the class was moved, by its original slot, so a
+// second substitute is impossible whether the substitute was assigned
+// before or after the move.
+function findSubstitutionForClassSlot(studentId, dateIso, pktStart) {
+  const direct = getSubstitutionFor(studentId, dateIso, pktStart);
+  if (direct) return direct;
+  const ov = getActiveScheduleOverrides().find(o => o.studentId === studentId && o.newDate === dateIso && Number(o.newPktStart) === Number(pktStart));
+  if (!ov) return null;
+  return getSubstitutionFor(studentId, ov.originalDate, ov.originalPktStart);
+}
+
 // Classes this teacher covers for other teachers on one date: a class the
 // substitute was assigned to joins their day at its (possibly moved) time,
 // marked "Covering for ...". Depth-capped so a chain of covers (A covers B
@@ -4937,7 +4968,17 @@ function addSubstitutedClassesForDate(classes, teacher, dateIso, depth) {
   if ((depth || 0) >= 2) return classes;
   const out = classes.slice();
   getActiveSubstitutions().forEach(sub => {
-    if (sub.substituteTeacherId !== teacher.id || sub.date !== dateIso) return;
+    if (sub.substituteTeacherId !== teacher.id) return;
+    // A cover follows its class when the class moves: a substitution
+    // keyed to the original date also covers the class on the date it
+    // moved to (the movedFromLabel match below then places it at the new
+    // time). Without this, a substitute assigned before a move loses
+    // the class on both days — the old date no longer holds it and the
+    // new date never matches the substitution's date. Cancelling the
+    // move drops the override, so the cover follows the class back to
+    // its original slot through the ordinary date match.
+    const followsMove = sub.date !== dateIso && getActiveScheduleOverrides().some(ov => ov.studentId === sub.studentId && ov.originalDate === sub.date && Number(ov.originalPktStart) === Number(sub.originalPktStart) && ov.newDate === dateIso);
+    if (sub.date !== dateIso && !followsMove) return;
     const assignedTeacher = (AppState.teachers || []).find(t => t.id === sub.teacherId) || (AppState.managers || []).find(m => m.id === sub.teacherId) || null;
     if (!assignedTeacher) return;
     const dayClasses = getTeacherClassesForDate(assignedTeacher, dateIso, depth + 1);
@@ -5315,7 +5356,7 @@ function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
     const liveSession = session && session.status === 'live' ? session : null;
     const attLog = getAttendanceLogFor(s.id, selDay.iso);
     const attLabel = attendancePillLabel(attLog);
-    const railSub = getSubstitutionFor(s.id, selDay.iso, e.start);
+    const railSub = getSubstitutionForClass(s.id, selDay.iso, e.start, slot);
     const railTeacher = getCurrentTeacher();
     const railCovering = !!(railSub && railTeacher && railTeacher.id === railSub.substituteTeacherId);
     const railSubstitutedAway = !!(railSub && !railCovering);
@@ -5423,6 +5464,18 @@ function renderTeacherScheduleTimeline(teacher) {
       : displayStatus === 'Not logged'
       ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>Not logged</span>`
       : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EFEDE6] text-[#141F1E] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#65A30D]"></span>Scheduled</span>`;
+    // The substitution covering this class — resolved before the
+    // attendance and action buttons below, which all read it. A class
+    // that was moved is looked up by its original slot too, so a
+    // substitute assigned before the move is still found on the new
+    // day. (The old code read isSubstitutedAway here, before the
+    // const that defines it further down, so a real signed-in teacher
+    // opening the schedule threw a ReferenceError; admin preview never
+    // hit it because the && short-circuits first.)
+    const sub = getSubstitutionForClass(s.id, selDay.iso, r.start, slot);
+    const currentTeacher = getCurrentTeacher();
+    const isCovering = !!(sub && currentTeacher && currentTeacher.id === sub.substituteTeacherId);
+    const isSubstitutedAway = !!(sub && !isCovering);
     // One-click attendance: today and past days only, signed-in teacher
     // only (admin preview sees the pill, not the buttons).
     const canMarkAttendance = AppState.authRole === 'teacher' && selDay.iso <= todayIso && !isSubstitutedAway;
@@ -5438,8 +5491,11 @@ function renderTeacherScheduleTimeline(teacher) {
     // Manager can move a class; a teacher can only ask for a move.
     const canChangeTime = (AppState.authRole === 'admin' || AppState.authRole === 'manager') && selDay.iso >= todayIso;
     const canRequestTime = AppState.authRole === 'teacher' && selDay.iso >= todayIso && !isSubstitutedAway;
+    // The class can still be moved once a substitute is assigned (the
+    // cover follows the move), but a second substitute is never
+    // offered — the save would refuse it.
     const timeActionBtn = canChangeTime
-      ? `<button onclick="openTimeChangeModal('${s.id}', '${selDay.iso}', '${slot.pktTime}', 'move')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Move class</button> <button onclick="openClassSubstituteModal('${s.id}', '${selDay.iso}', '${slot.pktTime}')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Substitute</button>`
+      ? `<button onclick="openTimeChangeModal('${s.id}', '${selDay.iso}', '${slot.pktTime}', 'move')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Move class</button>${sub ? '' : ` <button onclick="openClassSubstituteModal('${s.id}', '${selDay.iso}', '${slot.pktTime}')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Substitute</button>`}`
       : canRequestTime
       ? `<button onclick="openTimeChangeModal('${s.id}', '${selDay.iso}', '${slot.pktTime}', 'request')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Request time change</button>`
       : '';
@@ -5452,10 +5508,6 @@ function renderTeacherScheduleTimeline(teacher) {
           <div class="mt-2.5 pt-2.5 border-t border-[#ECEAE4] space-y-2.5">${footerParts.join('')}</div>` : '';
     const session = getClassSessionFor(s.id, selDay.iso, r.start);
     const liveSession = session && session.status === 'live' ? session : null;
-    const sub = getSubstitutionFor(s.id, selDay.iso, r.start);
-    const currentTeacher = getCurrentTeacher();
-    const isCovering = !!(sub && currentTeacher && currentTeacher.id === sub.substituteTeacherId);
-    const isSubstitutedAway = !!(sub && !isCovering);
     const action = isSubstitutedAway ? '' : liveSession
       ? `<button onclick="endClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">End Class</button>`
       : isToday && status === 'Scheduled'
@@ -22604,6 +22656,10 @@ function handleSaveSabaq() {
  */
 function openSubstituteModal() {
   const modal = document.getElementById('substitute-modal');
+  // No class is attached from the dispatch panel, so there is nothing
+  // to move — the combined move section stays hidden here.
+  const moveSection = document.getElementById('substitute-move-section');
+  if (moveSection) moveSection.classList.add('hidden');
   if (modal) {
     const origSelect = document.getElementById('substitute-original-teacher');
     const targetSelect = document.getElementById('substitute-target-teacher');
@@ -22640,6 +22696,23 @@ function openClassSubstituteModal(studentId, dateIso, pktTime) {
   if (targetSelect) {
     targetSelect.innerHTML = staff.filter(t => !teacher || t.id !== teacher.id).map(t => `<option value="${t.id}">${t.name} (${t.status || 'Available'})</option>`).join('');
   }
+  // The combined move starts OFF every time the modal opens, with the
+  // new date and time prefilled from this class's current slot.
+  const moveToggle = document.getElementById('substitute-also-move');
+  if (moveToggle) moveToggle.checked = false;
+  const moveFields = document.getElementById('substitute-move-fields');
+  if (moveFields) moveFields.classList.add('hidden');
+  const moveSection = document.getElementById('substitute-move-section');
+  if (moveSection) moveSection.classList.remove('hidden');
+  const saveBtn = document.getElementById('substitute-save-btn');
+  if (saveBtn) saveBtn.textContent = 'Assign Substitute';
+  const moveDateInput = document.getElementById('substitute-new-date');
+  if (moveDateInput) moveDateInput.value = dateIso;
+  const moveTimeInput = document.getElementById('substitute-new-time');
+  if (moveTimeInput) {
+    const startMinutes = parsePktTimeToMinutes(pktTime);
+    moveTimeInput.value = String(Math.floor(startMinutes / 60)).padStart(2, '0') + ':' + String(startMinutes % 60).padStart(2, '0');
+  }
   substituteContext = { studentId, dateIso, pktStart: parsePktTimeToMinutes(pktTime), pktLabel: pktTime, teacherId: teacher ? teacher.id : '' };
   const modal = document.getElementById('substitute-modal');
   if (modal) modal.classList.add('active');
@@ -22675,11 +22748,43 @@ async function handleAssignSubstitute() {
   const slots = getStudentScheduleSlots(student) || [];
   const origSlot = slots.find(x => parsePktTimeToMinutes(x.pktTime) === ctx.pktStart);
   const duration = origSlot ? railMinutesForDuration(origSlot.duration) : 45;
-  if (teacherHasClash(target, ctx.dateIso, ctx.pktStart, duration, { studentId: student.id, pktStart: ctx.pktStart })) {
+  // Combined Move + Substitute: the class moves as well. The move is
+  // validated exactly like a plain Move Class, and the clash is checked
+  // for the SUBSTITUTE at the NEW time — the assigned teacher's clash
+  // does not matter, the class leaves their schedule.
+  const moveOn = !!document.getElementById('substitute-also-move')?.checked;
+  let newDate = '';
+  let newPktStart = 0;
+  if (moveOn) {
+    newDate = (document.getElementById('substitute-new-date')?.value || '').trim();
+    const newTimeVal = (document.getElementById('substitute-new-time')?.value || '').trim();
+    if (!newDate || !newTimeVal) {
+      showToastNotification('Please choose a new date and time.');
+      return;
+    }
+    const todayIso = getPktTodayIso();
+    if (newDate < todayIso) {
+      showToastNotification('A class cannot be moved to a past date.');
+      return;
+    }
+    const parts = newTimeVal.split(':');
+    newPktStart = (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
+    if (newDate === ctx.dateIso && newPktStart === ctx.pktStart) {
+      showToastNotification('The new time is the same as the current time.');
+      return;
+    }
+    if (teacherHasClash(target, newDate, newPktStart, duration, { studentId: student.id, pktStart: ctx.pktStart })) {
+      showToastNotification('That teacher already has a class at this time. Please choose another substitute.');
+      return;
+    }
+  } else if (teacherHasClash(target, ctx.dateIso, ctx.pktStart, duration, { studentId: student.id, pktStart: ctx.pktStart })) {
     showToastNotification('That teacher already has a class at this time. Please choose another substitute.');
     return;
   }
-  if (getSubstitutionFor(ctx.studentId, ctx.dateIso, ctx.pktStart)) {
+  // One substitute per class, in both orders: a substitution keyed to
+  // this slot, or — when the class was already moved — to its original
+  // slot, blocks a second assignment.
+  if (findSubstitutionForClassSlot(ctx.studentId, ctx.dateIso, ctx.pktStart)) {
     showToastNotification('A substitute is already assigned for this class.');
     return;
   }
@@ -22695,13 +22800,50 @@ async function handleAssignSubstitute() {
     assignedBy: assigner, assignedByRole: AppState.authRole, assignedAt: new Date().toISOString(),
     status: 'active'
   };
+  if (moveOn) {
+    // The move record is written in exactly the same shape as a plain
+    // Move Class. The substitution stays keyed to the ORIGINAL slot, so
+    // it follows the class to the new time (and back again if the move
+    // is cancelled).
+    const tz = student.timezone || 'GMT-5 (CST)';
+    const newLocal = convertPktToStudentLocal(newDate, newPktStart, tz);
+    const origLocal = convertPktToStudentLocal(ctx.dateIso, ctx.pktStart, tz);
+    const newPktDayIdx = new Date(newDate + 'T12:00:00Z').getUTCDay();
+    const newPktDay = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][newPktDayIdx];
+    const override = {
+      id: 'OV-' + Date.now(),
+      studentId: student.id, studentName: display.displayName,
+      teacherId: teacher ? teacher.id : '', teacherName: teacher ? teacher.name : (student.teacherName || ''),
+      originalDate: ctx.dateIso, originalPktStart: ctx.pktStart, originalPktLabel: ctx.pktLabel, originalStudentDate: origLocal.date,
+      newDate, newPktStart, newPktLabel: formatMinutesTo12h(newPktStart) + ' PKT', newPktDay,
+      newStudentDate: newLocal.date, newStudentTime: newLocal.timeLabel, newStudentDay: newLocal.dayLabel,
+      duration, reason: '',
+      movedBy: assigner, movedByRole: AppState.authRole, movedAt: new Date().toISOString(),
+      status: 'active', requestId: ''
+    };
+    await dbSaveScheduleOverride(override);
+  }
   await dbSaveSubstitution(sub);
-  addSystemNotification({ title: 'Substitute assigned', desc: `${target.name} will cover ${display.displayName} on ${formatShortDate(ctx.dateIso)}`, type: 'teacher' });
+  if (moveOn) {
+    addSystemNotification({ title: 'Substitute assigned and class moved', desc: `${target.name} will cover ${display.displayName} — moved to ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}`, type: 'teacher' });
+  } else {
+    addSystemNotification({ title: 'Substitute assigned', desc: `${target.name} will cover ${display.displayName} on ${formatShortDate(ctx.dateIso)}`, type: 'teacher' });
+  }
   substituteContext = null;
   closeSubstituteModal();
-  showToastNotification(`Substitute assigned: ${target.name} will cover this class.`);
+  showToastNotification(moveOn ? `Substitute assigned and class moved to ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}.` : `Substitute assigned: ${target.name} will cover this class.`);
   renderApp();
 }
+
+// Show or hide the combined move fields in the Substitute modal, and
+// swap the save button between the plain and the combined action.
+function toggleSubstituteMoveFields(show) {
+  const fields = document.getElementById('substitute-move-fields');
+  if (fields) fields.classList.toggle('hidden', !show);
+  const saveBtn = document.getElementById('substitute-save-btn');
+  if (saveBtn) saveBtn.textContent = show ? 'Assign & Move Class' : 'Assign Substitute';
+}
+window.toggleSubstituteMoveFields = toggleSubstituteMoveFields;
 
 /**
  * System Reminder Alert (Manager)

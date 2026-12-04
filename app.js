@@ -6634,7 +6634,11 @@ function openTimeChangeModal(studentId, dateIso, pktTime, mode) {
     showToastNotification('Only the Admin or Manager can move a class. Teachers and parents can only send a request.');
     return;
   }
-  if (mode === 'request' && AppState.authRole !== 'teacher' && AppState.authRole !== 'student') {
+  // A parent requests from the Student & Parent Portal, which runs as
+  // currentRole 'student' — authRole is the signed-in account's real role
+  // and is never 'student' (admin preview included), so the portal check
+  // has to use currentRole, not authRole.
+  if (mode === 'request' && AppState.authRole !== 'teacher' && AppState.currentRole !== 'student') {
     showToastNotification('Only a teacher or parent can request a time change.');
     return;
   }

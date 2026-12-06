@@ -6240,6 +6240,7 @@ function renderTeacherLeaveTab(teacher) {
   const today = new Date().toISOString().split('T')[0];
   return `
       <!-- Leave Request -->
+      <div class="max-w-3xl mx-auto space-y-6">
       <div class="ts-card p-6">
         <div class="mb-4">
           <h3 class="text-base font-bold text-[#141F1E]">Leave Request</h3>
@@ -6279,7 +6280,14 @@ function renderTeacherLeaveTab(teacher) {
       </div>
       <div class="ts-card p-6">
         <h3 class="text-base font-bold text-[#141F1E] mb-4">My Requests</h3>
-        ${mine.length === 0 ? `<p class="text-xs text-[#7A8684]">No request sent yet.</p>` : `
+        ${mine.length === 0 ? `
+        <div class="py-8 text-center">
+          <div class="w-10 h-10 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mx-auto mb-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+          </div>
+          <p class="text-xs font-bold text-[#141F1E]">No leave requests yet</p>
+          <p class="text-[11px] text-[#7A8684] mt-0.5">When you send a request it will appear here with its status.</p>
+        </div>` : `
         <div class="space-y-3">
           ${mine.map(r => `
           <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-[#F8F6F1]/50 flex items-start justify-between gap-3">
@@ -6291,6 +6299,7 @@ function renderTeacherLeaveTab(teacher) {
             ${leaveStatusBadge(r.status)}
           </div>`).join('')}
         </div>`}
+      </div>
       </div>
   `;
 }
@@ -12025,7 +12034,13 @@ function renderProfileDropdownContent() {
   const menu = document.getElementById('profile-dropdown-menu');
   if (!menu) return;
 
-  const current = PORTAL_ROLES[AppState.currentRole] || PORTAL_ROLES.admin;
+  let current = PORTAL_ROLES[AppState.currentRole] || PORTAL_ROLES.admin;
+  // Admin preview: the dropdown header shows the previewed teacher or
+  // manager, not the demo persona — the same person as the shell hero.
+  // The portal rows below keep the demo persona names: they label the
+  // portals, not the current user.
+  const __person = (typeof getShellPerson === 'function') ? getShellPerson() : null;
+  if (__person) current = { ...current, name: __person.name, title: __person.title, initials: teacherInitials(__person.name) };
   // Teachers see only their own portal in the switcher — the other portals are the admin's preview.
   const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager'] : ['admin', 'manager', 'teacher', 'student'];
 
@@ -12288,13 +12303,14 @@ function switchRole(role) {
 
 function updateRolePillUI() {
   const current = PORTAL_ROLES[AppState.currentRole] || PORTAL_ROLES.admin;
-  // A signed-in teacher sees their own real name, not the demo persona.
-  const signedTeacher = (AppState.authRole === 'teacher' && AppState.currentTeacher) ? AppState.currentTeacher : null;
-  const signedManager = (AppState.authRole === 'manager' && AppState.currentManager) ? AppState.currentManager : null;
-  const signedPerson = signedTeacher || signedManager;
-  const displayName = signedPerson ? signedPerson.name : current.name;
-  const displayShort = signedPerson ? signedPerson.name : current.shortName;
-  const displayInitials = signedPerson ? teacherInitials(signedPerson.name) : current.initials;
+  // The shell speaks as the signed-in teacher/manager, or — during an
+  // admin preview — as the teacher/manager being previewed. Never the
+  // demo persona ("Ustadh Bilal") for a real person.
+  const person = (typeof getShellPerson === 'function') ? getShellPerson() : null;
+  const displayName = person ? person.name : current.name;
+  const displayShort = person ? person.name : current.shortName;
+  const displayTitle = person ? person.title : current.title;
+  const displayInitials = person ? teacherInitials(person.name) : current.initials;
 
   const avatarEl = document.getElementById('top-user-avatar');
   const userNameEl = document.getElementById('top-user-name');
@@ -12303,7 +12319,7 @@ function updateRolePillUI() {
 
   if (avatarEl) avatarEl.textContent = displayInitials;
   if (userNameEl) userNameEl.textContent = displayName;
-  if (userRoleEl) userRoleEl.textContent = current.title;
+  if (userRoleEl) userRoleEl.textContent = displayTitle;
   if (heroGreetingEl) heroGreetingEl.textContent = displayShort;
 
   // Sync mobile drawer profile
@@ -12312,7 +12328,7 @@ function updateRolePillUI() {
   const drawerRole = document.getElementById('drawer-user-role');
   if (drawerAvatar) drawerAvatar.textContent = displayInitials;
   if (drawerName) drawerName.textContent = displayName;
-  if (drawerRole) drawerRole.textContent = current.title;
+  if (drawerRole) drawerRole.textContent = displayTitle;
 
   // Admin profile photo (admin role only) — initials otherwise.
   const __adminPhoto = (AppState.currentRole === 'admin') ? getAdminPhotoUrl() : '';
@@ -12327,6 +12343,29 @@ function updateRolePillUI() {
   if (menu && !menu.classList.contains('hidden')) {
     renderProfileDropdownContent();
   }
+}
+
+// The person the shell speaks as: the signed-in teacher/manager, or —
+// during an admin preview — the teacher/manager being previewed. Anyone
+// else (admin, parent) has no real person to show, so the portal demo
+// persona is used. Teacher records carry no title field, so the chip
+// title is the plain role word "Teacher".
+function getShellPerson() {
+  if (AppState.authRole === 'teacher' && AppState.currentTeacher) {
+    return { name: AppState.currentTeacher.name, title: 'Teacher' };
+  }
+  if (AppState.authRole === 'manager' && AppState.currentManager) {
+    return { name: AppState.currentManager.name, title: 'Academic Operations Manager' };
+  }
+  if (AppState.currentRole === 'teacher' && typeof getCurrentTeacher === 'function') {
+    const t = getCurrentTeacher();
+    if (t) return { name: t.name, title: 'Teacher' };
+  }
+  if (AppState.currentRole === 'manager' && typeof getCurrentManager === 'function') {
+    const m = getCurrentManager();
+    if (m) return { name: m.name, title: 'Academic Operations Manager' };
+  }
+  return null;
 }
 
 // Mobile Slide-out Drawer Controller (High-Performance Hardware-Accelerated)
@@ -21657,7 +21696,7 @@ function renderTeacherPortalView() {
       <img src="${teacherAvatar}" alt="${currentTeacher.name}" class="w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" onerror="this.onerror=null; this.src='${getAvatarUrl(currentTeacher.name)}';">
       <div class="flex-1 min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
-          <h2 class="text-lg font-bold text-[#141F1E]">Assalam-o-Alaikum, ${currentTeacher.name}</h2>
+          <h2 class="text-lg font-bold text-[#141F1E]">${currentTeacher.name}</h2>
           <span class="ts-badge ts-badge-paid">Teacher Portal</span>
         </div>
         <p class="text-xs text-[#7A8684] mt-0.5">

@@ -1180,6 +1180,18 @@ function bootPortalAfterAuth() {
       renderApp();
     });
   }
+  // Load the academy settings (local cache, then Firestore
+  // settings/academy_config) once, so the academy meeting link is ready
+  // on every device. Academy figures render from the in-app defaults
+  // meanwhile, so the Dashboard is never blocked.
+  if (!academySettingsLoaded && !academySettingsLoading) {
+    academySettingsLoading = true;
+    loadAcademySettings().catch(function () {}).finally(function () {
+      academySettingsLoaded = true;
+      academySettingsLoading = false;
+      renderApp();
+    });
+  }
   updateRolePillUI();
   renderNotificationsDropdownContent();
   // One-time repair of the two wrong teacher countries (Basit/Saad saved
@@ -5053,13 +5065,16 @@ function getTeacherWeekClasses(teacher) {
 }
 
 // Meeting link for a class: the student's own link first, then the
-// teacher's link (one room per teacher). Empty string = no link set.
+// teacher's link, then the one academy-wide link from Settings (the main
+// room shared by the whole academy). A teacher's own link always wins
+// over the academy link. Empty string = no link set.
 function getClassJoinLink(student) {
   const sLink = student && String(student.meetingLink || '').trim();
   if (sLink) return sLink;
   const teacher = getCurrentTeacher();
   const tLink = teacher && String(teacher.meetingLink || '').trim();
-  return tLink || '';
+  if (tLink) return tLink;
+  return getAcademyMeetingLink();
 }
 window.getClassJoinLink = getClassJoinLink;
 
@@ -5069,7 +5084,7 @@ function joinClassRoom(studentId) {
   const s = (AppState.students || []).find(x => x.id === studentId);
   const link = getClassJoinLink(s);
   if (!link) {
-    showToastNotification('No meeting link set for this class — ask the admin to add it in Edit Teacher or Edit Student.', 'error');
+    showToastNotification('No meeting link set for this class — ask the admin to add it in Settings, Edit Teacher or Edit Student.', 'error');
     return;
   }
   const url = /^https?:\/\//i.test(link) ? link : 'https://' + link;
@@ -5132,7 +5147,7 @@ function startClassSession(studentId, pktTime) {
   const student = (AppState.students || []).find(x => x.id === studentId);
   const link = getClassJoinLink(student);
   if (!link) {
-    showToastNotification('No meeting link set for this class — ask the admin to add it in Edit Teacher or Edit Student.', 'error');
+    showToastNotification('No meeting link set for this class — ask the admin to add it in Settings, Edit Teacher or Edit Student.', 'error');
     return;
   }
   const dateIso = getPktTodayIso();
@@ -23739,6 +23754,44 @@ const showToast = showToastNotification;
 // ACADEMY SETTINGS & NOTIFICATIONS CONTROLLERS
 // ==========================================
 
+// The one academy-wide meeting link (the main room shared by the whole
+// academy), stored in Settings. Blank or missing = not set.
+function getAcademyMeetingLink() {
+  try {
+    const raw = AppState && AppState.settings ? AppState.settings.meetingLink : null;
+    return String(raw || '').trim();
+  } catch (e) {
+    return '';
+  }
+}
+window.getAcademyMeetingLink = getAcademyMeetingLink;
+
+// Load the academy settings: local cache first (instant/offline), then
+// Firestore settings/academy_config as the source of truth. Runs once at
+// boot so the academy meeting link is ready on every device, including
+// a teacher's own phone.
+let academySettingsLoaded = false;
+let academySettingsLoading = false;
+async function loadAcademySettings() {
+  try {
+    const cached = loadCache('lms_settings', null);
+    if (cached && typeof cached === 'object') {
+      AppState.settings = { ...(AppState.settings || {}), ...cached };
+    }
+  } catch (e) {}
+  if (typeof db !== 'undefined' && db) {
+    try {
+      const snap = await firestoreGetWithTimeout(db.collection('settings').doc('academy_config').get());
+      if (snap && snap.exists && snap.data()) {
+        AppState.settings = { ...(AppState.settings || {}), ...snap.data() };
+        saveCache('lms_settings', AppState.settings);
+      }
+    } catch (e) {
+      console.warn('[Academy] Could not load academy settings from cloud:', e.message);
+    }
+  }
+}
+
 function openSettingsModal() {
   const modal = document.getElementById('settings-modal');
   if (modal) {
@@ -23762,6 +23815,10 @@ function openSettingsModal() {
       if (AppState.settings.supportEmail) {
         const el = document.getElementById('setting-academy-email');
         if (el) el.value = AppState.settings.supportEmail;
+      }
+      {
+        const el = document.getElementById('setting-academy-meeting-link');
+        if (el) el.value = AppState.settings.meetingLink || '';
       }
     }
     renderSettingsCurrencySummary();
@@ -23798,6 +23855,7 @@ function saveAcademySettings() {
   const timezone = document.getElementById('setting-academy-timezone')?.value || 'Asia/Karachi';
   const supportEmail = document.getElementById('setting-academy-email')?.value?.trim() || '';
   const dueDay = document.getElementById('setting-fee-due-day')?.value || '5';
+  const meetingLink = document.getElementById('setting-academy-meeting-link')?.value?.trim() || '';
   const contactLock = document.getElementById('setting-toggle-pii')?.checked ?? true;
   const classDuration = document.getElementById('setting-class-duration')?.value || '30';
 
@@ -23809,7 +23867,8 @@ function saveAcademySettings() {
     supportEmail,
     dueDay,
     contactLock,
-    classDuration
+    classDuration,
+    meetingLink
   };
   saveCache('lms_settings', AppState.settings);
   if (typeof db !== 'undefined' && db && db.collection) {

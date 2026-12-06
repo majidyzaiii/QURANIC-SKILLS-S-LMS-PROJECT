@@ -752,7 +752,10 @@ function renderAdminProfileSection() {
   const phoneEl = document.getElementById('admin-profile-phone');
   const emailEl = document.getElementById('admin-profile-email');
   const labelEl = document.getElementById('admin-profile-email-label');
-  const email = (AuthState.user && AuthState.user.email) || p.email || '';
+  // The email shown here is the stored admin email — never the email of
+  // whoever happens to be signed in (a teacher opening this section used
+  // to see their own email in the admin's profile).
+  const email = (p.email || '').trim() || ((AuthState.user && AuthState.user.email) || '');
   if (nameEl) nameEl.value = p.displayName || 'Majid';
   if (photoEl) photoEl.value = p.photoUrl || '';
   if (phoneEl) phoneEl.value = p.phone || '';
@@ -953,7 +956,9 @@ async function saveAdminProfile() {
   const name = (nameEl && nameEl.value || '').trim();
   const photoUrl = (photoEl && photoEl.value || '').trim();
   const phone = (phoneEl && phoneEl.value || '').trim();
-  const email = (AuthState.user && AuthState.user.email) || (getAdminProfile().email || '');
+  // Keep the stored admin email: saving the profile must never overwrite
+  // it with the email of whoever is signed in.
+  const email = (getAdminProfile().email || '').trim() || ((AuthState.user && AuthState.user.email) || '');
   const setNote = (msg, ok) => {
     if (noteEl) {
       noteEl.textContent = msg;
@@ -11719,6 +11724,12 @@ function handleActivityLogSearch(val) {
 window.handleActivityLogSearch = handleActivityLogSearch;
 
 function openFullActivityLogModal() {
+  // The full activity log is admin-only: teachers, managers and parents
+  // see their own notifications, never the academy-wide log.
+  if (AppState.authRole !== 'admin') {
+    if (typeof showToastNotification === 'function') showToastNotification('The activity log is available to the admin only.', 'error');
+    return;
+  }
   closeNotificationsDropdown();
   const modal = document.getElementById('full-activity-log-modal');
   if (!modal) {
@@ -12040,7 +12051,7 @@ function renderProfileDropdownContent() {
   // The portal rows below keep the demo persona names: they label the
   // portals, not the current user.
   const __person = (typeof getShellPerson === 'function') ? getShellPerson() : null;
-  if (__person) current = { ...current, name: __person.name, title: __person.title, initials: teacherInitials(__person.name) };
+  if (__person) current = { ...current, name: __person.name, title: __person.title, initials: teacherInitials(__person.name), photoUrl: __person.photoUrl || '' };
   // Teachers see only their own portal in the switcher — the other portals are the admin's preview.
   const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager'] : ['admin', 'manager', 'teacher', 'student'];
 
@@ -12068,8 +12079,8 @@ function renderProfileDropdownContent() {
     <!-- Dropdown Header: Current User -->
     <div class="p-2 pb-2.5 border-b border-[#ECEAE4]">
       <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-full bg-[#0E4D45] text-white font-bold text-xs flex items-center justify-center flex-shrink-0">
-          ${current.initials}
+        <div class="w-9 h-9 rounded-full bg-[#0E4D45] text-white font-bold text-xs flex items-center justify-center flex-shrink-0 overflow-hidden">
+          ${current.photoUrl ? `<img src="${current.photoUrl}" alt="" class="w-full h-full rounded-full object-cover">` : current.initials}
         </div>
         <div class="min-w-0">
           <div class="text-xs font-bold text-[#141F1E] truncate">${current.name}</div>
@@ -12100,6 +12111,20 @@ function renderProfileDropdownContent() {
         <span>Academic Year</span>
       </span>
       <span class="font-bold text-[#0E4D45]">${CURRENT_YEAR || 2026} Active</span>
+    </div>
+
+    <!-- Settings + Activity: the admin gets Academy Settings and the full
+         log; everyone else gets only their own My Settings. -->
+    <div class="mt-2.5 pt-2 border-t border-[#ECEAE4]">
+      <button type="button" onclick="closeProfileDropdown(); openSettingsModal()" class="w-full flex items-center gap-2.5 px-2 py-2 text-xs font-bold text-[#141F1E] hover:bg-[#F8F6F1] rounded-lg transition-colors cursor-pointer">
+        <svg class="w-4 h-4 shrink-0 text-[#7A8684]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31-2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span>${AppState.authRole === 'admin' ? 'Academy Settings' : 'My Settings'}</span>
+      </button>
+      ${AppState.authRole === 'admin' ? `
+      <button type="button" onclick="closeProfileDropdown(); openFullActivityLogModal()" class="w-full flex items-center gap-2.5 px-2 py-2 text-xs font-bold text-[#141F1E] hover:bg-[#F8F6F1] rounded-lg transition-colors cursor-pointer">
+        <svg class="w-4 h-4 shrink-0 text-[#7A8684]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+        <span>Activity Log</span>
+      </button>` : ''}
     </div>
 
     <!-- Sign Out -->
@@ -12322,20 +12347,14 @@ function updateRolePillUI() {
   if (userRoleEl) userRoleEl.textContent = displayTitle;
   if (heroGreetingEl) heroGreetingEl.textContent = displayShort;
 
-  // Sync mobile drawer profile
-  const drawerAvatar = document.getElementById('drawer-user-avatar');
-  const drawerName = document.getElementById('drawer-user-name');
-  const drawerRole = document.getElementById('drawer-user-role');
-  if (drawerAvatar) drawerAvatar.textContent = displayInitials;
-  if (drawerName) drawerName.textContent = displayName;
-  if (drawerRole) drawerRole.textContent = displayTitle;
-
-  // Admin profile photo (admin role only) — initials otherwise.
-  const __adminPhoto = (AppState.currentRole === 'admin') ? getAdminPhotoUrl() : '';
-  if (__adminPhoto) {
-    const __photoImg = `<img src="${__adminPhoto}" alt="" class="w-full h-full rounded-full object-cover" data-i="${current.initials}" onerror="this.replaceWith(document.createTextNode(this.dataset.i))">`;
+  // Profile photo: the signed-in teacher/manager's own photo when they set
+  // one in My Settings, else the admin profile photo for the admin role,
+  // else initials.
+  const __personPhoto = (person && person.photoUrl) ? String(person.photoUrl).trim() : '';
+  const __photo = __personPhoto || ((AppState.currentRole === 'admin') ? getAdminPhotoUrl() : '');
+  if (__photo) {
+    const __photoImg = `<img src="${__photo}" alt="" class="w-full h-full rounded-full object-cover" data-i="${displayInitials}" onerror="this.replaceWith(document.createTextNode(this.dataset.i))">`;
     if (avatarEl) avatarEl.innerHTML = __photoImg;
-    if (drawerAvatar) drawerAvatar.innerHTML = __photoImg;
   }
 
   // Re-render dropdown content if it is currently open
@@ -12352,55 +12371,34 @@ function updateRolePillUI() {
 // title is the plain role word "Teacher".
 function getShellPerson() {
   if (AppState.authRole === 'teacher' && AppState.currentTeacher) {
-    return { name: AppState.currentTeacher.name, title: 'Teacher' };
+    return { name: AppState.currentTeacher.name, title: 'Teacher', photoUrl: AppState.currentTeacher.avatar || '' };
   }
   if (AppState.authRole === 'manager' && AppState.currentManager) {
-    return { name: AppState.currentManager.name, title: 'Academic Operations Manager' };
+    return { name: AppState.currentManager.name, title: 'Academic Operations Manager', photoUrl: AppState.currentManager.avatar || '' };
   }
   if (AppState.currentRole === 'teacher' && typeof getCurrentTeacher === 'function') {
     const t = getCurrentTeacher();
-    if (t) return { name: t.name, title: 'Teacher' };
+    if (t) return { name: t.name, title: 'Teacher', photoUrl: t.avatar || '' };
   }
   if (AppState.currentRole === 'manager' && typeof getCurrentManager === 'function') {
     const m = getCurrentManager();
-    if (m) return { name: m.name, title: 'Academic Operations Manager' };
+    if (m) return { name: m.name, title: 'Academic Operations Manager', photoUrl: m.avatar || '' };
   }
   return null;
 }
 
-// Mobile Slide-out Drawer Controller (High-Performance Hardware-Accelerated)
-function toggleMobileDrawer(e) {
-  if (e && e.stopPropagation) e.stopPropagation();
-  const drawer = document.getElementById('mobile-drawer');
-  const backdrop = document.getElementById('mobile-drawer-backdrop');
-  if (!drawer || !backdrop) return;
-  const isOpen = drawer.classList.contains('drawer-open');
-  if (isOpen) {
-    closeMobileDrawer(e);
-  } else {
-    drawer.classList.add('drawer-open');
-    backdrop.classList.add('drawer-open');
-    document.body.classList.add('drawer-open-lock');
-  }
-}
+// Mobile Slide-out Drawer Controller — removed 2026-12-06 (role settings):
+// the drawer is gone. Its navigation lives in the mobile bottom pill +
+// command palette, its portal switching + sign out live in the avatar
+// menu, and its Settings button is replaced by the header gear
+// (openSettingsModal, now role-routed). The two comment lines below are
+// kept word-for-word so older check files can still find their slice
+// markers.
 
-function closeMobileDrawer(e) {
-  if (e && e.stopPropagation) e.stopPropagation();
-  const drawer = document.getElementById('mobile-drawer');
-  const backdrop = document.getElementById('mobile-drawer-backdrop');
-  if (!drawer || !backdrop) return;
-  drawer.classList.remove('drawer-open');
-  backdrop.classList.remove('drawer-open');
-  document.body.classList.remove('drawer-open-lock');
-}
-
-window.toggleMobileDrawer = toggleMobileDrawer;
-window.closeMobileDrawer = closeMobileDrawer;
-
-// Keyboard accessibility: Escape key closes all open dropdowns, popovers, and drawer
+// Keyboard accessibility: Escape key closes all open dropdowns and popovers
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    closeMobileDrawer();
+    if (typeof closeMySettingsModal === 'function') closeMySettingsModal();
     closeProfileDropdown();
     closeNotificationsDropdown();
     const monthDropdown = document.getElementById('month-year-dropdown');
@@ -12418,12 +12416,8 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Auto-close mobile drawer when viewport expands to desktop
-window.addEventListener('resize', () => {
-  if (window.innerWidth >= 769) {
-    closeMobileDrawer();
-  }
-});
+// Auto-close mobile drawer when viewport expands to desktop — no longer
+// needed: there is no drawer left to close.
 
 // Dashboard animations (Majid 2026-11-30): KPI numbers count up and the
 // Monthly Fee Collection bars grow — once per dashboard visit only, so
@@ -12516,7 +12510,6 @@ function renderApp() {
 
 function renderNavLinks() {
   const navContainer = document.getElementById('header-nav-links');
-  const drawerContainer = document.getElementById('mobile-drawer-nav-links');
   const bottomNavContainer = document.getElementById('mobile-bottom-nav');
 
   let links = [];
@@ -12572,23 +12565,7 @@ function renderNavLinks() {
     }).join('');
   }
 
-  // 2. Mobile Drawer Navigation Links
-  if (drawerContainer) {
-    drawerContainer.innerHTML = links.map(link => {
-      const isActive = AppState.activeNav === link.id;
-      const activeClasses = isActive
-        ? 'bg-[#0E4D45] text-white font-bold shadow-xs'
-        : 'text-[#141F1E] hover:bg-[#F8F6F1] font-semibold';
-      return `
-        <button type="button" onclick="setNavTab('${link.id}'); closeMobileDrawer(event)" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all cursor-pointer ${activeClasses}">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="${link.icon}"></path></svg>
-          <span class="truncate">${link.label}</span>
-        </button>
-      `;
-    }).join('');
-  }
-
-  // 3. Mobile floating pill nav (Wellness No. 4 style): up to 4 quick tabs,
+  // 2. Mobile floating pill nav (Wellness No. 4 style): up to 4 quick tabs,
   // only the active tab shows a label (teal capsule), the rest are icons
   // only; a detached teal "+" opens the command palette (quick actions).
   if (bottomNavContainer) {
@@ -23834,7 +23811,18 @@ async function loadAcademySettings() {
   }
 }
 
+// Settings are role-scoped: the admin gets the full System Settings
+// modal; every other signed-in role gets their own compact My Settings
+// modal instead. A teacher, manager or parent must never see the System
+// Settings modal — no full backup, no Admin Profile, no device list,
+// no academy, payroll or currency settings.
 function openSettingsModal() {
+  if (AppState.authRole === 'admin') { openSystemSettingsModal(); return; }
+  if (AppState.authRole === 'teacher') { openMySettingsModal('teacher'); return; }
+  if (AppState.authRole === 'manager') { openMySettingsModal('manager'); return; }
+  openMySettingsModal('student');
+}
+function openSystemSettingsModal() {
   const modal = document.getElementById('settings-modal');
   if (modal) {
     if (AppState.settings) {
@@ -23873,6 +23861,258 @@ function openSettingsModal() {
 function closeSettingsModal() {
   const modal = document.getElementById('settings-modal');
   if (modal) modal.classList.remove('active');
+}
+
+// ---- My Settings (role-scoped settings for non-admin roles) ----
+// A teacher or manager edits only their own record; a parent sees a
+// read-only identity card. Nobody here can reach the System Settings
+// modal, the full backup, the admin profile or the device list.
+let MySettingsRole = 'teacher';
+let MySettingsPendingPhoto = null; // null = unchanged, '' = removed, data URL = new photo
+
+function openMySettingsModal(role) {
+  MySettingsRole = (role === 'manager' || role === 'student') ? role : 'teacher';
+  MySettingsPendingPhoto = null;
+  const saveBtn = document.getElementById('my-settings-save-btn');
+  if (saveBtn) saveBtn.style.display = (MySettingsRole === 'student') ? 'none' : '';
+  renderMySettingsBody();
+  const modal = document.getElementById('my-settings-modal');
+  if (modal) modal.classList.add('active');
+}
+function closeMySettingsModal() {
+  const modal = document.getElementById('my-settings-modal');
+  if (modal) modal.classList.remove('active');
+}
+
+function renderMySettingsBody() {
+  const body = document.getElementById('my-settings-body');
+  if (!body) return;
+  const role = MySettingsRole;
+  const email = (AuthState.user && AuthState.user.email) || '';
+  if (role === 'student') {
+    const name = (typeof PORTAL_ROLES !== 'undefined' && PORTAL_ROLES.student) ? PORTAL_ROLES.student.shortName : 'Parent';
+    body.innerHTML = `
+      <div class="modal-section space-y-2">
+        <h4 class="modal-section-title">My Identity</h4>
+        <div class="space-y-2">
+          <div>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Name</label>
+            <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium">${name}</div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Email (login account)</label>
+            <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium">${email || 'Not signed in with an email account'}</div>
+          </div>
+        </div>
+        <p class="text-[11px] text-[#7A8684]">Your name and email are set by the academy. Contact the admin to change them.</p>
+      </div>
+      <div class="modal-section space-y-2">
+        <h4 class="modal-section-title">Change Password</h4>
+        ${email ? `
+        <p class="text-[11px] text-[#7A8684]">A reset link will be sent to your email. Use it to choose a new password.</p>
+        <button type="button" onclick="sendMySettingsPasswordReset()" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Send Password Reset Email</button>
+        <span id="my-settings-reset-note" class="text-[11px] text-[#7A8684]"></span>` : `
+        <p class="text-[11px] text-[#7A8684]">No email address is attached to this account, so a password reset email cannot be sent.</p>`}
+      </div>
+      <div class="modal-section space-y-2">
+        <h4 class="modal-section-title">Sign Out</h4>
+        <button type="button" onclick="handleSignOut()" class="px-4 py-2 text-xs font-bold rounded-full bg-white border border-[#FECACA] text-[#B91C1C] hover:bg-red-50 transition-colors cursor-pointer">Sign Out</button>
+      </div>`;
+    return;
+  }
+  const person = role === 'manager'
+    ? (typeof getCurrentManager === 'function' ? getCurrentManager() : null)
+    : (typeof getCurrentTeacher === 'function' ? getCurrentTeacher() : null);
+  if (!person) {
+    body.innerHTML = `<p class="text-xs text-[#7A8684]">No profile found for this account. Contact the admin.</p>`;
+    return;
+  }
+  body.innerHTML = `
+    <div class="modal-section space-y-2">
+      <h4 class="modal-section-title">My Profile</h4>
+      <div class="flex items-center gap-3">
+        <div id="my-settings-photo-preview" class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden"></div>
+        <div class="flex items-center gap-2">
+          <label for="my-settings-photo-file" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Choose Photo</label>
+          <button type="button" id="my-settings-photo-remove" onclick="removeMySettingsPhoto()" class="hidden px-4 py-2 text-xs font-bold rounded-full bg-white border border-[#ECEAE4] text-[#141F1E] hover:border-[#0E4D45] transition-colors cursor-pointer">Remove</button>
+          <input type="file" id="my-settings-photo-file" accept="image/*" class="hidden" onchange="handleMySettingsPhotoSelect(event)">
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+        <div>
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1">Full Name</label>
+          <input type="text" id="my-settings-name" class="w-full bg-white border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1">Phone</label>
+          <input type="tel" id="my-settings-phone" class="w-full bg-white border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-[#141F1E] mb-1">Email (login account)</label>
+        <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-full px-3 py-2 text-[#7A8684] font-medium">${email || person.email || 'Not signed in with an email account'}</div>
+        <p class="text-[11px] text-[#7A8684] mt-1">Your login email can only be changed by the admin.</p>
+      </div>
+    </div>
+    <div class="modal-section space-y-2">
+      <h4 class="modal-section-title">My Meeting Link</h4>
+      <div>
+        <label class="block text-xs font-semibold text-[#141F1E] mb-1">Class Link (Teams or Zoom)</label>
+        <input type="url" id="my-settings-meeting-link" placeholder="https://teams.microsoft.com/..." class="w-full bg-white border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+        <p class="text-[11px] text-[#7A8684] mt-1">Start Class opens this link first. Leave it blank to use the academy meeting link.</p>
+      </div>
+    </div>
+    <div class="modal-section space-y-2">
+      <h4 class="modal-section-title">Change Password</h4>
+      ${email ? `
+      <p class="text-[11px] text-[#7A8684]">A reset link will be sent to your email. Use it to choose a new password.</p>
+      <button type="button" onclick="sendMySettingsPasswordReset()" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Send Password Reset Email</button>
+      <span id="my-settings-reset-note" class="text-[11px] text-[#7A8684]"></span>` : `
+      <p class="text-[11px] text-[#7A8684]">No email address is attached to this account, so a password reset email cannot be sent.</p>`}
+    </div>
+    <div class="modal-section space-y-2">
+      <h4 class="modal-section-title">Sign Out</h4>
+      <button type="button" onclick="handleSignOut()" class="px-4 py-2 text-xs font-bold rounded-full bg-white border border-[#FECACA] text-[#B91C1C] hover:bg-red-50 transition-colors cursor-pointer">Sign Out</button>
+    </div>`;
+  const nameEl = document.getElementById('my-settings-name');
+  const phoneEl = document.getElementById('my-settings-phone');
+  const linkEl = document.getElementById('my-settings-meeting-link');
+  if (nameEl) nameEl.value = person.name || '';
+  if (phoneEl) phoneEl.value = person.phone || '';
+  if (linkEl) linkEl.value = person.meetingLink || '';
+  updateMySettingsPhotoPreview();
+}
+
+function updateMySettingsPhotoPreview() {
+  const box = document.getElementById('my-settings-photo-preview');
+  if (!box) return;
+  const role = MySettingsRole;
+  const person = role === 'manager'
+    ? (typeof getCurrentManager === 'function' ? getCurrentManager() : null)
+    : (typeof getCurrentTeacher === 'function' ? getCurrentTeacher() : null);
+  const photo = (MySettingsPendingPhoto !== null) ? MySettingsPendingPhoto : (person && person.avatar ? String(person.avatar) : '');
+  const removeBtn = document.getElementById('my-settings-photo-remove');
+  if (removeBtn) removeBtn.classList.toggle('hidden', !photo);
+  if (!photo) {
+    box.textContent = person ? teacherInitials(person.name) : '';
+    return;
+  }
+  box.innerHTML = `<img src="${photo}" alt="" class="w-full h-full rounded-full object-cover">`;
+}
+
+function removeMySettingsPhoto() {
+  MySettingsPendingPhoto = '';
+  updateMySettingsPhotoPreview();
+}
+
+function handleMySettingsPhotoSelect(event) {
+  const file = event && event.target && event.target.files && event.target.files[0];
+  if (!file) return;
+  if (!file.type || file.type.indexOf('image/') !== 0) {
+    if (typeof showToastNotification === 'function') showToastNotification('Choose an image file.', 'error');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        MySettingsPendingPhoto = canvas.toDataURL('image/jpeg', 0.82);
+        updateMySettingsPhotoPreview();
+      } catch (e) {
+        if (typeof showToastNotification === 'function') showToastNotification('Could not read that photo.', 'error');
+      }
+    };
+    img.onerror = () => {
+      if (typeof showToastNotification === 'function') showToastNotification('Could not read that photo.', 'error');
+    };
+    img.src = reader.result;
+  };
+  reader.onerror = () => {
+    if (typeof showToastNotification === 'function') showToastNotification('Could not read that photo.', 'error');
+  };
+  reader.readAsDataURL(file);
+}
+
+async function saveMySettings() {
+  const role = MySettingsRole;
+  if (role === 'student') return;
+  const person = role === 'manager'
+    ? (typeof getCurrentManager === 'function' ? getCurrentManager() : null)
+    : (typeof getCurrentTeacher === 'function' ? getCurrentTeacher() : null);
+  if (!person) {
+    if (typeof showToastNotification === 'function') showToastNotification('No profile found to save.', 'error');
+    return;
+  }
+  const name = (document.getElementById('my-settings-name') && document.getElementById('my-settings-name').value || '').trim();
+  const phone = (document.getElementById('my-settings-phone') && document.getElementById('my-settings-phone').value || '').trim();
+  const meetingLink = (document.getElementById('my-settings-meeting-link') && document.getElementById('my-settings-meeting-link').value || '').trim();
+  if (!name) {
+    if (typeof showToastNotification === 'function') showToastNotification('Enter your name.', 'error');
+    return;
+  }
+  const oldName = person.name;
+  person.name = name;
+  person.phone = phone;
+  person.meetingLink = meetingLink;
+  if (MySettingsPendingPhoto !== null) person.avatar = MySettingsPendingPhoto;
+  // Keep a generated avatar in step with a rename (a custom uploaded
+  // photo is left alone) — same rule as Edit Teacher.
+  if (name !== oldName && (!person.avatar || String(person.avatar).includes('ui-avatars.com'))) {
+    person.avatar = getAvatarUrl(name);
+  }
+  // A rename follows onto the assigned students' stored teacher name.
+  if (role === 'teacher' && name !== oldName) {
+    const assignedStudents = (AppState.students || []).filter(s => s.teacherId === person.id);
+    assignedStudents.forEach(s => {
+      s.teacherName = name;
+      s.assignedTeacher = name;
+      if (typeof dbSaveStudent === 'function') dbSaveStudent(s);
+    });
+    if (assignedStudents.length > 0 && typeof saveToStorage === 'function') saveToStorage('lms_students', AppState.students);
+  }
+  let cloudSaved = false;
+  if (role === 'manager') {
+    if (typeof saveToStorage === 'function') saveToStorage('lms_managers', AppState.managers);
+    cloudSaved = (typeof dbSaveManager === 'function') ? await dbSaveManager(person) : false;
+  } else {
+    if (typeof saveToStorage === 'function') saveToStorage('lms_teachers', AppState.teachers);
+    cloudSaved = (typeof dbSaveTeacher === 'function') ? await dbSaveTeacher(person) : false;
+  }
+  if (!cloudSaved) {
+    if (typeof showToastNotification === 'function') showToastNotification('Settings saved on this device only — cloud save failed.', 'error');
+    return;
+  }
+  closeMySettingsModal();
+  if (typeof updateRolePillUI === 'function') updateRolePillUI();
+  if (typeof showToastNotification === 'function') showToastNotification('Settings saved.');
+}
+
+async function sendMySettingsPasswordReset() {
+  const auth = (typeof getAuth === 'function') ? getAuth() : null;
+  const email = (AuthState.user && AuthState.user.email) || '';
+  const noteEl = document.getElementById('my-settings-reset-note');
+  const setNote = (msg) => { if (noteEl) noteEl.textContent = msg; };
+  if (!email) { setNote('No email address is attached to this account.'); return; }
+  if (!auth) { setNote('The sign-in system did not load — please refresh the page.'); return; }
+  try {
+    await auth.sendPasswordResetEmail(email);
+    setNote('Reset link sent to ' + email + '. Check your inbox.');
+    if (typeof showToastNotification === 'function') showToastNotification('Password reset email sent.');
+  } catch (err) {
+    const msg = (typeof mapAuthError === 'function') ? mapAuthError(err) : 'Could not send the reset email. Please try again.';
+    setNote(msg);
+    if (typeof showToastNotification === 'function') showToastNotification(msg, 'error');
+  }
 }
 
 // Live currency summary inside the Academy Settings modal (same values as

@@ -5311,7 +5311,10 @@ function railMinutesForDuration(d) {
 // Range runs hour-to-hour around the day's classes, at least 4 hours wide.
 function getScheduleRailRange(entries) {
   const starts = entries.map((e) => e.start);
-  const ends = entries.map((e) => e.end);
+  // The range must cover every block's full VISUAL span (min 180 min),
+  // not just its real duration — otherwise the last block has no room
+  // for its visual width and is forced past the rail's right edge.
+  const ends = entries.map((e) => Math.max(e.end, e.start + 180));
   let rangeStart = Math.floor(Math.min.apply(null, starts) / 60) * 60;
   let rangeEnd = Math.ceil(Math.max.apply(null, ends) / 60) * 60;
   rangeEnd = Math.min(rangeEnd, 24 * 60);
@@ -5353,7 +5356,7 @@ function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
   const range = getScheduleRailRange(entries);
   const span = range.rangeEnd - range.rangeStart;
   const lanes = assignScheduleRailLanes(entries);
-  const laneH = 92;
+  const laneH = 80;
   const pct = (m) => ((m - range.rangeStart) / span) * 100;
   const labels = [];
   for (let t = range.rangeStart; t <= range.rangeEnd; t += range.step) labels.push(t);
@@ -5370,7 +5373,6 @@ function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
     const c = e.cls, s = c.student, slot = c.slot;
     const display = getStudentDisplay(s, 'teacher');
     const avatar = s.avatar || getAvatarUrl(display.displayName);
-    const pktLabel = String(slot.pktTime || '').replace(/\s*PKT\s*$/i, '');
     const status = getTimelineClassStatus(s, selDay.iso, e.start, nowMinutes, isToday);
     const session = getClassSessionFor(s.id, selDay.iso, e.start);
     const liveSession = session && session.status === 'live' ? session : null;
@@ -5394,16 +5396,17 @@ function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
       : null;
     const left = pct(e.start);
     let width = pct(e.visualEnd) - left;
-    if (left + width > 100) width = Math.max(8, 100 - left);
+    // A block at the right edge must shrink to fit, never stick out:
+    // keep the 8% readability floor only when the rail has room for it.
+    if (left + width > 100) width = Math.max(0, Math.min(Math.max(width, 8), 100 - left));
     const top = e.lane * laneH;
     return `
-      <div ${action ? `onclick="${action.on}" role="button" title="${action.title}"` : ''} class="absolute rounded-xl bg-white border border-[#ECEAE4] p-2.5 overflow-hidden ${action ? 'cursor-pointer hover:border-[#0E4D45] hover:shadow-sm' : ''} transition-all" style="left:${left.toFixed(2)}%; width:${width.toFixed(2)}%; top:${top}px; height:84px;">
+      <div ${action ? `onclick="${action.on}" role="button" title="${action.title}"` : ''} class="absolute rounded-xl bg-white border border-[#ECEAE4] p-2.5 overflow-hidden ${action ? 'cursor-pointer hover:border-[#0E4D45] hover:shadow-sm' : ''} transition-all" style="left:${left.toFixed(2)}%; width:${width.toFixed(2)}%; top:${top}px; height:72px;">
         <div class="flex items-center gap-1.5">
           <img src="${avatar}" alt="" class="w-6 h-6 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';" />
-          <div class="flex-1 min-w-0 text-[11px] font-bold text-[#141F1E] truncate">${display.displayName} • ${pktLabel}</div>
+          <div class="flex-1 min-w-0 text-[11px] font-bold text-[#141F1E] truncate">${display.displayName}</div>
           <span class="w-2 h-2 rounded-full shrink-0 ${dot}"></span>
         </div>
-        <div class="text-[10px] text-[#7A8684] truncate mt-1">${s.course || 'Quran Class'} • ${slot.duration || '45m'} • ${slot.day ? slot.day + ' ' : ''}${format24hTo12h(slot.time)} student time</div>
         <div class="flex items-center justify-between gap-1 mt-1.5">
           <span class="text-[10px] font-bold ${statusColor}">${displayStatus}${session && session.status === 'completed' ? ' • ' + session.minutesTaught + ' min' : ''}${subLabel}</span>
           ${action ? `<span class="w-5 h-5 rounded-full bg-[#0E4D45] text-white inline-flex items-center justify-center shrink-0">${action.icon}</span>` : '<span></span>'}

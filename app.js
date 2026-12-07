@@ -219,7 +219,13 @@ async function createTeacherLogin(email) {
 window.createTeacherLogin = createTeacherLogin;
 
 // Edit Teacher modal: does this email already have a login account?
-// fetchSignInMethodsForEmail returns ['password'] when an account exists.
+// fetchSignInMethodsForEmail returns ['password'] when an account exists —
+// but only when Firebase email-enumeration protection is off. With it on
+// (the default), the call returns [] even for an existing account, so an
+// empty result means "not found", not "does not exist". The section
+// therefore says "not found" instead of claiming no account exists, and
+// the create attempt is the authority: createLoginForEditTeacher sets the
+// existing state directly when the create fails with "already exists".
 async function checkTeacherLoginStatus(email) {
   const statusEl = document.getElementById('edit-teacher-login-status');
   const btnEl = document.getElementById('edit-teacher-login-btn');
@@ -242,7 +248,7 @@ async function checkTeacherLoginStatus(email) {
       statusEl.textContent = 'A login account exists — the teacher can set their password via Forgot password.';
       if (btnEl) btnEl.classList.add('hidden');
     } else {
-      statusEl.textContent = 'No login account exists for this email yet.';
+      statusEl.textContent = 'No login account found for this email yet.';
       if (btnEl) btnEl.classList.remove('hidden');
     }
   } catch (e) {
@@ -255,17 +261,27 @@ window.checkTeacherLoginStatus = checkTeacherLoginStatus;
 async function createLoginForEditTeacher() {
   const email = document.getElementById('edit-teacher-email')?.value?.trim();
   const btnEl = document.getElementById('edit-teacher-login-btn');
+  const statusEl = document.getElementById('edit-teacher-login-status');
   if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Creating...'; }
   const result = await createTeacherLogin(email);
   if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
   if (result.status === 'created') {
     showToastNotification(`✓ Login account created — verification email sent to ${email}.`);
+    // The account now exists for certain — say so directly instead of
+    // re-running the check, which cannot see accounts under Firebase's
+    // email-enumeration protection (see checkTeacherLoginStatus).
+    if (statusEl) statusEl.textContent = 'A login account exists — the teacher can set their password via Forgot password.';
+    if (btnEl) btnEl.classList.add('hidden');
   } else if (result.status === 'exists') {
     showToastNotification('A login already exists for this email.');
+    // The create attempt proved the account exists — show that, instead of
+    // re-running the check and showing the wrong warning again.
+    if (statusEl) statusEl.textContent = 'A login account exists — the teacher can set their password via Forgot password.';
+    if (btnEl) btnEl.classList.add('hidden');
   } else {
     showToastNotification(`Login account could not be created: ${result.message}`, 'error');
+    await checkTeacherLoginStatus(email);
   }
-  await checkTeacherLoginStatus(email);
 }
 window.createLoginForEditTeacher = createLoginForEditTeacher;
 
@@ -288,7 +304,10 @@ async function createManagerLogin(email) {
 window.createManagerLogin = createManagerLogin;
 
 // Edit Manager modal: does this email already have a login account?
-// fetchSignInMethodsForEmail returns ['password'] when an account exists.
+// Same caveat as checkTeacherLoginStatus: with Firebase email-enumeration
+// protection on, fetchSignInMethodsForEmail returns [] even for an
+// existing account, so an empty result means "not found", not "does not
+// exist". The create attempt is the authority for the status.
 async function checkManagerLoginStatus(email) {
   const statusEl = document.getElementById('edit-manager-login-status');
   const btnEl = document.getElementById('edit-manager-login-btn');
@@ -311,7 +330,7 @@ async function checkManagerLoginStatus(email) {
       statusEl.textContent = 'A login account exists — the manager can set their password via Forgot password.';
       if (btnEl) btnEl.classList.add('hidden');
     } else {
-      statusEl.textContent = 'No login account exists for this email yet.';
+      statusEl.textContent = 'No login account found for this email yet.';
       if (btnEl) btnEl.classList.remove('hidden');
     }
   } catch (e) {
@@ -324,17 +343,26 @@ window.checkManagerLoginStatus = checkManagerLoginStatus;
 async function createLoginForEditManager() {
   const email = document.getElementById('edit-manager-email')?.value?.trim();
   const btnEl = document.getElementById('edit-manager-login-btn');
+  const statusEl = document.getElementById('edit-manager-login-status');
   if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Creating...'; }
   const result = await createManagerLogin(email);
   if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
   if (result.status === 'created') {
     showToastNotification(`✓ Login account created — verification email sent to ${email}.`);
+    // The account now exists for certain — say so directly instead of
+    // re-running the check (see checkManagerLoginStatus).
+    if (statusEl) statusEl.textContent = 'A login account exists — the manager can set their password via Forgot password.';
+    if (btnEl) btnEl.classList.add('hidden');
   } else if (result.status === 'exists') {
     showToastNotification('A login already exists for this email.');
+    // The create attempt proved the account exists — show that, instead of
+    // re-running the check and showing the wrong warning again.
+    if (statusEl) statusEl.textContent = 'A login account exists — the manager can set their password via Forgot password.';
+    if (btnEl) btnEl.classList.add('hidden');
   } else {
     showToastNotification(`Login account could not be created: ${result.message}`, 'error');
+    await checkManagerLoginStatus(email);
   }
-  await checkManagerLoginStatus(email);
 }
 window.createLoginForEditManager = createLoginForEditManager;
 
@@ -10544,10 +10572,12 @@ async function handleSaveNewTeacher() {
 // ==========================================
 // EDIT TEACHER
 // Mirrors the Edit Student flow (edit-student modal): the modal is
-// pre-filled with the teacher's current values, Teacher ID is shown but
-// never editable (it links students to this teacher), and saving updates
+// pre-filled with the teacher's current values, and saving updates
 // AppState, localStorage AND Firestore — with the success toast shown
-// only when Firestore confirms the write (see b9b20fe).
+// only when Firestore confirms the write (see b9b20fe). The Teacher ID
+// is editable: a changed ID is renamed safely (renameTeacherId below) —
+// the teacher document moves to the new ID and every student, class and
+// record that links to the teacher is re-pointed in one Firestore batch.
 // ==========================================
 
 // One-time data repair: Qari Abdul Basit and Qari Saad Ahmed were saved
@@ -10649,6 +10679,7 @@ window.closeEditTeacherModal = closeEditTeacherModal;
 
 async function handleSaveEditTeacher() {
   const originalId = document.getElementById('edit-teacher-original-id')?.value;
+  const newTeacherId = document.getElementById('edit-teacher-id')?.value?.trim() || '';
   const teacher = (AppState.teachers || []).find(t => t.id === originalId);
   if (!teacher) return;
 
@@ -10660,8 +10691,10 @@ async function handleSaveEditTeacher() {
 
   clearAllFormErrors('edit-teacher-modal');
 
-  // Same validation as Add Teacher, minus Teacher ID (not editable).
+  // Same validation as Add Teacher, plus the Teacher ID rule: a new ID
+  // must be unique among teachers and managers (validateTeacherIdValue).
   const validationRules = [
+    { id: 'edit-teacher-id', required: true, label: 'Teacher ID', customValidator: (val) => validateTeacherIdValue(val, originalId) },
     { id: 'edit-teacher-name', required: true, minLength: 2, label: 'Teacher Full Name' },
     { id: 'edit-teacher-father-name', required: true, label: 'Father Name' },
     { id: 'edit-teacher-cnic', required: true, label: 'CNIC (National ID)', customValidator: (val) => validateCnicValue(val) },
@@ -10675,25 +10708,42 @@ async function handleSaveEditTeacher() {
   }
 
   const oldName = teacher.name;
-
-  teacher.name = name;
-  teacher.fatherName = fatherName;
-  teacher.cnic = cnic;
-  teacher.email = email;
-  teacher.meetingLink = document.getElementById('edit-teacher-meeting-link')?.value?.trim() || '';
-  teacher.phone = phone;
-  teacher.whatsapp = phone;
-  teacher.isHafiz = Boolean(document.getElementById('edit-teacher-is-hafiz')?.checked);
+  const nameChanged = name !== oldName;
+  // Gather the edited values first — the teacher record itself is only
+  // changed once the save (or the rename) is confirmed to go ahead, so
+  // cancelling a rename leaves the record untouched.
+  const edits = {
+    name,
+    fatherName,
+    cnic,
+    email,
+    meetingLink: document.getElementById('edit-teacher-meeting-link')?.value?.trim() || '',
+    phone,
+    whatsapp: phone,
+    isHafiz: Boolean(document.getElementById('edit-teacher-is-hafiz')?.checked),
+    avatar: teacher.avatar,
+  };
   // Keep avatar initials in step with the name (only for generated
   // avatars — a custom uploaded photo is left alone).
-  if (name !== oldName && (!teacher.avatar || String(teacher.avatar).includes('ui-avatars.com'))) {
-    teacher.avatar = getAvatarUrl(name);
+  if (nameChanged && (!teacher.avatar || String(teacher.avatar).includes('ui-avatars.com'))) {
+    edits.avatar = getAvatarUrl(name);
   }
   // Photo: a fresh crop replaces the photo; Remove clears it back to a
   // generated avatar; no change leaves the existing photo alone.
   if (EditTeacherPendingPhoto !== null) {
-    teacher.avatar = EditTeacherPendingPhoto || getAvatarUrl(name);
+    edits.avatar = EditTeacherPendingPhoto || getAvatarUrl(name);
   }
+
+  // A changed Teacher ID is a rename, not a plain save: the teacher
+  // document moves to the new ID and every linked record is re-pointed
+  // in one Firestore batch (performTeacherIdRename confirms first).
+  // The plain save below runs only when the ID is unchanged.
+  if (newTeacherId !== originalId) {
+    await performTeacherIdRename(teacher, originalId, newTeacherId, edits, nameChanged);
+    return;
+  }
+
+  Object.assign(teacher, edits);
 
   // Student assignments stay intact (teacherId never changes), but the
   // display name stored on each assigned student must follow a rename.
@@ -10729,6 +10779,267 @@ async function handleSaveEditTeacher() {
   }
 }
 window.handleSaveEditTeacher = handleSaveEditTeacher;
+
+// ==========================================
+// TEACHER ID RENAME (Majid 2026-12-07)
+// The Teacher ID is editable in Edit Teacher. The ID is the Firestore
+// document ID and the key every student, class and record links by, so a
+// changed ID is renamed safely: the teacher document is created under the
+// new ID, every reference is re-pointed in the same Firestore batch, and
+// the old document is deleted. The batch is atomic — if it fails, nothing
+// is written and the local state is left untouched.
+// ==========================================
+
+// Teacher ID rules (mirrors Add Teacher, plus managers): required, no
+// spaces, and unique among teachers and managers. The teacher being
+// edited is excluded, so keeping the current ID always passes. Returns
+// an error message, or null when the ID is acceptable.
+function validateTeacherIdValue(val, excludeId) {
+  const id = String(val || '').trim();
+  if (!id) return 'Teacher ID is required.';
+  if (/\s/.test(id)) return 'Teacher ID cannot contain spaces.';
+  const lower = id.toLowerCase();
+  const selfLower = String(excludeId || '').trim().toLowerCase();
+  if (lower === selfLower) return null;
+  if ((AppState.teachers || []).some(t => t && String(t.id).trim().toLowerCase() === lower)) {
+    return `Teacher ID "${id}" already exists! Please choose a unique ID.`;
+  }
+  if ((AppState.managers || []).some(m => m && String(m.id).trim().toLowerCase() === lower)) {
+    return `Teacher ID "${id}" is already used by a manager! Please choose a unique ID.`;
+  }
+  return null;
+}
+
+// Every record that points at a teacher by ID. Core writes are the ones
+// the app follows to work: the teacher document itself, the students
+// assigned to the teacher, today's live classes, and the active workflow
+// records (leave, substitutes, schedule moves, time-change and advance
+// requests). History writes are the past class sessions and attendance
+// logs in the loaded 90-day window — nothing in the app reads their
+// teacherId back (sessions and logs are always looked up by student and
+// date), but they are re-pointed too when they fit in the batch.
+// Returns { coreWrites, historyWrites, counts }.
+function buildTeacherRenamePlan(oldId, newId, teacher, edits, nameChanged) {
+  const old = String(oldId);
+  const coreWrites = [];
+  const historyWrites = [];
+  const counts = { students: 0, liveClasses: 0, classSessions: 0, attendanceLogs: 0, leaveRequests: 0, substitutions: 0, scheduleOverrides: 0, timeChangeRequests: 0, advanceRequests: 0 };
+  // The teacher document itself moves to the new ID. payrollMonths and
+  // everything else on the record travel with it.
+  coreWrites.push({ collection: 'teachers', docId: String(newId), data: { ...teacher, ...edits, id: newId } });
+  (AppState.students || []).forEach(s => {
+    if (!s || String(s.teacherId) !== old) return;
+    const data = { ...s, teacherId: newId };
+    if (nameChanged) { data.teacherName = edits.name; data.assignedTeacher = edits.name; }
+    coreWrites.push({ collection: 'students', docId: String(s.id), data });
+    counts.students++;
+  });
+  (AppState.liveClasses || []).forEach(c => {
+    if (!c || String(c.teacherId) !== old) return;
+    coreWrites.push({ collection: 'live_classes', docId: String(c.id), data: { ...c, teacherId: newId } });
+    counts.liveClasses++;
+  });
+  (AppState.leaveRequests || []).forEach(r => {
+    if (!r) return;
+    const patch = {};
+    if (String(r.teacherId) === old) patch.teacherId = newId;
+    if (String(r.preferredSubstituteId) === old) patch.preferredSubstituteId = newId;
+    if (Object.keys(patch).length) {
+      coreWrites.push({ collection: 'leave_requests', docId: String(r.id), data: { ...r, ...patch } });
+      counts.leaveRequests++;
+    }
+  });
+  (AppState.substitutions || []).forEach(sub => {
+    if (!sub) return;
+    const patch = {};
+    if (String(sub.teacherId) === old) patch.teacherId = newId;
+    if (String(sub.substituteTeacherId) === old) patch.substituteTeacherId = newId;
+    if (Object.keys(patch).length) {
+      coreWrites.push({ collection: 'substitutions', docId: String(sub.id), data: { ...sub, ...patch } });
+      counts.substitutions++;
+    }
+  });
+  (AppState.scheduleOverrides || []).forEach(o => {
+    if (!o || String(o.teacherId) !== old) return;
+    coreWrites.push({ collection: 'schedule_overrides', docId: String(o.id), data: { ...o, teacherId: newId } });
+    counts.scheduleOverrides++;
+  });
+  (AppState.timeChangeRequests || []).forEach(r => {
+    if (!r || String(r.teacherId) !== old) return;
+    coreWrites.push({ collection: 'time_change_requests', docId: String(r.id), data: { ...r, teacherId: newId } });
+    counts.timeChangeRequests++;
+  });
+  (AppState.advanceRequests || []).forEach(r => {
+    if (!r || r.personKind !== 'teacher' || String(r.personId) !== old) return;
+    coreWrites.push({ collection: 'advance_requests', docId: String(r.id), data: { ...r, personId: newId } });
+    counts.advanceRequests++;
+  });
+  (AppState.classSessions || []).forEach(sn => {
+    if (!sn || String(sn.teacherId) !== old) return;
+    historyWrites.push({ collection: 'class_sessions', docId: String(sn.id), data: { ...sn, teacherId: newId } });
+    counts.classSessions++;
+  });
+  (AppState.attendanceLogs || []).forEach(l => {
+    if (!l || String(l.teacherId) !== old) return;
+    historyWrites.push({ collection: 'attendance_logs', docId: String(l.id), data: { ...l, teacherId: newId } });
+    counts.attendanceLogs++;
+  });
+  return { coreWrites, historyWrites, counts };
+}
+
+// Firestore batches hold at most 500 writes. The rename stays atomic by
+// keeping the core writes in one batch; the history writes join that same
+// batch when they fit, otherwise they are skipped (they are past records
+// nothing reads by teacher ID) and the rename still completes.
+const TEACHER_RENAME_BATCH_LIMIT = 450;
+
+async function performTeacherIdRename(teacher, oldId, newId, edits, nameChanged) {
+  // The rename needs Firestore: the old document is deleted and a new one
+  // created, and every linked record is re-pointed in the same batch. A
+  // local-only rename would be undone by the next cloud snapshot, so
+  // without a connection the rename is refused outright.
+  if (!db) {
+    showToastNotification('Teacher ID cannot be changed while Firestore is not connected. Please try again when you are online.', 'error');
+    return;
+  }
+  const plan = buildTeacherRenamePlan(oldId, newId, teacher, edits, nameChanged);
+  if (plan.coreWrites.length + 1 > TEACHER_RENAME_BATCH_LIMIT) {
+    showToastNotification('This teacher has too many linked records to rename safely in one step.', 'error');
+    return;
+  }
+  const includeHistory = plan.coreWrites.length + plan.historyWrites.length + 1 <= TEACHER_RENAME_BATCH_LIMIT;
+  // Confirm in the app's own modal: old ID, new ID, and how many students
+  // will be re-linked. Nothing is written until Confirm is tapped.
+  const n = plan.counts.students;
+  const message = `Change the Teacher ID from ${oldId} to ${newId}? ${n} student${n === 1 ? '' : 's'} and their linked classes, schedule, leave requests and payroll records will be moved to the new ID. This cannot be undone.`;
+  openTeacherIdRenameConfirm({
+    message,
+    onConfirm: async () => { await executeTeacherIdRename(teacher, oldId, newId, plan, edits, nameChanged, includeHistory); }
+  });
+}
+
+async function executeTeacherIdRename(teacher, oldId, newId, plan, edits, nameChanged, includeHistory) {
+  const writes = includeHistory ? plan.coreWrites.concat(plan.historyWrites) : plan.coreWrites;
+  try {
+    const batch = db.batch();
+    writes.forEach(w => {
+      batch.set(db.collection(w.collection).doc(String(w.docId)), w.data, { merge: true });
+    });
+    batch.delete(db.collection('teachers').doc(String(oldId)));
+    await batch.commit();
+  } catch (e) {
+    firestoreSyncError = (e && e.message) || 'The Teacher ID could not be changed.';
+    showToastNotification(`Teacher ID could not be changed: ${firestoreSyncError}`, 'error');
+    return;
+  }
+  // The cloud confirmed the rename — only now is the local state changed.
+  Object.assign(teacher, edits);
+  applyTeacherRenameLocally(teacher, oldId, newId, nameChanged, includeHistory);
+  const n = plan.counts.students;
+  const historyNote = includeHistory ? '' : ' Older session records still show the old ID.';
+  addSystemNotification({
+    title: 'Teacher ID Changed',
+    desc: `Teacher ID changed from ${oldId} to ${newId} — ${n} student${n === 1 ? '' : 's'} re-linked.${historyNote}`,
+    type: 'teacher'
+  });
+  closeEditTeacherModal();
+  renderApp();
+  showToastNotification(`✓ Teacher ID changed from ${oldId} to ${newId} — ${n} student${n === 1 ? '' : 's'} re-linked.${historyNote}`);
+}
+
+function applyTeacherRenameLocally(teacher, oldId, newId, nameChanged, includeHistory) {
+  const old = String(oldId);
+  // The teacher object keeps its place in the list — only its ID changes,
+  // so any other reference to the same object (e.g. the signed-in teacher)
+  // sees the new ID too.
+  teacher.id = newId;
+  (AppState.students || []).forEach(s => {
+    if (!s || String(s.teacherId) !== old) return;
+    s.teacherId = newId;
+    if (nameChanged) { s.teacherName = teacher.name; s.assignedTeacher = teacher.name; }
+  });
+  (AppState.liveClasses || []).forEach(c => { if (c && String(c.teacherId) === old) c.teacherId = newId; });
+  if (includeHistory) {
+    (AppState.classSessions || []).forEach(sn => { if (sn && String(sn.teacherId) === old) sn.teacherId = newId; });
+    (AppState.attendanceLogs || []).forEach(l => { if (l && String(l.teacherId) === old) l.teacherId = newId; });
+  }
+  (AppState.leaveRequests || []).forEach(r => {
+    if (!r) return;
+    if (String(r.teacherId) === old) r.teacherId = newId;
+    if (String(r.preferredSubstituteId) === old) r.preferredSubstituteId = newId;
+  });
+  (AppState.substitutions || []).forEach(sub => {
+    if (!sub) return;
+    if (String(sub.teacherId) === old) sub.teacherId = newId;
+    if (String(sub.substituteTeacherId) === old) sub.substituteTeacherId = newId;
+  });
+  (AppState.scheduleOverrides || []).forEach(o => { if (o && String(o.teacherId) === old) o.teacherId = newId; });
+  (AppState.timeChangeRequests || []).forEach(r => { if (r && String(r.teacherId) === old) r.teacherId = newId; });
+  (AppState.advanceRequests || []).forEach(r => { if (r && r.personKind === 'teacher' && String(r.personId) === old) r.personId = newId; });
+  // An admin previewing this teacher's portal keeps previewing the same
+  // teacher under the new ID.
+  if (AppState.previewTeacherId && String(AppState.previewTeacherId) === old) {
+    AppState.previewTeacherId = newId;
+    if (typeof savePreviewSession === 'function') savePreviewSession();
+  }
+  saveCache('lms_teachers', AppState.teachers);
+  saveCache('lms_students', AppState.students);
+  saveCache('lms_live_classes', AppState.liveClasses);
+  saveCache('lms_class_sessions', AppState.classSessions);
+  saveCache('lms_attendance_logs', AppState.attendanceLogs);
+  saveCache('lms_leave_requests', AppState.leaveRequests);
+  saveCache('lms_substitutions', AppState.substitutions);
+  saveCache('lms_schedule_overrides', AppState.scheduleOverrides);
+  saveCache('lms_time_change_requests', AppState.timeChangeRequests);
+  saveCache('lms_advance_requests', AppState.advanceRequests);
+}
+
+let pendingTeacherIdRenameCallback = null;
+
+function openTeacherIdRenameConfirm({ message, onConfirm }) {
+  // Tests (and any non-native-confirm override) use the native prompt,
+  // exactly like the delete confirmation modal.
+  if (window.__useNativeConfirm || (typeof window.confirm === 'function' && window.confirm.toString().indexOf('[native code]') === -1)) {
+    if (window.confirm(message)) {
+      if (typeof onConfirm === 'function') onConfirm();
+    }
+    return;
+  }
+  const modal = document.getElementById('teacher-id-rename-modal');
+  if (modal) {
+    const msgEl = document.getElementById('teacher-id-rename-message');
+    const confirmBtn = document.getElementById('teacher-id-rename-confirm-btn');
+    if (msgEl) msgEl.textContent = message || 'Are you sure you want to change this Teacher ID?';
+    pendingTeacherIdRenameCallback = onConfirm;
+    if (confirmBtn) {
+      confirmBtn.onclick = async function (e) {
+        if (e) {
+          e.stopPropagation();
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+        }
+        const cb = pendingTeacherIdRenameCallback;
+        pendingTeacherIdRenameCallback = null;
+        closeTeacherIdRenameConfirm();
+        if (typeof cb === 'function') {
+          try { await cb(); } catch (err) { console.error('[Teacher ID Rename Error]', err); }
+        }
+      };
+    }
+    modal.classList.add('active');
+  } else {
+    if (window.confirm(message)) {
+      if (typeof onConfirm === 'function') onConfirm();
+    }
+  }
+}
+
+function closeTeacherIdRenameConfirm() {
+  pendingTeacherIdRenameCallback = null;
+  const modal = document.getElementById('teacher-id-rename-modal');
+  if (modal) modal.classList.remove('active');
+}
+window.openTeacherIdRenameConfirm = openTeacherIdRenameConfirm;
+window.closeTeacherIdRenameConfirm = closeTeacherIdRenameConfirm;
 
 // ==========================================
 // ADD MANAGER (Majid 2026-12-01)

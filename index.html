@@ -40,7 +40,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261207-form-fixes">
+  <link rel="stylesheet" href="styles.css?v=20261207-id-rename">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -2381,8 +2381,9 @@
 
   <!-- ==========================================================================
        MODAL 7B: EDIT TEACHER MODAL
-       Same layout as the Add Teacher modal. Teacher ID is shown but never
-       editable — changing it would break student assignments.
+       Same layout as the Add Teacher modal. The Teacher ID is editable:
+       changing it safely re-points every student, class and record that
+       links to the teacher (see renameTeacherId in app.js).
        ========================================================================== -->
   <div id="edit-teacher-modal" class="modal-backdrop">
     <div class="modal-content max-w-xl w-full overflow-hidden transition-all">
@@ -2446,14 +2447,13 @@
         <!-- 2-Column Grid Fields -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
-          <!-- Teacher ID (not editable — it links students to this teacher) -->
+          <!-- Teacher ID (editable — saving a new ID safely re-points the teacher's students and records) -->
           <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Teacher ID</label>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Teacher ID *</label>
             <input
               type="text"
               id="edit-teacher-id"
-              disabled
-              class="w-full bg-white border border-[#E8E6DF] rounded-full h-10 px-3 text-xs text-[#7A8684] font-mono font-bold outline-none cursor-not-allowed"
+              class="w-full bg-white border border-[#E8E6DF] rounded-full h-10 px-3 text-xs text-[#141F1E] font-mono font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -3252,6 +3252,34 @@
   </div>
 
   <!-- ==========================================================================
+       MODAL 9D: CHANGE TEACHER ID CONFIRMATION
+       Shown when the admin saves a new Teacher ID in Edit Teacher. A rename
+       re-points every student, class and record linked to the teacher, so it
+       is confirmed explicitly before anything is written.
+       ========================================================================== -->
+  <div id="teacher-id-rename-modal" class="modal-backdrop">
+    <div class="modal-content max-w-md w-full overflow-hidden">
+      <div class="p-6">
+        <div class="w-12 h-12 rounded-2xl bg-[#E8EFEA] text-[#0E4D45] flex items-center justify-center mb-4">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+        </div>
+        <h3 id="teacher-id-rename-title" class="text-base font-bold text-[#141F1E]">Change Teacher ID</h3>
+        <p id="teacher-id-rename-message" class="text-xs text-[#7A8684] mt-2 leading-relaxed">
+          Are you sure you want to change this Teacher ID?
+        </p>
+        <div class="mt-6 flex items-center justify-end gap-2.5">
+          <button type="button" id="teacher-id-rename-cancel-btn" onclick="closeTeacherIdRenameConfirm()" class="px-4 py-2.5 text-xs font-semibold rounded-full bg-white border border-[#ECEAE4] text-[#7A8684] hover:text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer">
+            Cancel
+          </button>
+          <button type="button" id="teacher-id-rename-confirm-btn" class="px-5 py-2.5 text-xs font-semibold rounded-full bg-[#0E4D45] hover:bg-[#14534B] text-white transition-colors shadow-2xs cursor-pointer">
+            Change Teacher ID
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
        MODAL 9C: FULL SYSTEM ACTIVITY LOG & AUDIT TRAIL
        ========================================================================== -->
   <div id="full-activity-log-modal" class="modal-backdrop">
@@ -3724,7 +3752,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261207-form-fixes"></script>
+  <script src="app.js?v=20261207-id-rename"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

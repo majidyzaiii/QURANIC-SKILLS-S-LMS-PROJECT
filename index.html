@@ -40,7 +40,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261208-ledger-mobile">
+  <link rel="stylesheet" href="styles.css?v=20261208-sheet-compact">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -1304,7 +1304,7 @@
        ========================================================================== -->
   <div id="student-detail-modal" class="modal-backdrop">
     <div class="modal-content">
-      <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
+      <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white shrink-0">
         <div>
           <div class="flex items-center gap-2.5">
             
@@ -1319,12 +1319,14 @@
         <!-- Injected dynamically by openStudentDetailModal(studentId) -->
       </div>
 
-      <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex flex-wrap items-center justify-between gap-2">
+      <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between shrink-0">
         <span id="student-detail-balance" class="text-[11px] text-[#7A8684]"></span>
-        <div class="flex flex-wrap items-center gap-2">
-          <button onclick="closeStudentDetailModal()" class="modal-btn-ghost">Close</button>
-          <button onclick="editStudentFromDetail()" class="modal-btn-secondary">Edit Student</button>
-          <button onclick="receiveFeeFromDetail()" class="modal-btn-primary">Receive Fee</button>
+        <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+          <div class="order-2 flex gap-2 sm:order-1">
+            <button onclick="closeStudentDetailModal()" class="modal-btn-ghost flex-1 sm:flex-none">Close</button>
+            <button onclick="editStudentFromDetail()" class="modal-btn-secondary flex-1 sm:flex-none">Edit Student</button>
+          </div>
+          <button onclick="receiveFeeFromDetail()" class="modal-btn-primary order-1 w-full sm:order-2 sm:w-auto">Receive Fee</button>
         </div>
       </div>
     </div>
@@ -3204,17 +3206,17 @@
   <div id="fee-filter-bottom-sheet" class="mobile-bottom-sheet-backdrop" onclick="handleFeeFilterBackdropClick(event)">
     <div class="mobile-bottom-sheet-content" onclick="event.stopPropagation()">
       <!-- Handle Bar -->
-      <div class="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4"></div>
+      <div class="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-3"></div>
 
       <!-- Header: plain title, no icon tile, no close button -->
-      <div class="pb-3 mb-4 border-b border-[#ECEAE4]">
+      <div class="pb-2 mb-3 border-b border-[#ECEAE4]">
         <h3 class="text-base font-bold text-[#141F1E]">Filters</h3>
       </div>
 
-      <div class="space-y-4 text-xs">
+      <div class="space-y-3 text-xs">
         <!-- 1. Fee Status Filter Pills -->
         <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-2">Payment Status</label>
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Payment Status</label>
           <div class="flex flex-wrap gap-2" id="bottom-sheet-status-filters">
             <!-- Dynamically populated -->
           </div>
@@ -3222,7 +3224,7 @@
 
         <!-- 2. Family Group Toggle -->
         <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-2">Family Group</label>
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Family Group</label>
           <div class="flex items-center justify-between h-9">
             <span class="text-[11px] text-gray-500">Group sibling accounts together</span>
           <button 
@@ -3239,7 +3241,7 @@
 
         <!-- 3. Currency Filter -->
         <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-2">Currency</label>
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Currency</label>
           <div class="flex flex-wrap gap-2" id="bottom-sheet-currency-filters">
             <!-- Dynamically populated -->
           </div>
@@ -3247,8 +3249,8 @@
 
         <!-- 4. Month Stepper / Selector -->
         <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-2">Active Ledger Month</label>
-          <div class="flex items-center justify-between p-2.5 rounded-lg border border-[#ECEAE4] bg-white shadow-2xs">
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Active Ledger Month</label>
+          <div class="flex items-center justify-between p-1.5 rounded-lg border border-[#ECEAE4] bg-white shadow-2xs">
             <button type="button" onclick="stepAcademicMonth(-1); updateFeeFilterBottomSheetUI();" class="w-8 h-8 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] flex items-center justify-center font-bold text-gray-600 hover:text-[#0E4D45] cursor-pointer">‹</button>
             <span id="bottom-sheet-month-label" class="text-xs font-bold text-[#141F1E]"></span>
             <button type="button" onclick="stepAcademicMonth(1); updateFeeFilterBottomSheetUI();" class="w-8 h-8 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] flex items-center justify-center font-bold text-gray-600 hover:text-[#0E4D45] cursor-pointer">›</button>
@@ -3266,7 +3268,7 @@
       </div>
 
       <!-- Footer: Clear all text + one solid teal button -->
-      <div class="flex items-center justify-between gap-3 pt-4 mt-4 border-t border-[#ECEAE4]">
+      <div class="flex items-center justify-between gap-3 pt-3 mt-3 border-t border-[#ECEAE4]">
         <button type="button" onclick="resetFeeFilters(); updateFeeFilterBottomSheetUI();" class="text-xs font-bold text-[#141F1E] cursor-pointer">Clear all</button>
         <button type="button" onclick="closeFeeFilterBottomSheet()" class="h-10 px-5 rounded-lg bg-[#0E4D45] text-white text-xs font-bold cursor-pointer">Apply Filters</button>
       </div>
@@ -3281,35 +3283,35 @@
   <div id="directory-filter-bottom-sheet" class="mobile-bottom-sheet-backdrop" onclick="handleDirectoryFilterBackdropClick(event)">
     <div class="mobile-bottom-sheet-content" onclick="event.stopPropagation()">
       <!-- Handle Bar -->
-      <div class="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4"></div>
+      <div class="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-3"></div>
 
       <!-- Header -->
-      <div class="flex items-center justify-between pb-3 mb-4 border-b border-[#ECEAE4]">
+      <div class="flex items-center justify-between pb-2 mb-3 border-b border-[#ECEAE4]">
         <h3 class="text-base font-bold text-[#141F1E]">Filters</h3>
         <button type="button" onclick="clearDirectorySheetFilters()" class="text-xs font-bold text-[#0E4D45] cursor-pointer">Clear all</button>
       </div>
 
-      <div class="space-y-4 text-xs">
+      <div class="space-y-3 text-xs">
         <!-- 1. Course Filter -->
         <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-2" for="directory-sheet-course-filter">Course</label>
-          <select id="directory-sheet-course-filter" onchange="setDirectorySheetCourseFilter(this.value)" class="w-full h-10 px-3 rounded-lg border border-[#E8E6DF] bg-white text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer">
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5" for="directory-sheet-course-filter">Course</label>
+          <select id="directory-sheet-course-filter" onchange="setDirectorySheetCourseFilter(this.value)" class="w-full h-9 px-3 rounded-lg border border-[#E8E6DF] bg-white text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer">
             <option value="all">All Courses</option>
           </select>
         </div>
 
         <!-- 2. Faculty Filter -->
         <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-2" for="directory-sheet-teacher-filter">Faculty</label>
-          <select id="directory-sheet-teacher-filter" onchange="setDirectorySheetTeacherFilter(this.value)" class="w-full h-10 px-3 rounded-lg border border-[#E8E6DF] bg-white text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer">
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5" for="directory-sheet-teacher-filter">Faculty</label>
+          <select id="directory-sheet-teacher-filter" onchange="setDirectorySheetTeacherFilter(this.value)" class="w-full h-9 px-3 rounded-lg border border-[#E8E6DF] bg-white text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer">
             <option value="all">All Faculty</option>
           </select>
         </div>
 
         <!-- 3. Fee Status Filter -->
         <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-2" for="directory-sheet-fee-filter">Fee Status</label>
-          <select id="directory-sheet-fee-filter" onchange="setDirectorySheetFeeFilter(this.value)" class="w-full h-10 px-3 rounded-lg border border-[#E8E6DF] bg-white text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer">
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5" for="directory-sheet-fee-filter">Fee Status</label>
+          <select id="directory-sheet-fee-filter" onchange="setDirectorySheetFeeFilter(this.value)" class="w-full h-9 px-3 rounded-lg border border-[#E8E6DF] bg-white text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer">
             <option value="all">All Fee Statuses</option>
             <option value="paid">Paid</option>
             <option value="partial">Partial</option>
@@ -3320,7 +3322,7 @@
       </div>
 
       <!-- Footer -->
-      <div class="flex items-center justify-between gap-3 pt-4 mt-4 border-t border-[#ECEAE4]">
+      <div class="flex items-center justify-between gap-3 pt-3 mt-3 border-t border-[#ECEAE4]">
         <button type="button" onclick="clearDirectorySheetFilters()" class="text-xs font-bold text-[#141F1E] cursor-pointer">Clear all</button>
         <button type="button" onclick="closeDirectoryFilterSheet()" id="directory-sheet-apply-btn" class="h-10 px-5 rounded-lg bg-[#0E4D45] text-white text-xs font-bold cursor-pointer">Show 0 results</button>
       </div>
@@ -3376,7 +3378,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261208-ledger-mobile"></script>
+  <script src="app.js?v=20261208-sheet-compact"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

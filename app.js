@@ -15779,7 +15779,7 @@ function updateFeeFilterBottomSheetUI() {
         <button 
           type="button" 
           onclick="setFeeFilter('${s.id}'); updateFeeFilterBottomSheetUI();" 
-          class="py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer border text-center whitespace-nowrap ${active ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
+          class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border text-center whitespace-nowrap ${active ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
         >
           ${s.label}
         </button>
@@ -15808,7 +15808,7 @@ function updateFeeFilterBottomSheetUI() {
         <button 
           type="button" 
           onclick="setCurrencyFilter('${c.id}'); updateFeeFilterBottomSheetUI();" 
-          class="py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer border text-center whitespace-nowrap ${active ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
+          class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border text-center whitespace-nowrap ${active ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
         >
           ${c.label}
         </button>
@@ -22518,7 +22518,7 @@ function openStudentDetailModal(studentId, event) {
     <div class="grid grid-cols-2 gap-2">
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Student ID</span><p class="modal-detail-value">${student.id}</p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Enrolled</span><p class="modal-detail-value">${enrolled}</p></div>
-      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Teacher</span><p class="modal-detail-value teacher-value">${detailTeacherPhoto}<span class="teacher-value-name">${detailTeacherName}</span></p></div>
+      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5 min-w-0"><span class="modal-detail-label">Teacher</span><p class="modal-detail-value teacher-value">${detailTeacherPhoto}<span class="teacher-value-name">${detailTeacherName}</span></p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Monthly Fee</span><p class="modal-detail-value">${studentFeePKRHtml(student)} /mo</p></div>
     </div>
     <div class="flex gap-1 border-b border-[#ECEAE4]">
@@ -22569,7 +22569,7 @@ function receiveFeeFromDetail() {
 
 // Information tab: label-above-value, only fields the LMS actually holds.
 function renderStudentDetailInfoTab(student) {
-  const row = (label, value) => value ? `<div><span class="modal-detail-label">${label}</span><p class="modal-detail-value">${value}</p></div>` : '';
+  const row = (label, value) => value ? `<div class="min-w-0"><span class="modal-detail-label">${label}</span><p class="modal-detail-value">${value}</p></div>` : '';
   const fee = (student.currency || '$') + formatFeeAmount(student.monthlyFee || 0) + ' / month';
   const enrolled = (() => { try { return formatFullDate(student.enrollmentDate); } catch (e) { return student.enrollmentDate || ''; } })();
   return `<div class="grid grid-cols-2 gap-x-3 gap-y-4">
@@ -22582,7 +22582,7 @@ function renderStudentDetailInfoTab(student) {
     ${row('Monthly Fee', fee)}
     ${row('Enrolled', enrolled)}
     ${row('Family', student.familyId || student.familyTag)}
-    <div class="col-span-2">${row('Address', student.address)}</div>
+    <div class="col-span-2 min-w-0">${row('Address', student.address)}</div>
   </div>`;
 }
 

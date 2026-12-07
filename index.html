@@ -40,7 +40,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261208-popup-design">
+  <link rel="stylesheet" href="styles.css?v=20261208-photo-cleanup">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -690,9 +690,7 @@
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2">
                 <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] transition-colors" id="add-student-photo-label">Click or drag image to upload official photo</span>
-                <span class="text-[11px] font-semibold text-[#7A8684]" id="add-student-photo-badge">Upload Photo</span>
               </div>
-              <p class="text-[11px] text-[#7A8684] mt-0.5">Supports PNG, JPG, or WebP. Facial portrait for student identity verification.</p>
             </div>
             <input type="file" id="add-student-photo-file" accept="image/*" class="hidden" onchange="handleStudentPhotoSelected(event)">
             <input type="hidden" id="add-student-avatar" value="">
@@ -2217,9 +2215,7 @@
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2">
                 <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] transition-colors" id="add-teacher-photo-label">Click or drag image to upload teacher photo</span>
-                <span class="text-[11px] font-semibold text-[#7A8684]" id="add-teacher-photo-badge">Upload Photo</span>
               </div>
-              <p class="text-[11px] text-[#7A8684] mt-0.5">Supports PNG, JPG, or WebP. Professional photo for faculty directory & credentials.</p>
             </div>
             <input type="file" id="add-teacher-photo-file" accept="image/*" class="hidden" onchange="handleTeacherPhotoSelected(event)">
             <input type="hidden" id="add-teacher-avatar" value="">
@@ -2392,9 +2388,7 @@
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2">
                 <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] transition-colors" id="edit-teacher-photo-label">Click or drag image to upload teacher photo</span>
-                <span class="text-[11px] font-semibold text-[#7A8684]" id="edit-teacher-photo-badge">Upload Photo</span>
               </div>
-              <p class="text-[11px] text-[#7A8684] mt-0.5">Supports PNG, JPG, or WebP. Professional photo for faculty directory & credentials.</p>
             </div>
             <input type="file" id="edit-teacher-photo-file" accept="image/*" class="hidden" onchange="handleEditTeacherPhotoSelected(event)">
             <input type="hidden" id="edit-teacher-avatar" value="">
@@ -3680,7 +3674,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261208-popup-design"></script>
+  <script src="app.js?v=20261208-photo-cleanup"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

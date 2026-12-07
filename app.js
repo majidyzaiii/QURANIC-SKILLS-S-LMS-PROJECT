@@ -10035,7 +10035,6 @@ function openAddStudentModal() {
   const photoInput = document.getElementById('add-student-avatar');
   const photoFile = document.getElementById('add-student-photo-file');
   const photoLabel = document.getElementById('add-student-photo-label');
-  const photoBadge = document.getElementById('add-student-photo-badge');
 
   if (photoFile) photoFile.value = '';
   if (photoInput) photoInput.value = '';
@@ -10045,10 +10044,6 @@ function openAddStudentModal() {
   }
   if (photoPlaceholder) photoPlaceholder.classList.remove('hidden');
   if (photoLabel) photoLabel.textContent = 'Click or drag image to upload official photo';
-  if (photoBadge) {
-    photoBadge.textContent = 'Upload Photo';
-    photoBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-[#7A8684] border border-[#ECEAE4]';
-  }
 
   clearAllFormErrors('add-student-modal');
   initFormDraftAutoSave('add-student-modal', 'new_student', [
@@ -10102,8 +10097,6 @@ function updateStudentPhotoUI(dataUrl) {
   const preview = document.getElementById('add-student-photo-preview');
   const input = document.getElementById('add-student-avatar');
   const label = document.getElementById('add-student-photo-label');
-  const badge = document.getElementById('add-student-photo-badge');
-
   if (placeholder) placeholder.classList.add('hidden');
   if (preview) {
     preview.src = dataUrl;
@@ -10111,10 +10104,6 @@ function updateStudentPhotoUI(dataUrl) {
   }
   if (input) input.value = dataUrl;
   if (label) label.textContent = 'Photo attached successfully (click to change)';
-  if (badge) {
-    badge.textContent = 'Attached ✓';
-    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E8EFEE] text-[#0E4D45] border border-[#0E4D45]/20';
-  }
 }
 
 function updateTeacherPhotoUI(dataUrl) {
@@ -10122,8 +10111,6 @@ function updateTeacherPhotoUI(dataUrl) {
   const preview = document.getElementById('add-teacher-photo-preview');
   const input = document.getElementById('add-teacher-avatar');
   const label = document.getElementById('add-teacher-photo-label');
-  const badge = document.getElementById('add-teacher-photo-badge');
-
   if (placeholder) placeholder.classList.add('hidden');
   if (preview) {
     preview.src = dataUrl;
@@ -10131,10 +10118,6 @@ function updateTeacherPhotoUI(dataUrl) {
   }
   if (input) input.value = dataUrl;
   if (label) label.textContent = 'Photo attached successfully (click to change)';
-  if (badge) {
-    badge.textContent = 'Attached ✓';
-    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E8EFEE] text-[#0E4D45] border border-[#0E4D45]/20';
-  }
 }
 
 function updateEditTeacherPhotoUI(dataUrl) {
@@ -10142,7 +10125,6 @@ function updateEditTeacherPhotoUI(dataUrl) {
   const preview = document.getElementById('edit-teacher-photo-preview');
   const input = document.getElementById('edit-teacher-avatar');
   const label = document.getElementById('edit-teacher-photo-label');
-  const badge = document.getElementById('edit-teacher-photo-badge');
   const removeBtn = document.getElementById('edit-teacher-photo-remove');
   EditTeacherPendingPhoto = dataUrl;
   if (placeholder) placeholder.classList.add('hidden');
@@ -10152,10 +10134,6 @@ function updateEditTeacherPhotoUI(dataUrl) {
   }
   if (input) input.value = dataUrl;
   if (label) label.textContent = 'Photo attached successfully (click to change)';
-  if (badge) {
-    badge.textContent = 'Attached ✓';
-    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E8EFEE] text-[#0E4D45] border border-[#0E4D45]/20';
-  }
   if (removeBtn) removeBtn.classList.remove('hidden');
 }
 
@@ -10164,7 +10142,6 @@ function resetEditTeacherPhotoUI(teacher) {
   const preview = document.getElementById('edit-teacher-photo-preview');
   const input = document.getElementById('edit-teacher-avatar');
   const label = document.getElementById('edit-teacher-photo-label');
-  const badge = document.getElementById('edit-teacher-photo-badge');
   const removeBtn = document.getElementById('edit-teacher-photo-remove');
   const photo = teacher && teacher.avatar;
   const isCustom = photo && !String(photo).includes('ui-avatars.com');
@@ -10179,12 +10156,6 @@ function resetEditTeacherPhotoUI(teacher) {
   }
   if (input) input.value = isCustom ? photo : '';
   if (label) label.textContent = isCustom ? 'Photo attached (click to change)' : 'Click or drag image to upload teacher photo';
-  if (badge) {
-    badge.textContent = isCustom ? 'Attached ✓' : 'Upload Photo';
-    badge.className = isCustom
-      ? 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E8EFEE] text-[#0E4D45] border border-[#0E4D45]/20'
-      : 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-[#7A8684] border border-[#ECEAE4]';
-  }
   if (removeBtn) removeBtn.classList.toggle('hidden', !isCustom);
 }
 
@@ -10446,7 +10417,6 @@ function openAddTeacherModal() {
   const photoInput = document.getElementById('add-teacher-avatar');
   const photoFile = document.getElementById('add-teacher-photo-file');
   const photoLabel = document.getElementById('add-teacher-photo-label');
-  const photoBadge = document.getElementById('add-teacher-photo-badge');
 
   if (photoFile) photoFile.value = '';
   if (photoInput) photoInput.value = '';
@@ -10456,10 +10426,6 @@ function openAddTeacherModal() {
   }
   if (photoPlaceholder) photoPlaceholder.classList.remove('hidden');
   if (photoLabel) photoLabel.textContent = 'Click or drag image to upload teacher photo';
-  if (photoBadge) {
-    photoBadge.textContent = 'Upload Photo';
-    photoBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-[#7A8684] border border-[#ECEAE4]';
-  }
 
   clearAllFormErrors('add-teacher-modal');
   initFormDraftAutoSave('add-teacher-modal', 'new_teacher', [

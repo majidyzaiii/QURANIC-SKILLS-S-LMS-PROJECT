@@ -40,7 +40,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261208-photo-cleanup">
+  <link rel="stylesheet" href="styles.css?v=20261208-photo-unify">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -679,6 +679,8 @@
               <div id="add-student-photo-placeholder" class="w-14 h-14 rounded-full border-2 border-dashed border-[#E8E6DF] bg-white flex items-center justify-center text-[#7A8684] group-hover:border-[#0E4D45] group-hover:text-[#0E4D45] transition-colors shadow-2xs">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z"/></svg>
               </div>
+              <!-- First letter of the name when no photo is set -->
+              <div id="add-student-photo-initial" class="w-14 h-14 rounded-full bg-[#0E4D45] text-white hidden flex items-center justify-center font-bold text-lg shrink-0"></div>
               <!-- Uploaded preview: hidden by default until user uploads a photo -->
               <img 
                 id="add-student-photo-preview" 
@@ -689,7 +691,7 @@
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] transition-colors" id="add-student-photo-label">Click or drag image to upload official photo</span>
+                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] transition-colors" id="add-student-photo-label">Click or drag image to upload a photo</span>
               </div>
             </div>
             <input type="file" id="add-student-photo-file" accept="image/*" class="hidden" onchange="handleStudentPhotoSelected(event)">
@@ -720,6 +722,7 @@
             <input 
               type="text" 
               id="add-student-full-name" 
+              oninput="refreshAddPhotoInitial('student')" 
               placeholder="" 
               class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
@@ -1117,7 +1120,7 @@
 
       <!-- Cropper Viewport / Canvas Container -->
       <div class="p-5 bg-[#F8F6F1] flex flex-col items-center select-none">
-        <div class="relative w-[300px] h-[300px] rounded-xl overflow-hidden bg-[#0A1211] shadow-inner flex items-center justify-center border border-[#CBD5E1]">
+        <div class="relative w-[300px] h-[300px] rounded-xl overflow-hidden bg-[#0A1211] shadow-inner flex items-center justify-center border border-[#E8E6DF]">
           <canvas id="cropper-canvas" width="300" height="300" class="cursor-grab active:cursor-grabbing w-full h-full block"></canvas>
         </div>
 
@@ -1140,7 +1143,7 @@
               step="0.02" 
               value="1" 
               oninput="cropperSetZoom(parseFloat(this.value))"
-              class="flex-1 accent-[#0E4D45] cursor-pointer h-1.5 bg-[#E2E8F0] rounded-lg"
+              class="flex-1 accent-[#0E4D45] cursor-pointer h-1.5 bg-[#E8E6DF] rounded-lg"
             >
             <button type="button" onclick="cropperStepZoom(0.1)" class="w-7 h-7 rounded-full bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#ECEAE4] flex items-center justify-center text-xs font-bold cursor-pointer transition-colors">+</button>
             <button type="button" onclick="cropperRotate()" title="Rotate 90° clockwise" class="w-7 h-7 rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#ECEAE4] flex items-center justify-center text-xs font-bold cursor-pointer transition-colors">
@@ -1352,7 +1355,7 @@
       <!-- Scrollable Modal Body -->
       <div class="px-6 py-5 max-h-[calc(88vh-140px)] overflow-y-auto text-xs">
         <input type="hidden" id="edit-schedule-original-id" />
-        <input type="hidden" id="edit-schedule-avatar" value="" />
+        <input type="hidden" id="edit-student-avatar" value="" />
         <!-- Hidden diff badge to preserve any script references without visual noise -->
         <span id="edit-schedule-tz-diff" class="hidden"></span>
 
@@ -1360,17 +1363,16 @@
           <h4 class="modal-section-title">Profile Photo &amp; ID</h4>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-3">
-            <div class="relative shrink-0">
-              <img 
-                id="edit-student-avatar-preview" 
-                src="https://images.unsplash.com/photo-1544717305-2782549b5136?w=100&h=100&fit=crop&crop=faces" 
-                alt="Profile Preview" 
-                class="w-12 h-12 rounded-full object-cover border-2 border-[#0E4D45] shadow-2xs bg-white"
-                onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=Student&background=0E4D45&color=fff';"
-              />
+            <div class="relative shrink-0" onclick="document.getElementById('edit-student-photo-file').click()">
+              <div id="edit-student-photo-placeholder" class="w-14 h-14 rounded-full border-2 border-dashed border-[#E8E6DF] bg-white flex items-center justify-center text-[#7A8684] cursor-pointer">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z"/></svg>
+              </div>
+              <div id="edit-student-photo-initial" class="w-14 h-14 rounded-full bg-[#0E4D45] text-white hidden flex items-center justify-center font-bold text-lg shrink-0 cursor-pointer"></div>
+              <img id="edit-student-photo-preview" src="" alt="Student Photo Preview" class="w-14 h-14 rounded-full object-cover ring-2 ring-[#0E4D45]/30 bg-white shadow-xs hidden cursor-pointer" />
             </div>
             <div>
-              <button type="button" onclick="openAvatarPickerModal('edit')" class="modal-link">Change photo</button>
+              <button type="button" onclick="document.getElementById('edit-student-photo-file').click()" class="modal-link">Change photo</button>
+              <p id="edit-student-photo-label" class="text-[11px] text-[#7A8684] mt-0.5">Click or drag image to upload a photo</p>
             </div>
           </div>
           <div class="flex items-center gap-2">
@@ -1378,6 +1380,8 @@
             <span id="edit-schedule-family-badge" class="text-[11px] font-mono text-[#7A8684]">FAM-108</span>
           </div>
         </div>
+          <button type="button" id="edit-student-photo-remove" onclick="removeEditStudentPhoto()" class="hidden mt-2 text-[11px] font-semibold text-[#B91C1C] hover:underline">Remove photo</button>
+          <input type="file" id="edit-student-photo-file" accept="image/*" class="hidden" onchange="handleEditStudentPhotoSelected(event)">
         </div>
 
         <div class="modal-section">
@@ -1824,346 +1828,6 @@
   <!-- ==========================================================================
        MODAL: SNAPCHAT-STYLE CARTOON AVATAR STUDIO & DEVICE IMAGE CROPPER
        ========================================================================== -->
-  <div id="avatar-picker-modal" class="modal-backdrop" style="z-index: 120;">
-    <div class="modal-content w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-      
-      <!-- Modal Header -->
-      <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
-        <div class="flex items-center gap-2.5">
-          
-          <div>
-            <h3 class="text-base font-bold text-[#141F1E]">Avatar Studio &amp; Profile Photo</h3>
-            <p class="text-[11px] text-[#7A8684]">Snapchat-style cartoon avatar creator, device image cropper, &amp; presets</p>
-          </div>
-        </div>
-        <button onclick="closeAvatarPickerModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
-      </div>
-
-      <!-- Navigation Tabs (Studio, Crop & Upload, Presets, Initials) -->
-      <div class="px-6 pt-3 border-b border-[#ECEAE4] bg-white">
-        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap" id="avatar-picker-tab-buttons">
-          <button 
-            type="button"
-            onclick="switchAvatarPickerTab('studio')" 
-            id="avatar-tab-btn-studio" 
-            class="px-3.5 py-2 rounded-t-xl text-xs font-semibold border-b-2 border-[#0E4D45] text-[#0E4D45] bg-[#F8F6F1] flex items-center gap-1.5 transition-all cursor-pointer"
-          >
-            <svg class="w-3.5 h-3.5 text-[#0E4D45]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-            <span>Cartoon Studio</span>
-          </button>
-          <button 
-            type="button"
-            onclick="switchAvatarPickerTab('device')" 
-            id="avatar-tab-btn-device" 
-            class="px-3.5 py-2 rounded-t-xl text-xs font-semibold border-b-2 border-transparent text-[#7A8684] hover:text-[#141F1E] flex items-center gap-1.5 transition-all cursor-pointer"
-          >
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
-            <span>Upload &amp; Crop</span>
-          </button>
-          <button 
-            type="button"
-            onclick="switchAvatarPickerTab('presets')" 
-            id="avatar-tab-btn-presets" 
-            class="px-3.5 py-2 rounded-t-xl text-xs font-semibold border-b-2 border-transparent text-[#7A8684] hover:text-[#141F1E] flex items-center gap-1.5 transition-all cursor-pointer"
-          >
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
-            <span>Presets</span>
-          </button>
-          <button 
-            type="button"
-            onclick="switchAvatarPickerTab('initials')" 
-            id="avatar-tab-btn-initials" 
-            class="px-3.5 py-2 rounded-t-xl text-xs font-semibold border-b-2 border-transparent text-[#7A8684] hover:text-[#141F1E] flex items-center gap-1.5 transition-all cursor-pointer"
-          >
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
-            <span>Initials</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Tab Content Area -->
-      <div class="p-5 text-xs max-h-[62vh] overflow-y-auto">
-        
-        <!-- TAB 1: SNAPCHAT-STYLE CARTOON AVATAR STUDIO -->
-        <div id="avatar-tab-pane-studio" class="space-y-4">
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-5">
-            
-            <!-- Left Column: Live SVG Character Preview -->
-            <div class="md:col-span-5 flex flex-col items-center justify-center text-center gap-3">
-              <div class="relative group">
-                <div id="cartoon-avatar-svg-container" class="w-36 h-36 rounded-full overflow-hidden border-4 border-[#0E4D45] shadow-lg bg-white flex items-center justify-center transition-transform duration-200">
-                  <!-- Injected dynamically by app.js -->
-                </div>
-                <span class="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-[#0E4D45] text-white border-2 border-white flex items-center justify-center text-[10px] font-bold shadow-xs">✓</span>
-              </div>
-
-              <div>
-                <span id="cartoon-character-title" class="font-bold text-xs text-[#141F1E] block">Student Vector Avatar</span>
-                <p class="text-[10px] text-[#7A8684]">Snapchat-style vector portrait</p>
-              </div>
-
-              <div class="w-full flex flex-col gap-1.5">
-                <button 
-                  type="button" 
-                  onclick="randomizeCartoonAvatar()"
-                  class="modal-btn-primary w-full flex items-center gap-1.5"
-                >
-                  <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
-                  <span>Randomize Avatar</span>
-                </button>
-                <button 
-                  type="button" 
-                  onclick="resetCartoonAvatar()"
-                  class="text-[11px] text-[#7A8684] hover:text-[#141F1E] font-medium py-1 transition-colors cursor-pointer"
-                >
-                  ↺ Reset Defaults
-                </button>
-              </div>
-            </div>
-
-            <!-- Right Column: Interactive Studio Controls -->
-            <div class="md:col-span-7 space-y-3.5 pr-1 max-h-[48vh] overflow-y-auto">
-              
-              <!-- 1. Quick Personas / Presets -->
-              <div>
-                <label class="block font-semibold text-[11px] text-[#141F1E] mb-1.5">1. Quick Persona:</label>
-                <div class="flex items-center gap-1.5 flex-wrap" id="cartoon-persona-chips">
-                  <button type="button" onclick="setCartoonPersona('boy_kufi')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#E8E6DF] bg-white hover:border-[#0E4D45] cursor-pointer">Kufi Cap</button>
-                  <button type="button" onclick="setCartoonPersona('girl_hijab')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#E8E6DF] bg-white hover:border-[#0E4D45] cursor-pointer">Hijab</button>
-                  <button type="button" onclick="setCartoonPersona('scholar_glasses')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#E8E6DF] bg-white hover:border-[#0E4D45] cursor-pointer">Scholar</button>
-                  <button type="button" onclick="setCartoonPersona('casual_girl')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#E8E6DF] bg-white hover:border-[#0E4D45] cursor-pointer">Student</button>
-                  <button type="button" onclick="setCartoonPersona('keffiyeh_boy')" class="px-2.5 py-1 rounded-md text-[11px] font-medium border border-[#E8E6DF] bg-white hover:border-[#0E4D45] cursor-pointer">Keffiyeh</button>
-                </div>
-              </div>
-
-              <!-- 2. Skin Tone Palette -->
-              <div>
-                <label class="block font-semibold text-[11px] text-[#141F1E] mb-1.5">2. Skin Tone:</label>
-                <div class="flex items-center gap-2" id="cartoon-skintone-picker">
-                  <!-- Populated by app.js -->
-                </div>
-              </div>
-
-              <!-- 3. Headwear & Hair Style -->
-              <div>
-                <label class="block font-semibold text-[11px] text-[#141F1E] mb-1.5">3. Headwear / Hair Style:</label>
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5" id="cartoon-headwear-chips">
-                  <!-- Populated by app.js -->
-                </div>
-              </div>
-
-              <!-- 4. Hair & Headwear Color -->
-              <div>
-                <label class="block font-semibold text-[11px] text-[#141F1E] mb-1.5">4. Hair / Hijab Color:</label>
-                <div class="flex items-center gap-2 flex-wrap" id="cartoon-color-picker">
-                  <!-- Populated by app.js -->
-                </div>
-              </div>
-
-              <!-- 5. Facial Expression -->
-              <div>
-                <label class="block font-semibold text-[11px] text-[#141F1E] mb-1.5">5. Face Expression:</label>
-                <div class="flex items-center gap-1.5 flex-wrap" id="cartoon-expression-chips">
-                  <!-- Populated by app.js -->
-                </div>
-              </div>
-
-              <!-- 6. Eyewear & Glasses -->
-              <div>
-                <label class="block font-semibold text-[11px] text-[#141F1E] mb-1.5">6. Glasses / Eyewear:</label>
-                <div class="flex items-center gap-1.5 flex-wrap" id="cartoon-glasses-chips">
-                  <!-- Populated by app.js -->
-                </div>
-              </div>
-
-              <!-- 7. Outfit / Attire -->
-              <div>
-                <label class="block font-semibold text-[11px] text-[#141F1E] mb-1.5">7. Outfit / Attire:</label>
-                <div class="flex items-center gap-1.5 flex-wrap" id="cartoon-outfit-chips">
-                  <!-- Populated by app.js -->
-                </div>
-              </div>
-
-              <!-- 8. Background Color -->
-              <div>
-                <label class="block font-semibold text-[11px] text-[#141F1E] mb-1.5">8. Background Tone:</label>
-                <div class="flex items-center gap-2 flex-wrap" id="cartoon-bg-picker">
-                  <!-- Populated by app.js -->
-                </div>
-              </div>
-
-            </div>
-          </div>
-        </div>
-
-        <!-- TAB 2: DEVICE UPLOAD & INTERACTIVE IMAGE CROPPER -->
-        <div id="avatar-tab-pane-device" class="hidden space-y-4">
-          
-          <!-- Drop Zone (when no image selected) -->
-          <div 
-            onclick="document.getElementById('avatar-device-file-input').click()"
-            ondragover="handleAvatarDragOver(event)"
-            ondragleave="handleAvatarDragLeave(event)"
-            ondrop="handleAvatarDrop(event)"
-            id="avatar-drop-zone"
-            class="border-2 border-dashed border-[#E8E6DF] hover:border-[#0E4D45] bg-[#F8F6F1] hover:bg-[#E8EFEE]/60 rounded-2xl p-6 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 group"
-          >
-            <div class="w-14 h-14 rounded-xl bg-white shadow-xs border border-[#ECEAE4] flex items-center justify-center text-[#0E4D45] group-hover:scale-105 transition-transform">
-              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
-            </div>
-            <p class="font-bold text-sm text-[#141F1E] mt-1">Upload Photo from Computer / Mobile</p>
-            <p class="text-[11px] text-[#7A8684]">Click to browse files or drag &amp; drop (JPG, PNG, WEBP)</p>
-            <span class="mt-2 px-3 py-1 rounded-lg bg-[#0E4D45] text-white font-semibold text-[11px] shadow-2xs">
-              Choose File
-            </span>
-            <input type="file" id="avatar-device-file-input" accept="image/*" class="hidden" onchange="handleDeviceAvatarFile(event)">
-          </div>
-
-          <!-- Interactive Circular Canvas Cropper Workbench (shown when image is loaded) -->
-          <div id="avatar-cropper-workbench" class="hidden space-y-3">
-            <div class="flex items-center justify-between pb-2 border-b border-[#ECEAE4]">
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-[#141F1E]" id="cropper-filename">photo.jpg</span>
-                <span class="text-[10px] text-[#0E4D45] bg-[#E8EFEE] px-2 py-0.5 rounded-md font-semibold">Image Loaded</span>
-              </div>
-              <button 
-                type="button" 
-                onclick="document.getElementById('avatar-device-file-input').click()"
-                class="text-[11px] text-[#0E4D45] hover:underline font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <svg class="w-3.5 h-3.5 text-[#0E4D45]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
-                <span>Choose Different Photo</span>
-              </button>
-            </div>
-
-            <!-- Canvas Viewport -->
-            <div class="relative w-[280px] h-[280px] mx-auto rounded-2xl overflow-hidden bg-[#091F1C] border border-[#ECEAE4] shadow-inner select-none flex items-center justify-center">
-              <canvas 
-                id="avatar-crop-canvas" 
-                width="280" 
-                height="280" 
-                class="cursor-grab active:cursor-grabbing block w-full h-full"
-                title="Click and drag to pan image inside circle"
-              ></canvas>
-              <div class="absolute bottom-2 left-2 right-2 pointer-events-none text-center">
-                <span class="text-[10px] font-medium text-white/90 bg-black/60 px-2.5 py-0.5 rounded-md backdrop-blur-xs">
-                  Drag to pan • Slider to zoom
-                </span>
-              </div>
-            </div>
-
-            <!-- Cropper Controls (Zoom, Rotate, Reset) -->
-            <div class="flex items-center justify-between gap-3 flex-wrap">
-              <div class="flex items-center gap-2">
-                <span class="text-[11px] font-bold text-[#141F1E]">Zoom:</span>
-                <button type="button" onclick="adjustCropZoom(-0.2)" class="w-6 h-6 rounded-full bg-white border border-[#E8E6DF] text-xs font-bold hover:bg-[#ECEAE4] cursor-pointer">-</button>
-                <input 
-                  type="range" 
-                  id="crop-zoom-slider" 
-                  min="50" 
-                  max="350" 
-                  value="100" 
-                  class="w-28 accent-[#0E4D45] cursor-pointer"
-                  oninput="handleCropZoomSlider(this.value)"
-                />
-                <button type="button" onclick="adjustCropZoom(0.2)" class="w-6 h-6 rounded-full bg-white border border-[#E8E6DF] text-xs font-bold hover:bg-[#ECEAE4] cursor-pointer">+</button>
-                <span id="crop-zoom-label" class="text-[10px] font-mono font-bold text-[#7A8684] w-9 tabular-nums">100%</span>
-              </div>
-
-              <div class="flex items-center gap-2">
-                <button 
-                  type="button" 
-                  onclick="rotateCropImage(90)" 
-                  class="px-2.5 py-1 rounded-full bg-white border border-[#E8E6DF] hover:border-[#0E4D45] text-[11px] font-semibold text-[#141F1E] flex items-center gap-1 cursor-pointer"
-                >
-                  <span>⟳</span>
-                  <span>Rotate 90°</span>
-                </button>
-                <button 
-                  type="button" 
-                  onclick="resetCropTransform()" 
-                  class="px-2 py-1 rounded-full bg-white border border-[#E8E6DF] text-[11px] font-semibold text-[#7A8684] hover:text-[#141F1E] cursor-pointer"
-                >
-                  ↺ Reset
-                </button>
-              </div>
-            </div>
-
-            <!-- Execute Crop Action Button -->
-            <button 
-              type="button" 
-              onclick="executeCropAndApply()" 
-              class="modal-btn-primary w-full flex items-center gap-2"
-            >
-              <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
-              <span>Crop &amp; Apply Photo</span>
-            </button>
-            <div id="crop-success-banner" class="hidden text-center text-xs text-[#0E4D45] bg-[#E8EFEE] py-1.5 px-3 rounded-xl font-bold border border-[#E8E6DF]">
-              ✓ Photo cropped and ready! Click "Apply Photo / Avatar" below to save.
-            </div>
-          </div>
-        </div>
-
-        <!-- TAB 3: PRESETS GRID -->
-        <div id="avatar-tab-pane-presets" class="hidden space-y-3">
-          <p class="text-xs text-[#7A8684]">Select a pre-made student or kid avatar illustration:</p>
-          <div class="grid grid-cols-3 sm:grid-cols-4 gap-3" id="preset-avatars-grid">
-            <!-- Populated dynamically by app.js -->
-          </div>
-        </div>
-
-        <!-- TAB 4: AUTO INITIALS -->
-        <div id="avatar-tab-pane-initials" class="hidden space-y-4">
-          <div class="flex items-center gap-4">
-            <div id="initials-preview-badge" class="w-16 h-16 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-xl shadow-md border-2 border-white shrink-0">
-              TM
-            </div>
-            <div>
-              <span class="text-xs font-bold text-[#141F1E] block">Auto-Generated Name Badge</span>
-              <p class="text-[11px] text-[#7A8684] mt-0.5">Generates a clean circular monogram badge using the student's initials.</p>
-              <div class="flex items-center gap-1.5 mt-2">
-                <span class="text-[11px] font-semibold text-[#141F1E]">Initials:</span>
-                <input 
-                  type="text" 
-                  id="initials-custom-text" 
-                  maxlength="3" 
-                  class="w-14 px-2 py-0.5 text-center font-bold text-xs uppercase bg-white border border-[#E8E6DF] rounded-lg focus:outline-none focus:border-[#0E4D45]"
-                  oninput="handleCustomInitialsInput(this.value)"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label class="block font-semibold text-xs text-[#141F1E] mb-2">Choose Badge Color Tone:</label>
-            <div class="flex items-center gap-2.5 flex-wrap" id="initials-color-picker">
-              <!-- Rendered by app.js -->
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- Modal Footer -->
-      <div class="px-6 py-3 border-t border-[#E8E6DF] bg-[#F9F8F5] flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <span class="text-[11px] text-[#7A8684] font-medium">Selected:</span>
-          <img id="avatar-modal-current-selection-thumb" src="" alt="Selected Preview" class="w-9 h-9 rounded-full object-cover border-2 border-[#0E4D45] bg-white shadow-2xs" />
-        </div>
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="closeAvatarPickerModal()" class="modal-btn-ghost">
-            Cancel
-          </button>
-          <button type="button" onclick="applySelectedAvatar()" class="modal-btn-primary flex items-center gap-1.5">
-            <span>✓</span>
-            <span>Apply Photo / Avatar</span>
-          </button>
-        </div>
-      </div>
-
-    </div>
-  </div>
-
   <!-- ==========================================================================
        MODAL 7: ADD NEW TEACHER MODAL (ADMIN ONLY)
        ========================================================================== -->
@@ -2204,6 +1868,8 @@
               <div id="add-teacher-photo-placeholder" class="w-14 h-14 rounded-full border-2 border-dashed border-[#E8E6DF] bg-white flex items-center justify-center text-[#7A8684] group-hover:border-[#0E4D45] group-hover:text-[#0E4D45] transition-colors shadow-2xs">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z"/></svg>
               </div>
+              <!-- First letter of the name when no photo is set -->
+              <div id="add-teacher-photo-initial" class="w-14 h-14 rounded-full bg-[#0E4D45] text-white hidden flex items-center justify-center font-bold text-lg shrink-0"></div>
               <!-- Uploaded preview: hidden by default until user uploads a photo -->
               <img 
                 id="add-teacher-photo-preview" 
@@ -2214,7 +1880,7 @@
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] transition-colors" id="add-teacher-photo-label">Click or drag image to upload teacher photo</span>
+                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] transition-colors" id="add-teacher-photo-label">Click or drag image to upload a photo</span>
               </div>
             </div>
             <input type="file" id="add-teacher-photo-file" accept="image/*" class="hidden" onchange="handleTeacherPhotoSelected(event)">
@@ -2242,6 +1908,7 @@
             <input 
               type="text" 
               id="add-teacher-name" 
+              oninput="refreshAddPhotoInitial('teacher')" 
               placeholder="" 
               class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
@@ -2378,6 +2045,8 @@
               <div id="edit-teacher-photo-placeholder" class="w-14 h-14 rounded-full border-2 border-dashed border-[#E8E6DF] bg-white flex items-center justify-center text-[#7A8684] group-hover:border-[#0E4D45] group-hover:text-[#0E4D45] transition-colors shadow-2xs">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z"/></svg>
               </div>
+              <!-- First letter of the name when no photo is set -->
+              <div id="edit-teacher-photo-initial" class="w-14 h-14 rounded-full bg-[#0E4D45] text-white hidden flex items-center justify-center font-bold text-lg shrink-0"></div>
               <img
                 id="edit-teacher-photo-preview"
                 src=""
@@ -2387,7 +2056,7 @@
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] transition-colors" id="edit-teacher-photo-label">Click or drag image to upload teacher photo</span>
+                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] transition-colors" id="edit-teacher-photo-label">Click or drag image to upload a photo</span>
               </div>
             </div>
             <input type="file" id="edit-teacher-photo-file" accept="image/*" class="hidden" onchange="handleEditTeacherPhotoSelected(event)">
@@ -3017,7 +2686,7 @@
           <h4 class="modal-section-title">Admin Profile</h4>
           <div class="space-y-3">
             <div class="flex items-center gap-3">
-              <div id="admin-profile-photo-preview" class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden">M</div>
+              <div id="admin-profile-photo-preview" class="w-14 h-14 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-lg shrink-0 overflow-hidden">M</div>
               <div class="min-w-0">
                 <p class="text-xs font-bold text-[#141F1E]">Signed in as <span id="admin-profile-email-label">—</span></p>
                 <p class="text-[11px] text-[#7A8684]">This name shows in the header, dashboard greeting and as the default notice author.</p>
@@ -3037,23 +2706,9 @@
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Profile Photo (optional)</label>
               <input type="hidden" id="admin-profile-photo">
               <div class="flex items-center gap-2">
-                <label for="admin-profile-photo-file" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Upload photo</label>
-                <button type="button" id="admin-profile-photo-remove" onclick="removeAdminProfilePhoto()" class="modal-btn-secondary hidden">Remove</button>
+                <button type="button" onclick="document.getElementById('admin-profile-photo-file').click()" class="modal-link">Change photo</button>
+                <button type="button" id="admin-profile-photo-remove" onclick="removeAdminProfilePhoto()" class="hidden text-[11px] font-semibold text-[#B91C1C] hover:underline">Remove photo</button>
                 <input type="file" id="admin-profile-photo-file" accept="image/*" class="hidden" onchange="handleAdminProfilePhotoSelect(event)">
-              </div>
-              <div id="admin-profile-photo-cropper" class="hidden mt-3">
-                <div id="admin-profile-photo-crop-stage" class="relative w-[280px] max-w-full aspect-square mx-auto rounded-xl overflow-hidden bg-[#141F1E] touch-none select-none cursor-grab">
-                  <img id="admin-profile-photo-crop-img" alt="" class="absolute max-w-none" draggable="false">
-                </div>
-                <div class="flex items-center gap-2 mt-2">
-                  <span class="text-[11px] font-semibold text-[#141F1E]">Zoom</span>
-                  <input type="range" id="admin-profile-photo-crop-zoom" min="1" max="3" step="0.01" value="1" class="flex-1 accent-[#0E4D45]">
-                </div>
-                <p class="text-[11px] text-[#7A8684] mt-1">Drag the photo to set the frame, then press Crop.</p>
-                <div class="flex items-center gap-2 mt-2">
-                  <button type="button" onclick="applyAdminProfilePhotoCrop()" class="modal-btn-primary">Crop</button>
-                  <button type="button" onclick="cancelAdminProfilePhotoCrop()" class="modal-btn-ghost">Cancel</button>
-                </div>
               </div>
               <p class="text-[11px] text-[#7A8684] mt-1">Choose a photo from your device — frame it with the cropper, then save. Leave blank to use your initials instead.</p>
             </div>
@@ -3674,7 +3329,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261208-photo-cleanup"></script>
+  <script src="app.js?v=20261208-photo-unify"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

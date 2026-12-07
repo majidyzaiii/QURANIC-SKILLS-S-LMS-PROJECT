@@ -748,10 +748,8 @@ function getAdminShortName() {
 }
 
 function getAdminInitials(name) {
-  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return 'M';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
+  // One letter, like WhatsApp/Facebook: the first letter of the name.
+  return firstLetterOfName(name) || 'M';
 }
 
 function getAdminPhotoUrl() {
@@ -808,9 +806,6 @@ function renderAdminProfileSection() {
   if (emailEl) emailEl.value = email;
   if (labelEl) labelEl.textContent = email || '—';
   previewAdminPhoto();
-  const cropBox = document.getElementById('admin-profile-photo-cropper');
-  if (cropBox) cropBox.classList.add('hidden');
-  AdminPhotoCrop = null;
 }
 
 function previewAdminPhoto() {
@@ -825,87 +820,9 @@ function previewAdminPhoto() {
 }
 window.previewAdminPhoto = previewAdminPhoto;
 
-// Photo upload + crop (Majid 2026-11-25): pick a photo from the device,
-// frame it in the square cropper (drag to pan, slider to zoom), then it is
-// cropped to a 256px JPEG data URL in the profile, so it saves to Firestore
-// like a link did.
-let AdminPhotoCrop = null;
-
-function adminProfilePhotoCropRender() {
-  const c = AdminPhotoCrop;
-  if (!c) return;
-  const stage = document.getElementById('admin-profile-photo-crop-stage');
-  const img = document.getElementById('admin-profile-photo-crop-img');
-  if (!stage || !img) return;
-  const dw = c.bw * c.scale, dh = c.bh * c.scale;
-  c.x = Math.min(0, Math.max(stage.clientWidth - dw, c.x));
-  c.y = Math.min(0, Math.max(stage.clientHeight - dh, c.y));
-  img.style.width = dw + 'px';
-  img.style.height = dh + 'px';
-  img.style.left = c.x + 'px';
-  img.style.top = c.y + 'px';
-}
-
-function openAdminProfilePhotoCropper(img) {
-  const stage = document.getElementById('admin-profile-photo-crop-stage');
-  const imgEl = document.getElementById('admin-profile-photo-crop-img');
-  const box = document.getElementById('admin-profile-photo-cropper');
-  const zoom = document.getElementById('admin-profile-photo-crop-zoom');
-  if (!stage || !imgEl || !box) return;
-  // Unhide first: the stage has no size while the cropper box is hidden,
-  // so measuring before this always fell back to 280 and the image could
-  // overflow the real stage on narrow screens.
-  box.classList.remove('hidden');
-  const size = stage.clientWidth || 280;
-  const k = Math.max(size / img.naturalWidth, size / img.naturalHeight);
-  AdminPhotoCrop = {
-    img: img, scale: 1, k: k,
-    bw: img.naturalWidth * k, bh: img.naturalHeight * k,
-    x: (size - img.naturalWidth * k) / 2,
-    y: (size - img.naturalHeight * k) / 2
-  };
-  imgEl.src = img.src;
-  if (zoom) {
-    zoom.value = 1;
-    zoom.oninput = () => {
-      const c = AdminPhotoCrop;
-      if (!c) return;
-      const s = document.getElementById('admin-profile-photo-crop-stage');
-      const oldScale = c.scale;
-      const newScale = parseFloat(zoom.value) || 1;
-      const cx = ((s && s.clientWidth) || 280) / 2, cy = ((s && s.clientHeight) || 280) / 2;
-      const ratio = newScale / oldScale;
-      c.x = cx - (cx - c.x) * ratio;
-      c.y = cy - (cy - c.y) * ratio;
-      c.scale = newScale;
-      adminProfilePhotoCropRender();
-    };
-  }
-  stage.onpointerdown = (e) => {
-    const c = AdminPhotoCrop;
-    if (!c) return;
-    e.preventDefault();
-    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
-    stage.style.cursor = 'grabbing';
-    const startX = e.clientX, startY = e.clientY, origX = c.x, origY = c.y;
-    const move = (ev) => {
-      c.x = origX + (ev.clientX - startX);
-      c.y = origY + (ev.clientY - startY);
-      adminProfilePhotoCropRender();
-    };
-    const up = () => {
-      stage.style.cursor = 'grab';
-      stage.removeEventListener('pointermove', move);
-      stage.removeEventListener('pointerup', up);
-      stage.removeEventListener('pointercancel', up);
-    };
-    stage.addEventListener('pointermove', move);
-    stage.addEventListener('pointerup', up);
-    stage.addEventListener('pointercancel', up);
-  };
-  adminProfilePhotoCropRender();
-}
-
+// Admin photo: pick a photo from the device, frame it in the shared
+// Crop & Frame Photo cropper, then it is cropped to a 256px JPEG data URL
+// in the profile, so it saves to Firestore like a link did.
 function handleAdminProfilePhotoSelect(event) {
   const file = event && event.target && event.target.files && event.target.files[0];
   const noteEl = document.getElementById('admin-profile-save-note');
@@ -922,61 +839,11 @@ function handleAdminProfilePhotoSelect(event) {
     return;
   }
   const reader = new FileReader();
-  reader.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      if (!img.naturalWidth || !img.naturalHeight) { setNote('Photo could not be read — try another image.', false); return; }
-      openAdminProfilePhotoCropper(img);
-    };
-    img.onerror = () => setNote('Photo could not be read — try another image.', false);
-    img.src = reader.result;
-  };
+  reader.onload = () => openImageCropper(reader.result, 'admin-profile', 256);
   reader.onerror = () => setNote('Photo could not be read — try another image.', false);
   reader.readAsDataURL(file);
 }
 window.handleAdminProfilePhotoSelect = handleAdminProfilePhotoSelect;
-
-function applyAdminProfilePhotoCrop() {
-  const c = AdminPhotoCrop;
-  const noteEl = document.getElementById('admin-profile-save-note');
-  const setNote = (msg, ok) => {
-    if (noteEl) {
-      noteEl.textContent = msg;
-      noteEl.className = ok ? 'text-[11px] text-[#0E4D45]' : 'text-[11px] text-[#B91C1C]';
-    }
-  };
-  if (!c || !c.img) return;
-  const stage = document.getElementById('admin-profile-photo-crop-stage');
-  const size = (stage && stage.clientWidth) || 280;
-  try {
-    const sx = Math.max(0, (-c.x) / (c.scale * c.k));
-    const sy = Math.max(0, (-c.y) / (c.scale * c.k));
-    let sw = size / (c.scale * c.k);
-    let sh = size / (c.scale * c.k);
-    sw = Math.min(sw, c.img.naturalWidth - sx);
-    sh = Math.min(sh, c.img.naturalHeight - sy);
-    const canvas = document.createElement('canvas');
-    canvas.width = 256; canvas.height = 256;
-    canvas.getContext('2d').drawImage(c.img, sx, sy, sw, sh, 0, 0, 256, 256);
-    const photoEl = document.getElementById('admin-profile-photo');
-    if (photoEl) photoEl.value = canvas.toDataURL('image/jpeg', 0.85);
-    previewAdminPhoto();
-    cancelAdminProfilePhotoCrop();
-    setNote('Photo cropped — press Save Profile to keep it.', true);
-  } catch (e) {
-    setNote('Photo could not be cropped — try another image.', false);
-  }
-}
-window.applyAdminProfilePhotoCrop = applyAdminProfilePhotoCrop;
-
-function cancelAdminProfilePhotoCrop() {
-  AdminPhotoCrop = null;
-  const box = document.getElementById('admin-profile-photo-cropper');
-  if (box) box.classList.add('hidden');
-  const fileInput = document.getElementById('admin-profile-photo-file');
-  if (fileInput) fileInput.value = '';
-}
-window.cancelAdminProfilePhotoCrop = cancelAdminProfilePhotoCrop;
 
 function removeAdminProfilePhoto() {
   const photoEl = document.getElementById('admin-profile-photo');
@@ -2866,7 +2733,7 @@ window.isFamilyTarget = isFamilyTarget;
 /**
  * Avatar Clean Name & URL Generation
  * Fixes Bug 6: Strips honorifics (Ustadha, Ustadh, Qari, Sheikh, etc.)
- * so avatar initials represent the person's real first and last name (e.g. Maryam Khan -> MK).
+ * so the generated avatar uses the person's real first name (e.g. Maryam Khan -> M).
  */
 function getAvatarCleanName(rawName) {
   if (!rawName || typeof rawName !== 'string') return 'User';
@@ -2879,9 +2746,17 @@ function getAvatarCleanName(rawName) {
 }
 window.getAvatarCleanName = getAvatarCleanName;
 
+// Generated avatar: a plain teal square with the first letter of the name
+// (Majid 2026-12-08 — no external avatar service, no stock photos). The
+// letter comes from firstLetterOfName (defined with the photo-zone helpers
+// below); the bg/color parameters are kept so existing callers still work.
 function getAvatarUrl(rawName, bg = '0E4D45', color = 'fff') {
   const cleanName = getAvatarCleanName(rawName);
-  return `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanName)}&background=${bg}&color=${color}`;
+  const letter = firstLetterOfName(cleanName);
+  const bgHex = String(bg || '0E4D45').replace(/^#/, '');
+  const colorHex = String(color || 'fff').replace(/^#/, '');
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128'><rect width='128' height='128' fill='#" + bgHex + "'/><text x='64' y='86' font-family='Arial, sans-serif' font-size='64' font-weight='bold' fill='#" + colorHex + "' text-anchor='middle'>" + letter + "</text></svg>";
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
 window.getAvatarUrl = getAvatarUrl;
 
@@ -7448,16 +7323,17 @@ function openViewWeeklyScheduleModal(studentId) {
   const dayIndexMap = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   const todayKey = dayIndexMap[new Date().getDay()];
 
+  // Hero photo: a real photo, or the first letter of the name in a teal
+  // circle when there is no photo (a generated avatar counts as no photo).
+  const heroAvatarHtml = (!student.avatar || isGeneratedAvatar(student.avatar))
+    ? `<div class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-base shrink-0">${firstLetterOfName((student.firstName || '') + ' ' + (student.lastName || ''))}</div>`
+    : `<img src="${student.avatar}" alt="${student.firstName}" class="w-12 h-12 rounded-full object-cover shrink-0 ring-2 ring-[#0E4D45]/20 shadow-xs" />`;
+
   body.innerHTML = `
     <!-- Top Hero Banner -->
     <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
       <div class="flex items-center gap-3">
-        <img 
-          src="${student.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&h=100&fit=crop&crop=faces'}" 
-          alt="${student.firstName}" 
-          class="w-12 h-12 rounded-full object-cover shrink-0 ring-2 ring-[#0E4D45]/20 shadow-xs" 
-          onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(student.firstName + ' ' + student.lastName)}&background=0E4D45&color=fff';" 
-        />
+        ${heroAvatarHtml}
         <div>
           <div class="flex items-center gap-2 flex-wrap">
             <h3 class="text-base font-bold text-[#141F1E]">${student.firstName} ${student.lastName}</h3>
@@ -8143,1226 +8019,6 @@ function handleEditFamilyIdInput(val) {
   if (badge) badge.textContent = val.trim() || '---';
 }
 
-// ==========================================
-// ==========================================
-// SNAPCHAT-STYLE CARTOON AVATAR STUDIO & CANVAS CROPPER
-// ==========================================
-
-const CARTOON_SKIN_TONES = [
-  { name: 'Fair', hex: '#FDE2D2', shadow: '#EBBCA7' },
-  { name: 'Peach Warm', hex: '#F5D0B5', shadow: '#E0B596' },
-  { name: 'Honey Warm', hex: '#E8B88A', shadow: '#D19E70' },
-  { name: 'Olive Warm', hex: '#C68B59', shadow: '#AB7242' },
-  { name: 'Deep Bronze', hex: '#8D5524', shadow: '#734117' },
-  { name: 'Rich Espresso', hex: '#51311C', shadow: '#3B2110' }
-];
-
-const CARTOON_PALETTES = [
-  { name: 'Jet Black', hex: '#1A1A1A' },
-  { name: 'Dark Espresso', hex: '#362312' },
-  { name: 'Academy Dark Teal', hex: '#0E4D45' },
-  { name: 'Forest Emerald', hex: '#047857' },
-  { name: 'Blush Rose', hex: '#E11D48' },
-  { name: 'Royal Navy', hex: '#1E3A8A' },
-  { name: 'Soft White', hex: '#F8FAFC' },
-  { name: 'Golden Honey', hex: '#C99A49' }
-];
-
-const CARTOON_BG_TONES = [
-  { name: 'Academy Teal', hex: '#0E4D45' },
-  { name: 'Emerald Mint', hex: '#047857' },
-  { name: 'Warm Amber', hex: '#FEF3C7' },
-  { name: 'Sky Blue', hex: '#E0F2FE' },
-  { name: 'Soft Rose', hex: '#FEE2E2' },
-  { name: 'Charcoal Slate', hex: '#334155' }
-];
-
-const CARTOON_HEADWEAR_LIST = [
-  { id: 'kufi_cap', label: 'Kufi Cap' },
-  { id: 'hijab_classic', label: 'Classic Hijab' },
-  { id: 'keffiyeh', label: 'Keffiyeh Scarf' },
-  { id: 'neat', label: 'Short Classic' },
-  { id: 'curly', label: 'Curly Fade' },
-  { id: 'spiky', label: 'Modern Spiky' },
-  { id: 'ponytail', label: 'Ponytail' }
-];
-
-const CARTOON_EXPRESSIONS = [
-  { id: 'happy', label: 'Smile' },
-  { id: 'grin', label: 'Big Grin' },
-  { id: 'wink', label: 'Friendly Wink' },
-  { id: 'studious', label: 'Studious' }
-];
-
-const CARTOON_GLASSES_LIST = [
-  { id: 'none', label: 'None' },
-  { id: 'round', label: 'Round Scholar' },
-  { id: 'rect', label: 'Sleek Rect' },
-  { id: 'sun', label: 'Cool Shades' }
-];
-
-const CARTOON_OUTFITS_LIST = [
-  { id: 'thobe', label: 'White Thobe' },
-  { id: 'teal_uniform', label: 'Academy Dark Teal' },
-  { id: 'emerald', label: 'Emerald Uniform' },
-  { id: 'hoodie', label: 'Casual Hoodie' }
-];
-
-const CartoonAvatarStudioState = {
-  skinTone: '#F5D0B5',
-  skinShadow: '#E0B596',
-  headwear: 'kufi_cap',
-  headwearColor: '#0E4D45',
-  hairColor: '#1A1A1A',
-  expression: 'happy',
-  glasses: 'none',
-  outfit: 'thobe',
-  accessory: 'none',
-  bgColor: '#0E4D45'
-};
-
-function generateCartoonAvatarSvg(opts) {
-  const skin = opts.skinTone || '#F5D0B5';
-  const skinShadow = opts.skinShadow || '#E0B596';
-  const hairColor = opts.hairColor || '#1A1A1A';
-  const headwearColor = opts.headwearColor || '#0E4D45';
-  const bgColor = opts.bgColor || '#0E4D45';
-  const id = 'cav_' + Math.random().toString(36).substr(2, 9);
-
-  // 1. Background with subtle Islamic geometric / concentric rings
-  const bgSvg = `
-    <rect width="200" height="200" fill="${bgColor}"/>
-    <circle cx="100" cy="100" r="86" fill="none" stroke="rgba(255,255,255,0.09)" stroke-width="2.5"/>
-    <circle cx="100" cy="100" r="70" fill="none" stroke="rgba(255,255,255,0.06)" stroke-dasharray="4 4"/>
-  `;
-
-  // 2. Shoulders & Outfit
-  let outfitSvg = '';
-  if (opts.outfit === 'teal_uniform') {
-    outfitSvg = `
-      <path d="M28 200 C34 150 65 140 100 140 C135 140 166 150 172 200 Z" fill="#0E4D45"/>
-      <path d="M88 140 L100 166 L112 140 Z" fill="#FFFFFF"/>
-      <circle cx="100" cy="176" r="3" fill="#D97706"/>
-      <circle cx="100" cy="190" r="3" fill="#D97706"/>
-      <!-- Academy Gold Badge -->
-      <rect x="62" y="162" width="16" height="20" rx="3" fill="#A3E635"/>
-      <path d="M66 170 L70 174 L74 167" stroke="#0E4D45" stroke-width="2" fill="none"/>
-    `;
-  } else if (opts.outfit === 'emerald') {
-    outfitSvg = `
-      <path d="M28 200 C34 150 65 140 100 140 C135 140 166 150 172 200 Z" fill="#047857"/>
-      <path d="M84 140 Q100 156 116 140 Z" fill="#FFFFFF"/>
-      <circle cx="100" cy="165" r="3.5" fill="#FFFFFF"/>
-      <circle cx="100" cy="180" r="3.5" fill="#FFFFFF"/>
-    `;
-  } else if (opts.outfit === 'hoodie') {
-    outfitSvg = `
-      <path d="M28 200 C34 150 65 140 100 140 C135 140 166 150 172 200 Z" fill="#1E293B"/>
-      <path d="M78 142 C85 158 115 158 122 142 Z" fill="#334155"/>
-      <line x1="92" y1="154" x2="92" y2="186" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round"/>
-      <line x1="108" y1="154" x2="108" y2="186" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round"/>
-    `;
-  } else {
-    // White Traditional Thobe / Jubbah
-    outfitSvg = `
-      <path d="M28 200 C34 150 65 140 100 140 C135 140 166 150 172 200 Z" fill="#F8FAFC"/>
-      <!-- Thobe Mandarin Collar -->
-      <path d="M85 136 C85 130 115 130 115 136 L115 148 L85 148 Z" fill="#E2E8F0"/>
-      <path d="M96 148 L104 148 L104 200 L96 200 Z" fill="#E2E8F0"/>
-      <circle cx="100" cy="158" r="2.5" fill="#94A3B8"/>
-      <circle cx="100" cy="172" r="2.5" fill="#94A3B8"/>
-      <circle cx="100" cy="186" r="2.5" fill="#94A3B8"/>
-    `;
-  }
-
-  // 3. Neck & Chin Shadow
-  const neckSvg = `
-    <rect x="88" y="122" width="24" height="26" rx="4" fill="${skin}"/>
-    <path d="M88 122 C94 130 106 130 112 122 Z" fill="${skinShadow}" opacity="0.6"/>
-  `;
-
-  // 4. Ears (omitted if Hijab)
-  let earsSvg = '';
-  if (opts.headwear !== 'hijab_classic') {
-    earsSvg = `
-      <circle cx="56" cy="98" r="9" fill="${skin}"/>
-      <circle cx="56" cy="98" r="5" fill="${skinShadow}" opacity="0.5"/>
-      <circle cx="144" cy="98" r="9" fill="${skin}"/>
-      <circle cx="144" cy="98" r="5" fill="${skinShadow}" opacity="0.5"/>
-    `;
-  }
-
-  // 5. Head Base & Cheeks
-  const headSvg = `
-    <ellipse cx="100" cy="96" rx="42" ry="46" fill="${skin}"/>
-    <!-- Cheeks Blush -->
-    <circle cx="73" cy="108" r="6" fill="#FB7185" opacity="0.35"/>
-    <circle cx="127" cy="108" r="6" fill="#FB7185" opacity="0.35"/>
-  `;
-
-  // 6. Eyes & Expression
-  let eyesSvg = '';
-  if (opts.expression === 'grin') {
-    eyesSvg = `
-      <path d="M72 94 Q82 86 92 94" stroke="#1E293B" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-      <path d="M108 94 Q118 86 128 94" stroke="#1E293B" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-      <path d="M72 82 Q82 76 92 82" stroke="${hairColor}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <path d="M108 82 Q118 76 128 82" stroke="${hairColor}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-    `;
-  } else if (opts.expression === 'wink') {
-    eyesSvg = `
-      <ellipse cx="82" cy="94" rx="6.5" ry="7.5" fill="#FFFFFF"/>
-      <circle cx="83" cy="94" r="4.5" fill="#1E293B"/>
-      <circle cx="85" cy="92.5" r="1.5" fill="#FFFFFF"/>
-      <path d="M108 95 Q118 87 128 95" stroke="#1E293B" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-      <path d="M72 82 Q82 76 92 82" stroke="${hairColor}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <path d="M108 82 Q118 78 128 84" stroke="${hairColor}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-    `;
-  } else if (opts.expression === 'studious') {
-    eyesSvg = `
-      <ellipse cx="82" cy="94" rx="6" ry="7" fill="#FFFFFF"/>
-      <circle cx="83" cy="94" r="4" fill="#1E293B"/>
-      <circle cx="84.5" cy="92.5" r="1.5" fill="#FFFFFF"/>
-      <ellipse cx="118" cy="94" rx="6" ry="7" fill="#FFFFFF"/>
-      <circle cx="119" cy="94" r="4" fill="#1E293B"/>
-      <circle cx="120.5" cy="92.5" r="1.5" fill="#FFFFFF"/>
-      <path d="M73 80 Q82 78 91 82" stroke="${hairColor}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <path d="M109 82 Q118 78 127 80" stroke="${hairColor}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-    `;
-  } else {
-    // Happy Default
-    eyesSvg = `
-      <ellipse cx="82" cy="94" rx="6.5" ry="7.5" fill="#FFFFFF"/>
-      <circle cx="83" cy="94" r="4.5" fill="#1E293B"/>
-      <circle cx="85" cy="92" r="1.5" fill="#FFFFFF"/>
-      <ellipse cx="118" cy="94" rx="6.5" ry="7.5" fill="#FFFFFF"/>
-      <circle cx="119" cy="94" r="4.5" fill="#1E293B"/>
-      <circle cx="121" cy="92" r="1.5" fill="#FFFFFF"/>
-      <path d="M72 82 Q82 77 92 82" stroke="${hairColor}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <path d="M108 82 Q118 77 128 82" stroke="${hairColor}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-    `;
-  }
-
-  // 7. Nose & Mouth
-  let mouthSvg = '';
-  if (opts.expression === 'grin') {
-    mouthSvg = `
-      <path d="M98 103 Q100 105 102 103" stroke="#C68B59" stroke-width="2" fill="none" stroke-linecap="round"/>
-      <path d="M85 113 Q100 128 115 113 Z" fill="#991B1B"/>
-      <path d="M88 113 Q100 119 112 113 Z" fill="#FFFFFF"/>
-    `;
-  } else {
-    mouthSvg = `
-      <path d="M98 103 Q100 105 102 103" stroke="#C68B59" stroke-width="2" fill="none" stroke-linecap="round"/>
-      <path d="M88 115 Q100 124 112 115" stroke="#991B1B" stroke-width="3" fill="none" stroke-linecap="round"/>
-    `;
-  }
-
-  // 8. Hair & Headwear
-  let hairHeadwearSvg = '';
-  if (opts.headwear === 'hijab_classic') {
-    hairHeadwearSvg = `
-      <!-- Hijab Under-cap -->
-      <path d="M64 80 C64 56 80 50 100 50 C120 50 136 56 136 80 Z" fill="#FFFFFF" opacity="0.9"/>
-      <!-- Outer Hijab Wrap -->
-      <path d="M46 145 C42 85 60 40 100 40 C140 40 158 85 154 145 C152 178 142 188 100 188 C58 188 48 178 46 145 Z" fill="${headwearColor}"/>
-      <!-- Face Cutout / Opening -->
-      <ellipse cx="100" cy="100" rx="34" ry="39" fill="${skin}"/>
-      ${headSvg}
-      ${eyesSvg}
-      ${mouthSvg}
-      <!-- Hijab Chin Wrap Drapery -->
-      <path d="M66 102 C64 128 78 140 100 140 C122 140 136 128 134 102 C146 126 140 162 100 162 C60 162 54 126 66 102 Z" fill="${headwearColor}"/>
-      <!-- Subtle Fabric Folds -->
-      <path d="M72 135 Q100 148 128 135" stroke="rgba(0,0,0,0.15)" stroke-width="2" fill="none"/>
-      <path d="M68 62 Q100 52 132 62" stroke="rgba(255,255,255,0.2)" stroke-width="2" fill="none"/>
-    `;
-  } else if (opts.headwear === 'kufi_cap') {
-    hairHeadwearSvg = `
-      <!-- Hair Base at Temples -->
-      <path d="M57 90 C56 70 70 65 100 65 C130 65 144 70 143 90 Z" fill="${hairColor}"/>
-      <!-- Kufi Cap -->
-      <path d="M56 80 C56 46 76 40 100 40 C124 40 144 46 144 80 C132 84 68 84 56 80 Z" fill="${headwearColor}"/>
-      <!-- Kufi Golden Stitching Band -->
-      <path d="M58 76 C72 80 128 80 142 76 L142 81 C128 85 72 85 58 81 Z" fill="#D97706"/>
-      <line x1="75" y1="77" x2="75" y2="80" stroke="#FFF" stroke-width="1.5"/>
-      <line x1="85" y1="77" x2="85" y2="80" stroke="#FFF" stroke-width="1.5"/>
-      <line x1="95" y1="77" x2="95" y2="80" stroke="#FFF" stroke-width="1.5"/>
-      <line x1="105" y1="77" x2="105" y2="80" stroke="#FFF" stroke-width="1.5"/>
-      <line x1="115" y1="77" x2="115" y2="80" stroke="#FFF" stroke-width="1.5"/>
-      <line x1="125" y1="77" x2="125" y2="80" stroke="#FFF" stroke-width="1.5"/>
-    `;
-  } else if (opts.headwear === 'keffiyeh') {
-    hairHeadwearSvg = `
-      <!-- Traditional Keffiyeh Scarf Drape -->
-      <path d="M48 140 C46 80 62 42 100 42 C138 42 154 80 152 140 C154 175 144 190 134 195 L66 195 C56 190 46 175 48 140 Z" fill="#F8FAFC"/>
-      <!-- Red / Black Checked Pattern Accents -->
-      <path d="M58 76 Q100 70 142 76" stroke="#B91C1C" stroke-width="2.5" fill="none" stroke-dasharray="3 3"/>
-      <!-- Agal Black Crown Rope Bands -->
-      <path d="M60 66 Q100 60 140 66" stroke="#1E293B" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-      <path d="M62 72 Q100 66 138 72" stroke="#1E293B" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-    `;
-  } else if (opts.headwear === 'curly') {
-    hairHeadwearSvg = `
-      <circle cx="62" cy="74" r="14" fill="${hairColor}"/>
-      <circle cx="76" cy="58" r="15" fill="${hairColor}"/>
-      <circle cx="94" cy="52" r="16" fill="${hairColor}"/>
-      <circle cx="112" cy="54" r="16" fill="${hairColor}"/>
-      <circle cx="128" cy="62" r="15" fill="${hairColor}"/>
-      <circle cx="138" cy="76" r="14" fill="${hairColor}"/>
-      <circle cx="60" cy="88" r="10" fill="${hairColor}"/>
-      <circle cx="140" cy="88" r="10" fill="${hairColor}"/>
-      <path d="M68 76 Q85 82 100 76 Q115 82 132 76 C135 60 65 60 68 76 Z" fill="${hairColor}"/>
-    `;
-  } else if (opts.headwear === 'spiky') {
-    hairHeadwearSvg = `
-      <path d="M56 86 C54 52 70 42 100 38 C130 42 146 52 144 86 C138 68 122 62 100 64 C78 66 64 74 56 86 Z" fill="${hairColor}"/>
-      <!-- Spiky Top Tufts -->
-      <polygon points="76,46 84,32 92,44" fill="${hairColor}"/>
-      <polygon points="90,44 100,28 110,44" fill="${hairColor}"/>
-      <polygon points="108,44 116,34 124,48" fill="${hairColor}"/>
-    `;
-  } else if (opts.headwear === 'ponytail') {
-    hairHeadwearSvg = `
-      <!-- High Ponytail Puff -->
-      <circle cx="100" cy="36" r="14" fill="${hairColor}"/>
-      <ellipse cx="100" cy="46" rx="8" ry="4" fill="#E11D48"/>
-      <!-- Bangs -->
-      <path d="M56 86 C54 52 72 44 100 44 C128 44 146 52 144 86 C135 68 120 62 100 64 C80 66 65 72 56 86 Z" fill="${hairColor}"/>
-      <!-- Flowing Hair behind shoulders -->
-      <path d="M54 90 C50 120 54 150 64 165 L56 165 C46 150 42 120 46 90 Z" fill="${hairColor}"/>
-      <path d="M146 90 C150 120 146 150 136 165 L144 165 C154 150 158 120 154 90 Z" fill="${hairColor}"/>
-    `;
-  } else {
-    // Short Neat Classic
-    hairHeadwearSvg = `
-      <path d="M56 86 C54 52 72 42 100 42 C128 42 146 52 144 86 C138 68 122 62 100 64 C78 66 64 74 56 86 Z" fill="${hairColor}"/>
-      <path d="M56 84 L56 96 L60 90 Z" fill="${hairColor}"/>
-      <path d="M144 84 L144 96 L140 90 Z" fill="${hairColor}"/>
-    `;
-  }
-
-  // 9. Glasses & Eyewear
-  let glassesSvg = '';
-  if (opts.glasses === 'round') {
-    glassesSvg = `
-      <circle cx="82" cy="94" r="13" fill="none" stroke="#D97706" stroke-width="2.5"/>
-      <circle cx="118" cy="94" r="13" fill="none" stroke="#D97706" stroke-width="2.5"/>
-      <line x1="95" y1="94" x2="105" y2="94" stroke="#D97706" stroke-width="2.5"/>
-      <line x1="69" y1="94" x2="57" y2="91" stroke="#D97706" stroke-width="2"/>
-      <line x1="131" y1="94" x2="143" y2="91" stroke="#D97706" stroke-width="2"/>
-      <path d="M74 88 Q80 84 86 88" stroke="rgba(255,255,255,0.6)" stroke-width="1.5" fill="none"/>
-    `;
-  } else if (opts.glasses === 'rect') {
-    glassesSvg = `
-      <rect x="68" y="86" width="26" height="18" rx="4" fill="none" stroke="#1E293B" stroke-width="2.5"/>
-      <rect x="106" y="86" width="26" height="18" rx="4" fill="none" stroke="#1E293B" stroke-width="2.5"/>
-      <line x1="94" y1="95" x2="106" y2="95" stroke="#1E293B" stroke-width="2.5"/>
-      <line x1="68" y1="92" x2="57" y2="90" stroke="#1E293B" stroke-width="2"/>
-      <line x1="132" y1="92" x2="143" y2="90" stroke="#1E293B" stroke-width="2"/>
-    `;
-  } else if (opts.glasses === 'sun') {
-    glassesSvg = `
-      <path d="M68 87 L94 87 L90 104 L72 104 Z" fill="#1E293B"/>
-      <path d="M106 87 L132 87 L128 104 L110 104 Z" fill="#1E293B"/>
-      <line x1="94" y1="90" x2="106" y2="90" stroke="#1E293B" stroke-width="2.5"/>
-      <path d="M72 89 L88 89" stroke="rgba(255,255,255,0.4)" stroke-width="1.5"/>
-      <path d="M110 89 L126 89" stroke="rgba(255,255,255,0.4)" stroke-width="1.5"/>
-    `;
-  }
-
-  // 10. Accessories
-  let accessorySvg = '';
-  if (opts.accessory === 'crescent_pin') {
-    accessorySvg = `
-      <g transform="translate(132, 118) scale(0.9)">
-        <path d="M10 0 A 8 8 0 1 0 10 16 A 6 6 0 1 1 10 0 Z" fill="#FBBF24"/>
-        <polygon points="12,7 13.5,8 12.8,9.8 11.2,9.8 10.5,8" fill="#FBBF24"/>
-      </g>
-    `;
-  }
-
-  return `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="100%" height="100%">
-      <defs>
-        <clipPath id="${id}">
-          <circle cx="100" cy="100" r="100"/>
-        </clipPath>
-      </defs>
-      <g clip-path="url(#${id})">
-        ${bgSvg}
-        ${outfitSvg}
-        ${neckSvg}
-        ${earsSvg}
-        ${opts.headwear === 'hijab_classic' ? hairHeadwearSvg : `
-          ${headSvg}
-          ${eyesSvg}
-          ${mouthSvg}
-          ${hairHeadwearSvg}
-        `}
-        ${glassesSvg}
-        ${accessorySvg}
-      </g>
-    </svg>
-  `;
-}
-
-function updateCartoonStudioPreview() {
-  const container = document.getElementById('cartoon-avatar-svg-container');
-  const thumb = document.getElementById('avatar-modal-current-selection-thumb');
-  if (!container) return;
-
-  const svgStr = generateCartoonAvatarSvg(CartoonAvatarStudioState);
-  container.innerHTML = svgStr;
-
-  const dataUrl = 'data:image/svg+xml;utf8,' + encodeURIComponent(svgStr);
-  AvatarPickerState.selectedAvatarUrl = dataUrl;
-  if (thumb) thumb.src = dataUrl;
-
-  renderCartoonStudioControls();
-}
-
-function renderCartoonStudioControls() {
-  // 1. Skin Tones
-  const skinContainer = document.getElementById('cartoon-skintone-picker');
-  if (skinContainer) {
-    skinContainer.innerHTML = CARTOON_SKIN_TONES.map(s => {
-      const isSelected = CartoonAvatarStudioState.skinTone === s.hex;
-      return `
-        <button 
-          type="button" 
-          onclick="setCartoonSkinTone('${s.hex}', '${s.shadow}')"
-          title="${s.name}"
-          class="w-7 h-7 rounded-full border-2 transition-all cursor-pointer flex items-center justify-center ${isSelected ? 'border-[#0E4D45] scale-110 shadow-xs ring-2 ring-[#0E4D45]/20' : 'border-white hover:scale-105'}"
-          style="background-color: ${s.hex};"
-        >
-          ${isSelected ? '<span class="text-[#0E4D45] text-[10px] font-bold">✓</span>' : ''}
-        </button>
-      `;
-    }).join('');
-  }
-
-  // 2. Headwear Chips
-  const headwearContainer = document.getElementById('cartoon-headwear-chips');
-  if (headwearContainer) {
-    headwearContainer.innerHTML = CARTOON_HEADWEAR_LIST.map(h => {
-      const isSelected = CartoonAvatarStudioState.headwear === h.id;
-      return `
-        <button 
-          type="button" 
-          onclick="setCartoonHeadwear('${h.id}')"
-          class="px-2 py-1 rounded-xl text-[11px] font-semibold border transition-all cursor-pointer text-left truncate ${isSelected ? 'border-[#0E4D45] bg-[#E8EFEE] text-[#0E4D45] font-bold shadow-2xs' : 'border-[#E8E6DF] bg-white text-[#141F1E] hover:border-[#0E4D45]'}"
-        >
-          ${h.label}
-        </button>
-      `;
-    }).join('');
-  }
-
-  // 3. Colors (Hair / Hijab)
-  const colorContainer = document.getElementById('cartoon-color-picker');
-  if (colorContainer) {
-    colorContainer.innerHTML = CARTOON_PALETTES.map(c => {
-      const isSelected = CartoonAvatarStudioState.headwearColor === c.hex || CartoonAvatarStudioState.hairColor === c.hex;
-      return `
-        <button 
-          type="button" 
-          onclick="setCartoonColor('${c.hex}')"
-          title="${c.name}"
-          class="w-6 h-6 rounded-full border-2 transition-all cursor-pointer flex items-center justify-center ${isSelected ? 'border-[#0E4D45] scale-110 shadow-xs ring-2 ring-[#0E4D45]/20' : 'border-white hover:scale-105'}"
-          style="background-color: ${c.hex};"
-        >
-          ${isSelected ? '<span class="text-white text-[9px] font-bold">✓</span>' : ''}
-        </button>
-      `;
-    }).join('');
-  }
-
-  // 4. Expression Chips
-  const exprContainer = document.getElementById('cartoon-expression-chips');
-  if (exprContainer) {
-    exprContainer.innerHTML = CARTOON_EXPRESSIONS.map(e => {
-      const isSelected = CartoonAvatarStudioState.expression === e.id;
-      return `
-        <button 
-          type="button" 
-          onclick="setCartoonExpression('${e.id}')"
-          class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${isSelected ? 'border-[#0E4D45] bg-[#E8EFEE] text-[#0E4D45] font-bold shadow-2xs' : 'border-[#E8E6DF] bg-white text-[#141F1E] hover:border-[#0E4D45]'}"
-        >
-          ${e.label}
-        </button>
-      `;
-    }).join('');
-  }
-
-  // 5. Glasses Chips
-  const glassesContainer = document.getElementById('cartoon-glasses-chips');
-  if (glassesContainer) {
-    glassesContainer.innerHTML = CARTOON_GLASSES_LIST.map(g => {
-      const isSelected = CartoonAvatarStudioState.glasses === g.id;
-      return `
-        <button 
-          type="button" 
-          onclick="setCartoonGlasses('${g.id}')"
-          class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${isSelected ? 'border-[#0E4D45] bg-[#E8EFEE] text-[#0E4D45] font-bold shadow-2xs' : 'border-[#E8E6DF] bg-white text-[#141F1E] hover:border-[#0E4D45]'}"
-        >
-          ${g.label}
-        </button>
-      `;
-    }).join('');
-  }
-
-  // 6. Outfit Chips
-  const outfitContainer = document.getElementById('cartoon-outfit-chips');
-  if (outfitContainer) {
-    outfitContainer.innerHTML = CARTOON_OUTFITS_LIST.map(o => {
-      const isSelected = CartoonAvatarStudioState.outfit === o.id;
-      return `
-        <button 
-          type="button" 
-          onclick="setCartoonOutfit('${o.id}')"
-          class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${isSelected ? 'border-[#0E4D45] bg-[#E8EFEE] text-[#0E4D45] font-bold shadow-2xs' : 'border-[#E8E6DF] bg-white text-[#141F1E] hover:border-[#0E4D45]'}"
-        >
-          ${o.label}
-        </button>
-      `;
-    }).join('');
-  }
-
-  // 7. Background Tone Chips
-  const bgContainer = document.getElementById('cartoon-bg-picker');
-  if (bgContainer) {
-    bgContainer.innerHTML = CARTOON_BG_TONES.map(b => {
-      const isSelected = CartoonAvatarStudioState.bgColor === b.hex;
-      return `
-        <button 
-          type="button" 
-          onclick="setCartoonBg('${b.hex}')"
-          title="${b.name}"
-          class="w-6 h-6 rounded-full border-2 transition-all cursor-pointer flex items-center justify-center ${isSelected ? 'border-[#0E4D45] scale-110 shadow-xs ring-2 ring-[#0E4D45]/20' : 'border-white hover:scale-105'}"
-          style="background-color: ${b.hex};"
-        >
-          ${isSelected ? '<span class="text-white text-[9px] font-bold">✓</span>' : ''}
-        </button>
-      `;
-    }).join('');
-  }
-}
-
-function setCartoonPersona(personaKey) {
-  if (personaKey === 'boy_kufi') {
-    CartoonAvatarStudioState.headwear = 'kufi_cap';
-    CartoonAvatarStudioState.headwearColor = '#0E4D45';
-    CartoonAvatarStudioState.outfit = 'thobe';
-    CartoonAvatarStudioState.glasses = 'none';
-    CartoonAvatarStudioState.expression = 'happy';
-    CartoonAvatarStudioState.bgColor = '#09342E';
-  } else if (personaKey === 'girl_hijab') {
-    CartoonAvatarStudioState.headwear = 'hijab_classic';
-    CartoonAvatarStudioState.headwearColor = '#0E4D45';
-    CartoonAvatarStudioState.outfit = 'teal_uniform';
-    CartoonAvatarStudioState.accessory = 'crescent_pin';
-    CartoonAvatarStudioState.glasses = 'none';
-    CartoonAvatarStudioState.expression = 'happy';
-    CartoonAvatarStudioState.bgColor = '#10B981';
-  } else if (personaKey === 'scholar_glasses') {
-    CartoonAvatarStudioState.headwear = 'neat';
-    CartoonAvatarStudioState.hairColor = '#362312';
-    CartoonAvatarStudioState.outfit = 'teal_uniform';
-    CartoonAvatarStudioState.glasses = 'round';
-    CartoonAvatarStudioState.expression = 'studious';
-    CartoonAvatarStudioState.bgColor = '#1E3A8A';
-  } else if (personaKey === 'casual_girl') {
-    CartoonAvatarStudioState.headwear = 'ponytail';
-    CartoonAvatarStudioState.hairColor = '#1A1A1A';
-    CartoonAvatarStudioState.outfit = 'hoodie';
-    CartoonAvatarStudioState.glasses = 'none';
-    CartoonAvatarStudioState.expression = 'grin';
-    CartoonAvatarStudioState.bgColor = '#FEE2E2';
-  } else if (personaKey === 'keffiyeh_boy') {
-    CartoonAvatarStudioState.headwear = 'keffiyeh';
-    CartoonAvatarStudioState.outfit = 'thobe';
-    CartoonAvatarStudioState.glasses = 'none';
-    CartoonAvatarStudioState.expression = 'happy';
-    CartoonAvatarStudioState.bgColor = '#0E4D45';
-  }
-  updateCartoonStudioPreview();
-}
-
-function setCartoonSkinTone(skinHex, shadowHex) {
-  CartoonAvatarStudioState.skinTone = skinHex;
-  CartoonAvatarStudioState.skinShadow = shadowHex;
-  updateCartoonStudioPreview();
-}
-
-function setCartoonHeadwear(id) {
-  CartoonAvatarStudioState.headwear = id;
-  updateCartoonStudioPreview();
-}
-
-function setCartoonColor(hex) {
-  CartoonAvatarStudioState.headwearColor = hex;
-  CartoonAvatarStudioState.hairColor = hex;
-  updateCartoonStudioPreview();
-}
-
-function setCartoonExpression(id) {
-  CartoonAvatarStudioState.expression = id;
-  updateCartoonStudioPreview();
-}
-
-function setCartoonGlasses(id) {
-  CartoonAvatarStudioState.glasses = id;
-  updateCartoonStudioPreview();
-}
-
-function setCartoonOutfit(id) {
-  CartoonAvatarStudioState.outfit = id;
-  updateCartoonStudioPreview();
-}
-
-function setCartoonBg(hex) {
-  CartoonAvatarStudioState.bgColor = hex;
-  updateCartoonStudioPreview();
-}
-
-function randomizeCartoonAvatar() {
-  const randomSkin = CARTOON_SKIN_TONES[Math.floor(Math.random() * CARTOON_SKIN_TONES.length)];
-  const randomHeadwear = CARTOON_HEADWEAR_LIST[Math.floor(Math.random() * CARTOON_HEADWEAR_LIST.length)];
-  const randomColor = CARTOON_PALETTES[Math.floor(Math.random() * CARTOON_PALETTES.length)];
-  const randomExpr = CARTOON_EXPRESSIONS[Math.floor(Math.random() * CARTOON_EXPRESSIONS.length)];
-  const randomGlasses = CARTOON_GLASSES_LIST[Math.floor(Math.random() * CARTOON_GLASSES_LIST.length)];
-  const randomOutfit = CARTOON_OUTFITS_LIST[Math.floor(Math.random() * CARTOON_OUTFITS_LIST.length)];
-  const randomBg = CARTOON_BG_TONES[Math.floor(Math.random() * CARTOON_BG_TONES.length)];
-
-  CartoonAvatarStudioState.skinTone = randomSkin.hex;
-  CartoonAvatarStudioState.skinShadow = randomSkin.shadow;
-  CartoonAvatarStudioState.headwear = randomHeadwear.id;
-  CartoonAvatarStudioState.headwearColor = randomColor.hex;
-  CartoonAvatarStudioState.hairColor = randomColor.hex;
-  CartoonAvatarStudioState.expression = randomExpr.id;
-  CartoonAvatarStudioState.glasses = randomGlasses.id;
-  CartoonAvatarStudioState.outfit = randomOutfit.id;
-  CartoonAvatarStudioState.bgColor = randomBg.hex;
-
-  updateCartoonStudioPreview();
-}
-
-function resetCartoonAvatar() {
-  CartoonAvatarStudioState.skinTone = '#F5D0B5';
-  CartoonAvatarStudioState.skinShadow = '#E0B596';
-  CartoonAvatarStudioState.headwear = 'kufi_cap';
-  CartoonAvatarStudioState.headwearColor = '#0E4D45';
-  CartoonAvatarStudioState.hairColor = '#1A1A1A';
-  CartoonAvatarStudioState.expression = 'happy';
-  CartoonAvatarStudioState.glasses = 'none';
-  CartoonAvatarStudioState.outfit = 'thobe';
-  CartoonAvatarStudioState.bgColor = '#0E4D45';
-  updateCartoonStudioPreview();
-}
-
-// ==========================================
-// INTERACTIVE CANVAS IMAGE CROPPER ENGINE
-// ==========================================
-
-const CropToolState = {
-  image: null,
-  rawFile: null,
-  scale: 1,
-  minScale: 0.3,
-  maxScale: 3.5,
-  rotation: 0,
-  offsetX: 0,
-  offsetY: 0,
-  isDragging: false,
-  dragStartX: 0,
-  dragStartY: 0,
-  eventsInitialized: false,
-  canvasWidth: 280,
-  canvasHeight: 280,
-  cropRadius: 105
-};
-
-function initCropCanvasEvents() {
-  if (CropToolState.eventsInitialized) return;
-  const canvas = document.getElementById('avatar-crop-canvas');
-  if (!canvas) return;
-
-  // Mouse drag handlers
-  canvas.addEventListener('mousedown', (e) => {
-    CropToolState.isDragging = true;
-    CropToolState.dragStartX = e.clientX - CropToolState.offsetX;
-    CropToolState.dragStartY = e.clientY - CropToolState.offsetY;
-  });
-
-  window.addEventListener('mousemove', (e) => {
-    if (!CropToolState.isDragging) return;
-    CropToolState.offsetX = e.clientX - CropToolState.dragStartX;
-    CropToolState.offsetY = e.clientY - CropToolState.dragStartY;
-    drawCropCanvas();
-  });
-
-  window.addEventListener('mouseup', () => {
-    if (CropToolState.isDragging) {
-      CropToolState.isDragging = false;
-      autoSyncCroppedSelection();
-    }
-  });
-
-  // Touch drag handlers
-  canvas.addEventListener('touchstart', (e) => {
-    if (e.touches.length === 1) {
-      CropToolState.isDragging = true;
-      CropToolState.dragStartX = e.touches[0].clientX - CropToolState.offsetX;
-      CropToolState.dragStartY = e.touches[0].clientY - CropToolState.offsetY;
-    }
-  }, { passive: true });
-
-  canvas.addEventListener('touchmove', (e) => {
-    if (!CropToolState.isDragging || e.touches.length !== 1) return;
-    CropToolState.offsetX = e.touches[0].clientX - CropToolState.dragStartX;
-    CropToolState.offsetY = e.touches[0].clientY - CropToolState.dragStartY;
-    drawCropCanvas();
-  }, { passive: true });
-
-  canvas.addEventListener('touchend', () => {
-    if (CropToolState.isDragging) {
-      CropToolState.isDragging = false;
-      autoSyncCroppedSelection();
-    }
-  });
-
-  // Mouse wheel zoom
-  canvas.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.1 : -0.1;
-    adjustCropZoom(delta);
-  }, { passive: false });
-
-  CropToolState.eventsInitialized = true;
-}
-
-function drawCropCanvas() {
-  const canvas = document.getElementById('avatar-crop-canvas');
-  if (!canvas || !CropToolState.image) return;
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-  const r = CropToolState.cropRadius;
-  const cx = w / 2;
-  const cy = h / 2;
-
-  ctx.clearRect(0, 0, w, h);
-
-  // 1. Draw Image with pan, zoom, and rotation
-  ctx.save();
-  ctx.translate(cx + CropToolState.offsetX, cy + CropToolState.offsetY);
-  ctx.rotate((CropToolState.rotation * Math.PI) / 180);
-  ctx.scale(CropToolState.scale, CropToolState.scale);
-  const img = CropToolState.image;
-  ctx.drawImage(img, -img.width / 2, -img.height / 2);
-  ctx.restore();
-
-  // 2. Draw dark vignette outside the circular cutout
-  ctx.save();
-  ctx.fillStyle = 'rgba(14, 31, 28, 0.70)';
-  ctx.beginPath();
-  ctx.rect(0, 0, w, h);
-  ctx.arc(cx, cy, r, 0, Math.PI * 2, true);
-  ctx.fill();
-  ctx.restore();
-
-  // 3. Draw circular crop boundary guide
-  ctx.save();
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([6, 6]);
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // 4. Subtle inner focus ring
-  ctx.strokeStyle = '#A3E635';
-  ctx.lineWidth = 1;
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.arc(cx, cy, r - 3, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function handleCropZoomSlider(val) {
-  CropToolState.scale = Number(val) / 100;
-  const label = document.getElementById('crop-zoom-label');
-  if (label) label.textContent = `${Math.round(val)}%`;
-  drawCropCanvas();
-  autoSyncCroppedSelection();
-}
-
-function adjustCropZoom(delta) {
-  CropToolState.scale = Math.max(CropToolState.minScale, Math.min(CropToolState.maxScale, CropToolState.scale + delta));
-  const slider = document.getElementById('crop-zoom-slider');
-  const label = document.getElementById('crop-zoom-label');
-  const pct = Math.round(CropToolState.scale * 100);
-  if (slider) slider.value = pct;
-  if (label) label.textContent = `${pct}%`;
-  drawCropCanvas();
-  autoSyncCroppedSelection();
-}
-
-function rotateCropImage(degrees) {
-  CropToolState.rotation = (CropToolState.rotation + degrees) % 360;
-  drawCropCanvas();
-  autoSyncCroppedSelection();
-}
-
-function resetCropTransform() {
-  if (!CropToolState.image) return;
-  const img = CropToolState.image;
-  const targetDiameter = CropToolState.cropRadius * 2;
-  const fitScale = Math.max(targetDiameter / img.width, targetDiameter / img.height);
-  CropToolState.scale = fitScale;
-  CropToolState.rotation = 0;
-  CropToolState.offsetX = 0;
-  CropToolState.offsetY = 0;
-
-  const slider = document.getElementById('crop-zoom-slider');
-  const label = document.getElementById('crop-zoom-label');
-  const pct = Math.round(fitScale * 100);
-  if (slider) slider.value = pct;
-  if (label) label.textContent = `${pct}%`;
-
-  drawCropCanvas();
-  autoSyncCroppedSelection();
-}
-
-function generateCropDataUrl() {
-  if (!CropToolState.image) return '';
-  try {
-    const offscreen = document.createElement('canvas');
-    offscreen.width = 256;
-    offscreen.height = 256;
-    const octx = offscreen.getContext('2d');
-
-    // Clip to circle
-    octx.beginPath();
-    octx.arc(128, 128, 128, 0, Math.PI * 2);
-    octx.clip();
-
-    // Mapping from workbench view (radius 105 at center 140,140) to 256x256 (radius 128 at center 128,128)
-    const ratio = 128 / CropToolState.cropRadius;
-    octx.translate(128 + CropToolState.offsetX * ratio, 128 + CropToolState.offsetY * ratio);
-    octx.rotate((CropToolState.rotation * Math.PI) / 180);
-    octx.scale(CropToolState.scale * ratio, CropToolState.scale * ratio);
-
-    const img = CropToolState.image;
-    octx.drawImage(img, -img.width / 2, -img.height / 2);
-
-    return offscreen.toDataURL('image/png');
-  } catch (err) {
-    console.warn('Canvas crop export error:', err);
-    return CropToolState.image.src || '';
-  }
-}
-
-function autoSyncCroppedSelection() {
-  const dataUrl = generateCropDataUrl();
-  if (dataUrl) {
-    AvatarPickerState.selectedAvatarUrl = dataUrl;
-    const thumb = document.getElementById('avatar-modal-current-selection-thumb');
-    if (thumb) thumb.src = dataUrl;
-  }
-}
-
-function executeCropAndApply() {
-  const dataUrl = generateCropDataUrl();
-  if (!dataUrl) {
-    alert('Please upload an image first.');
-    return;
-  }
-  AvatarPickerState.selectedAvatarUrl = dataUrl;
-  const thumb = document.getElementById('avatar-modal-current-selection-thumb');
-  if (thumb) thumb.src = dataUrl;
-
-  const banner = document.getElementById('crop-success-banner');
-  if (banner) {
-    banner.classList.remove('hidden');
-    setTimeout(() => banner.classList.add('hidden'), 3500);
-  }
-  showToastNotification('✓ Photo cropped into circular profile! Click Apply to use.');
-}
-
-function processAvatarFile(file) {
-  if (!file) return;
-  if (!file.type.startsWith('image/')) {
-    alert('Please select a valid image file (JPG, PNG, WEBP, etc.).');
-    return;
-  }
-  if (file.size > 8 * 1024 * 1024) {
-    alert('Image size exceeds 8MB. Please choose a smaller photo.');
-    return;
-  }
-
-  const reader = new FileReader();
-  reader.onload = function(e) {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = function() {
-      CropToolState.image = img;
-      CropToolState.rawFile = file;
-
-      // Show Cropper Workbench and Hide Dropzone
-      const dropZone = document.getElementById('avatar-drop-zone');
-      const workbench = document.getElementById('avatar-cropper-workbench');
-      const filenameSpan = document.getElementById('cropper-filename');
-
-      if (dropZone) dropZone.classList.add('hidden');
-      if (workbench) workbench.classList.remove('hidden');
-      if (filenameSpan) filenameSpan.textContent = file.name;
-
-      initCropCanvasEvents();
-      resetCropTransform();
-    };
-    img.src = e.target.result;
-  };
-  reader.readAsDataURL(file);
-}
-
-function handleAvatarDragOver(e) {
-  e.preventDefault();
-  e.stopPropagation();
-  const dropZone = document.getElementById('avatar-drop-zone');
-  if (dropZone) dropZone.classList.add('border-[#0E4D45]', 'bg-[#E8EFEE]');
-}
-
-function handleAvatarDragLeave(e) {
-  e.preventDefault();
-  e.stopPropagation();
-  const dropZone = document.getElementById('avatar-drop-zone');
-  if (dropZone) dropZone.classList.remove('border-[#0E4D45]', 'bg-[#E8EFEE]');
-}
-
-function handleAvatarDrop(e) {
-  e.preventDefault();
-  e.stopPropagation();
-  const dropZone = document.getElementById('avatar-drop-zone');
-  if (dropZone) dropZone.classList.remove('border-[#0E4D45]', 'bg-[#E8EFEE]');
-  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-    processAvatarFile(e.dataTransfer.files[0]);
-  }
-}
-
-function handleDeviceAvatarFile(e) {
-  if (e.target && e.target.files && e.target.files.length > 0) {
-    processAvatarFile(e.target.files[0]);
-  }
-}
-
-// ==========================================
-// PRESETS & INITIALS GENERATOR
-// ==========================================
-
-const PRESET_AVATARS = [
-  {
-    id: 'preset-boy-1',
-    label: 'Tariq',
-    url: 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=150&h=150&fit=crop&crop=faces'
-  },
-  {
-    id: 'preset-girl-1',
-    label: 'Zahra (Hijab)',
-    url: 'https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?w=150&h=150&fit=crop&crop=faces'
-  },
-  {
-    id: 'preset-boy-2',
-    label: 'Hamza',
-    url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&h=150&fit=crop&crop=faces'
-  },
-  {
-    id: 'preset-girl-2',
-    label: 'Maryam',
-    url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&h=150&fit=crop&crop=faces'
-  },
-  {
-    id: 'preset-boy-3',
-    label: 'Zaid',
-    url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&h=150&fit=crop&crop=faces'
-  },
-  {
-    id: 'preset-girl-3',
-    label: 'Amina (Hijab)',
-    url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&h=150&fit=crop&crop=faces'
-  },
-  {
-    id: 'preset-boy-4',
-    label: 'Bilal',
-    url: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&h=150&fit=crop&crop=faces'
-  },
-  {
-    id: 'preset-girl-4',
-    label: 'Fatima',
-    url: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&h=150&fit=crop&crop=faces'
-  },
-  {
-    id: 'preset-illust-1',
-    label: 'Student 1',
-    url: 'https://api.dicebear.com/7.x/open-peeps/svg?seed=Ahmad&backgroundColor=b6e3f4'
-  },
-  {
-    id: 'preset-illust-2',
-    label: 'Student 2',
-    url: 'https://api.dicebear.com/7.x/open-peeps/svg?seed=Aisha&backgroundColor=ffdfbf'
-  },
-  {
-    id: 'preset-illust-3',
-    label: 'Student 3',
-    url: 'https://api.dicebear.com/7.x/open-peeps/svg?seed=Ibrahim&backgroundColor=c0aede'
-  },
-  {
-    id: 'preset-illust-4',
-    label: 'Student 4',
-    url: 'https://api.dicebear.com/7.x/open-peeps/svg?seed=Khadija&backgroundColor=d1d4f9'
-  }
-];
-
-const INITIALS_PALETTE = [
-  { name: 'Academy Dark Teal', hex: '0E4D45' },
-  { name: 'Emerald Green', hex: '10B981' },
-  { name: 'Warm Amber', hex: 'D97706' },
-  { name: 'Royal Indigo', hex: '4F46E5' },
-  { name: 'Ruby Rose', hex: 'E11D48' },
-  { name: 'Charcoal Slate', hex: '334155' },
-  { name: 'Ocean Cyan', hex: '0891B2' },
-  { name: 'Soft Violet', hex: '7C3AED' }
-];
-
-const AvatarPickerState = {
-  targetForm: 'edit',
-  currentTab: 'studio',
-  selectedAvatarUrl: '',
-  selectedInitialsBg: '0E4D45',
-  initialsText: 'ST'
-};
-
-function generateInitialsDataUrl(initials, bgHex) {
-  const cleanInitials = (initials || 'ST').toUpperCase().slice(0, 3);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-    <rect width="128" height="128" rx="64" fill="#${bgHex}"/>
-    <text x="50%" y="54%" font-family="system-ui, -apple-system, sans-serif" font-size="52" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="middle">${cleanInitials}</text>
-  </svg>`;
-  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
-}
-
-function renderPresetAvatarsGrid() {
-  const container = document.getElementById('preset-avatars-grid');
-  if (!container) return;
-
-  container.innerHTML = PRESET_AVATARS.map(avatar => {
-    const isSelected = AvatarPickerState.selectedAvatarUrl === avatar.url;
-    return `
-      <button 
-        type="button" 
-        onclick="selectPresetAvatar('${avatar.url}')"
-        class="group relative flex flex-col items-center p-2 rounded-2xl border-2 transition-all cursor-pointer bg-white hover:bg-[#F8F6F1] ${isSelected ? 'border-[#0E4D45] ring-2 ring-[#0E4D45]/20 bg-[#E8EFEE]/30' : 'border-[#ECEAE4] hover:border-[#0E4D45]'}"
-      >
-        <div class="relative w-14 h-14 rounded-full overflow-hidden border border-[#ECEAE4] group-hover:scale-105 transition-transform bg-white">
-          <img src="${avatar.url}" alt="${avatar.label}" class="w-full h-full object-cover" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(avatar.label)}&background=0E4D45&color=fff';" />
-          ${isSelected ? `
-            <div class="absolute inset-0 bg-[#0E4D45]/25 flex items-center justify-center">
-              <span class="w-5 h-5 rounded-full bg-[#0E4D45] text-white text-[10px] flex items-center justify-center font-bold shadow-xs">✓</span>
-            </div>
-          ` : ''}
-        </div>
-        <span class="text-[10px] font-semibold text-[#141F1E] mt-1.5 truncate max-w-[75px]">${avatar.label}</span>
-      </button>
-    `;
-  }).join('');
-}
-
-function selectPresetAvatar(url) {
-  AvatarPickerState.selectedAvatarUrl = url;
-  const thumb = document.getElementById('avatar-modal-current-selection-thumb');
-  if (thumb) thumb.src = url;
-  renderPresetAvatarsGrid();
-}
-
-function renderInitialsPalette() {
-  const container = document.getElementById('initials-color-picker');
-  if (!container) return;
-
-  container.innerHTML = INITIALS_PALETTE.map(col => {
-    const isSelected = AvatarPickerState.selectedInitialsBg.toLowerCase() === col.hex.toLowerCase();
-    return `
-      <button 
-        type="button" 
-        onclick="selectInitialsColor('${col.hex}')"
-        title="${col.name}"
-        class="w-7 h-7 rounded-full border-2 transition-all cursor-pointer flex items-center justify-center ${isSelected ? 'border-[#0E4D45] scale-110 shadow-xs' : 'border-white hover:scale-105'}"
-        style="background-color: #${col.hex};"
-      >
-        ${isSelected ? '<span class="text-white text-[10px] font-bold">✓</span>' : ''}
-      </button>
-    `;
-  }).join('');
-}
-
-function selectInitialsColor(bgHex) {
-  AvatarPickerState.selectedInitialsBg = bgHex;
-  renderInitialsPalette();
-  updateInitialsPreview();
-}
-
-function handleCustomInitialsInput(val) {
-  AvatarPickerState.initialsText = (val || 'ST').toUpperCase();
-  updateInitialsPreview();
-}
-
-function updateInitialsPreview() {
-  const badge = document.getElementById('initials-preview-badge');
-  const input = document.getElementById('initials-custom-text');
-  const thumb = document.getElementById('avatar-modal-current-selection-thumb');
-
-  const text = (AvatarPickerState.initialsText || 'ST').toUpperCase().slice(0, 3);
-  if (badge) {
-    badge.textContent = text;
-    badge.style.backgroundColor = '#' + AvatarPickerState.selectedInitialsBg;
-  }
-  if (input && input.value !== text) {
-    input.value = text;
-  }
-
-  const generatedUrl = generateInitialsDataUrl(text, AvatarPickerState.selectedInitialsBg);
-  AvatarPickerState.selectedAvatarUrl = generatedUrl;
-  if (thumb) {
-    thumb.src = generatedUrl;
-  }
-}
-
-// ==========================================
-// UNIFIED AVATAR MODAL CONTROLLERS
-// ==========================================
-
-function openAvatarPickerModal(target = 'edit') {
-  AvatarPickerState.targetForm = target;
-  const modal = document.getElementById('avatar-picker-modal');
-  if (!modal) return;
-
-  let currentAvatar = '';
-  let firstName = '';
-  let lastName = '';
-
-  if (target === 'edit') {
-    currentAvatar = document.getElementById('edit-schedule-avatar')?.value || 
-                    document.getElementById('edit-student-avatar-preview')?.src || '';
-    firstName = document.getElementById('edit-schedule-first-name')?.value?.trim() || '';
-    lastName = document.getElementById('edit-schedule-last-name')?.value?.trim() || '';
-  } else {
-    currentAvatar = document.getElementById('add-student-avatar')?.value || 
-                    document.getElementById('add-student-avatar-preview')?.src || '';
-    const addFullName = document.getElementById('add-student-full-name')?.value?.trim() || '';
-    const addNameParts = addFullName.split(/\s+/).filter(Boolean);
-    firstName = addNameParts[0] || '';
-    lastName = addNameParts.slice(1).join(' ') || '';
-  }
-
-  // Derive initials
-  let derivedInitials = 'ST';
-  if (firstName || lastName) {
-    const f = firstName ? firstName.charAt(0) : '';
-    const l = lastName ? lastName.charAt(0) : '';
-    derivedInitials = (f + l).toUpperCase() || firstName.slice(0, 2).toUpperCase() || 'ST';
-  }
-  AvatarPickerState.initialsText = derivedInitials;
-
-  const charTitle = document.getElementById('cartoon-character-title');
-  if (charTitle) {
-    charTitle.textContent = firstName ? `${firstName}'s Cartoon Avatar` : 'Student Vector Avatar';
-  }
-
-  // Fallback selection
-  AvatarPickerState.selectedAvatarUrl = currentAvatar || PRESET_AVATARS[0].url;
-
-  // Render modal components
-  renderCartoonStudioControls();
-  renderPresetAvatarsGrid();
-  renderInitialsPalette();
-
-  // Tab auto-selection
-  if (currentAvatar && currentAvatar.includes('cav_')) {
-    switchAvatarPickerTab('studio');
-  } else if (currentAvatar && (currentAvatar.startsWith('data:image/svg') || currentAvatar.includes('ui-avatars.com'))) {
-    switchAvatarPickerTab('initials');
-  } else if (PRESET_AVATARS.some(p => p.url === currentAvatar)) {
-    switchAvatarPickerTab('presets');
-  } else {
-    switchAvatarPickerTab('studio');
-  }
-
-  modal.classList.add('active');
-}
-
-function closeAvatarPickerModal() {
-  const modal = document.getElementById('avatar-picker-modal');
-  if (modal) modal.classList.remove('active');
-}
-
-function switchAvatarPickerTab(tabName) {
-  AvatarPickerState.currentTab = tabName;
-  const tabs = ['studio', 'device', 'presets', 'initials'];
-  
-  tabs.forEach(t => {
-    const btn = document.getElementById(`avatar-tab-btn-${t}`);
-    const pane = document.getElementById(`avatar-tab-pane-${t}`);
-    const isActive = t === tabName;
-    
-    if (btn) {
-      if (isActive) {
-        btn.className = 'px-3.5 py-2 rounded-t-xl text-xs font-bold border-b-2 border-[#0E4D45] text-[#0E4D45] bg-[#F8F6F1] flex items-center gap-1.5 transition-all cursor-pointer';
-      } else {
-        btn.className = 'px-3.5 py-2 rounded-t-xl text-xs font-bold border-b-2 border-transparent text-[#7A8684] hover:text-[#141F1E] flex items-center gap-1.5 transition-all cursor-pointer';
-      }
-    }
-    if (pane) {
-      if (isActive) {
-        pane.classList.remove('hidden');
-      } else {
-        pane.classList.add('hidden');
-      }
-    }
-  });
-
-  if (tabName === 'studio') {
-    updateCartoonStudioPreview();
-  } else if (tabName === 'initials') {
-    updateInitialsPreview();
-  } else if (tabName === 'device' && CropToolState.image) {
-    setTimeout(drawCropCanvas, 50);
-  }
-}
-
-function applySelectedAvatar() {
-  const selected = AvatarPickerState.selectedAvatarUrl;
-  if (!selected) {
-    alert('Please select, crop, or create an avatar first.');
-    return;
-  }
-
-  if (AvatarPickerState.targetForm === 'edit') {
-    const preview = document.getElementById('edit-student-avatar-preview');
-    const input = document.getElementById('edit-schedule-avatar');
-    if (preview) preview.src = selected;
-    if (input) input.value = selected;
-  } else {
-    const preview = document.getElementById('add-student-avatar-preview');
-    const input = document.getElementById('add-student-avatar');
-    if (preview) preview.src = selected;
-    if (input) input.value = selected;
-  }
-
-  closeAvatarPickerModal();
-  showToastNotification('✓ Profile photo / avatar applied! Remember to save student changes.');
-}
-
 function openEditStudentModal(studentId) {
   const modal = document.getElementById('edit-student-modal');
   if (!modal) return;
@@ -9500,13 +8156,8 @@ function openEditStudentModal(studentId) {
   const statusSelect = document.getElementById('edit-schedule-status');
   if (statusSelect) statusSelect.value = student.academicStatus || 'Active';
 
-  const avatarInput = document.getElementById('edit-schedule-avatar');
-  if (avatarInput) avatarInput.value = student.avatar || '';
-
-  const avatarPreview = document.getElementById('edit-student-avatar-preview');
-  if (avatarPreview) {
-    avatarPreview.src = student.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(student.firstName)}+${encodeURIComponent(student.lastName||'')}&background=0E4D45&color=fff`;
-  }
+  EditStudentPendingPhoto = null;
+  resetEditStudentPhotoUI(student);
 
   // Update Student Timezone Callout in Schedule Header
   const tzCallout = document.getElementById('edit-schedule-student-tz-callout');
@@ -9671,9 +8322,14 @@ function handleSaveEditSchedule() {
 
   // Update Student Profile
   const academicStatus = document.getElementById('edit-schedule-status')?.value || student.academicStatus || 'Active';
-  const avatar = document.getElementById('edit-schedule-avatar')?.value?.trim() || student.avatar;
+  const avatar = document.getElementById('edit-student-avatar')?.value?.trim() || student.avatar;
   student.academicStatus = academicStatus;
   if (avatar) student.avatar = avatar;
+  // Photo: a fresh crop replaces the photo; Remove clears it back to a
+  // generated avatar; no change leaves the existing photo alone.
+  if (EditStudentPendingPhoto !== null) {
+    student.avatar = EditStudentPendingPhoto || getAvatarUrl((firstName + ' ' + lastName).trim());
+  }
 
   student.firstName = firstName;
   student.lastName = lastName;
@@ -9938,6 +8594,17 @@ function applyImageCrop() {
     updateTeacherPhotoUI(croppedDataUrl);
   } else if (cropperState.target === 'edit-teacher') {
     updateEditTeacherPhotoUI(croppedDataUrl);
+  } else if (cropperState.target === 'edit-student') {
+    updateEditStudentPhotoUI(croppedDataUrl);
+  } else if (cropperState.target === 'admin-profile') {
+    const photoEl = document.getElementById('admin-profile-photo');
+    if (photoEl) photoEl.value = croppedDataUrl;
+    if (typeof previewAdminPhoto === 'function') previewAdminPhoto();
+    const noteEl = document.getElementById('admin-profile-save-note');
+    if (noteEl) {
+      noteEl.textContent = 'Photo cropped — press Save Profile to keep it.';
+      noteEl.className = 'text-[11px] text-[#0E4D45]';
+    }
   } else if (cropperState.target === 'myself') {
     MySettingsPendingPhoto = croppedDataUrl;
     if (typeof updateMySettingsPhotoPreview === 'function') updateMySettingsPhotoPreview();
@@ -10029,21 +8696,11 @@ function openAddStudentModal() {
     durationSelect.value = (globalDuration === 15 || globalDuration === 30 || globalDuration === 45 || globalDuration === 60) ? String(globalDuration) : '30';
   }
 
-  // Completely blank photo preview reset (no dummy faces)
-  const photoPlaceholder = document.getElementById('add-student-photo-placeholder');
-  const photoPreview = document.getElementById('add-student-photo-preview');
-  const photoInput = document.getElementById('add-student-avatar');
+  // Blank photo zone (no dummy faces); the name's first letter appears
+  // once a name is typed or restored from a draft.
   const photoFile = document.getElementById('add-student-photo-file');
-  const photoLabel = document.getElementById('add-student-photo-label');
-
   if (photoFile) photoFile.value = '';
-  if (photoInput) photoInput.value = '';
-  if (photoPreview) {
-    photoPreview.src = '';
-    photoPreview.classList.add('hidden');
-  }
-  if (photoPlaceholder) photoPlaceholder.classList.remove('hidden');
-  if (photoLabel) photoLabel.textContent = 'Click or drag image to upload official photo';
+  setPhotoZoneState('add-student', { photo: '', name: '' });
 
   clearAllFormErrors('add-student-modal');
   initFormDraftAutoSave('add-student-modal', 'new_student', [
@@ -10060,6 +8717,7 @@ function openAddStudentModal() {
     'add-student-currency', 'add-student-fee',
     'add-student-class-duration'
   ]);
+  refreshAddPhotoInitial('student');
 
   // Family Package: a restored draft family tag must show the package
   // note and pre-fill the share, same as typing the tag by hand.
@@ -10093,70 +8751,101 @@ function autoFillTimezone(country) {
 }
 
 function updateStudentPhotoUI(dataUrl) {
-  const placeholder = document.getElementById('add-student-photo-placeholder');
-  const preview = document.getElementById('add-student-photo-preview');
-  const input = document.getElementById('add-student-avatar');
-  const label = document.getElementById('add-student-photo-label');
-  if (placeholder) placeholder.classList.add('hidden');
-  if (preview) {
-    preview.src = dataUrl;
-    preview.classList.remove('hidden');
-  }
-  if (input) input.value = dataUrl;
-  if (label) label.textContent = 'Photo attached successfully (click to change)';
+  setPhotoZoneState('add-student', { photo: dataUrl || '' });
 }
 
 function updateTeacherPhotoUI(dataUrl) {
-  const placeholder = document.getElementById('add-teacher-photo-placeholder');
-  const preview = document.getElementById('add-teacher-photo-preview');
-  const input = document.getElementById('add-teacher-avatar');
-  const label = document.getElementById('add-teacher-photo-label');
-  if (placeholder) placeholder.classList.add('hidden');
+  setPhotoZoneState('add-teacher', { photo: dataUrl || '' });
+}
+
+// One shared photo zone (Majid 2026-12-08): a photo circle, or the first
+// letter of the name in a teal circle when there is no photo, or a camera
+// placeholder when there is no name either — the same zone in Add Student,
+// Edit Student, Add Teacher, Edit Teacher, My Settings and Admin Profile.
+// A "generated" avatar (an old ui-avatars.com link or a generated data URL)
+// counts as no photo, so it shows the letter instead.
+function firstLetterOfName(name) {
+  const s = String(name || '').trim();
+  return s ? s[0].toUpperCase() : '';
+}
+
+function isGeneratedAvatar(url) {
+  const u = String(url || '');
+  return !u || u.indexOf('ui-avatars.com') !== -1 || u.indexOf('data:image/svg') === 0;
+}
+
+function setPhotoZoneState(prefix, opts) {
+  const o = opts || {};
+  const photo = (o.photo || '').trim();
+  const initial = firstLetterOfName(o.name || '');
+  const hasPhoto = !!photo && !isGeneratedAvatar(photo);
+  const preview = document.getElementById(prefix + '-photo-preview');
+  const placeholder = document.getElementById(prefix + '-photo-placeholder');
+  const initialEl = document.getElementById(prefix + '-photo-initial');
+  const label = document.getElementById(prefix + '-photo-label');
+  const input = document.getElementById(prefix + '-avatar');
+  const removeBtn = document.getElementById(prefix + '-photo-remove');
   if (preview) {
-    preview.src = dataUrl;
-    preview.classList.remove('hidden');
+    preview.src = hasPhoto ? photo : '';
+    preview.classList.toggle('hidden', !hasPhoto);
   }
-  if (input) input.value = dataUrl;
-  if (label) label.textContent = 'Photo attached successfully (click to change)';
+  if (placeholder) placeholder.classList.toggle('hidden', hasPhoto || !!initial);
+  if (initialEl) {
+    initialEl.textContent = initial;
+    initialEl.classList.toggle('hidden', hasPhoto || !initial);
+  }
+  if (label) label.textContent = hasPhoto ? 'Photo attached (click to change)' : 'Click or drag image to upload a photo';
+  if (input) input.value = hasPhoto ? photo : '';
+  if (removeBtn) removeBtn.classList.toggle('hidden', !hasPhoto);
+}
+
+// The photo circle in an Add form follows the name as it is typed, so the
+// first letter appears as soon as a name is entered (like WhatsApp).
+function refreshAddPhotoInitial(kind) {
+  const prefix = kind === 'teacher' ? 'add-teacher' : 'add-student';
+  const nameEl = document.getElementById(kind === 'teacher' ? 'add-teacher-name' : 'add-student-full-name');
+  const input = document.getElementById(prefix + '-avatar');
+  if (input && input.value) return;
+  setPhotoZoneState(prefix, { photo: '', name: nameEl ? nameEl.value : '' });
 }
 
 function updateEditTeacherPhotoUI(dataUrl) {
-  const placeholder = document.getElementById('edit-teacher-photo-placeholder');
-  const preview = document.getElementById('edit-teacher-photo-preview');
-  const input = document.getElementById('edit-teacher-avatar');
-  const label = document.getElementById('edit-teacher-photo-label');
-  const removeBtn = document.getElementById('edit-teacher-photo-remove');
-  EditTeacherPendingPhoto = dataUrl;
-  if (placeholder) placeholder.classList.add('hidden');
-  if (preview) {
-    preview.src = dataUrl;
-    preview.classList.remove('hidden');
-  }
-  if (input) input.value = dataUrl;
-  if (label) label.textContent = 'Photo attached successfully (click to change)';
-  if (removeBtn) removeBtn.classList.remove('hidden');
+  setPhotoZoneState('edit-teacher', { photo: dataUrl || '' });
+  if (dataUrl) EditTeacherPendingPhoto = dataUrl;
 }
 
 function resetEditTeacherPhotoUI(teacher) {
-  const placeholder = document.getElementById('edit-teacher-photo-placeholder');
-  const preview = document.getElementById('edit-teacher-photo-preview');
-  const input = document.getElementById('edit-teacher-avatar');
-  const label = document.getElementById('edit-teacher-photo-label');
-  const removeBtn = document.getElementById('edit-teacher-photo-remove');
-  const photo = teacher && teacher.avatar;
-  const isCustom = photo && !String(photo).includes('ui-avatars.com');
-  if (placeholder) placeholder.classList.toggle('hidden', !!isCustom);
-  if (preview) {
-    if (isCustom) {
-      preview.src = photo;
-      preview.classList.remove('hidden');
-    } else {
-      preview.classList.add('hidden');
-    }
-  }
-  if (input) input.value = isCustom ? photo : '';
-  if (label) label.textContent = isCustom ? 'Photo attached (click to change)' : 'Click or drag image to upload teacher photo';
-  if (removeBtn) removeBtn.classList.toggle('hidden', !isCustom);
+  setPhotoZoneState('edit-teacher', { photo: teacher && teacher.avatar ? teacher.avatar : '', name: teacher && teacher.name ? teacher.name : '' });
+}
+
+// Edit Student uses the same shared zone (photo, first letter, or camera).
+function updateEditStudentPhotoUI(dataUrl) {
+  setPhotoZoneState('edit-student', { photo: dataUrl || '' });
+  if (dataUrl) EditStudentPendingPhoto = dataUrl;
+}
+
+function resetEditStudentPhotoUI(student) {
+  const name = student ? ((student.firstName || '') + ' ' + (student.lastName || '')).trim() : '';
+  setPhotoZoneState('edit-student', { photo: student && student.avatar ? student.avatar : '', name: name });
+}
+
+function handleEditStudentPhotoSelected(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    openImageCropper(e.target.result, 'edit-student');
+  };
+  reader.readAsDataURL(file);
+  event.target.value = '';
+}
+
+function removeEditStudentPhoto() {
+  EditStudentPendingPhoto = '';
+  const first = document.getElementById('edit-schedule-first-name');
+  const last = document.getElementById('edit-schedule-last-name');
+  const name = (((first && first.value) || '') + ' ' + ((last && last.value) || '')).trim();
+  setPhotoZoneState('edit-student', { photo: '', name: name });
 }
 
 function handleEditTeacherPhotoSelected(event) {
@@ -10172,7 +8861,8 @@ function handleEditTeacherPhotoSelected(event) {
 
 function removeEditTeacherPhoto() {
   EditTeacherPendingPhoto = '';
-  resetEditTeacherPhotoUI({ avatar: '' });
+  const nameEl = document.getElementById('edit-teacher-name');
+  resetEditTeacherPhotoUI({ avatar: '', name: nameEl ? nameEl.value : '' });
 }
 
 function handleStudentPhotoSelected(event) {
@@ -10411,21 +9101,11 @@ function openAddTeacherModal() {
   if (phoneInput) phoneInput.value = '';
 
 
-  // Completely blank photo preview reset (no dummy faces)
-  const photoPlaceholder = document.getElementById('add-teacher-photo-placeholder');
-  const photoPreview = document.getElementById('add-teacher-photo-preview');
-  const photoInput = document.getElementById('add-teacher-avatar');
+  // Blank photo zone (no dummy faces); the name's first letter appears
+  // once a name is typed or restored from a draft.
   const photoFile = document.getElementById('add-teacher-photo-file');
-  const photoLabel = document.getElementById('add-teacher-photo-label');
-
   if (photoFile) photoFile.value = '';
-  if (photoInput) photoInput.value = '';
-  if (photoPreview) {
-    photoPreview.src = '';
-    photoPreview.classList.add('hidden');
-  }
-  if (photoPlaceholder) photoPlaceholder.classList.remove('hidden');
-  if (photoLabel) photoLabel.textContent = 'Click or drag image to upload teacher photo';
+  setPhotoZoneState('add-teacher', { photo: '', name: '' });
 
   clearAllFormErrors('add-teacher-modal');
   initFormDraftAutoSave('add-teacher-modal', 'new_teacher', [
@@ -10436,6 +9116,7 @@ function openAddTeacherModal() {
     'add-teacher-id', 'add-teacher-name', 'add-teacher-father-name',
     'add-teacher-cnic', 'add-teacher-email', 'add-teacher-phone'
   ]);
+  refreshAddPhotoInitial('teacher');
 
 
   modal.classList.add('active');
@@ -10587,6 +9268,7 @@ window.repairTeacherCountries = repairTeacherCountries;
 // teacher's photo is cropped, '' when the photo was removed, null when
 // the photo is unchanged. Applied to the teacher record on save.
 let EditTeacherPendingPhoto = null;
+let EditStudentPendingPhoto = null;
 
 function openEditTeacherModal(teacherId) {
   const modal = document.getElementById('edit-teacher-modal');
@@ -10691,7 +9373,7 @@ async function handleSaveEditTeacher() {
   };
   // Keep avatar initials in step with the name (only for generated
   // avatars — a custom uploaded photo is left alone).
-  if (nameChanged && (!teacher.avatar || String(teacher.avatar).includes('ui-avatars.com'))) {
+  if (nameChanged && isGeneratedAvatar(teacher.avatar)) {
     edits.avatar = getAvatarUrl(name);
   }
   // Photo: a fresh crop replaces the photo; Remove clears it back to a
@@ -11230,7 +9912,7 @@ async function handleSaveEditManager() {
   manager.whatsapp = phone;
   // Keep avatar initials in step with the name (only for generated
   // avatars — a custom uploaded photo is left alone).
-  if (name !== oldName && (!manager.avatar || String(manager.avatar).includes('ui-avatars.com'))) {
+  if (name !== oldName && isGeneratedAvatar(manager.avatar)) {
     manager.avatar = getAvatarUrl(name);
   }
 
@@ -11463,7 +10145,7 @@ function approveTrialToStudent(trialId) {
     id: newId,
     firstName: firstName,
     lastName: lastName,
-    avatar: trial.avatar || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=120&h=120&fit=crop&crop=faces',
+    avatar: trial.avatar || getAvatarUrl(trial.studentName),
     guardianName: trial.studentName + ' Guardian',
     phone: '+44 7911 123456',
     whatsapp: '+447911123456',
@@ -11718,7 +10400,7 @@ function handleSaveNewTrial() {
     preferredTime: dateTime,
     status: 'Trial Booked',
     date: new Date().toISOString().split('T')[0],
-    avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=0E4D45&color=fff`
+    avatar: getAvatarUrl(name),
   };
 
   try {
@@ -12855,11 +11537,11 @@ function getTeacherStudents(teacher) {
 
 // Header initials from a teacher's real name ('Qari Abdul Basit' -> 'AB').
 function teacherInitials(name) {
-  const words = String(name || '').trim().split(/\s+/).filter(w => !/^(qari|ustadh|ustadha|maulana|mufti|hafiz|qariya)$/i.test(w));
-  const pick = words.slice(-2);
-  if (pick.length >= 2) return (pick[0][0] + pick[1][0]).toUpperCase();
-  if (pick.length === 1) return pick[0].slice(0, 2).toUpperCase();
-  return 'T';
+  // One letter, like WhatsApp/Facebook: the first letter of the name
+  // ('Qari Abdul Basit' -> 'A'). Honorifics are stripped first so the
+  // letter comes from the person's real first name.
+  const clean = (typeof getAvatarCleanName === 'function') ? getAvatarCleanName(name) : (name || '');
+  return firstLetterOfName(clean) || 'T';
 }
 
 function switchRole(role) {
@@ -13722,7 +12404,7 @@ function renderAdminDashboardView() {
             </div>
           ` : UPCOMING_SESSIONS.map(session => {
             const student = AppState.students.find(s => s.id === session.studentId || `${s.firstName} ${s.lastName}`.toLowerCase() === session.name.toLowerCase());
-            const avatarSrc = (student && student.avatar) ? student.avatar : `https://ui-avatars.com/api/?name=${encodeURIComponent(session.name)}&background=0E4D45&color=fff`;
+            const avatarSrc = (student && student.avatar && !isGeneratedAvatar(student.avatar)) ? student.avatar : getAvatarUrl(session.name);
             return `
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-3">
@@ -13730,7 +12412,7 @@ function renderAdminDashboardView() {
                     src="${avatarSrc}" 
                     alt="${session.name}" 
                     class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" 
-                    onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(session.name)}&background=0E4D45&color=fff';" 
+                    onerror="this.onerror=null; this.src='${getAvatarUrl(session.name)}';" 
                   />
                   <div>
                     <h4 class="text-xs font-bold text-[#141F1E]">${session.name}</h4>
@@ -14190,7 +12872,7 @@ async function handleSaveLiveClass() {
 
   const student = (AppState.students || []).find(s => s.id === studentSelect.value);
   const studentName = student ? ((student.firstName + ' ' + (student.lastName || '')).trim() || student.name || student.id) : studentSelect.value;
-  const studentAvatar = student ? student.avatar : `https://ui-avatars.com/api/?name=${encodeURIComponent(studentName)}&background=0E4D45&color=fff`;
+  const studentAvatar = (student && student.avatar && !isGeneratedAvatar(student.avatar)) ? student.avatar : getAvatarUrl(studentName);
 
   const newCls = {
     id: 'LC-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
@@ -14259,7 +12941,7 @@ async function generateTodayLiveClasses() {
           id: 'LC-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
           studentId: student.id,
           studentName: studentFullName,
-          studentAvatar: student.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(student.firstName || 'Student')}&background=0E4D45&color=fff`,
+          studentAvatar: student.avatar || getAvatarUrl(student.firstName || 'Student'),
           teacherId: student.teacherId || '',
           teacherName: student.assignedTeacher || student.teacherName || 'Assigned Teacher',
           country: student.country || 'Global',
@@ -14290,7 +12972,7 @@ async function generateTodayLiveClasses() {
           id: 'LC-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5) + '-' + idx,
           studentId: student.id,
           studentName: studentFullName,
-          studentAvatar: student.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(student.firstName || 'Student')}&background=0E4D45&color=fff`,
+          studentAvatar: student.avatar || getAvatarUrl(student.firstName || 'Student'),
           teacherId: student.teacherId || '',
           teacherName: assignedTeacher,
           country: student.country || 'USA',
@@ -14320,7 +13002,7 @@ async function generateTodayLiveClasses() {
           id: 'LC-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5) + '-' + idx,
           studentId: item.id,
           studentName: item.name,
-          studentAvatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(item.name)}&background=0E4D45&color=fff`,
+          studentAvatar: getAvatarUrl(item.name),
           teacherId: '',
           teacherName: item.teacher,
           country: item.country,
@@ -14669,7 +13351,7 @@ function renderLiveClassMonitoringMarkup() {
                   <td class="py-3 text-[#7A8684] whitespace-nowrap tabular-nums">${times.sTime}</td>
                   <td class="py-3">
                     <div class="flex items-center gap-2">
-                      <img src="${cls.studentAvatar}" alt="${cls.studentName}" class="w-6 h-6 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(cls.studentName)}&background=0E4D45&color=fff'">
+                      <img src="${cls.studentAvatar}" alt="${cls.studentName}" class="w-6 h-6 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.src='${getAvatarUrl(cls.studentName)}'">
                       <div class="min-w-0">
                         <span class="font-medium text-[#141F1E] block truncate">${cls.studentName}</span>
                         <span class="text-[10px] text-[#7A8684] block">${cls.country || 'Global'} · ${cls.type} (${cls.duration})</span>
@@ -14711,7 +13393,7 @@ function renderLiveClassMonitoringMarkup() {
             <div class="bg-white border border-[#ECEAE4] rounded-2xl p-4 shadow-2xs space-y-3">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <img src="${cls.studentAvatar}" alt="${cls.studentName}" class="w-9 h-9 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(cls.studentName)}&background=0E4D45&color=fff'">
+                  <img src="${cls.studentAvatar}" alt="${cls.studentName}" class="w-9 h-9 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.src='${getAvatarUrl(cls.studentName)}'">
                   <div class="min-w-0">
                     <h4 class="text-xs font-bold text-[#141F1E] truncate">${cls.studentName}</h4>
                     <p class="text-[11px] text-[#7A8684] truncate">${cls.teacherName} · <span class="text-[#334E4B]">${cls.country || 'Global'}</span></p>
@@ -14993,10 +13675,10 @@ function renderAtRiskStudentsWidgetMarkup() {
               <!-- Student Info: Avatar, Name & Track -->
               <div class="flex items-center gap-3 min-w-0">
                 ${avatarUrl ? `
-                  <img src="${avatarUrl}" alt="${studentName}" class="w-9 h-9 rounded-full object-cover border border-[#ECEAE4] shrink-0" onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(studentName)}&background=0E4D45&color=fff';">
+                  <img src="${avatarUrl}" alt="${studentName}" class="w-9 h-9 rounded-full object-cover border border-[#ECEAE4] shrink-0" onerror="this.onerror=null; this.src='${getAvatarUrl(studentName)}';">
                 ` : `
                   <div class="w-9 h-9 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center font-semibold text-xs shrink-0 border border-[#ECEAE4]">
-                    ${studentName.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()}
+                    ${firstLetterOfName(studentName)}
                   </div>
                 `}
                 <div class="min-w-0">
@@ -16156,7 +14838,7 @@ function renderLedgerStudentRowContent(student, isChildOfFamily = false) {
   return `
       <div class="flex items-center gap-3 w-72 shrink-0 min-w-0">
         <img
-          src="${student.avatar ? (student.avatar.includes('ui-avatars.com') ? getAvatarUrl(`${student.firstName} ${student.lastName || ''}`) : student.avatar) : getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}"
+          src="${student.avatar ? (isGeneratedAvatar(student.avatar) ? getAvatarUrl(`${student.firstName} ${student.lastName || ''}`) : student.avatar) : getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}"
           alt="${student.firstName}"
           class="w-9 h-9 rounded-full object-cover shrink-0 border border-[#ECEAE4]"
           onerror="this.onerror=null; this.src='${getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}';"
@@ -16757,7 +15439,7 @@ function renderMobileStudentFeeCard(student, isChildOfFamily = false) {
         <!-- Left: Avatar + Student Meta -->
         <div class="flex items-center gap-2.5 min-w-0 flex-1">
           <img 
-            src="${student.avatar ? (student.avatar.includes('ui-avatars.com') ? getAvatarUrl(`${student.firstName} ${student.lastName || ''}`) : student.avatar) : getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}" 
+            src="${student.avatar ? (isGeneratedAvatar(student.avatar) ? getAvatarUrl(`${student.firstName} ${student.lastName || ''}`) : student.avatar) : getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}" 
             alt="${student.firstName}" 
             class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" 
             onerror="this.onerror=null; this.src='${getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}';" 
@@ -17323,7 +16005,7 @@ function renderStudentDirectoryRows(students) {
           <div class="student-cell-wrap flex items-center gap-1.5 whitespace-nowrap">
             <div class="student-cell-toprow flex items-center gap-1.5 min-w-0">
             <img 
-              src="${s.avatar ? (s.avatar.includes('ui-avatars.com') ? getAvatarUrl(`${s.firstName} ${s.lastName || ''}`) : s.avatar) : getAvatarUrl(`${s.firstName} ${s.lastName || ''}`)}" 
+              src="${s.avatar ? (isGeneratedAvatar(s.avatar) ? getAvatarUrl(`${s.firstName} ${s.lastName || ''}`) : s.avatar) : getAvatarUrl(`${s.firstName} ${s.lastName || ''}`)}" 
               alt="${s.firstName}" 
               class="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" 
               onerror="this.onerror=null; this.src='${getAvatarUrl(`${s.firstName} ${s.lastName || ''}`)}';" 
@@ -17352,7 +16034,7 @@ function renderStudentDirectoryRows(students) {
         <td class="py-3.5 px-2.5" data-label="Teacher">
           <div class="flex items-center gap-2 whitespace-nowrap">
             <img 
-              src="${teacher?.avatar ? (teacher.avatar.includes('ui-avatars.com') ? getAvatarUrl(teacherDisplayName) : teacher.avatar) : getAvatarUrl(teacherDisplayName)}" 
+              src="${teacher?.avatar ? (isGeneratedAvatar(teacher.avatar) ? getAvatarUrl(teacherDisplayName) : teacher.avatar) : getAvatarUrl(teacherDisplayName)}" 
               alt="${teacherDisplayName}" 
               class="w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" 
               onerror="this.onerror=null; this.src='${getAvatarUrl(teacherDisplayName)}';" 
@@ -21045,7 +19727,7 @@ function renderAdminTeacherPayrollView() {
         <td class="py-3.5 font-bold text-[#141F1E]" data-label="Teacher">
           <div class="flex items-center gap-2">
             <img
-              src="${t.avatar ? (t.avatar.includes('ui-avatars.com') ? getAvatarUrl(t.name) : t.avatar) : getAvatarUrl(t.name)}"
+              src="${t.avatar ? (isGeneratedAvatar(t.avatar) ? getAvatarUrl(t.name) : t.avatar) : getAvatarUrl(t.name)}"
               alt="${t.name}"
               class="w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
               onerror="this.onerror=null; this.src='${getAvatarUrl(t.name)}';"
@@ -21117,7 +19799,7 @@ ${renderPayrollActionCell('teacher', t, isPaid, tIdx >= displayedTeachers.length
         <div class="flex items-start justify-between gap-3">
           <div class="flex items-center gap-2.5 min-w-0">
             <img
-              src="${t.avatar ? (t.avatar.includes('ui-avatars.com') ? getAvatarUrl(t.name) : t.avatar) : getAvatarUrl(t.name)}"
+              src="${t.avatar ? (isGeneratedAvatar(t.avatar) ? getAvatarUrl(t.name) : t.avatar) : getAvatarUrl(t.name)}"
               alt="${t.name}"
               class="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
               onerror="this.onerror=null; this.src='${getAvatarUrl(t.name)}';"
@@ -21372,7 +20054,7 @@ function renderAdminManagerPayrollSection() {
         <td class="py-3.5 font-bold text-[#141F1E]" data-label="Manager">
           <div class="flex items-center gap-2">
             <img
-              src="${m.avatar ? (m.avatar.includes('ui-avatars.com') ? getAvatarUrl(m.name) : m.avatar) : getAvatarUrl(m.name)}"
+              src="${m.avatar ? (isGeneratedAvatar(m.avatar) ? getAvatarUrl(m.name) : m.avatar) : getAvatarUrl(m.name)}"
               alt="${m.name}"
               class="w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
               onerror="this.onerror=null; this.src='${getAvatarUrl(m.name)}';"
@@ -21444,7 +20126,7 @@ ${renderPayrollActionCell('manager', m, isPaid, mIdx >= displayedManagers.length
         <div class="flex items-start justify-between gap-3">
           <div class="flex items-center gap-2.5 min-w-0">
             <img
-              src="${m.avatar ? (m.avatar.includes('ui-avatars.com') ? getAvatarUrl(m.name) : m.avatar) : getAvatarUrl(m.name)}"
+              src="${m.avatar ? (isGeneratedAvatar(m.avatar) ? getAvatarUrl(m.name) : m.avatar) : getAvatarUrl(m.name)}"
               alt="${m.name}"
               class="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
               onerror="this.onerror=null; this.src='${getAvatarUrl(m.name)}';"
@@ -21675,7 +20357,7 @@ function renderAdminTrialsAndNoticesView() {
                 }
 
                 const teacher = AppState.teachers.find(t => t.name === trial.assignedTeacher);
-                const teacherAvatar = teacher ? (teacher.avatar && !teacher.avatar.includes('ui-avatars.com') ? teacher.avatar : getAvatarUrl(trial.assignedTeacher)) : getAvatarUrl(trial.assignedTeacher);
+                const teacherAvatar = teacher ? (teacher.avatar && !isGeneratedAvatar(teacher.avatar) ? teacher.avatar : getAvatarUrl(trial.assignedTeacher)) : getAvatarUrl(trial.assignedTeacher);
 
                 return `
                   <tr class="hover:bg-[#F8F6F1]/50 transition-colors">
@@ -23221,17 +21903,18 @@ function openMonthDetailModal(studentId, monthIndex) {
     ? Math.min(Number(m.amountPaid) || 0, Number(m.feeDue) || 0)
     : 0;
 
+  // Hero photo: a real photo, or the first letter of the name in a teal
+  // circle when there is no photo (a generated avatar counts as no photo).
+  const heroAvatarHtml = (!student.avatar || isGeneratedAvatar(student.avatar))
+    ? `<div class="w-11 h-11 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-sm shrink-0">${firstLetterOfName((student.firstName || '') + ' ' + (student.lastName || ''))}</div>`
+    : `<img src="${student.avatar}" alt="${student.firstName}" class="w-11 h-11 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" />`;
+
   content.innerHTML = `
     <div class="p-6">
       <!-- Modal Header -->
       <div class="flex items-start justify-between gap-3 pb-4 border-b border-[#ECEAE4]">
         <div class="flex items-center gap-3 min-w-0 flex-1 pr-2">
-          <img 
-            src="${student.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&h=100&fit=crop&crop=faces'}" 
-            alt="${student.firstName}" 
-            class="w-11 h-11 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" 
-            onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(student.firstName + ' ' + student.lastName)}&background=0E4D45&color=fff';" 
-          />
+          ${heroAvatarHtml}
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2 flex-wrap">
               <h3 class="text-base font-bold text-[#141F1E] leading-snug">${student.firstName} ${student.lastName}</h3>
@@ -23696,13 +22379,18 @@ function openStudentDetailModal(studentId, event) {
   currentStudentDetailId = student.id;
   AppState.studentDetailTab = AppState.studentDetailTab || 'info';
   const display = getStudentDisplay(student, 'teacher');
-  const avatar = student.avatar || student.photo || getAvatarUrl(display.displayName);
+  // Hero photo: a real photo, or the first letter of the name in a teal
+  // circle when there is no photo (a generated avatar counts as no photo).
+  const photoUrl = (student.avatar || student.photo || '').trim();
+  const detailAvatarHtml = (photoUrl && !isGeneratedAvatar(photoUrl))
+    ? `<img src="${photoUrl}" alt="${display.displayName}" class="w-16 h-16 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';">`
+    : `<div class="w-16 h-16 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-xl shrink-0">${firstLetterOfName((student.firstName || '') + ' ' + (student.lastName || ''))}</div>`;
   const feeStatus = getStudentFeeStatus(student);
   const balance = getStudentBalanceDue(student);
   const enrolled = (() => { try { return formatFullDate(student.enrollmentDate); } catch (e) { return student.enrollmentDate || ''; } })();
   body.innerHTML = `
     <div class="flex items-center gap-3">
-      <img src="${avatar}" alt="${display.displayName}" class="w-16 h-16 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';">
+      ${detailAvatarHtml}
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
           <h3 class="text-base font-bold text-[#141F1E]">${display.displayName}</h3>
@@ -24504,9 +23192,9 @@ function renderMySettingsBody() {
     <div class="modal-section space-y-2">
       <h4 class="modal-section-title">My Profile</h4>
       <div class="flex items-center gap-3">
-        <div id="my-settings-photo-preview" class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden"></div>
+        <div id="my-settings-photo-preview" class="w-14 h-14 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-lg shrink-0 overflow-hidden"></div>
         <div class="flex items-center gap-2">
-          <label for="my-settings-photo-file" class="modal-link">Choose Photo</label>
+          <label for="my-settings-photo-file" class="modal-link">Change photo</label>
           <button type="button" id="my-settings-photo-remove" onclick="removeMySettingsPhoto()" class="hidden modal-link-danger">Remove</button>
           <input type="file" id="my-settings-photo-file" accept="image/*" class="hidden" onchange="handleMySettingsPhotoSelect(event)">
         </div>
@@ -24633,7 +23321,7 @@ async function saveMySettings() {
   if (MySettingsPendingPhoto !== null) person.avatar = MySettingsPendingPhoto;
   // Keep a generated avatar in step with a rename (a custom uploaded
   // photo is left alone) — same rule as Edit Teacher.
-  if (name !== oldName && (!person.avatar || String(person.avatar).includes('ui-avatars.com'))) {
+  if (name !== oldName && isGeneratedAvatar(person.avatar)) {
     person.avatar = getAvatarUrl(name);
   }
   // A rename follows onto the assigned students' stored teacher name.

@@ -555,10 +555,12 @@ html, body {
     display: none !important;
   }
 
-    /* Student Directory mobile list (Majid 2026-12-01): photo + name + ID
-     only — one clean row per student; tap the row to open the student
-     detail. Desktop table untouched; scoped to #student-directory-table
-     so the other responsive-table-cards tables keep the old card style. */
+    /* Student Directory mobile list (Majid 2026-12-08): photo + name on
+     line 1, student ID + FAM ID pills on line 2 — one compact row per
+     student; tap the row to open the student detail. The teacher lives
+     inside Student Detail, not on the row. Desktop table untouched;
+     scoped to #student-directory-table so the other responsive-table-
+     cards tables keep the old card style. */
   #student-directory-table tbody tr {
     display: flex !important;
     align-items: center !important;
@@ -581,8 +583,8 @@ html, body {
   #student-directory-table tbody td[data-label]::before {
     display: none !important;
   }
-  /* Only the Student cell shows on mobile: avatar + name + ID pill. The
-     family tag is desktop-only (the ID is the identity on mobile). */
+  /* Only the Student cell shows on mobile. The family tag now shows too
+     (FAM ID pill, Majid 2026-12-08) — the row is the student only. */
   #student-directory-table tbody td[data-label="Course Track"],
   #student-directory-table tbody td[data-label="Assigned Teacher"],
   #student-directory-table tbody td[data-label="Guardian Contact"],
@@ -601,8 +603,31 @@ html, body {
     width: 40px !important;
     height: 40px !important;
   }
-  #student-directory-table tbody td[data-label="Student"] .student-cell-family {
-    display: none !important;
+  /* Student cell: photo left, name + ID/FAM pills stacked right. The
+     avatar spans both text lines (grid + display: contents on the
+     toprow), exactly like the approved mockup. */
+  #student-directory-table tbody td[data-label="Student"] .student-cell-wrap {
+    display: grid !important;
+    grid-template-columns: 40px minmax(0, 1fr) !important;
+    column-gap: 12px !important;
+    row-gap: 4px !important;
+    align-items: center !important;
+  }
+  #student-directory-table tbody td[data-label="Student"] .student-cell-toprow {
+    display: contents !important;
+  }
+  #student-directory-table tbody td[data-label="Student"] .student-cell-toprow img {
+    grid-row: 1 / 3 !important;
+    align-self: center !important;
+  }
+  #student-directory-table tbody td[data-label="Student"] .student-cell-subline {
+    grid-column: 2 !important;
+    min-width: 0 !important;
+  }
+  #student-directory-table tbody td[data-label="Student"] .student-cell-name {
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
   }
   #student-directory-table tbody td[data-label="Student"] .student-cell-id::after {
     content: none !important;
@@ -946,6 +971,9 @@ html, body {
 .student-detail-tab { padding: 8px 10px; font-size: 12px; font-weight: 600; color: #7A8684; background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
 .student-detail-tab-active { color: #0E4D45; border-color: #0E4D45; }
 .modal-detail-value { font-size: 13px; font-weight: 600; color: #141F1E; display: block; }
+/* Student Detail Teacher tile: photo (or first letter) + name on one line */
+.modal-detail-value.teacher-value { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.modal-detail-value.teacher-value .teacher-value-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .modal-detail-grid { grid-template-columns: 1fr; } }
 
 

@@ -670,7 +670,9 @@ function handleAuthStateChange(user) {
 // outside the modals, so they stay visible.
 function syncModalNavVisibility() {
   if (typeof document === 'undefined' || !document.body) return;
-  const anyOpen = document.querySelectorAll('.modal-backdrop.active').length > 0;
+  // Bottom sheets count as modals too (directory filter sheet, fee
+  // filter sheet): while one is open the nav pill must stay hidden.
+  const anyOpen = document.querySelectorAll('.modal-backdrop.active, .mobile-bottom-sheet-backdrop.active').length > 0;
   document.body.classList.toggle('modal-open', anyOpen);
 }
 let ModalNavObserver = null;
@@ -15665,6 +15667,87 @@ function handleFeeFilterBackdropClick(event) {
   }
 }
 
+// ---- Student Directory filter bottom sheet (Majid 2026-12-08): on
+// mobile the three directory filters (course, faculty, fee status) live
+// in this sheet instead of the inline "Filter by:" bar. The sheet is
+// static markup in index.html (like the fee filter sheet), so a directory
+// re-render never closes it; the selects drive the same AppState filters
+// as the desktop bar, and the footer shows the live result count.
+function updateDirectoryFilterSheetUI() {
+  const courseSel = document.getElementById('directory-sheet-course-filter');
+  const teacherSel = document.getElementById('directory-sheet-teacher-filter');
+  const feeSel = document.getElementById('directory-sheet-fee-filter');
+  const applyBtn = document.getElementById('directory-sheet-apply-btn');
+  if (courseSel) {
+    const current = AppState.studentDirectoryCourseFilter || 'all';
+    courseSel.innerHTML = '<option value="all">All Courses</option>' + CANONICAL_COURSES.map(c => {
+      const displayLabel = c === 'New Muslim Essentials' ? 'New Muslim Essentials (Islamic basics for reverts)' : c;
+      return `<option value="${c}" ${current === c ? 'selected' : ''}>${displayLabel}</option>`;
+    }).join('');
+  }
+  if (teacherSel) {
+    const current = AppState.studentDirectoryTeacherFilter || 'all';
+    teacherSel.innerHTML = '<option value="all">All Faculty</option>' + (AppState.teachers || []).map(t => `
+      <option value="${t.name}" ${current === t.name ? 'selected' : ''}>${t.name}</option>
+    `).join('');
+  }
+  if (feeSel) {
+    const current = AppState.studentDirectoryFeeFilter || 'all';
+    feeSel.innerHTML = `
+      <option value="all" ${current === 'all' ? 'selected' : ''}>All Fee Statuses</option>
+      <option value="paid" ${current === 'paid' ? 'selected' : ''}>Paid</option>
+      <option value="partial" ${current === 'partial' ? 'selected' : ''}>Partial</option>
+      <option value="defaulter" ${current === 'defaulter' ? 'selected' : ''}>Overdue / Defaulter</option>
+      <option value="advance" ${current === 'advance' ? 'selected' : ''}>Advance</option>`;
+  }
+  if (applyBtn) {
+    const n = getFilteredStudentsForDirectory().length;
+    applyBtn.textContent = `Show ${n} result${n === 1 ? '' : 's'}`;
+  }
+}
+
+function openDirectoryFilterSheet() {
+  const sheet = document.getElementById('directory-filter-bottom-sheet');
+  if (!sheet) return;
+  updateDirectoryFilterSheetUI();
+  sheet.classList.add('active');
+  document.body.style.overflow = 'hidden';
+  syncModalNavVisibility();
+}
+
+function closeDirectoryFilterSheet() {
+  const sheet = document.getElementById('directory-filter-bottom-sheet');
+  if (sheet) sheet.classList.remove('active');
+  document.body.style.overflow = '';
+  syncModalNavVisibility();
+}
+
+function handleDirectoryFilterBackdropClick(event) {
+  if (event.target.id === 'directory-filter-bottom-sheet') {
+    closeDirectoryFilterSheet();
+  }
+}
+
+function setDirectorySheetCourseFilter(course) {
+  setStudentDirectoryCourseFilter(course);
+  updateDirectoryFilterSheetUI();
+}
+
+function setDirectorySheetTeacherFilter(teacherName) {
+  setStudentDirectoryTeacherFilter(teacherName);
+  updateDirectoryFilterSheetUI();
+}
+
+function setDirectorySheetFeeFilter(status) {
+  setStudentDirectoryFeeFilter(status);
+  updateDirectoryFilterSheetUI();
+}
+
+function clearDirectorySheetFilters() {
+  resetStudentDirectoryAdvancedFilters();
+  updateDirectoryFilterSheetUI();
+}
+
 function updateFeeFilterBottomSheetUI() {
   const statusContainer = document.getElementById('bottom-sheet-status-filters');
   const familyToggle = document.getElementById('bottom-sheet-family-toggle');
@@ -16014,11 +16097,12 @@ function renderStudentDirectoryRows(students) {
             </div>
             <div class="student-cell-subline flex items-center gap-1.5 flex-wrap min-w-0">
             <span class="student-cell-id px-1.5 py-0.5 rounded-full bg-[#F1EFEA] text-[10px] font-bold text-[#7A8684]">${s.id}</span>
+            ${(s.familyId || s.familyTag) ? `
             <button type="button" onclick="filterByFamilyTag('${s.familyId || s.familyTag}', event)" 
               class="student-cell-family px-2 py-0.5 rounded-full bg-[#E8EFEE] hover:bg-[#0E4D45] hover:text-white text-[10px] font-bold text-[#0E4D45] transition-all cursor-pointer shadow-2xs" 
               title="Filter by family group ${s.familyId || s.familyTag}">
               ${s.familyId || s.familyTag}
-            </button>
+            </button>` : ''}
             </div>
           </div>
         </td>
@@ -16642,6 +16726,12 @@ function renderAdminStudentsDirectory() {
     { key: 'Inactive', label: 'Inactive', count: counts.inactive }
   ];
 
+  // Mobile filter button dot: any of the three advanced filters active.
+  const hasAdvancedDirectoryFilter =
+    (AppState.studentDirectoryCourseFilter && AppState.studentDirectoryCourseFilter !== 'all') ||
+    (AppState.studentDirectoryTeacherFilter && AppState.studentDirectoryTeacherFilter !== 'all') ||
+    (AppState.studentDirectoryFeeFilter && AppState.studentDirectoryFeeFilter !== 'all');
+
   return `
     <div class="ts-card p-3.5 sm:p-6 mb-8 overflow-hidden">
       <!-- 1. Top Control Toolbar: Row 1 (Sub-Header Action Row - Reference Matched) -->
@@ -16671,7 +16761,7 @@ function renderAdminStudentsDirectory() {
       <!-- 1. Top Control Toolbar: Row 2 (Filter Pills + Search Bar Row) -->
       <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-4 pb-4 border-b border-[#ECEAE4]">
         <!-- Quick Status Filter Pills matching Customer | Task toggle -->
-        <div class="inline-flex p-1 bg-[#F8F6F1] rounded-full border border-[#ECEAE4] gap-1 overflow-x-auto shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div class="inline-flex p-1 bg-[#F8F6F1] rounded-full border border-[#ECEAE4] gap-1 overflow-x-auto shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden order-2 md:order-1">
           ${filterTabs.map(tab => {
             const isActive = currentStatus === tab.key;
             return `
@@ -16692,8 +16782,9 @@ function renderAdminStudentsDirectory() {
           }).join('')}
         </div>
 
-        <!-- Sleek Rounded Search Bar -->
-        <div class="relative w-full md:w-80">
+        <!-- Sleek Rounded Search Bar + mobile Filter button -->
+        <div class="flex items-center gap-2 w-full md:w-80 order-1 md:order-2">
+          <div class="relative flex-1 min-w-0">
           <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-[#94A3B8]">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
           </span>
@@ -16708,11 +16799,17 @@ function renderAdminStudentsDirectory() {
           ${AppState.studentDirectorySearchQuery ? `
             <button onclick="clearStudentDirectorySearch()" class="absolute inset-y-0 right-0 flex items-center pr-3 text-[#94A3B8] hover:text-[#141F1E] cursor-pointer" title="Clear search">✕</button>
           ` : ''}
+          </div>
+          <button type="button" id="directory-filter-btn" onclick="openDirectoryFilterSheet()" class="md:hidden relative shrink-0 h-10 px-3.5 rounded-lg border border-[#ECEAE4] bg-white text-xs font-bold text-[#141F1E] flex items-center gap-1.5 cursor-pointer" title="Filter students">
+            <svg class="w-3.5 h-3.5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg>
+            <span>Filter</span>
+            ${hasAdvancedDirectoryFilter ? '<span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#0E4D45] border-2 border-white"></span>' : ''}
+          </button>
         </div>
       </div>
 
-      <!-- Advanced Multi-Criteria Filter Bar (Course, Teacher, Fee Status) -->
-      <div class="flex items-center gap-2.5 mb-5 flex-wrap text-xs">
+      <!-- Advanced Multi-Criteria Filter Bar (Course, Teacher, Fee Status) — desktop only; mobile uses the Filter button + bottom sheet -->
+      <div class="hidden md:flex items-center gap-2.5 mb-5 flex-wrap text-xs">
         <span class="text-[11px] font-semibold text-[#7A8684] shrink-0">Filter by:</span>
 
         <!-- Course Filter Dropdown -->
@@ -16753,9 +16850,7 @@ function renderAdminStudentsDirectory() {
           <option value="advance" ${AppState.studentDirectoryFeeFilter === 'advance' ? 'selected' : ''}>Advance</option>
         </select>
 
-        ${(AppState.studentDirectoryCourseFilter && AppState.studentDirectoryCourseFilter !== 'all') || 
-          (AppState.studentDirectoryTeacherFilter && AppState.studentDirectoryTeacherFilter !== 'all') || 
-          (AppState.studentDirectoryFeeFilter && AppState.studentDirectoryFeeFilter !== 'all') ? `
+        ${hasAdvancedDirectoryFilter ? `
           <button type="button" onclick="resetStudentDirectoryAdvancedFilters()" class="text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">
             Reset Filters
           </button>
@@ -22379,6 +22474,20 @@ function openStudentDetailModal(studentId, event) {
   currentStudentDetailId = student.id;
   AppState.studentDetailTab = AppState.studentDetailTab || 'info';
   const display = getStudentDisplay(student, 'teacher');
+  // Teacher tile photo: the assigned teacher's real photo, or the first
+  // letter of the teacher's name in a teal circle when there is no photo
+  // (a generated avatar counts as no photo). The name was already shown.
+  const detailTeacher = (AppState.teachers || []).find((t) => {
+    const tid = String(t.id || '').trim().toLowerCase();
+    const tname = String(t.name || '').trim().toLowerCase();
+    const sid = String(student.teacherId || '').trim().toLowerCase();
+    const sname = String(student.teacherName || student.assignedTeacher || '').trim().toLowerCase();
+    return (sid && (tid === sid || tname === sid)) || (sname && (tname === sname || tid === sname));
+  }) || null;
+  const detailTeacherName = detailTeacher ? detailTeacher.name : (student.teacherName || 'Unassigned');
+  const detailTeacherPhoto = (detailTeacher && detailTeacher.avatar && !isGeneratedAvatar(detailTeacher.avatar))
+    ? `<img src="${detailTeacher.avatar}" alt="${detailTeacherName}" class="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(detailTeacherName)}';">`
+    : `<span class="w-6 h-6 rounded-full bg-[#0E4D45] text-white flex items-center justify-center text-[11px] font-bold shrink-0">${firstLetterOfName(detailTeacherName)}</span>`;
   // Hero photo: a real photo, or the first letter of the name in a teal
   // circle when there is no photo (a generated avatar counts as no photo).
   const photoUrl = (student.avatar || student.photo || '').trim();
@@ -22402,7 +22511,7 @@ function openStudentDetailModal(studentId, event) {
     <div class="grid grid-cols-2 gap-2">
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Student ID</span><p class="modal-detail-value">${student.id}</p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Enrolled</span><p class="modal-detail-value">${enrolled}</p></div>
-      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Teacher</span><p class="modal-detail-value">${student.teacherName || 'Unassigned'}</p></div>
+      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Teacher</span><p class="modal-detail-value teacher-value">${detailTeacherPhoto}<span class="teacher-value-name">${detailTeacherName}</span></p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Monthly Fee</span><p class="modal-detail-value">${studentFeePKRHtml(student)} /mo</p></div>
     </div>
     <div class="flex gap-1 border-b border-[#ECEAE4]">

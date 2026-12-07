@@ -635,6 +635,24 @@ function handleAuthStateChange(user) {
   }
 }
 
+// ---- Hide the mobile bottom nav while any modal is open (Majid
+// 2026-12-07): the fixed nav pill (z-index 9999) sits above every modal
+// (z-index 50), so modal footers were hidden behind it on phones. One
+// observer covers every modal — no per-modal wiring — and toasts live
+// outside the modals, so they stay visible.
+function syncModalNavVisibility() {
+  if (typeof document === 'undefined' || !document.body) return;
+  const anyOpen = document.querySelectorAll('.modal-backdrop.active').length > 0;
+  document.body.classList.toggle('modal-open', anyOpen);
+}
+let ModalNavObserver = null;
+function initModalNavObserver() {
+  if (ModalNavObserver || typeof MutationObserver === 'undefined' || !document.body) return;
+  ModalNavObserver = new MutationObserver(function () { syncModalNavVisibility(); });
+  ModalNavObserver.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class'] });
+  syncModalNavVisibility();
+}
+
 function initAuthGate() {
   renderAuthScreen(); // 'checking' state first — no portal flash.
   const auth = getAuth();
@@ -806,6 +824,10 @@ function openAdminProfilePhotoCropper(img) {
   const box = document.getElementById('admin-profile-photo-cropper');
   const zoom = document.getElementById('admin-profile-photo-crop-zoom');
   if (!stage || !imgEl || !box) return;
+  // Unhide first: the stage has no size while the cropper box is hidden,
+  // so measuring before this always fell back to 280 and the image could
+  // overflow the real stage on narrow screens.
+  box.classList.remove('hidden');
   const size = stage.clientWidth || 280;
   const k = Math.max(size / img.naturalWidth, size / img.naturalHeight);
   AdminPhotoCrop = {
@@ -853,7 +875,6 @@ function openAdminProfilePhotoCropper(img) {
     stage.addEventListener('pointerup', up);
     stage.addEventListener('pointercancel', up);
   };
-  box.classList.remove('hidden');
   adminProfilePhotoCropRender();
 }
 
@@ -966,6 +987,8 @@ async function saveAdminProfile() {
     }
   };
   if (!name) { setNote('A display name is required.', false); return; }
+  const adminPhoneErr = validatePhoneValue(phone);
+  if (adminPhoneErr) { setNote(adminPhoneErr, false); return; }
   if (photoUrl) {
     const ok = await preloadImage(photoUrl);
     if (!ok) { setNote('The photo URL did not load — enter a valid image link.', false); return; }
@@ -1173,7 +1196,25 @@ function bootPortalAfterAuth() {
       AppState.activeNav = bootNav.tab;
     }
   }
-  renderApp();
+  // Role gate: on a fresh device the teachers/managers lists are still
+  // empty here, so rendering now would show the Admin Dashboard for a
+  // teacher until the first snapshot arrives. Data already in the local
+  // cache counts as settled, so a returning device still renders at once.
+  RoleDataSettled = { teachers: false, managers: false };
+  AuthState.awaitingRoleData = false;
+  try {
+    const cachedT = loadFromStorage('lms_teachers', []);
+    if (Array.isArray(cachedT) && cachedT.length > 0) RoleDataSettled.teachers = true;
+    const cachedM = loadFromStorage('lms_managers', []);
+    if (Array.isArray(cachedM) && cachedM.length > 0) RoleDataSettled.managers = true;
+  } catch (e) {}
+  if (!isRoleDataSettled()) {
+    AuthState.awaitingRoleData = true;
+    renderRoleLoadingState();
+    RoleGateTimer = setTimeout(function () { finishRoleGate(); }, 8000);
+  } else {
+    renderApp();
+  }
   // Load exchange rates (local cache, then Firestore settings/currency)
   // and run the monthly auto-update check once. PKR figures render from
   // the seeded defaults meanwhile, so the Dashboard is never blocked.
@@ -2028,6 +2069,7 @@ function setupFirestoreRealtimeListeners() {
         liveList.push(item);
       });
       AppState.teachers = liveList;
+      markRoleDataSettled('teachers');
       saveCache('lms_teachers', liveList);
       try { localStorage.setItem('lms_teachers', JSON.stringify(liveList)); } catch (e) {}
       renderApp();
@@ -2038,9 +2080,11 @@ function setupFirestoreRealtimeListeners() {
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
       console.warn('[Firestore] Teachers cloud snapshot is empty; keeping local data.');
+      markRoleDataSettled('teachers');
     }
   }, (err) => {
     console.warn('[Firestore] Teachers listener warning:', err.code, err.message);
+    markRoleDataSettled('teachers');
     handleListenerError(err);
   }));
 
@@ -2056,15 +2100,18 @@ function setupFirestoreRealtimeListeners() {
         liveList.push(item);
       });
       AppState.managers = liveList;
+      markRoleDataSettled('managers');
       saveCache('lms_managers', liveList);
       try { localStorage.setItem('lms_managers', JSON.stringify(liveList)); } catch (e) {}
       renderApp();
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
       console.warn('[Firestore] Managers cloud snapshot is empty; keeping local data.');
+      markRoleDataSettled('managers');
     }
   }, (err) => {
     console.warn('[Firestore] Managers listener warning:', err.code, err.message);
+    markRoleDataSettled('managers');
     handleListenerError(err);
   }));
 
@@ -3540,6 +3587,104 @@ function validateSharedForm(rules) {
   return isValid;
 }
 window.validateSharedForm = validateSharedForm;
+
+// ---- Shared input validators & masks (Majid 2026-12-07) -------------------
+// CNIC auto-dashes as 5-7-1, phone lengths per country code, email and URL
+// formats. One set of helpers shared by every form.
+
+// Mobile length after the country code, by dial code.
+const PHONE_CODE_LENGTHS = {
+  '+92': 10, // Pakistan
+  '+44': 10, // UK
+  '+1': 10,  // USA / Canada
+  '+971': 9, // UAE
+  '+966': 9, // Saudi Arabia
+  '+61': 9,  // Australia
+  '+91': 10  // India
+};
+// Dial code by country name, for forms that carry a country selector.
+const COUNTRY_PHONE_CODES = {
+  'Pakistan': '+92', 'United Kingdom': '+44', 'United States': '+1',
+  'Canada': '+1', 'United Arab Emirates': '+971', 'Saudi Arabia': '+966',
+  'Australia': '+61', 'India': '+91'
+};
+function digitsOnly(value) {
+  return String(value || '').replace(/\D/g, '');
+}
+function formatCnicValue(value) {
+  const d = digitsOnly(value).slice(0, 13);
+  if (d.length <= 5) return d;
+  if (d.length <= 12) return d.slice(0, 5) + '-' + d.slice(5);
+  return d.slice(0, 5) + '-' + d.slice(5, 12) + '-' + d.slice(12);
+}
+function formatCnicInput(el) {
+  if (!el) return;
+  el.value = formatCnicValue(el.value);
+}
+function validateCnicValue(value) {
+  const v = String(value || '').trim();
+  if (!v) return null;
+  const d = digitsOnly(v);
+  if (d.length !== 13) return 'CNIC must be exactly 13 digits (35202-1234567-1).';
+  if (v !== formatCnicValue(v)) return 'CNIC must be in the format 35202-1234567-1.';
+  return null;
+}
+function formatPhoneInput(el) {
+  if (!el) return;
+  const raw = String(el.value || '');
+  const hasPlus = raw.trim().startsWith('+');
+  const d = digitsOnly(raw);
+  el.value = hasPlus ? '+' + d : d;
+}
+function validatePhoneValue(value, countryName) {
+  const v = String(value || '').trim();
+  if (!v) return null;
+  const cleaned = v.replace(/[\s()-]/g, '');
+  if (!/^\+?\d+$/.test(cleaned)) return 'Phone number must contain digits only.';
+  const d = digitsOnly(v);
+  if (!d) return 'Phone number must contain digits only.';
+  let code = null;
+  if (v.startsWith('+')) {
+    code = Object.keys(PHONE_CODE_LENGTHS).find((c) => d.startsWith(c.slice(1))) || null;
+  } else if (countryName && COUNTRY_PHONE_CODES[countryName]) {
+    code = COUNTRY_PHONE_CODES[countryName];
+  }
+  if (code) {
+    const expected = PHONE_CODE_LENGTHS[code];
+    let rest = v.startsWith('+') ? d.slice(code.length - 1) : d;
+    // A local number keeps its trunk 0 (0300…); the international form
+    // drops it (+92 300…), so strip it before counting.
+    if (!v.startsWith('+') && rest.startsWith('0')) rest = rest.slice(1);
+    if (rest.length !== expected) return 'Phone number must have ' + expected + ' digits after ' + code + '.';
+  } else if (d.length < 7 || d.length > 15) {
+    return 'Phone number must be 7 to 15 digits.';
+  }
+  return null;
+}
+function validateEmailValue(value) {
+  const v = String(value || '').trim();
+  if (!v) return null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return 'Enter a valid email address (e.g. name@example.com).';
+  return null;
+}
+function validateUrlValue(value) {
+  const v = String(value || '').trim();
+  if (!v) return null;
+  try {
+    const u = new URL(v);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'Meeting link must start with http:// or https://.';
+  } catch (e) {
+    return 'Meeting link must be a valid web address (e.g. https://zoom.us/j/...).';
+  }
+  return null;
+}
+function formatMoneyInput(el) {
+  if (!el) return;
+  el.value = String(el.value || '').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+}
+window.formatCnicInput = formatCnicInput;
+window.formatPhoneInput = formatPhoneInput;
+window.formatMoneyInput = formatMoneyInput;
 
 // 5. Autosave & Draft Recovery for Modals
 function saveFormDraft(draftKey, data) {
@@ -9399,6 +9544,21 @@ function handleSaveEditSchedule() {
     return;
   }
 
+  // Format checks on the contact fields (same rules as Add Student):
+  // phone length per the selected country, email format, fee positive.
+  const scheduleValid = validateSharedForm([
+    { id: 'edit-schedule-phone', required: true, label: 'Primary Phone Number', customValidator: (val) => validatePhoneValue(val, newCountry) },
+    { id: 'edit-schedule-whatsapp', label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, newCountry) },
+    { id: 'edit-schedule-email', label: 'Email Address', customValidator: (val) => validateEmailValue(val) },
+    { id: 'edit-schedule-fee', label: 'Monthly Fee', customValidator: (val) => {
+      if (!val) return null;
+      const n = Number(val);
+      if (isNaN(n) || n < 0.01) return 'Monthly Fee must be at least 0.01.';
+      return null;
+    } }
+  ]);
+  if (!scheduleValid) return;
+
   // Check unique ID if ID was modified
   if (newId.toLowerCase() !== originalId.toLowerCase()) {
     const isDuplicate = AppState.students.some(s => s.id.toLowerCase() === newId.toLowerCase() && s.id !== originalId);
@@ -9520,7 +9680,8 @@ function handleSaveEditSchedule() {
 
 const cropperState = {
   img: null,
-  target: 'student', // 'student' or 'teacher'
+  target: 'student', // 'student', 'teacher', 'edit-teacher' or 'myself'
+  outSize: 360, // output JPEG size in px (My Settings uses 256)
   zoom: 1,
   rotation: 0,
   panX: 0,
@@ -9655,7 +9816,7 @@ function renderCropperCanvas() {
   ctx.restore();
 }
 
-function openImageCropper(dataUrl, target) {
+function openImageCropper(dataUrl, target, outSize) {
   const modal = document.getElementById('image-cropper-modal');
   if (!modal) return;
 
@@ -9663,6 +9824,7 @@ function openImageCropper(dataUrl, target) {
   img.onload = function() {
     cropperState.img = img;
     cropperState.target = target;
+    cropperState.outSize = outSize || 360;
     cropperState.zoom = 1;
     cropperState.rotation = 0;
     cropperState.panX = 0;
@@ -9718,7 +9880,7 @@ function applyImageCrop() {
   if (!cropperState.img) return;
 
   const outCanvas = document.createElement('canvas');
-  const outSize = 360;
+  const outSize = cropperState.outSize || 360;
   outCanvas.width = outSize;
   outCanvas.height = outSize;
   const outCtx = outCanvas.getContext('2d');
@@ -9746,6 +9908,11 @@ function applyImageCrop() {
     updateStudentPhotoUI(croppedDataUrl);
   } else if (cropperState.target === 'teacher') {
     updateTeacherPhotoUI(croppedDataUrl);
+  } else if (cropperState.target === 'edit-teacher') {
+    updateEditTeacherPhotoUI(croppedDataUrl);
+  } else if (cropperState.target === 'myself') {
+    MySettingsPendingPhoto = croppedDataUrl;
+    if (typeof updateMySettingsPhotoPreview === 'function') updateMySettingsPhotoPreview();
   }
 
   closeImageCropper();
@@ -9942,6 +10109,73 @@ function updateTeacherPhotoUI(dataUrl) {
   }
 }
 
+function updateEditTeacherPhotoUI(dataUrl) {
+  const placeholder = document.getElementById('edit-teacher-photo-placeholder');
+  const preview = document.getElementById('edit-teacher-photo-preview');
+  const input = document.getElementById('edit-teacher-avatar');
+  const label = document.getElementById('edit-teacher-photo-label');
+  const badge = document.getElementById('edit-teacher-photo-badge');
+  const removeBtn = document.getElementById('edit-teacher-photo-remove');
+  EditTeacherPendingPhoto = dataUrl;
+  if (placeholder) placeholder.classList.add('hidden');
+  if (preview) {
+    preview.src = dataUrl;
+    preview.classList.remove('hidden');
+  }
+  if (input) input.value = dataUrl;
+  if (label) label.textContent = 'Photo attached successfully (click to change)';
+  if (badge) {
+    badge.textContent = 'Attached ✓';
+    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E8EFEE] text-[#0E4D45] border border-[#0E4D45]/20';
+  }
+  if (removeBtn) removeBtn.classList.remove('hidden');
+}
+
+function resetEditTeacherPhotoUI(teacher) {
+  const placeholder = document.getElementById('edit-teacher-photo-placeholder');
+  const preview = document.getElementById('edit-teacher-photo-preview');
+  const input = document.getElementById('edit-teacher-avatar');
+  const label = document.getElementById('edit-teacher-photo-label');
+  const badge = document.getElementById('edit-teacher-photo-badge');
+  const removeBtn = document.getElementById('edit-teacher-photo-remove');
+  const photo = teacher && teacher.avatar;
+  const isCustom = photo && !String(photo).includes('ui-avatars.com');
+  if (placeholder) placeholder.classList.toggle('hidden', !!isCustom);
+  if (preview) {
+    if (isCustom) {
+      preview.src = photo;
+      preview.classList.remove('hidden');
+    } else {
+      preview.classList.add('hidden');
+    }
+  }
+  if (input) input.value = isCustom ? photo : '';
+  if (label) label.textContent = isCustom ? 'Photo attached (click to change)' : 'Click or drag image to upload teacher photo';
+  if (badge) {
+    badge.textContent = isCustom ? 'Attached ✓' : 'Upload Photo';
+    badge.className = isCustom
+      ? 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E8EFEE] text-[#0E4D45] border border-[#0E4D45]/20'
+      : 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-[#7A8684] border border-[#ECEAE4]';
+  }
+  if (removeBtn) removeBtn.classList.toggle('hidden', !isCustom);
+}
+
+function handleEditTeacherPhotoSelected(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    openImageCropper(e.target.result, 'edit-teacher');
+  };
+  reader.readAsDataURL(file);
+  event.target.value = '';
+}
+
+function removeEditTeacherPhoto() {
+  EditTeacherPendingPhoto = '';
+  resetEditTeacherPhotoUI({ avatar: '' });
+}
+
 function handleStudentPhotoSelected(event) {
   const file = event.target.files?.[0];
   if (!file) return;
@@ -10003,8 +10237,8 @@ async function handleSaveNewStudent() {
     }},
     { id: 'add-student-full-name', required: true, minLength: 2, label: 'Student Full Name' },
     { id: 'add-student-guardian-name', required: true, minLength: 2, label: 'Father / Guardian Name' },
-    { id: 'add-student-whatsapp', required: true, minLength: 7, label: 'WhatsApp Number' },
-    { id: 'add-student-email', required: true, label: 'Email Address' },
+    { id: 'add-student-whatsapp', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, country) },
+    { id: 'add-student-email', required: true, label: 'Email Address', customValidator: (val) => validateEmailValue(val) },
     { id: 'add-student-country', required: true, label: 'Country' },
     { id: 'add-student-timezone', required: true, label: 'Timezone' },
     { id: 'add-student-family-id', required: true, label: 'Family ID Tag' },
@@ -10240,9 +10474,10 @@ async function handleSaveNewTeacher() {
     }},
     { id: 'add-teacher-name', required: true, minLength: 2, label: 'Teacher Full Name' },
     { id: 'add-teacher-father-name', required: true, label: 'Father Name' },
-    { id: 'add-teacher-cnic', required: true, minLength: 5, label: 'CNIC (National ID)' },
-    { id: 'add-teacher-email', required: true, label: 'Gmail / Email Address' },
-    { id: 'add-teacher-phone', required: true, minLength: 7, label: 'WhatsApp Number' },
+    { id: 'add-teacher-cnic', required: true, label: 'CNIC (National ID)', customValidator: (val) => validateCnicValue(val) },
+    { id: 'add-teacher-email', required: true, label: 'Gmail / Email Address', customValidator: (val) => validateEmailValue(val) },
+    { id: 'add-teacher-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, 'Pakistan') },
+    { id: 'add-teacher-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
   ];
 
   if (!validateSharedForm(validationRules)) {
@@ -10352,6 +10587,11 @@ async function repairTeacherCountries() {
 }
 window.repairTeacherCountries = repairTeacherCountries;
 
+// Pending photo crop for the Edit Teacher modal: a data URL once the
+// teacher's photo is cropped, '' when the photo was removed, null when
+// the photo is unchanged. Applied to the teacher record on save.
+let EditTeacherPendingPhoto = null;
+
 function openEditTeacherModal(teacherId) {
   const modal = document.getElementById('edit-teacher-modal');
   if (!modal) return;
@@ -10377,7 +10617,7 @@ function openEditTeacherModal(teacherId) {
   if (fatherInput) fatherInput.value = teacher.fatherName || '';
 
   const cnicInput = document.getElementById('edit-teacher-cnic');
-  if (cnicInput) cnicInput.value = teacher.cnic || '';
+  if (cnicInput) cnicInput.value = formatCnicValue(teacher.cnic || '');
 
   const emailInput = document.getElementById('edit-teacher-email');
   if (emailInput) emailInput.value = teacher.email || '';
@@ -10388,6 +10628,10 @@ function openEditTeacherModal(teacherId) {
 
   const meetingLinkInput = document.getElementById('edit-teacher-meeting-link');
   if (meetingLinkInput) meetingLinkInput.value = teacher.meetingLink || '';
+  // Photo: show the teacher's current photo (or the placeholder) and
+  // clear any pending crop left over from a previous edit.
+  EditTeacherPendingPhoto = null;
+  resetEditTeacherPhotoUI(teacher);
 
   const hafizInput = document.getElementById('edit-teacher-is-hafiz');
   if (hafizInput) hafizInput.checked = Boolean(teacher.isHafiz);
@@ -10420,9 +10664,10 @@ async function handleSaveEditTeacher() {
   const validationRules = [
     { id: 'edit-teacher-name', required: true, minLength: 2, label: 'Teacher Full Name' },
     { id: 'edit-teacher-father-name', required: true, label: 'Father Name' },
-    { id: 'edit-teacher-cnic', required: true, minLength: 5, label: 'CNIC (National ID)' },
-    { id: 'edit-teacher-email', required: true, label: 'Gmail / Email Address' },
-    { id: 'edit-teacher-phone', required: true, minLength: 7, label: 'WhatsApp Number' },
+    { id: 'edit-teacher-cnic', required: true, label: 'CNIC (National ID)', customValidator: (val) => validateCnicValue(val) },
+    { id: 'edit-teacher-email', required: true, label: 'Gmail / Email Address', customValidator: (val) => validateEmailValue(val) },
+    { id: 'edit-teacher-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, teacher.country || 'Pakistan') },
+    { id: 'edit-teacher-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
   ];
 
   if (!validateSharedForm(validationRules)) {
@@ -10443,6 +10688,11 @@ async function handleSaveEditTeacher() {
   // avatars — a custom uploaded photo is left alone).
   if (name !== oldName && (!teacher.avatar || String(teacher.avatar).includes('ui-avatars.com'))) {
     teacher.avatar = getAvatarUrl(name);
+  }
+  // Photo: a fresh crop replaces the photo; Remove clears it back to a
+  // generated avatar; no change leaves the existing photo alone.
+  if (EditTeacherPendingPhoto !== null) {
+    teacher.avatar = EditTeacherPendingPhoto || getAvatarUrl(name);
   }
 
   // Student assignments stay intact (teacherId never changes), but the
@@ -10561,8 +10811,9 @@ async function handleSaveNewManager() {
       return null;
     }},
     { id: 'add-manager-name', required: true, minLength: 2, label: 'Manager Full Name' },
-    { id: 'add-manager-email', required: true, label: 'Gmail / Email Address' },
-    { id: 'add-manager-phone', required: true, minLength: 7, label: 'WhatsApp Number' },
+    { id: 'add-manager-email', required: true, label: 'Gmail / Email Address', customValidator: (val) => validateEmailValue(val) },
+    { id: 'add-manager-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val) },
+    { id: 'add-manager-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
   ];
 
   if (!validateSharedForm(validationRules)) {
@@ -10684,8 +10935,9 @@ async function handleSaveEditManager() {
   // Same validation as Add Manager, minus Manager ID (not editable).
   const validationRules = [
     { id: 'edit-manager-name', required: true, minLength: 2, label: 'Manager Full Name' },
-    { id: 'edit-manager-email', required: true, label: 'Gmail / Email Address' },
-    { id: 'edit-manager-phone', required: true, minLength: 7, label: 'WhatsApp Number' },
+    { id: 'edit-manager-email', required: true, label: 'Gmail / Email Address', customValidator: (val) => validateEmailValue(val) },
+    { id: 'edit-manager-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val) },
+    { id: 'edit-manager-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
   ];
 
   if (!validateSharedForm(validationRules)) {
@@ -12048,8 +12300,9 @@ function renderProfileDropdownContent() {
   let current = PORTAL_ROLES[AppState.currentRole] || PORTAL_ROLES.admin;
   // Admin preview: the dropdown header shows the previewed teacher or
   // manager, not the demo persona — the same person as the shell hero.
-  // The portal rows below keep the demo persona names: they label the
-  // portals, not the current user.
+  // The portal rows below use plain portal names, never a person's name:
+  // the demo persona names read as real people and were mistaken for the
+  // teacher list.
   const __person = (typeof getShellPerson === 'function') ? getShellPerson() : null;
   if (__person) current = { ...current, name: __person.name, title: __person.title, initials: teacherInitials(__person.name), photoUrl: __person.photoUrl || '' };
   // Teachers see only their own portal in the switcher — the other portals are the admin's preview.
@@ -12060,6 +12313,8 @@ function renderProfileDropdownContent() {
   // description lines — Majid: the per-portal intro text is not needed.
   // Name + role text only; the selected row is marked by a plain teal
   // checkmark. Same data, same selectRoleFromDropdown handler.
+  // Rows are labelled with plain portal names (see the header comment).
+  const PORTAL_ROW_NAMES = { admin: 'Admin Portal', manager: 'Manager Portal', teacher: 'Teacher Portal', student: 'Parent Portal' };
   const itemsHtml = rolesList.map(rKey => {
     const r = PORTAL_ROLES[rKey];
     const isActive = AppState.currentRole === rKey;
@@ -12067,7 +12322,7 @@ function renderProfileDropdownContent() {
       <button type="button" onclick="selectRoleFromDropdown('${r.id}')"
         class="w-full text-left px-2 py-2.5 rounded-lg flex items-center justify-between gap-2.5 text-[#141F1E] hover:bg-[#F8F6F1] cursor-pointer">
         <span class="min-w-0 flex items-baseline gap-1.5">
-          <span class="text-xs font-bold leading-tight">${r.name.split(':')[0]}</span>
+          <span class="text-xs font-bold leading-tight">${PORTAL_ROW_NAMES[rKey] || r.name.split(':')[0]}</span>
           <span class="text-[10px] font-medium text-[#7A8684]">${r.badge}</span>
         </span>
         ${isActive ? `<span class="text-sm font-bold text-[#0E4D45] flex-shrink-0">\u2713</span>` : ''}
@@ -12097,20 +12352,11 @@ function renderProfileDropdownContent() {
     <div class="mt-2">
       <div class="text-[9.5px] font-bold text-[#7A8684] uppercase tracking-wider px-2 py-1 flex items-center justify-between">
         <span>SWITCH PORTAL VIEW</span>
-        <span class="text-[9.5px] font-medium text-[#A3C2BE]">4 portals</span>
+        <span class="text-[9.5px] font-medium text-[#A3C2BE]">${rolesList.length} portal${rolesList.length === 1 ? '' : 's'}</span>
       </div>
       <div class="divide-y divide-[#F1EFEA]">
         ${itemsHtml}
       </div>
-    </div>
-
-    <!-- Dropdown Footer -->
-    <div class="mt-2.5 pt-2 border-t border-[#ECEAE4] px-2 flex items-center justify-between text-[10px] text-[#7A8684]">
-      <span class="flex items-center gap-1">
-        <span class="w-1.5 h-1.5 rounded-full bg-[#0E4D45] inline-block"></span>
-        <span>Academic Year</span>
-      </span>
-      <span class="font-bold text-[#0E4D45]">${CURRENT_YEAR || 2026} Active</span>
     </div>
 
     <!-- Settings + Activity: the admin gets Academy Settings and the full
@@ -12133,6 +12379,51 @@ function renderProfileDropdownContent() {
       <span>Sign Out</span>
     </button>
   `;
+}
+
+// ---- Role-data gate (Majid 2026-12-07): the signed-in role is decided by
+// matching the account email against the teachers/managers lists. On a
+// fresh device those lists are empty until the first Firestore snapshot
+// arrives, so resolving the role at boot wrongly defaults to admin and the
+// Admin Dashboard flashes for about a second before the snapshot flips the
+// portal. The first portal render therefore waits until the role data is
+// settled (first snapshot or error for both collections, or data already in
+// the local cache) and shows a neutral loading state meanwhile. A safety
+// timer releases the gate after 8s so a slow network can never leave the
+// app stuck on the loading state.
+let RoleDataSettled = { teachers: false, managers: false };
+let RoleGateTimer = null;
+function isRoleDataSettled() {
+  return RoleDataSettled.teachers && RoleDataSettled.managers;
+}
+function markRoleDataSettled(which) {
+  RoleDataSettled[which] = true;
+  if (isRoleDataSettled() && AuthState.awaitingRoleData) finishRoleGate();
+}
+function finishRoleGate() {
+  if (RoleGateTimer) { clearTimeout(RoleGateTimer); RoleGateTimer = null; }
+  if (!AuthState.awaitingRoleData) return;
+  AuthState.awaitingRoleData = false;
+  if (typeof isPortalUnlocked === 'function' && !isPortalUnlocked()) return;
+  renderApp();
+  if (typeof updateRolePillUI === 'function') updateRolePillUI();
+}
+function renderRoleLoadingState() {
+  const container = document.getElementById('main-dynamic-content');
+  if (container) {
+    container.innerHTML = `
+      <div class="py-16 flex flex-col items-center text-center">
+        <svg class="w-8 h-8 text-[#0E4D45] animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
+        <p class="text-sm font-semibold text-[#141F1E] mt-4">Loading your portal…</p>
+        <p class="text-[11px] text-[#7A8684] mt-1">Please wait a moment.</p>
+      </div>`;
+  }
+  const heroEl = document.getElementById('hero-user-name');
+  if (heroEl) heroEl.textContent = 'Loading…';
+  const nameEl = document.getElementById('top-user-name');
+  if (nameEl) nameEl.textContent = 'Loading…';
+  const roleEl = document.getElementById('top-user-role');
+  if (roleEl) roleEl.textContent = '';
 }
 
 // Teacher login (Majid 2026-11-25): the signed-in account's real role.
@@ -12460,6 +12751,11 @@ function playDashboardAnimations() {
 function renderApp() {
   // Login gate: never render the portal for a signed-out / unverified admin.
   if (!isPortalUnlocked()) return;
+  // Role gate: while the first render is waiting on the teachers/managers
+  // lists, any render request shows the neutral loading state instead of
+  // the portal — otherwise a background refresh could flash the Admin
+  // Dashboard for a teacher before the data arrives.
+  if (AuthState.awaitingRoleData && !isRoleDataSettled()) { renderRoleLoadingState(); return; }
   resolveAuthRole(); // Derive the signed-in account's real role (teacher vs admin) before rendering.
   const container = document.getElementById('main-dynamic-content');
   if (!container) return;
@@ -23945,7 +24241,7 @@ function renderMySettingsBody() {
         </div>
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Phone</label>
-          <input type="tel" id="my-settings-phone" class="w-full bg-white border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+          <input type="tel" id="my-settings-phone" oninput="formatPhoneInput(this)" inputmode="tel" class="w-full bg-white border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
         </div>
       </div>
       <div>
@@ -24014,28 +24310,11 @@ function handleMySettingsPhotoSelect(event) {
   }
   const reader = new FileReader();
   reader.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const size = 256;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        const side = Math.min(img.width, img.height);
-        const sx = (img.width - side) / 2;
-        const sy = (img.height - side) / 2;
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-        MySettingsPendingPhoto = canvas.toDataURL('image/jpeg', 0.82);
-        updateMySettingsPhotoPreview();
-      } catch (e) {
-        if (typeof showToastNotification === 'function') showToastNotification('Could not read that photo.', 'error');
-      }
-    };
-    img.onerror = () => {
-      if (typeof showToastNotification === 'function') showToastNotification('Could not read that photo.', 'error');
-    };
-    img.src = reader.result;
+    // Open the shared "Crop & Frame Photo" cropper instead of silently
+    // center-cropping: an off-centre face was cut with no way to fix it.
+    // The cropper saves a 256px JPEG into MySettingsPendingPhoto, which
+    // saveMySettings() already applies to the teacher/manager record.
+    openImageCropper(reader.result, 'myself', 256);
   };
   reader.onerror = () => {
     if (typeof showToastNotification === 'function') showToastNotification('Could not read that photo.', 'error');
@@ -24058,6 +24337,16 @@ async function saveMySettings() {
   const meetingLink = (document.getElementById('my-settings-meeting-link') && document.getElementById('my-settings-meeting-link').value || '').trim();
   if (!name) {
     if (typeof showToastNotification === 'function') showToastNotification('Enter your name.', 'error');
+    return;
+  }
+  const phoneErr = validatePhoneValue(phone, person.country);
+  if (phoneErr) {
+    if (typeof showToastNotification === 'function') showToastNotification(phoneErr, 'error');
+    return;
+  }
+  const linkErr = validateUrlValue(meetingLink);
+  if (linkErr) {
+    if (typeof showToastNotification === 'function') showToastNotification(linkErr, 'error');
     return;
   }
   const oldName = person.name;
@@ -24140,6 +24429,15 @@ function saveAcademySettings() {
   const meetingLink = document.getElementById('setting-academy-meeting-link')?.value?.trim() || '';
   const contactLock = document.getElementById('setting-toggle-pii')?.checked ?? true;
   const classDuration = document.getElementById('setting-class-duration')?.value || '30';
+
+  const academyPhoneErr = validatePhoneValue(whatsappNumber);
+  if (academyPhoneErr) { showToastNotification(academyPhoneErr, 'error'); return; }
+  const academyEmailErr = validateEmailValue(supportEmail);
+  if (academyEmailErr) { showToastNotification(academyEmailErr, 'error'); return; }
+  const academyLinkErr = validateUrlValue(meetingLink);
+  if (academyLinkErr) { showToastNotification(academyLinkErr, 'error'); return; }
+  const dueNum = parseInt(dueDay, 10);
+  if (isNaN(dueNum) || dueNum < 1 || dueNum > 31) { showToastNotification('Fee due day must be a day of the month (1–31).', 'error'); return; }
 
   AppState.settings = {
     ...AppState.settings,
@@ -24298,4 +24596,5 @@ window.checkAndSeedInitialAcademyData = checkAndSeedInitialAcademyData;
 // (The boot steps live in bootPortalAfterAuth() in section 0B.)
 document.addEventListener('DOMContentLoaded', () => {
   initAuthGate();
+  initModalNavObserver();
 });

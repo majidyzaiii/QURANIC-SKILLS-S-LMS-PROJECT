@@ -299,6 +299,13 @@ body {
   align-items: center;
   justify-content: center;
 }
+
+/* Admin profile photo cropper: keep the stage a fixed square and the image
+   clipped inside it — the image must never paint at its natural size
+   outside the stage. */
+#admin-profile-photo-crop-stage {
+  width: min(280px, 100%);
+}
 .modal-content {
   position: relative !important;
   background: #FFFFFF !important;
@@ -827,6 +834,15 @@ html, body {
   /* Only the pill and the "+" take taps; taps pass through the gaps */
   #mobile-bottom-nav > * {
     pointer-events: auto !important;
+  }
+
+  /* A modal open means the page beneath is not interactive: hide the
+     floating bottom nav while any modal is open, so modal footers
+     (Save Settings, Save Changes, Cancel) are never covered by the pill.
+     The class is toggled by the modal observer in app.js. Toasts live
+     outside the modals and stay visible. */
+  body.modal-open #mobile-bottom-nav {
+    display: none !important;
   }
 
   /* Toast pill sits top-centre, clear of the header and bottom nav */

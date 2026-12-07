@@ -3944,9 +3944,9 @@ function openSharedConfirmationModal({
   if (confirmBtn) {
     confirmBtn.textContent = confirmText;
     if (isDestructive) {
-      confirmBtn.className = 'px-5 py-2.5 text-xs font-semibold rounded-full bg-[#DC2626] hover:bg-red-700 text-white transition-colors shadow-2xs cursor-pointer';
+      confirmBtn.className = 'modal-btn-danger';
     } else {
-      confirmBtn.className = 'px-5 py-2.5 text-xs font-semibold rounded-full bg-[#0E4D45] hover:bg-[#14534B] text-white transition-colors shadow-2xs cursor-pointer';
+      confirmBtn.className = 'modal-btn-primary';
     }
     confirmBtn.onclick = function() {
       closeDeleteConfirmationModal();
@@ -7461,8 +7461,8 @@ function openViewWeeklyScheduleModal(studentId) {
         <div>
           <div class="flex items-center gap-2 flex-wrap">
             <h3 class="text-base font-bold text-[#141F1E]">${student.firstName} ${student.lastName}</h3>
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#475569] border border-[#E8E6DF]">${student.id}</span>
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#7A8684] border border-[#E8E6DF]">${student.familyId}</span>
+            <span class="text-[11px] font-mono text-[#7A8684]">${student.id}</span>
+            <span class="text-[11px] font-mono text-[#7A8684]">${student.familyId}</span>
             ${renderStudentStatusPill(student.academicStatus)}
           </div>
           <p class="text-xs text-[#7A8684] mt-0.5">
@@ -20353,10 +20353,10 @@ function renderSalarySlipFooter(data) {
   const canPay = (AppState.authRole === 'admin' || AppState.authRole === 'manager') && !data.isPaid;
   return `<span class="text-[11px] text-[#7A8684]">Download a copy or print this slip</span>
     <div class="flex items-center gap-2">
-      <button onclick="downloadSalarySlip()" class="px-4 py-2 text-xs font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#141F1E] hover:bg-[#F8F6F1] cursor-pointer">Download</button>
-      <button onclick="printSalarySlip()" class="px-4 py-2 text-xs font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#141F1E] hover:bg-[#F8F6F1] cursor-pointer">Print</button>
-      <button onclick="closeSalarySlip()" class="px-4 py-2 text-xs font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#141F1E] hover:bg-[#F8F6F1] cursor-pointer">Close</button>
-      ${canPay ? `<button onclick="paySalaryFromSlip()" class="px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-xs cursor-pointer">Pay Salary</button>` : ''}
+      <button onclick="downloadSalarySlip()" class="modal-btn-secondary">Download</button>
+      <button onclick="printSalarySlip()" class="modal-btn-secondary">Print</button>
+      <button onclick="closeSalarySlip()" class="modal-btn-ghost">Close</button>
+      ${canPay ? `<button onclick="paySalaryFromSlip()" class="modal-btn-primary">Pay Salary</button>` : ''}
     </div>`;
 }
 
@@ -22697,13 +22697,13 @@ function updateModalFeePresets(targetId) {
   const clearAmt = balance > 0 ? balance : fee;
 
   container.innerHTML = `
-    <button type="button" onclick="setModalAmount(${fee})" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer shadow-2xs">
+    <button type="button" onclick="setModalAmount(${fee})" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
       1 Month (${currency}${fee})
     </button>
-    <button type="button" onclick="setModalAmount(${fee * 2})" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer shadow-2xs">
+    <button type="button" onclick="setModalAmount(${fee * 2})" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
       2 Months (${currency}${fee * 2})
     </button>
-    <button type="button" onclick="setModalAmount('full')" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer shadow-2xs">
+    <button type="button" onclick="setModalAmount('full')" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
       Full Clear (${currency}${clearAmt})
     </button>
   `;
@@ -23348,7 +23348,7 @@ function openMonthDetailModal(studentId, monthIndex) {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <!-- Action 1: Settle / Record Payment -->
             <button onclick="quickRecordMonthPayment('${student.id}', ${monthIndex})" 
-              class="w-full p-3 rounded-xl border border-[#ECEAE4] hover:border-[#0E4D45] bg-[#FFFFFF] hover:bg-[#F8F6F1] transition-all text-left flex items-center gap-3 cursor-pointer group shadow-2xs">
+              class="w-full p-3 rounded-xl border border-[#ECEAE4] hover:border-[#0E4D45] bg-[#FFFFFF] hover:bg-[#F8F6F1] transition-all text-left flex items-center gap-3 cursor-pointer group">
               <div class="w-9 h-9 rounded-xl bg-[#E8EFEE] group-hover:bg-[#0E4D45] text-[#0E4D45] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
               </div>
@@ -23360,7 +23360,7 @@ function openMonthDetailModal(studentId, monthIndex) {
 
             <!-- Action 2: Waive Fee / Scholarship -->
             <button onclick="waiveStudentMonthFee('${student.id}', ${monthIndex})" 
-              class="w-full p-3 rounded-xl border border-[#ECEAE4] hover:border-[#0E4D45] bg-[#FFFFFF] hover:bg-[#F8F6F1] transition-all text-left flex items-center gap-3 cursor-pointer group shadow-2xs">
+              class="w-full p-3 rounded-xl border border-[#ECEAE4] hover:border-[#0E4D45] bg-[#FFFFFF] hover:bg-[#F8F6F1] transition-all text-left flex items-center gap-3 cursor-pointer group">
               <div class="w-9 h-9 rounded-xl bg-[#E8EFEE] group-hover:bg-[#0E4D45] text-[#0E4D45] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
               </div>
@@ -23372,7 +23372,7 @@ function openMonthDetailModal(studentId, monthIndex) {
 
             <!-- Action 3: Send WhatsApp Reminder -->
             <button onclick="sendSpecificMonthWhatsApp('${student.id}', ${monthIndex})" 
-              class="w-full p-3 rounded-xl border border-[#ECEAE4] hover:border-[#0E4D45] bg-[#FFFFFF] hover:bg-[#F8F6F1] transition-all text-left flex items-center gap-3 cursor-pointer group shadow-2xs">
+              class="w-full p-3 rounded-xl border border-[#ECEAE4] hover:border-[#0E4D45] bg-[#FFFFFF] hover:bg-[#F8F6F1] transition-all text-left flex items-center gap-3 cursor-pointer group">
               <div class="w-9 h-9 rounded-xl bg-[#E8EFEE] group-hover:bg-[#0E4D45] text-[#0E4D45] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
                 <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
               </div>
@@ -23384,7 +23384,7 @@ function openMonthDetailModal(studentId, monthIndex) {
 
             <!-- Action 4: Reset Month State -->
             <button onclick="resetStudentMonthFee('${student.id}', ${monthIndex})" 
-              class="w-full p-3 rounded-xl border border-[#ECEAE4] hover:border-[#EF4444] bg-[#FFFFFF] hover:bg-[#F8F6F1] transition-all text-left flex items-center gap-3 cursor-pointer group shadow-2xs">
+              class="w-full p-3 rounded-xl border border-[#ECEAE4] hover:border-[#EF4444] bg-[#FFFFFF] hover:bg-[#F8F6F1] transition-all text-left flex items-center gap-3 cursor-pointer group">
               <div class="w-9 h-9 rounded-xl bg-[#FEE2E2] group-hover:bg-[#EF4444] text-[#991B1B] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
               </div>
@@ -23399,11 +23399,11 @@ function openMonthDetailModal(studentId, monthIndex) {
       </div>
 
       <!-- Modal Footer -->
-      <div class="pt-4 border-t border-[#ECEAE4] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-        <button type="button" onclick="closeMonthDetailModal(); openReceiveFeeModal('${student.id}');" class="w-full sm:w-auto order-1 sm:order-2 py-3 px-5 rounded-full bg-[#0E4D45] text-white font-bold text-xs sm:text-sm hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer text-center">
+      <div class="mt-4 px-4 py-3 bg-[#F9F8F5] border border-[#ECEAE4] rounded-lg flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+        <button type="button" onclick="closeMonthDetailModal(); openReceiveFeeModal('${student.id}');" class="modal-btn-primary w-full sm:w-auto order-1 sm:order-2 text-center">
           Receive Fee
         </button>
-        <button type="button" onclick="closeMonthDetailModal()" class="w-full sm:w-auto order-2 sm:order-1 px-4 py-2.5 text-xs font-semibold text-[#7A8684] hover:text-[#141F1E] transition-colors cursor-pointer text-center">
+        <button type="button" onclick="closeMonthDetailModal()" class="modal-btn-ghost w-full sm:w-auto order-2 sm:order-1 text-center">
           Dismiss
         </button>
       </div>
@@ -24282,11 +24282,11 @@ function openReceiptModal(txnId = 'TXN-9021') {
           <span class="text-[11px] text-[#7A8684]">Digitally verified FIFO ledger transaction</span>
         </div>
         <div class="flex items-center gap-2">
-          <button onclick="window.print()" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full bg-[#FFFFFF] border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] transition-colors">
+          <button onclick="window.print()" class="modal-btn-secondary inline-flex items-center gap-1.5">
             <svg class="w-3.5 h-3.5 text-[#7A8684]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
             <span>Print Receipt</span>
           </button>
-          <button onclick="closeReceiptModal()" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B]">
+          <button onclick="closeReceiptModal()" class="modal-btn-primary">
             Close
           </button>
         </div>
@@ -24504,11 +24504,11 @@ function renderMySettingsBody() {
         <div class="space-y-2">
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Name</label>
-            <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium">${name}</div>
+            <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium">${name}</div>
           </div>
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Email (login account)</label>
-            <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium">${email || 'Not signed in with an email account'}</div>
+            <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium">${email || 'Not signed in with an email account'}</div>
           </div>
         </div>
         <p class="text-[11px] text-[#7A8684]">Your name and email are set by the academy. Contact the admin to change them.</p>
@@ -24517,13 +24517,13 @@ function renderMySettingsBody() {
         <h4 class="modal-section-title">Change Password</h4>
         ${email ? `
         <p class="text-[11px] text-[#7A8684]">A reset link will be sent to your email. Use it to choose a new password.</p>
-        <button type="button" onclick="sendMySettingsPasswordReset()" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Send Password Reset Email</button>
+        <button type="button" onclick="sendMySettingsPasswordReset()" class="modal-btn-primary">Send Password Reset Email</button>
         <span id="my-settings-reset-note" class="text-[11px] text-[#7A8684]"></span>` : `
         <p class="text-[11px] text-[#7A8684]">No email address is attached to this account, so a password reset email cannot be sent.</p>`}
       </div>
       <div class="modal-section space-y-2">
         <h4 class="modal-section-title">Sign Out</h4>
-        <button type="button" onclick="handleSignOut()" class="px-4 py-2 text-xs font-bold rounded-full bg-white border border-[#FECACA] text-[#B91C1C] hover:bg-red-50 transition-colors cursor-pointer">Sign Out</button>
+        <button type="button" onclick="handleSignOut()" class="modal-btn-danger-outline">Sign Out</button>
       </div>`;
     return;
   }
@@ -24540,24 +24540,24 @@ function renderMySettingsBody() {
       <div class="flex items-center gap-3">
         <div id="my-settings-photo-preview" class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden"></div>
         <div class="flex items-center gap-2">
-          <label for="my-settings-photo-file" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Choose Photo</label>
-          <button type="button" id="my-settings-photo-remove" onclick="removeMySettingsPhoto()" class="hidden px-4 py-2 text-xs font-bold rounded-full bg-white border border-[#ECEAE4] text-[#141F1E] hover:border-[#0E4D45] transition-colors cursor-pointer">Remove</button>
+          <label for="my-settings-photo-file" class="modal-link">Choose Photo</label>
+          <button type="button" id="my-settings-photo-remove" onclick="removeMySettingsPhoto()" class="hidden modal-link-danger">Remove</button>
           <input type="file" id="my-settings-photo-file" accept="image/*" class="hidden" onchange="handleMySettingsPhotoSelect(event)">
         </div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Full Name</label>
-          <input type="text" id="my-settings-name" class="w-full bg-white border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+          <input type="text" id="my-settings-name" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
         </div>
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Phone</label>
-          <input type="tel" id="my-settings-phone" oninput="formatPhoneInput(this)" inputmode="tel" class="w-full bg-white border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+          <input type="tel" id="my-settings-phone" oninput="formatPhoneInput(this)" inputmode="tel" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
         </div>
       </div>
       <div>
         <label class="block text-xs font-semibold text-[#141F1E] mb-1">Email (login account)</label>
-        <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-full px-3 py-2 text-[#7A8684] font-medium">${email || person.email || 'Not signed in with an email account'}</div>
+        <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#7A8684] font-medium">${email || person.email || 'Not signed in with an email account'}</div>
         <p class="text-[11px] text-[#7A8684] mt-1">Your login email can only be changed by the admin.</p>
       </div>
     </div>
@@ -24565,7 +24565,7 @@ function renderMySettingsBody() {
       <h4 class="modal-section-title">My Meeting Link</h4>
       <div>
         <label class="block text-xs font-semibold text-[#141F1E] mb-1">Class Link (Teams or Zoom)</label>
-        <input type="url" id="my-settings-meeting-link" placeholder="https://teams.microsoft.com/..." class="w-full bg-white border border-[#E8E6DF] rounded-full px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+        <input type="url" id="my-settings-meeting-link" placeholder="https://teams.microsoft.com/..." class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
         <p class="text-[11px] text-[#7A8684] mt-1">Start Class opens this link first. Leave it blank to use the academy meeting link.</p>
       </div>
     </div>
@@ -24573,13 +24573,13 @@ function renderMySettingsBody() {
       <h4 class="modal-section-title">Change Password</h4>
       ${email ? `
       <p class="text-[11px] text-[#7A8684]">A reset link will be sent to your email. Use it to choose a new password.</p>
-      <button type="button" onclick="sendMySettingsPasswordReset()" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Send Password Reset Email</button>
+      <button type="button" onclick="sendMySettingsPasswordReset()" class="modal-btn-primary">Send Password Reset Email</button>
       <span id="my-settings-reset-note" class="text-[11px] text-[#7A8684]"></span>` : `
       <p class="text-[11px] text-[#7A8684]">No email address is attached to this account, so a password reset email cannot be sent.</p>`}
     </div>
     <div class="modal-section space-y-2">
       <h4 class="modal-section-title">Sign Out</h4>
-      <button type="button" onclick="handleSignOut()" class="px-4 py-2 text-xs font-bold rounded-full bg-white border border-[#FECACA] text-[#B91C1C] hover:bg-red-50 transition-colors cursor-pointer">Sign Out</button>
+      <button type="button" onclick="handleSignOut()" class="modal-btn-danger-outline">Sign Out</button>
     </div>`;
   const nameEl = document.getElementById('my-settings-name');
   const phoneEl = document.getElementById('my-settings-phone');

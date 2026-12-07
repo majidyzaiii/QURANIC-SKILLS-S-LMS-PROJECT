@@ -312,7 +312,7 @@ body {
   border-radius: 16px !important;
   border: 1px solid #E8E6DF;
   box-shadow: 0 20px 40px -10px rgba(14, 77, 69, 0.15);
-  max-width: 680px;
+  max-width: 640px;
   width: 100%;
   max-height: calc(100vh - 32px);
   overflow-y: auto;
@@ -368,11 +368,7 @@ body {
 #notifications-dropdown-list { scroll-snap-type: y proximity; }
 #notifications-dropdown-list > div { scroll-snap-align: start; }
 
-/* Settings modal is wider than other modals so all four sections fit at a
-   normal desktop viewport without an inner scroll (Section 4 was cut off). */
-#settings-modal .modal-content {
-  max-width: 760px;
-}
+/* Settings modal uses the shared 640px form width (20261208-popup-design). */
 
 /* Zero Typing Quick Logger Pills */
 .pill-choice {
@@ -911,46 +907,33 @@ html, body {
    One header / section / label / input / button language for every modal.
    ========================================================================== */
 
-/* One close-button style everywhere: 32px, pill, white, SVG X. */
+/* One close-button style everywhere: a plain 32px X, no border, no tile. */
 .modal-close {
   width: 32px;
   height: 32px;
-  border-radius: 9999px;
-  border: 1px solid #ECEAE4;
-  background: #FFFFFF;
+  border: none;
+  background: transparent;
   color: #7A8684;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   cursor: pointer;
-  transition: color 150ms ease, background-color 150ms ease;
+  transition: color 150ms ease;
 }
-.modal-close:hover { color: #141F1E; background: #F8F6F1; }
+.modal-close:hover { color: #141F1E; background: transparent; }
 .modal-close svg { width: 16px; height: 16px; }
 
-/* Icon tile used in modal headers: 36px, rounded-xl, pale teal. */
-.modal-icon-tile {
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  background: #E8EFEE;
-  color: #0E4D45;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.modal-icon-tile svg { width: 20px; height: 20px; }
-
-/* Numbered section header (admission-form pattern). */
+/* Section header: small-caps 11px grey heading above a hairline. */
 .modal-section { margin-top: 24px; }
 .modal-section:first-of-type { margin-top: 0; }
 .modal-section-title {
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
-  color: #0E4D45;
-  padding-bottom: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7A8684;
+  padding-bottom: 6px;
   border-bottom: 1px solid #E8E6DF;
   margin: 0 0 12px;
 }
@@ -974,15 +957,15 @@ html, body {
   color: #141F1E;
 }
 
-/* One input language inside modals: white, hairline border, pill, 40px.
-   Specificity (0,7,1) beats the inline Tailwind utilities (0,1,0), so the
-   per-field classes stay but the look is unified. The :focus rules below
-   are more specific, so the teal focus border keeps working. */
+/* One input language inside modals: white, hairline border, 8px corners,
+   40px. Specificity (0,7,1) beats the inline Tailwind utilities (0,1,0),
+   so the per-field classes stay but the look is unified. The :focus rules
+   below are more specific, so the teal focus border keeps working. */
 .modal-content input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]):not([disabled]),
 .modal-content select {
   background: #FFFFFF;
   border: 1px solid #E8E6DF;
-  border-radius: 9999px;
+  border-radius: 8px;
   height: 40px;
   font-size: 12px;
   color: #141F1E;
@@ -990,13 +973,82 @@ html, body {
 .modal-content textarea {
   background: #FFFFFF;
   border: 1px solid #E8E6DF;
-  border-radius: 12px;
+  border-radius: 8px;
   font-size: 12px;
   color: #141F1E;
 }
 .modal-content input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]):not([disabled]):focus,
 .modal-content select:focus,
 .modal-content textarea:focus { border-color: #0E4D45; outline: none; }
+/* ---- Professional popup buttons + sizes (20261208-popup-design) ----
+   One button language for every modal footer: Cancel is a plain text
+   button, the single primary action is solid teal, 8px corners, 40px
+   tall. Delete is the only red solid button, only in confirm popups.
+   Scoped to .modal-content so the pattern beats the inline Tailwind
+   utilities (0,2,0 vs 0,1,0); :not(.hidden) keeps JS-hidden buttons
+   (e.g. Create login account) hidden until they are shown. */
+.modal-content .modal-btn-primary:not(.hidden),
+.modal-content .modal-btn-ghost:not(.hidden),
+.modal-content .modal-btn-secondary:not(.hidden),
+.modal-content .modal-btn-danger:not(.hidden),
+.modal-content .modal-btn-danger-outline:not(.hidden) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  white-space: nowrap;
+}
+.modal-content .modal-btn-primary { background: #0E4D45; color: #FFFFFF; }
+.modal-content .modal-btn-primary:hover { background: #14534B; }
+.modal-content .modal-btn-ghost { background: transparent; color: #7A8684; padding: 0 12px; }
+.modal-content .modal-btn-ghost:hover { color: #141F1E; }
+.modal-content .modal-btn-secondary { background: #FFFFFF; border-color: #E8E6DF; color: #141F1E; }
+.modal-content .modal-btn-secondary:hover { background: #F8F6F1; }
+.modal-content .modal-btn-danger { background: #DC2626; color: #FFFFFF; }
+.modal-content .modal-btn-danger:hover { background: #B91C1C; }
+.modal-content .modal-btn-danger-outline { background: #FFFFFF; border-color: #FECACA; color: #DC2626; }
+.modal-content .modal-btn-danger-outline:hover { background: #FEF2F2; }
+/* Small plain-text links inside modals (Change photo, Remove photo). */
+.modal-content .modal-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: #0E4D45;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.modal-content .modal-link:hover { text-decoration: underline; }
+.modal-content .modal-link-danger {
+  font-size: 11px;
+  font-weight: 600;
+  color: #B91C1C;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.modal-content .modal-link-danger:hover { text-decoration: underline; }
+/* Modal sizes: form modals 640px (the .modal-content default), confirm
+   modals 400px, wide detail views 768px, activity log 896px, cropper
+   480px. 24px padding comes from the p-6 on each modal body. */
+#delete-confirmation-modal .modal-content,
+#teacher-id-rename-modal .modal-content { max-width: 400px; }
+#student-detail-modal .modal-content,
+#view-weekly-schedule-modal .modal-content,
+#teacher-progress-modal .modal-content,
+#sabaq-detail-modal .modal-content,
+#salary-slip-modal .modal-content { max-width: 768px; }
+#full-activity-log-modal .modal-content { max-width: 896px; }
+#image-cropper-modal .modal-content { max-width: 480px; }
 
 /* Exceptions: keep the command-palette search borderless, the rates-table
    inputs compact, and the initials input small. */

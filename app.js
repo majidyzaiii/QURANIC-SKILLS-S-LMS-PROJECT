@@ -15308,7 +15308,7 @@ function renderAdminFeeMatrixView() {
       </div>
 
       <!-- Mobile: Stacked Responsive Cards View (Requirement 2, 3, 4, 5) -->
-      <div class="block md:hidden space-y-3.5 w-full">
+      <div class="block md:hidden space-y-3.5 w-full pb-28">
         ${renderMobileFeeLedgerContent(filtered, isFamilyGrouped)}
       </div>
 
@@ -15431,9 +15431,17 @@ function renderMobileFeeLedgerContent(filtered, isFamilyGrouped) {
 
 function renderMobileStudentFeeCard(student, isChildOfFamily = false) {
   const balanceDue = getStudentBalanceDue(student);
+  // Monthly fee on two lines (Rs. 2,765, then ($10)/mo) so the amount
+  // never squeezes the name: same numbers as studentFeePKRHtml, split
+  // at the original-currency part. PKR-only students keep one line.
+  const feeAmount = Number(student.monthlyFee) || 0;
+  const feeConv = convertToPKR(feeAmount, student.currencyCode);
+  const feeMain = feeConv.hasRate ? formatPKRAmount(feeConv.pkr) : (student.currency || '$') + formatFeeAmount(feeAmount);
+  const feeSub = (feeConv.hasRate && student.currencyCode && String(student.currencyCode).toUpperCase() !== 'PKR')
+    ? '(' + (student.currency || '') + formatFeeAmount(feeAmount) + ')/mo' : null;
 
   return `
-    <div class="bg-white rounded-2xl border border-[#ECEAE4] p-4 shadow-2xs hover:shadow-sm transition-all overflow-hidden max-w-full w-full ${isChildOfFamily ? 'border-l-4 border-l-[#0E4D45]' : ''}">
+    <div class="bg-white rounded-xl border border-[#ECEAE4] p-4 shadow-2xs hover:shadow-sm transition-all overflow-hidden max-w-full w-full ${isChildOfFamily ? 'border-l-4 border-l-[#0E4D45]' : ''}">
       
       <!-- 1. Card Header: Avatar, Name, ID, Monthly Fee, Status Badge -->
       <div class="flex items-start justify-between gap-2 pb-3 border-b border-[#ECEAE4]/80">
@@ -15447,26 +15455,25 @@ function renderMobileStudentFeeCard(student, isChildOfFamily = false) {
             onerror="this.onerror=null; this.src='${getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}';" 
           />
           <div class="min-w-0 flex-1">
-            <div class="font-bold text-sm text-[#141F1E] truncate">
+            <div class="font-bold text-[15px] leading-snug text-[#141F1E]">
               ${student.firstName} ${student.lastName || ''}
             </div>
-            <div class="text-[11px] text-gray-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
-              <span class="text-[10px] text-gray-500 font-mono font-medium">ID: ${student.id}</span>
+            <div class="text-[11px] text-gray-500 mt-1 flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] text-gray-500 font-mono font-medium whitespace-nowrap">ID: ${student.id}</span>
               ${(student.familyId || student.familyTag) ? `
                 <span class="text-gray-300">·</span>
-                <span class="text-[9px] px-1.5 py-0.2 rounded bg-gray-100 text-gray-600 font-medium">${student.familyId || student.familyTag}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-[#E8EFEE] text-[#0E4D45] border border-[#0E4D45]/20 font-mono font-semibold whitespace-nowrap shrink-0">${student.familyId || student.familyTag}</span>
               ` : ''}
               <span class="text-gray-300">·</span>
-              <span class="truncate max-w-[100px] text-gray-500">${student.course || 'Quran'}</span>
+              <span class="text-gray-500">${student.course || 'Quran'}</span>
             </div>
           </div>
         </div>
 
         <!-- Right: Monthly Fee & Status Badge -->
         <div class="text-right shrink-0">
-          <div class="font-bold text-sm text-[#141F1E]">
-            ${studentFeePKRHtml(student)}<span class="text-[10px] text-gray-400 font-normal">/mo</span>
-          </div>
+          <div class="font-bold text-sm text-[#141F1E] whitespace-nowrap">${feeMain}${feeSub ? '' : '<span class="text-[10px] text-gray-400 font-normal">/mo</span>'}</div>
+          ${feeSub ? `<div class="text-[10px] text-gray-400 font-normal mt-0.5 whitespace-nowrap">${feeSub}</div>` : ''}
           <div class="mt-1">
             ${renderStudentLedgerStatusPill(student)}
           </div>
@@ -15476,9 +15483,9 @@ function renderMobileStudentFeeCard(student, isChildOfFamily = false) {
 
       <!-- 2. Compact 12-Month Visualization (grid grid-cols-4 gap-2) with colored indicator dots -->
       <div class="pt-3 pb-2">
-        <div class="flex items-center justify-between text-[11px] text-[#7A8684] mb-2 font-medium">
-          <span class="text-[10px] uppercase font-bold tracking-wider text-gray-400">12-Month Status (${CURRENT_YEAR})</span>
-          <span class="text-[10px] font-semibold ${balanceDue > 0 ? 'text-red-600' : 'text-emerald-600'}">
+        <div class="flex items-center justify-between gap-2 text-[11px] text-[#7A8684] mb-2 font-medium">
+          <span class="text-[10px] uppercase font-bold tracking-wider text-gray-400 whitespace-nowrap">12-Month Status (${CURRENT_YEAR})</span>
+          <span class="text-[10px] font-semibold whitespace-nowrap shrink-0 ${balanceDue > 0 ? 'text-red-600' : 'text-emerald-600'}">
             ${balanceDue > 0 ? studentDuePKRHtml(student, balanceDue) : 'Clear ✓'}
           </span>
         </div>
@@ -15525,7 +15532,7 @@ function renderMobileStudentFeeCard(student, isChildOfFamily = false) {
               <button 
                 type="button"
                 onclick="openMonthDetailModal('${student.id}', ${idx})" 
-                class="flex items-center justify-center gap-1.5 py-1.5 px-1.5 rounded-xl border text-center transition-all hover:shadow-2xs active:scale-95 cursor-pointer ${pillBg} ${isCurrentMonth ? 'ring-1.5 ring-[#0E4D45] font-bold' : ''}"
+                class="flex items-center justify-center gap-1.5 py-1.5 px-1.5 rounded-lg border text-center transition-all hover:shadow-2xs active:scale-95 cursor-pointer ${pillBg} ${isCurrentMonth ? 'ring-1.5 ring-[#0E4D45] font-bold' : ''}"
                 title="${mobileTitle}"
               >
                 <span class="w-2 h-2 rounded-full ${dotIndicator} shrink-0"></span>
@@ -15540,24 +15547,24 @@ function renderMobileStudentFeeCard(student, isChildOfFamily = false) {
       <div class="flex items-center gap-2 pt-2.5 mt-1 border-t border-[#ECEAE4]/80">
         <button 
           onclick="openReceiveFeeModal('${student.id}')" 
-          class="flex-1 py-2 px-2 text-xs font-bold rounded-xl bg-[#0E4D45] hover:bg-[#14534B] text-white flex items-center justify-center gap-1 shadow-2xs transition-colors cursor-pointer"
+          class="flex-1 min-w-0 h-[42px] px-2 text-xs font-bold rounded-lg bg-[#0E4D45] hover:bg-[#14534B] text-white flex items-center justify-center gap-1 shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
         >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
-          <span>Pay Fee</span>
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+          <span class="shrink-0">Pay Fee</span>
         </button>
 
         <button 
           onclick="openWhatsAppFeeReminder('${student.id}')" 
-          class="py-2 px-3 text-xs font-semibold rounded-xl bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#128C7E] flex items-center justify-center gap-1 transition-colors cursor-pointer"
+          class="flex-1 min-w-0 h-[42px] px-2 text-xs font-semibold rounded-lg bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#128C7E] flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
           title="Send WhatsApp Reminder"
         >
-          <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
-          <span class="text-[11px] font-semibold">WhatsApp</span>
+          <svg class="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
+          <span class="text-[11px] font-semibold shrink-0">WhatsApp</span>
         </button>
 
         <button 
           onclick="openMonthDetailModal('${student.id}', ${CURRENT_MONTH_INDEX})" 
-          class="py-2 px-3 text-xs font-semibold rounded-xl bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#141F1E] border border-[#ECEAE4] transition-colors cursor-pointer"
+          class="flex-1 min-w-0 h-[42px] px-2 text-xs font-semibold rounded-lg bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#141F1E] border border-[#ECEAE4] transition-colors cursor-pointer whitespace-nowrap"
           title="View Statement & Details"
         >
           Details
@@ -15572,17 +15579,17 @@ function renderMobileFamilyLedgerGroup(fam) {
   const isCollapsed = Boolean(AppState.collapsedFamilies && AppState.collapsedFamilies[fam.familyId]);
 
   return `
-    <div class="bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4] p-4 shadow-2xs space-y-3">
+    <div class="bg-[#F8F6F1] rounded-xl border border-[#ECEAE4] p-4 shadow-2xs space-y-3">
       <!-- Family Summary Header -->
       <div class="flex items-start justify-between gap-2">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 rounded-md bg-[#0E4D45] text-white text-[10px] font-bold">${fam.familyId}</span>
-            <span class="font-bold text-sm text-[#141F1E]">${fam.guardianName}</span>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-start gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-[#0E4D45] text-white text-[10px] font-bold whitespace-nowrap shrink-0">${fam.familyId}</span>
+            <span class="font-bold text-sm text-[#141F1E] min-w-0 flex-1">${fam.guardianName}</span>
           </div>
           <p class="text-[11px] text-gray-500 mt-0.5">${fam.students.length} Enrolled Sibling${fam.students.length > 1 ? 's' : ''} · ${fam.currency}${fam.totalMonthlyFee}/mo</p>
         </div>
-        <div class="text-right">
+        <div class="text-right shrink-0">
           <span class="text-[10px] text-gray-400 font-medium block">Total Balance</span>
           <span class="text-xs font-bold ${fam.totalDue > 0 ? 'text-red-600' : 'text-emerald-600'}">
             ${fam.totalDue > 0 ? familyDuePKRHtml(fam) : 'Clear ✓'}
@@ -15594,13 +15601,13 @@ function renderMobileFamilyLedgerGroup(fam) {
       <div class="flex items-center gap-2">
         <button 
           onclick="openReceiveFeeModal('${fam.familyId}')" 
-          class="flex-1 py-1.5 px-3 rounded-xl bg-white border border-[#ECEAE4] text-xs font-semibold text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors shadow-2xs cursor-pointer"
+          class="flex-1 min-w-0 h-[42px] px-3 rounded-lg bg-white border border-[#ECEAE4] text-xs font-semibold text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
         >
           Pay Family Invoice
         </button>
         <button 
           onclick="toggleFamilyCollapse('${fam.familyId}')" 
-          class="py-1.5 px-3 rounded-xl bg-white border border-[#ECEAE4] text-xs font-semibold text-[#7A8684] hover:text-[#141F1E] transition-colors shadow-2xs cursor-pointer"
+          class="flex-1 min-w-0 h-[42px] px-3 rounded-lg bg-white border border-[#ECEAE4] text-xs font-semibold text-[#7A8684] hover:text-[#141F1E] transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
         >
           ${isCollapsed ? 'Show Students ▼' : 'Hide Students ▲'}
         </button>
@@ -15766,13 +15773,13 @@ function updateFeeFilterBottomSheetUI() {
       { id: 'advance', label: 'Advance' },
       { id: 'defaulter', label: 'Overdue' }
     ];
-    statusContainer.innerHTML = statuses.map((s, idx) => {
+    statusContainer.innerHTML = statuses.map((s) => {
       const active = AppState.selectedFilter === s.id;
       return `
         <button 
           type="button" 
           onclick="setFeeFilter('${s.id}'); updateFeeFilterBottomSheetUI();" 
-          class="${idx < 3 ? 'col-span-2' : 'col-span-3'} py-2 px-2.5 rounded-full text-xs font-semibold transition-all cursor-pointer border text-center whitespace-nowrap ${active ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
+          class="py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer border text-center whitespace-nowrap ${active ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
         >
           ${s.label}
         </button>
@@ -15801,7 +15808,7 @@ function updateFeeFilterBottomSheetUI() {
         <button 
           type="button" 
           onclick="setCurrencyFilter('${c.id}'); updateFeeFilterBottomSheetUI();" 
-          class="py-2 px-2 rounded-full text-xs font-semibold transition-all cursor-pointer border text-center ${active ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
+          class="py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer border text-center whitespace-nowrap ${active ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
         >
           ${c.label}
         </button>

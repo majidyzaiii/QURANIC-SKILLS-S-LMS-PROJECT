@@ -40,7 +40,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261208-portal-toast-fix">
+  <link rel="stylesheet" href="styles.css?v=20261208-student-portal">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -712,6 +712,7 @@
               type="text" 
               id="add-student-id" 
               placeholder="" 
+              oninput="refreshAddStudentLoginEmail()" 
               class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
@@ -1075,6 +1076,22 @@
             </div>
           </div>
         </div>
+        </div>
+
+        <!-- Student Login (optional) -->
+        <div class="modal-section">
+          <h4 class="modal-section-title">Student Login</h4>
+          <div class="space-y-2">
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Login email (academy)</label>
+              <div id="add-student-login-email" class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs text-[#141F1E] font-medium">—</div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Student password (optional)</label>
+              <input type="password" id="add-student-login-password" placeholder="Set a password for the child" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+            </div>
+            <p class="text-[11px] text-[#7A8684]">This email is a login ID only — it is not a real inbox and receives no mail. Set a password and share it with the child. Leave the password empty to create the login later from Edit Student.</p>
+          </div>
         </div>
       </div>
 
@@ -1804,6 +1821,38 @@
         </div>
         </div>
 
+        <!-- Student Login -->
+        <div class="modal-section">
+          <h4 class="modal-section-title">Student Login</h4>
+          <div class="space-y-2">
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Login email (academy)</label>
+              <div id="edit-student-login-email" class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs text-[#141F1E] font-medium">—</div>
+            </div>
+            <p id="edit-student-login-status" class="text-[11px] text-[#7A8684]">Checking...</p>
+            <div id="edit-student-login-create-row" class="space-y-2">
+              <div>
+                <label class="block text-xs font-semibold text-[#141F1E] mb-1">Student password</label>
+                <input type="password" id="edit-student-login-password" placeholder="Set a password for the child" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+              </div>
+              <button type="button" id="edit-student-login-create-btn" onclick="createLoginForEditStudent()" class="modal-btn-primary">Create login account</button>
+            </div>
+            <div id="edit-student-login-set-row" class="space-y-2 hidden">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-xs font-semibold text-[#141F1E] mb-1">Current password</label>
+                  <input type="password" id="edit-student-login-current-password" placeholder="Current password" autocomplete="current-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-[#141F1E] mb-1">New password</label>
+                  <input type="password" id="edit-student-login-new-password" placeholder="New password" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+                </div>
+              </div>
+              <button type="button" id="edit-student-login-set-btn" onclick="setPasswordForEditStudent()" class="modal-btn-primary">Set new password</button>
+            </div>
+            <p class="text-[11px] text-[#7A8684]">This email is a login ID only — it is not a real inbox and receives no mail. The password is set by a parent or the admin and shared with the child.</p>
+          </div>
+        </div>
       </div>
 
       <!-- Modal Footer (Right Aligned: Cancel & Save Changes) -->
@@ -2787,6 +2836,27 @@
     </div>
   </div>
   <!-- ==========================================================================
+       MODAL: SWITCH STUDENT (shared family device)
+       ========================================================================== -->
+  <div id="student-switch-modal" class="modal-backdrop">
+    <div class="modal-content">
+      <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
+        <div>
+          <h3 class="text-base font-bold text-[#141F1E]">Switch student</h3>
+          <p class="text-xs text-[#7A8684] mt-0.5">Tap your name, then enter your password.</p>
+        </div>
+        <button onclick="closeStudentSwitchChooser()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+      <div id="student-switch-body" class="p-6 text-xs">
+        <!-- Populated by openStudentSwitchChooser() -->
+      </div>
+      <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex items-center justify-end gap-2">
+        <button onclick="closeStudentSwitchChooser()" class="modal-btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
        MODAL 9: SYSTEM NOTIFICATIONS & ACTIVITY AUDIT
        ========================================================================== -->
   <div id="notifications-modal" class="modal-backdrop">
@@ -3371,7 +3441,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261208-portal-toast-fix"></script>
+  <script src="app.js?v=20261208-student-portal"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

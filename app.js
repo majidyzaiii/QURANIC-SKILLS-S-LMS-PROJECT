@@ -366,6 +366,797 @@ async function createLoginForEditManager() {
 }
 window.createLoginForEditManager = createLoginForEditManager;
 
+// ==========================================
+// STUDENT LOGIN & STUDENT PORTAL (Majid 2026-12-08)
+// Parents and students have separate portals: a family shares one
+// Parent portal, and each child has their own Student portal with
+// their own login. The student login email is a login ID only — it is
+// not a real inbox and receives no mail, so the parent or admin sets
+// the student's password and shares it with the child out of band.
+// Passwords are never written to Firestore, localStorage, or logs.
+// ==========================================
+const STUDENT_LOGIN_DOMAIN = 'quranicskills.com';
+const STUDENT_SWITCH_SESSION_KEY = 'lms_student_switch';
+// A student joins noticeably early or late (5+ minutes from their own
+// slot start): that is the signal for a family order swap suggestion.
+const STUDENT_JOIN_EARLY_LATE_MINUTES = 5;
+
+function studentFullName(student) {
+  if (!student) return '';
+  return `${student.firstName || ''} ${student.lastName || ''}`.trim();
+}
+function studentFirstName(student) {
+  return String((student && student.firstName) || '').trim();
+}
+
+// Academy login email for one student: the lowercase student ID plus
+// the academy domain (PKG-001 -> pkg-001@quranicskills.com).
+function generateStudentLoginEmail(student) {
+  const raw = String((student && student.id) || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+  return (raw || 'student') + '@' + STUDENT_LOGIN_DOMAIN;
+}
+
+// True for a student login email: the academy domain, or a student
+// record's stored login email. Student accounts can never verify an
+// email (the inbox does not exist), so the auth gate exempts them.
+function isStudentLoginEmail(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return false;
+  if (clean.endsWith('@' + STUDENT_LOGIN_DOMAIN)) return true;
+  return (AppState.students || []).some(s => String(s.loginEmail || '').trim().toLowerCase() === clean);
+}
+
+// Create the Firebase Auth login for one student email, with the
+// password the admin or parent sets (shared with the child out of
+// band). Same secondary-app pattern as the teacher login, so Majid
+// stays signed in — but no verification email is sent, because the
+// academy inbox does not exist. Returns
+// { status: 'created' | 'exists' | 'failed', message }.
+async function createStudentLogin(email, password) {
+  const clean = String(email || '').trim();
+  const pw = String(password || '');
+  if (!clean) return { status: 'failed', message: 'Email is missing.' };
+  if (pw.length < 6) return { status: 'failed', message: 'The password must be at least 6 characters.' };
+  const secondaryAuth = getSecondaryAuth();
+  if (!secondaryAuth) return { status: 'failed', message: 'Firebase is not connected.' };
+  try {
+    await secondaryAuth.createUserWithEmailAndPassword(clean, pw);
+    await secondaryAuth.signOut();
+    return { status: 'created', message: 'Login account created.' };
+  } catch (e) {
+    if (e && e.code === 'auth/email-already-in-use') return { status: 'exists', message: 'A login already exists for this email.' };
+    if (e && e.code === 'auth/invalid-email') return { status: 'failed', message: 'The email format is incorrect.' };
+    if (e && e.code === 'auth/weak-password') return { status: 'failed', message: 'The password must be at least 6 characters.' };
+    if (e && e.code === 'auth/operation-not-allowed') return { status: 'failed', message: 'Email/Password sign-in is disabled in the Firebase Console.' };
+    return { status: 'failed', message: (e && e.message) || 'The login account could not be created.' };
+  }
+}
+window.createStudentLogin = createStudentLogin;
+
+// Set a new password for an existing student login. Firebase has no
+// admin-side password set from the client, so this signs in to the
+// secondary app AS the student with the current password (the parent
+// or admin set it, so they know it), updates the password, and signs
+// back out. The admin's own session is never touched.
+async function setStudentPassword(email, currentPassword, newPassword) {
+  const clean = String(email || '').trim();
+  const cur = String(currentPassword || '');
+  const next = String(newPassword || '');
+  if (!clean) return { status: 'failed', message: 'Email is missing.' };
+  if (next.length < 6) return { status: 'failed', message: 'The new password must be at least 6 characters.' };
+  const secondaryAuth = getSecondaryAuth();
+  if (!secondaryAuth) return { status: 'failed', message: 'Firebase is not connected.' };
+  try {
+    const cred = await secondaryAuth.signInWithEmailAndPassword(clean, cur);
+    await cred.user.updatePassword(next);
+    await secondaryAuth.signOut();
+    return { status: 'updated', message: 'Password updated.' };
+  } catch (e) {
+    try { await secondaryAuth.signOut(); } catch (err) {}
+    if (e && e.code === 'auth/wrong-password') return { status: 'failed', message: 'The current password is incorrect.' };
+    if (e && e.code === 'auth/invalid-credential') return { status: 'failed', message: 'The current password is incorrect, or the account does not exist.' };
+    if (e && e.code === 'auth/user-not-found') return { status: 'failed', message: 'The student login could not be found — create it from Edit Student.' };
+    if (e && e.code === 'auth/weak-password') return { status: 'failed', message: 'The new password must be at least 6 characters.' };
+    if (e && e.code === 'auth/too-many-requests') return { status: 'failed', message: 'Too many attempts — wait a little, then try again.' };
+    return { status: 'failed', message: (e && e.message) || 'The password could not be changed.' };
+  }
+}
+window.setStudentPassword = setStudentPassword;
+
+// Edit Student modal: refresh the Student Login section for the student
+// currently being edited (called when the modal opens, and after a
+// login is created or a password is set).
+function refreshEditStudentLoginSection() {
+  const studentId = document.getElementById('edit-schedule-original-id')?.value;
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  const emailEl = document.getElementById('edit-student-login-email');
+  const statusEl = document.getElementById('edit-student-login-status');
+  const createRow = document.getElementById('edit-student-login-create-row');
+  const setRow = document.getElementById('edit-student-login-set-row');
+  if (!student || !emailEl || !statusEl) return;
+  const loginEmail = student.loginEmail || generateStudentLoginEmail(student);
+  emailEl.textContent = loginEmail;
+  const hasLogin = !!(student.loginEmail && student.loginCreatedAt);
+  if (hasLogin) {
+    statusEl.textContent = 'Login account active — the student signs in with this email and the password you set.';
+    if (createRow) createRow.classList.add('hidden');
+    if (setRow) setRow.classList.remove('hidden');
+  } else if (student.loginEmail) {
+    statusEl.textContent = 'Login email assigned, but no login account exists yet — set a password to create it.';
+    if (createRow) createRow.classList.remove('hidden');
+    if (setRow) setRow.classList.add('hidden');
+  } else {
+    statusEl.textContent = 'No login account yet — set a password to create one for this email.';
+    if (createRow) createRow.classList.remove('hidden');
+    if (setRow) setRow.classList.add('hidden');
+  }
+}
+window.refreshEditStudentLoginSection = refreshEditStudentLoginSection;
+
+// Edit Student modal: create the login account for the student being
+// edited, with the password typed in the login section.
+async function createLoginForEditStudent() {
+  const studentId = document.getElementById('edit-schedule-original-id')?.value;
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  const pwEl = document.getElementById('edit-student-login-password');
+  const btnEl = document.getElementById('edit-student-login-create-btn');
+  if (!student) return;
+  const password = (pwEl && pwEl.value) || '';
+  if (password.length < 6) {
+    showToastNotification('The student password must be at least 6 characters.', 'error');
+    return;
+  }
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Creating...'; }
+  const loginEmail = student.loginEmail || generateStudentLoginEmail(student);
+  const result = await createStudentLogin(loginEmail, password);
+  if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
+  if (pwEl) pwEl.value = '';
+  if (result.status === 'created' || result.status === 'exists') {
+    student.loginEmail = loginEmail;
+    student.loginCreatedAt = new Date().toISOString();
+    await dbSaveStudent(student);
+    showToastNotification(result.status === 'created'
+      ? `Login account created for ${loginEmail} — share the password with the child.`
+      : `A login already exists for ${loginEmail}.`);
+  } else {
+    showToastNotification(`Login account could not be created: ${result.message}`, 'error');
+  }
+  refreshEditStudentLoginSection();
+}
+window.createLoginForEditStudent = createLoginForEditStudent;
+
+// Edit Student modal: set a new password for the existing login.
+async function setPasswordForEditStudent() {
+  const studentId = document.getElementById('edit-schedule-original-id')?.value;
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  const curEl = document.getElementById('edit-student-login-current-password');
+  const newEl = document.getElementById('edit-student-login-new-password');
+  const btnEl = document.getElementById('edit-student-login-set-btn');
+  if (!student || !student.loginEmail) return;
+  const current = (curEl && curEl.value) || '';
+  const next = (newEl && newEl.value) || '';
+  if (next.length < 6) {
+    showToastNotification('The new password must be at least 6 characters.', 'error');
+    return;
+  }
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Saving...'; }
+  const result = await setStudentPassword(student.loginEmail, current, next);
+  if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Set new password'; }
+  if (curEl) curEl.value = '';
+  if (newEl) newEl.value = '';
+  if (result.status === 'updated') {
+    showToastNotification('Student password updated — share the new password with the child.');
+  } else {
+    showToastNotification(`Password could not be changed: ${result.message}`, 'error');
+  }
+  refreshEditStudentLoginSection();
+}
+window.setPasswordForEditStudent = setPasswordForEditStudent;
+
+// Add Student modal: keep the shown login email in step with the typed
+// Student ID (the academy email is built from the ID).
+function refreshAddStudentLoginEmail() {
+  const idEl = document.getElementById('add-student-id');
+  const emailEl = document.getElementById('add-student-login-email');
+  if (!idEl || !emailEl) return;
+  emailEl.textContent = generateStudentLoginEmail({ id: idEl.value });
+}
+window.refreshAddStudentLoginEmail = refreshAddStudentLoginEmail;
+
+// The signed-in student, or — for the admin's portal preview — the
+// student the admin picked (previewStudentId), falling back to the
+// first student. A signed-in student never falls back to another
+// child: when their own record is not loaded yet, this returns null
+// instead of someone else's portal.
+function getCurrentStudent() {
+  if (AppState.currentStudent) return AppState.currentStudent;
+  if (AppState.authRole === 'student') return null;
+  if (AppState.previewStudentId) {
+    const picked = (AppState.students || []).find(s => String(s.id) === String(AppState.previewStudentId));
+    if (picked) return picked;
+  }
+  return (AppState.students || [])[0] || null;
+}
+window.getCurrentStudent = getCurrentStudent;
+
+// Admin preview: open any student's portal (from Student Detail or the
+// "Preview as" picker inside the Student Portal). Students cannot use
+// this — a signed-in student sees only their own portal.
+function setPreviewStudent(studentId) {
+  if (AppState.authRole === 'student') return;
+  AppState.previewStudentId = studentId || null;
+  savePreviewSession();
+  renderApp();
+}
+window.setPreviewStudent = setPreviewStudent;
+
+function previewStudentPortal(studentId) {
+  if (AppState.authRole === 'student') return;
+  AppState.previewStudentId = studentId || null;
+  savePreviewSession();
+  switchRole('student');
+  setNavTab('student-portal');
+}
+window.previewStudentPortal = previewStudentPortal;
+
+// Admin preview: open the Parent portal for one student's family
+// (from Student Detail). The family is picked by the student, so the
+// sibling switcher opens on their family.
+function previewParentPortal(studentId) {
+  if (AppState.authRole === 'student') return;
+  if (studentId) AppState.selectedSiblingId = studentId;
+  switchRole('parent');
+  setNavTab('parent-portal');
+}
+window.previewParentPortal = previewParentPortal;
+
+// The student's own teacher (by teacherId, falling back to the stored
+// teacher name). The join link uses this teacher's link — never the
+// previewed teacher, which may be someone else entirely.
+function getStudentTeacher(student) {
+  if (!student) return null;
+  const tid = String(student.teacherId || '').trim().toLowerCase();
+  const tname = String(student.teacherName || student.assignedTeacher || '').trim().toLowerCase();
+  return (AppState.teachers || []).find(t => {
+    const id = String(t.id || '').trim().toLowerCase();
+    const name = String(t.name || '').trim().toLowerCase();
+    return (tid && (id === tid || name === tid)) || (tname && (name === tname || id === tname));
+  }) || null;
+}
+
+// The family's children: every student sharing this student's Family
+// ID Tag (familyId or familyTag), including the student themself.
+function getFamilySiblings(student) {
+  if (!student) return [];
+  const tag = String(student.familyId || student.familyTag || '').trim();
+  if (!tag) return [student];
+  return getFamilyMembers(tag);
+}
+
+// Today's classes for one student, with one-day moves applied (a
+// confirmed family swap moves a class to the sibling's time, and the
+// student sees the confirmed time). Reuses the teacher schedule's
+// override logic for a single student.
+function getStudentTodayClasses(student, dateIso) {
+  if (!student || !hasExplicitSchedule(student)) return [];
+  const dayIdx = new Date(dateIso + 'T12:00:00Z').getUTCDay();
+  const dayLabel = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dayIdx];
+  const classes = getStudentScheduleSlots(student)
+    .filter(slot => (slot.pktDay || slot.day) === dayLabel)
+    .map(slot => ({ student, slot }));
+  // Overrides are applied without a teacher filter, so a sibling's
+  // moved class would be re-added too — keep only this student's own
+  // classes. A confirmed swap moves this student's class to the
+  // sibling's time, never a sibling's class into this student's day.
+  return applyScheduleOverridesToClasses(classes, dateIso, null)
+    .filter(c => c.student && c.student.id === student.id);
+}
+
+// One week of classes for one student (Mon-Sun of the current PKT
+// week), with one-day moves applied per day.
+function getStudentWeekClasses(student) {
+  const days = getPktWeekDays();
+  const week = {};
+  days.forEach(d => {
+    const classes = getStudentScheduleSlots(student)
+      .filter(slot => (slot.pktDay || slot.day) === d.label)
+      .map(slot => ({ student, slot }));
+    week[d.label] = applyScheduleOverridesToClasses(classes, d.iso, null)
+      .filter(c => c.student && c.student.id === student.id);
+  });
+  return { days, week };
+}
+
+// Meeting link for one student's class: the student's own link, then
+// their own teacher's link, then the academy link. The teacher link
+// comes from the STUDENT's teacher — not the previewed teacher.
+function getStudentClassJoinLink(student) {
+  const sLink = student && String(student.meetingLink || '').trim();
+  if (sLink) return sLink;
+  const teacher = getStudentTeacher(student);
+  const tLink = teacher && String(teacher.meetingLink || '').trim();
+  if (tLink) return tLink;
+  return getAcademyMeetingLink();
+}
+window.getStudentClassJoinLink = getStudentClassJoinLink;
+
+// Save a student join event to Firestore & cache (same pattern as the
+// schedule overrides). A join event is NOT a session and NOT
+// attendance: it only says "this student joined at this time", so the
+// teacher can be offered a family order swap.
+async function dbSaveStudentJoin(join) {
+  if (!join || !join.id) return;
+  if (!AppState.studentJoins) AppState.studentJoins = [];
+  const idx = AppState.studentJoins.findIndex(j => j.id === join.id);
+  if (idx >= 0) AppState.studentJoins[idx] = join;
+  else AppState.studentJoins.unshift(join);
+  saveCache('lms_student_joins', AppState.studentJoins);
+  if (db) {
+    try {
+      await db.collection('student_joins').doc(String(join.id)).set(join, { merge: true });
+      console.log(`[Firestore] Student join ${join.id} synced to Firestore`);
+    } catch (e) {
+      console.warn(`[Firestore] Error saving student join ${join.id}:`, e.message);
+    }
+  }
+}
+window.dbSaveStudentJoin = dbSaveStudentJoin;
+
+// The nominal (weekly-schedule) start of one student's class today,
+// given the start it currently shows at. A class moved by an override
+// reports its original start; an unmoved class reports its own start.
+function getStudentNominalStartToday(student, currentStart, dateIso) {
+  const ov = getActiveScheduleOverrides().find(o => o.studentId === student.id && o.originalDate === dateIso && Number(o.newPktStart) === Number(currentStart));
+  return ov ? Number(ov.originalPktStart) : Number(currentStart);
+}
+
+// True when a class was moved INTO today from another date: it has no
+// nominal start today, so a family swap does not apply to it.
+function isMovedInFromAnotherDay(student, currentStart, dateIso) {
+  return getActiveScheduleOverrides().some(o => o.studentId === student.id && o.newDate === dateIso && Number(o.newPktStart) === Number(currentStart) && o.originalDate !== dateIso);
+}
+
+// True when two siblings are currently swapped for today: each one
+// sits at the other's nominal time.
+function isFamilyPairSwapped(studentA, nominalA, studentB, nominalB, dateIso) {
+  const ovA = getActiveScheduleOverrides().find(o => o.studentId === studentA.id && o.originalDate === dateIso && Number(o.originalPktStart) === Number(nominalA));
+  const ovB = getActiveScheduleOverrides().find(o => o.studentId === studentB.id && o.originalDate === dateIso && Number(o.originalPktStart) === Number(nominalB));
+  return !!(ovA && ovB && Number(ovA.newPktStart) === Number(nominalB) && Number(ovB.newPktStart) === Number(nominalA));
+}
+
+// The family sibling a student could swap with at one time today: a
+// same-teacher sibling whose class is adjacent to this one (right
+// before or right after). Null when there is no adjacent sibling slot.
+function getFamilySwapSiblingForRow(student, startMinutes, dateIso, teacher) {
+  if (!student || !teacher) return null;
+  if (isMovedInFromAnotherDay(student, Number(startMinutes), dateIso)) return null;
+  const classes = getTeacherClassesForDate(teacher, dateIso);
+  const mine = classes.find(c => c.student.id === student.id && parsePktTimeToMinutes(c.slot.pktTime) === Number(startMinutes));
+  if (!mine) return null;
+  const myDur = railMinutesForDuration(mine.slot.duration);
+  const siblings = getFamilySiblings(student).filter(s => s.id !== student.id);
+  for (const c of classes) {
+    if (c.student.id === student.id) continue;
+    if (!siblings.some(s => s.id === c.student.id)) continue;
+    const sibStart = parsePktTimeToMinutes(c.slot.pktTime);
+    if (isMovedInFromAnotherDay(c.student, sibStart, dateIso)) continue;
+    const sibDur = railMinutesForDuration(c.slot.duration);
+    if (sibStart === Number(startMinutes) + myDur || Number(startMinutes) === sibStart + sibDur) {
+      return { sibling: c.student, siblingStart: sibStart, siblingDuration: sibDur };
+    }
+  }
+  return null;
+}
+
+// The swap control for one teacher-schedule row (today only): a button
+// to swap this student with their adjacent sibling, or to restore the
+// usual order when the pair is already swapped. Empty when no adjacent
+// sibling exists. The teacher confirms the swap; an admin previewing
+// the portal gets the preview notice from the handler instead.
+function familySwapControlHtml(student, startMinutes, dateIso, teacher) {
+  if (!student || !teacher) return '';
+  const found = getFamilySwapSiblingForRow(student, Number(startMinutes), dateIso, teacher);
+  if (!found) return '';
+  const nominalMine = getStudentNominalStartToday(student, Number(startMinutes), dateIso);
+  const nominalSib = getStudentNominalStartToday(found.sibling, found.siblingStart, dateIso);
+  const swapped = isFamilyPairSwapped(student, nominalMine, found.sibling, nominalSib, dateIso);
+  const label = swapped ? 'Restore usual order' : `Swap with ${studentFirstName(found.sibling)}`;
+  return `<button onclick="handleFamilySwap('${student.id}', '${startMinutes}', '${found.sibling.id}', '${found.siblingStart}', '${dateIso}')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">${label}</button>`;
+}
+
+// One schedule override for a family order swap: this student moves
+// from their nominal time to the sibling's time, for today only. Same
+// document shape as a class move, so the teacher's schedule renders it
+// with the usual "Moved from" marker.
+function buildFamilySwapOverride(student, fromStart, toStart, dateIso, teacher) {
+  const slots = getStudentScheduleSlots(student) || [];
+  const origSlot = slots.find(x => parsePktTimeToMinutes(x.pktTime) === Number(fromStart));
+  const duration = origSlot ? railMinutesForDuration(origSlot.duration) : 45;
+  const tz = student.timezone || 'GMT-5 (CST)';
+  const newLocal = convertPktToStudentLocal(dateIso, Number(toStart), tz);
+  const origLocal = convertPktToStudentLocal(dateIso, Number(fromStart), tz);
+  const dayIdx = new Date(dateIso + 'T12:00:00Z').getUTCDay();
+  const newPktDay = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dayIdx];
+  const mover = (teacher && teacher.name) || 'Teacher';
+  return {
+    id: 'OV-' + Date.now() + '-' + String(student.id).replace(/[^A-Za-z0-9-]/g, ''),
+    studentId: student.id, studentName: studentFullName(student),
+    teacherId: teacher ? teacher.id : '', teacherName: mover,
+    originalDate: dateIso, originalPktStart: Number(fromStart), originalPktLabel: formatMinutesTo12h(Number(fromStart)) + ' PKT', originalStudentDate: origLocal.date,
+    newDate: dateIso, newPktStart: Number(toStart), newPktLabel: formatMinutesTo12h(Number(toStart)) + ' PKT', newPktDay,
+    newStudentDate: newLocal.date, newStudentTime: newLocal.timeLabel, newStudentDay: newLocal.dayLabel,
+    duration, reason: 'Family order swap confirmed by teacher',
+    movedBy: mover, movedByRole: 'teacher', movedAt: new Date().toISOString(),
+    status: 'active', requestId: ''
+  };
+}
+
+// Swap two siblings' times for today (a toggle: swapping again restores
+// the usual order). Each student moves to the other's current time;
+// a student whose target is their nominal time has their override
+// cancelled instead of replaced. Returns { swapped } — false when the
+// pair is back at the usual order — or null when the swap is refused
+// (another class already sits at one of the two times).
+async function swapFamilySiblingsToday(studentA, currentStartA, studentB, currentStartB, dateIso) {
+  const teacher = getStudentTeacher(studentA) || getCurrentTeacher();
+  if (!teacher) return null;
+  const classes = getTeacherClassesForDate(teacher, dateIso);
+  const clash = classes.some(c => c.student.id !== studentA.id && c.student.id !== studentB.id &&
+    (parsePktTimeToMinutes(c.slot.pktTime) === Number(currentStartA) || parsePktTimeToMinutes(c.slot.pktTime) === Number(currentStartB)));
+  if (clash) {
+    showToastNotification('Another class is already at one of those times — the order cannot be swapped.', 'error');
+    return null;
+  }
+  const pairs = [
+    { student: studentA, currentStart: currentStartA, targetStart: currentStartB },
+    { student: studentB, currentStart: currentStartB, targetStart: currentStartA }
+  ];
+  let restored = true;
+  for (const p of pairs) {
+    const nominal = getStudentNominalStartToday(p.student, p.currentStart, dateIso);
+    if (Number(p.targetStart) === nominal) {
+      const ov = getActiveScheduleOverrides().find(o => o.studentId === p.student.id && o.originalDate === dateIso && Number(o.originalPktStart) === nominal);
+      if (ov) { ov.status = 'cancelled'; await dbSaveScheduleOverride(ov); }
+    } else {
+      restored = false;
+      const existing = getActiveScheduleOverrides().find(o => o.studentId === p.student.id && o.originalDate === dateIso && Number(o.originalPktStart) === nominal);
+      if (existing) {
+        const local = convertPktToStudentLocal(dateIso, Number(p.targetStart), p.student.timezone || 'GMT-5 (CST)');
+        existing.newPktStart = Number(p.targetStart);
+        existing.newPktLabel = formatMinutesTo12h(Number(p.targetStart)) + ' PKT';
+        existing.newStudentDate = local.date;
+        existing.newStudentTime = local.timeLabel;
+        existing.newStudentDay = local.dayLabel;
+        await dbSaveScheduleOverride(existing);
+      } else {
+        const ov = buildFamilySwapOverride(p.student, nominal, Number(p.targetStart), dateIso, teacher);
+        if (ov) await dbSaveScheduleOverride(ov);
+      }
+    }
+  }
+  return { swapped: !restored };
+}
+
+// A student joins their class from the Student Portal. Joining only
+// opens the meeting link — it never marks attendance (the teacher
+// marks that) and never creates a session. When the student joins
+// noticeably early or late for their own slot and a sibling has a slot
+// today, a join event is recorded so the teacher is offered a family
+// order swap; the swap itself only happens when the teacher confirms
+// it. Admin previewing a student portal opens the link without
+// recording anything.
+async function joinStudentClass(studentId, pktTime) {
+  const student = (AppState.students || []).find(x => x.id === studentId);
+  const actual = getCurrentStudent();
+  if (!student || !actual) return;
+  const link = getStudentClassJoinLink(student);
+  if (!link) {
+    showToastNotification('No meeting link set for this class — ask the admin to add it in Settings, Edit Teacher or Edit Student.', 'error');
+    return;
+  }
+  const dateIso = getPktTodayIso();
+  const scheduledStart = parsePktTimeToMinutes(pktTime);
+  if (AppState.authRole !== 'student') {
+    showToastNotification('Preview - joins are not recorded. The student must join from their own login.');
+    openStudentJoinLink(link);
+    return;
+  }
+  const nowMinutes = getNowPktMinutes();
+  const offSchedule = Math.abs(nowMinutes - scheduledStart) >= STUDENT_JOIN_EARLY_LATE_MINUTES;
+  if (offSchedule) {
+    const dayIdx = new Date(dateIso + 'T12:00:00Z').getUTCDay();
+    const dayLabel = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dayIdx];
+    const hasSiblingSlot = getFamilySiblings(actual).some(s => s.id !== actual.id &&
+      String(s.teacherId || '') === String(actual.teacherId || '') &&
+      (getStudentScheduleSlots(s) || []).some(slot => (slot.pktDay || slot.day) === dayLabel && parsePktTimeToMinutes(slot.pktTime) !== scheduledStart));
+    if (hasSiblingSlot) {
+      const already = (AppState.studentJoins || []).some(j => j && j.studentId === actual.id && j.date === dateIso && Number(j.scheduledStart) === scheduledStart && j.status === 'pending');
+      if (!already) {
+        const teacher = getStudentTeacher(actual);
+        await dbSaveStudentJoin({
+          id: 'SJ-' + Date.now() + '-' + String(actual.id).replace(/[^A-Za-z0-9-]/g, ''),
+          studentId: actual.id, studentName: studentFullName(actual),
+          teacherId: teacher ? teacher.id : (actual.teacherId || ''), teacherName: teacher ? teacher.name : (actual.teacherName || ''),
+          familyTag: actual.familyTag || actual.familyId || '',
+          date: dateIso, joinedAt: Date.now(), joinedAtLabel: formatSessionClock(Date.now()),
+          joinedAtMinutes: nowMinutes,
+          scheduledStart, scheduledLabel: formatMinutesTo12h(scheduledStart) + ' PKT',
+          status: 'pending', createdAt: new Date().toISOString()
+        });
+      }
+    }
+  }
+  try { sessionStorage.setItem('lms_joined_class', JSON.stringify({ studentId: actual.id, date: dateIso, at: Date.now() })); } catch (e) {}
+  openStudentJoinLink(link);
+  showToastNotification('Class joined');
+  renderApp();
+}
+window.joinStudentClass = joinStudentClass;
+
+function openStudentJoinLink(link) {
+  const url = /^https?:\/\//i.test(link) ? link : 'https://' + link;
+  window.open(url, '_blank', 'noopener');
+}
+
+// Pending family order swap suggestions for one teacher on one date:
+// a student joined early or late, and the time they joined at is
+// closer to a sibling's slot than to their own. The suggestion names
+// the joiner, the sibling, and both current times; confirming swaps
+// the pair for today only. Without confirmation nothing changes.
+function getFamilySwapSuggestions(teacher, dateIso) {
+  if (!teacher) return [];
+  const classes = getTeacherClassesForDate(teacher, dateIso);
+  const out = [];
+  (AppState.studentJoins || []).forEach(ev => {
+    if (!ev || ev.status !== 'pending' || ev.date !== dateIso) return;
+    if (String(ev.teacherId || '') !== String(teacher.id || '')) return;
+    const joiner = (AppState.students || []).find(s => s.id === ev.studentId);
+    if (!joiner) return;
+    if (!classes.some(c => c.student.id === joiner.id)) return;
+    const nominal = Number(ev.scheduledStart);
+    const ov = getActiveScheduleOverrides().find(o => o.studentId === joiner.id && o.originalDate === dateIso && Number(o.originalPktStart) === nominal);
+    const joinerStart = ov ? Number(ov.newPktStart) : nominal;
+    const joinedMinutes = Number(ev.joinedAtMinutes);
+    if (Math.abs(joinedMinutes - joinerStart) < STUDENT_JOIN_EARLY_LATE_MINUTES) return;
+    const siblings = getFamilySiblings(joiner).filter(s => s.id !== joiner.id);
+    let best = null;
+    classes.forEach(c => {
+      if (!siblings.some(s => s.id === c.student.id)) return;
+      const sibStart = parsePktTimeToMinutes(c.slot.pktTime);
+      if (sibStart === joinerStart) return;
+      const dist = Math.abs(joinedMinutes - sibStart);
+      if (!best || dist < best.dist) best = { sibling: c.student, siblingStart: sibStart, dist };
+    });
+    if (!best) return;
+    if (Math.abs(joinedMinutes - best.siblingStart) >= Math.abs(joinedMinutes - joinerStart)) return;
+    const direction = joinedMinutes < joinerStart ? 'early' : 'late';
+    out.push({
+      event: ev, joiner, joinerStart, sibling: best.sibling, siblingStart: best.siblingStart, direction,
+      text: direction === 'early'
+        ? `${studentFirstName(joiner)} joined early — move them first?`
+        : `${studentFirstName(joiner)} joined late — move them after ${studentFirstName(best.sibling)}?`
+    });
+  });
+  return out;
+}
+
+// One-tap confirm on a swap suggestion: the pair swaps times for today
+// (the teacher's schedule, sessions and attendance all follow the
+// confirmed order from then on), and the suggestion is marked done.
+async function confirmFamilySwap(eventId) {
+  if (AppState.authRole !== 'teacher') {
+    showToastNotification('Preview - the teacher must confirm the swap themselves.', 'error');
+    return false;
+  }
+  const ev = (AppState.studentJoins || []).find(j => j && j.id === eventId);
+  if (!ev || ev.status !== 'pending') return false;
+  const teacher = getCurrentTeacher();
+  const suggestion = getFamilySwapSuggestions(teacher, ev.date).find(s => s.event.id === eventId);
+  if (!suggestion) {
+    showToastNotification('This swap suggestion is no longer available.', 'error');
+    return false;
+  }
+  const res = await swapFamilySiblingsToday(suggestion.joiner, suggestion.joinerStart, suggestion.sibling, suggestion.siblingStart, ev.date);
+  if (!res) return false;
+  ev.status = 'confirmed';
+  await dbSaveStudentJoin(ev);
+  showToastNotification(res.swapped
+    ? `Order swapped — ${studentFirstName(suggestion.joiner)} now at ${formatMinutesTo12h(suggestion.siblingStart)}, ${studentFirstName(suggestion.sibling)} at ${formatMinutesTo12h(suggestion.joinerStart)}.`
+    : 'Usual order restored.');
+  renderApp();
+  return true;
+}
+window.confirmFamilySwap = confirmFamilySwap;
+
+async function dismissFamilySwap(eventId) {
+  if (AppState.authRole !== 'teacher') {
+    showToastNotification('Preview - the teacher must dismiss the suggestion themselves.', 'error');
+    return false;
+  }
+  const ev = (AppState.studentJoins || []).find(j => j && j.id === eventId);
+  if (!ev || ev.status !== 'pending') return false;
+  ev.status = 'dismissed';
+  await dbSaveStudentJoin(ev);
+  renderApp();
+  return true;
+}
+window.dismissFamilySwap = dismissFamilySwap;
+
+// The teacher confirms a swap from a schedule row: the pair swaps
+// times for today (same toggle as the suggestion confirm).
+async function handleFamilySwap(studentId, startMinutes, siblingId, siblingStart, dateIso) {
+  if (AppState.authRole !== 'teacher') {
+    showToastNotification('Preview - the teacher must change the order themselves.', 'error');
+    return false;
+  }
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  const sibling = (AppState.students || []).find(s => s.id === siblingId);
+  if (!student || !sibling) return false;
+  const res = await swapFamilySiblingsToday(student, Number(startMinutes), sibling, Number(siblingStart), dateIso);
+  if (!res) return false;
+  showToastNotification(res.swapped
+    ? `Order swapped — ${studentFirstName(student)} now at ${formatMinutesTo12h(Number(siblingStart))}, ${studentFirstName(sibling)} at ${formatMinutesTo12h(Number(startMinutes))}.`
+    : 'Usual order restored.');
+  renderApp();
+  return true;
+}
+window.handleFamilySwap = handleFamilySwap;
+
+// Swap suggestions banner for the teacher's schedule (today only).
+function renderFamilySwapSuggestionsHtml(teacher, dateIso) {
+  const suggestions = getFamilySwapSuggestions(teacher, dateIso);
+  if (!suggestions.length) return '';
+  return suggestions.map(s => `
+    <div class="mb-3 p-3.5 rounded-2xl bg-[#F8F6F1] border border-[#E8E6DF] flex flex-col sm:flex-row sm:items-center gap-3">
+      <div class="flex-1 min-w-0">
+        <p class="text-xs font-bold text-[#141F1E]">${s.text}</p>
+        <p class="text-[11px] text-[#7A8684] mt-0.5">Confirming swaps their times for today only — attendance follows the confirmed order.</p>
+      </div>
+      <div class="flex gap-2 shrink-0">
+        <button onclick="confirmFamilySwap('${s.event.id}')" class="px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">${s.direction === 'early' ? 'Move them first' : 'Move them after'}</button>
+        <button onclick="dismissFamilySwap('${s.event.id}')" class="px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer">Dismiss</button>
+      </div>
+    </div>`).join('');
+}
+
+// ---- Quick student switch (shared family device) ----
+// The switch context lives in sessionStorage (this tab only): the
+// family's children, and which child the chooser preselected. A full
+// sign-out clears it, so the sign-in screen falls back to the plain
+// form; a switch sign-out keeps it, so the next child gets the tiles.
+function getStudentSwitchContext() {
+  try {
+    const raw = sessionStorage.getItem(STUDENT_SWITCH_SESSION_KEY);
+    if (!raw) return null;
+    const ctx = JSON.parse(raw);
+    if (!ctx || !Array.isArray(ctx.studentIds)) return null;
+    return ctx;
+  } catch (e) { return null; }
+}
+function saveStudentSwitchContext(ctx) {
+  try {
+    if (!ctx) sessionStorage.removeItem(STUDENT_SWITCH_SESSION_KEY);
+    else sessionStorage.setItem(STUDENT_SWITCH_SESSION_KEY, JSON.stringify(ctx));
+  } catch (e) {}
+}
+function clearStudentSwitchContext() { saveStudentSwitchContext(null); }
+
+// Children with a login, from the switch context (the family's
+// children, as stored when the switch started).
+function getStudentSwitchChildren() {
+  const ctx = getStudentSwitchContext();
+  if (!ctx) return [];
+  return ctx.studentIds
+    .map(id => (AppState.students || []).find(s => s.id === id))
+    .filter(s => s && s.loginEmail);
+}
+
+// Which auth view the switch context calls for: the chooser, the
+// password step for the preselected child, or null (plain sign-in)
+// when there is no usable context.
+function getStudentSwitchView() {
+  const ctx = getStudentSwitchContext();
+  if (!ctx) return null;
+  const children = getStudentSwitchChildren();
+  if (!children.length) return null;
+  if (ctx.preselectedId && children.some(c => c.id === ctx.preselectedId)) return 'switch-password';
+  return 'switch';
+}
+
+// Family tiles for the switch chooser: photo (or the first letter of
+// the name) + name per child. `action` is the tap handler:
+// 'selectSwitchStudent' on the sign-in screen, 'chooseStudentSwitch'
+// inside the portal (which signs the current student out first).
+function renderStudentSwitchTilesHtml(children, action) {
+  if (!children || !children.length) return '<p class="text-xs text-[#7A8684]">No children with a login account in this family yet.</p>';
+  return `<div class="grid grid-cols-2 gap-3">${children.map(child => {
+    const name = studentFullName(child);
+    const photo = String(child.avatar || '').trim();
+    const tile = (photo && !isGeneratedAvatar(photo))
+      ? `<img src="${photo}" alt="${name}" class="w-12 h-12 rounded-full object-cover border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(name)}';">`
+      : `<span class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center text-base font-bold shrink-0">${firstLetterOfName(name)}</span>`;
+    return `<button type="button" onclick="${action}('${child.id}')" class="flex flex-col items-center gap-2 p-3 rounded-2xl border border-[#ECEAE4] bg-white hover:border-[#0E4D45] transition-colors cursor-pointer">
+      ${tile}
+      <span class="text-xs font-bold text-[#141F1E] text-center leading-tight">${studentFirstName(child)}</span>
+      <span class="text-[10px] text-[#7A8684] text-center leading-tight">${child.course || 'Quran Class'}</span>
+    </button>`;
+  }).join('')}</div>`;
+}
+
+// Sign-in screen chooser: a tile tap preselects that child and shows
+// the password step (the academy email is prefilled there).
+function selectSwitchStudent(studentId) {
+  const ctx = getStudentSwitchContext() || { studentIds: [], preselectedId: null };
+  ctx.preselectedId = studentId;
+  saveStudentSwitchContext(ctx);
+  AuthState.view = 'switch-password';
+  AuthState.authError = '';
+  renderAuthScreen();
+}
+window.selectSwitchStudent = selectSwitchStudent;
+
+function backToSwitchChooser() {
+  AuthState.view = 'switch';
+  AuthState.authError = '';
+  renderAuthScreen();
+}
+window.backToSwitchChooser = backToSwitchChooser;
+
+function backToLoginFromSwitch() {
+  clearStudentSwitchContext();
+  AuthState.view = 'login';
+  AuthState.authError = '';
+  renderAuthScreen();
+}
+window.backToLoginFromSwitch = backToLoginFromSwitch;
+
+// Sign the current student out and show the switch chooser for the
+// next child. The local data caches are NOT cleared: the sign-in
+// screen needs the students list to show the tiles and to resolve the
+// next student's role. A full sign-out (handleSignOut) clears the
+// switch context instead.
+function chooseStudentSwitch(studentId) {
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  if (!student) return;
+  const siblings = getFamilySiblings(student);
+  saveStudentSwitchContext({
+    familyTag: student.familyTag || student.familyId || '',
+    studentIds: siblings.map(s => s.id),
+    preselectedId: studentId
+  });
+  closeStudentSwitchChooser();
+  const auth = getAuth();
+  try { if (auth) auth.signOut(); } catch (e) {}
+}
+window.chooseStudentSwitch = chooseStudentSwitch;
+
+// "Switch student" inside the Student Portal: the family tiles in a
+// modal (same tiles as the sign-in screen chooser).
+function openStudentSwitchChooser() {
+  const student = getCurrentStudent();
+  if (!student) return;
+  const siblings = getFamilySiblings(student);
+  const children = siblings.filter(s => s.loginEmail);
+  const body = document.getElementById('student-switch-body');
+  if (body) {
+    const withoutLogin = siblings.filter(s => !s.loginEmail).length;
+    body.innerHTML = `
+      <p class="text-xs text-[#7A8684] mb-4">Tap your name, then enter your password.</p>
+      ${renderStudentSwitchTilesHtml(children, 'chooseStudentSwitch')}
+      ${withoutLogin > 0 ? `<p class="text-[11px] text-[#7A8684] mt-3">Only children with a login account are listed — ask a parent or the admin to create a login for the others.</p>` : ''}`;
+  }
+  const modal = document.getElementById('student-switch-modal');
+  if (modal) modal.classList.add('active');
+}
+window.openStudentSwitchChooser = openStudentSwitchChooser;
+
+function closeStudentSwitchChooser() {
+  const modal = document.getElementById('student-switch-modal');
+  if (modal) modal.classList.remove('active');
+}
+window.closeStudentSwitchChooser = closeStudentSwitchChooser;
+
+
 function isPortalUnlocked() {
   return AuthState.status === 'authenticated';
 }
@@ -450,6 +1241,46 @@ function renderAuthScreen() {
       <input type="email" id="auth-reset-email" value="${AuthState.lastEmail || ''}" placeholder="you@example.com" class="w-full bg-white border border-[#ECEAE4] rounded-xl px-3.5 py-2.5 text-sm text-[#141F1E] outline-none focus:border-[#0E4D45]">
       <button type="button" id="auth-reset-btn" onclick="handleAuthSendReset()" class="mt-4 w-full px-4 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Send reset link</button>
       <button type="button" onclick="handleAuthBackToLogin()" class="mt-3 w-full text-[11px] font-semibold text-[#0E4D45] hover:underline cursor-pointer">Back to sign in</button>`;
+  } else if (AuthState.view === 'switch') {
+    const children = getStudentSwitchChildren();
+    const ctx = getStudentSwitchContext();
+    const all = ((ctx && ctx.studentIds) || []).map(id => (AppState.students || []).find(s => s.id === id)).filter(Boolean);
+    const withoutLogin = all.filter(s => !s.loginEmail).length;
+    inner = `
+      <h1 class="text-base font-bold text-[#141F1E]">Switch student</h1>
+      <p class="text-xs text-[#7A8684] mt-1.5 leading-relaxed">Tap your name, then enter your password.</p>
+      <div class="mt-5">${renderStudentSwitchTilesHtml(children, 'selectSwitchStudent')}</div>
+      ${withoutLogin > 0 ? `<p class="text-[11px] text-[#7A8684] mt-3">Only children with a login account are listed — ask a parent or the admin to create a login for the others.</p>` : ''}
+      <button type="button" onclick="backToLoginFromSwitch()" class="mt-4 w-full text-[11px] font-semibold text-[#7A8684] hover:text-[#141F1E] cursor-pointer">Back to sign in</button>`;
+  } else if (AuthState.view === 'switch-password') {
+    const children = getStudentSwitchChildren();
+    const ctx = getStudentSwitchContext();
+    const child = children.find(c => c.id === (ctx && ctx.preselectedId)) || children[0];
+    const name = child ? studentFullName(child) : '';
+    const photo = child ? String(child.avatar || '').trim() : '';
+    const photoHtml = child && photo && !isGeneratedAvatar(photo)
+      ? `<img src="${photo}" alt="${name}" class="w-12 h-12 rounded-full object-cover border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(name)}';">`
+      : `<span class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center text-base font-bold shrink-0">${firstLetterOfName(name)}</span>`;
+    inner = `
+      <div class="flex items-center gap-3 mb-4">
+        ${photoHtml}
+        <div class="min-w-0">
+          <h1 class="text-base font-bold text-[#141F1E]">Sign in as ${child ? studentFirstName(child) : ''}</h1>
+          <p class="text-[11px] text-[#7A8684] mt-0.5 truncate">${child ? child.loginEmail || '' : ''}</p>
+        </div>
+      </div>
+      <div id="auth-error" class="${AuthState.authError ? '' : 'hidden'} mt-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] font-semibold text-[#B91C1C]">${AuthState.authError || ''}</div>
+      <label class="block text-[11px] font-bold text-[#141F1E] mt-5 mb-1.5">Login email</label>
+      <input type="email" id="auth-email" value="${child ? child.loginEmail || '' : ''}" readonly class="w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3.5 py-2.5 text-sm text-[#141F1E] outline-none">
+      <label for="auth-password" class="block text-[11px] font-bold text-[#141F1E] mt-4 mb-1.5">Password</label>
+      <div class="relative">
+        <input type="password" id="auth-password" placeholder="Your password" autocomplete="current-password" onkeydown="if(event.key==='Enter'){handleAuthSignIn();}" class="w-full bg-white border border-[#ECEAE4] rounded-xl px-3.5 py-2.5 text-sm text-[#141F1E] outline-none focus:border-[#0E4D45]">
+        <button type="button" id="auth-password-toggle" onclick="toggleAuthPasswordVisibility()" aria-label="Show password" class="absolute right-4 top-1/2 -translate-y-1/2 text-[#7A8684] hover:text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg class="auth-eye-off w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88"/></svg><svg class="auth-eye-open w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.01 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.01-9.963-7.178z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg></button>
+      </div>
+      <button type="button" id="auth-signin-btn" onclick="handleAuthSignIn()" class="mt-5 w-full px-4 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer disabled:opacity-60">Sign In</button>
+      <p class="text-[11px] text-[#7A8684] mt-3 text-center">Ask your parent or the admin if you forgot your password.</p>
+      <button type="button" onclick="backToSwitchChooser()" class="mt-3 w-full text-[11px] font-semibold text-[#0E4D45] hover:underline cursor-pointer">Back to children</button>
+      <button type="button" onclick="backToLoginFromSwitch()" class="mt-2 w-full text-[11px] font-semibold text-[#7A8684] hover:text-[#141F1E] cursor-pointer">Back to sign in</button>`;
   } else {
     // Login view.
     const notice = AuthState.revokedNotice
@@ -552,6 +1383,10 @@ async function handleAuthSendReset() {
     if (errEl) { errEl.textContent = 'The sign-in system did not load — please refresh the page.'; errEl.classList.remove('hidden'); }
     return;
   }
+  if (isStudentLoginEmail(email)) {
+    if (errEl) { errEl.textContent = 'Student passwords are set by a parent or the admin — a reset email cannot reach the student login. Ask a parent or the admin to set a new password.'; errEl.classList.remove('hidden'); }
+    return;
+  }
   try {
     await auth.sendPasswordResetEmail(email);
     AuthState.resetSentTo = email;
@@ -616,14 +1451,16 @@ function handleAuthStateChange(user) {
   AuthState.user = user || null;
   if (!user) {
     AuthState.status = 'logged-out';
-    AuthState.view = 'login';
+    AuthState.view = getStudentSwitchView() || 'login';
     AuthState.resetSentTo = '';
     AuthState.booted = false;
     AuthState.verificationEmailSent = false;
     AppState.authRole = 'admin';
     AppState.currentTeacher = null;
+    AppState.currentStudent = null;
     AppState.previewTeacherId = null;
     AppState.previewManagerId = null;
+    AppState.previewStudentId = null;
     clearPreviewSession();
     AppState.currentRole = 'admin';
     AppState.activeNav = 'dashboard';
@@ -632,7 +1469,7 @@ function handleAuthStateChange(user) {
     renderAuthScreen();
     return;
   }
-  if (!user.emailVerified) {
+  if (!user.emailVerified && !isStudentLoginEmail(user.email)) {
     AuthState.status = 'unverified';
     document.body.classList.add('auth-locked');
     renderAuthScreen();
@@ -645,6 +1482,7 @@ function handleAuthStateChange(user) {
   }
   // Verified admin.
   AuthState.status = 'authenticated';
+  clearStudentSwitchContext();
   AuthState.revokedNotice = false;
   AuthState.permissionDenied = false;
   AuthState.authError = '';
@@ -696,7 +1534,7 @@ function initAuthGate() {
 window.initAuthGate = initAuthGate;
 
 // ---------- Logout (also clears sensitive local data caches) ----------
-const LOGOUT_CLEAR_KEYS = ['lms_students', 'lms_teachers', 'lms_payment_ledger', 'lms_notices', 'lms_trial_pipeline', 'lms_attendance_logs', 'lms_class_sessions', 'lms_live_classes', 'lms_leave_requests', 'lms_advance_requests', 'lms_schedule_overrides', 'lms_time_change_requests', 'lms_substitutions', 'lms_notifications'];
+const LOGOUT_CLEAR_KEYS = ['lms_students', 'lms_teachers', 'lms_payment_ledger', 'lms_notices', 'lms_trial_pipeline', 'lms_attendance_logs', 'lms_class_sessions', 'lms_live_classes', 'lms_leave_requests', 'lms_advance_requests', 'lms_schedule_overrides', 'lms_time_change_requests', 'lms_substitutions', 'lms_notifications', 'lms_student_joins'];
 
 function clearLocalDataCaches() {
   try {
@@ -707,6 +1545,8 @@ function clearLocalDataCaches() {
     if (typeof AppState !== 'undefined') {
       AppState.students = [];
       AppState.teachers = [];
+      AppState.currentStudent = null;
+      AppState.studentJoins = [];
     }
     if (typeof PAYMENT_LEDGER !== 'undefined') PAYMENT_LEDGER.length = 0;
     if (typeof ACADEMY_NOTICES !== 'undefined') ACADEMY_NOTICES.length = 0;
@@ -716,6 +1556,10 @@ function clearLocalDataCaches() {
 
 async function handleSignOut() {
   stopSessionHeartbeat();
+  clearStudentSwitchContext();
+  AppState.currentStudent = null;
+  AppState.previewStudentId = null;
+  try { sessionStorage.removeItem('lms_joined_class'); } catch (e) {}
   clearLocalDataCaches();
   try { await deleteCurrentAdminSession(); } catch (e) {}
   const auth = getAuth();
@@ -1088,7 +1932,7 @@ function bootPortalAfterAuth() {
   const bootNav = navFromHash();
   if (bootNav) {
     const targetRole = bootNav.role;
-    if (!((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager'))) {
+    if (!((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager') || (AppState.authRole === 'student' && targetRole !== 'student'))) {
       AppState.currentRole = targetRole;
       AppState.activeNav = bootNav.tab;
     }
@@ -1097,13 +1941,15 @@ function bootPortalAfterAuth() {
   // empty here, so rendering now would show the Admin Dashboard for a
   // teacher until the first snapshot arrives. Data already in the local
   // cache counts as settled, so a returning device still renders at once.
-  RoleDataSettled = { teachers: false, managers: false };
+  RoleDataSettled = { teachers: false, managers: false, students: false };
   AuthState.awaitingRoleData = false;
   try {
     const cachedT = loadFromStorage('lms_teachers', []);
     if (Array.isArray(cachedT) && cachedT.length > 0) RoleDataSettled.teachers = true;
     const cachedM = loadFromStorage('lms_managers', []);
     if (Array.isArray(cachedM) && cachedM.length > 0) RoleDataSettled.managers = true;
+    const cachedS = loadFromStorage('lms_students', []);
+    if (Array.isArray(cachedS) && cachedS.length > 0) RoleDataSettled.students = true;
   } catch (e) {}
   if (!isRoleDataSettled()) {
     AuthState.awaitingRoleData = true;
@@ -1842,7 +2688,8 @@ async function syncCollectionToFirestore(key, data) {
     'lms_advance_requests': 'advance_requests',
     'lms_schedule_overrides': 'schedule_overrides',
     'lms_time_change_requests': 'time_change_requests',
-    'lms_substitutions': 'substitutions'
+    'lms_substitutions': 'substitutions',
+    'lms_student_joins': 'student_joins'
   };
 
   const colName = collectionMap[key];
@@ -1932,6 +2779,7 @@ function setupFirestoreRealtimeListeners() {
         liveList.push(item);
       });
       AppState.students = liveList;
+      markRoleDataSettled('students');
       saveCache('lms_students', liveList);
       try { localStorage.setItem('lms_students', JSON.stringify(liveList)); } catch (e) {}
       reconcileStudentsWithPaymentLedger();
@@ -1945,9 +2793,11 @@ function setupFirestoreRealtimeListeners() {
       // up, or the user is offline — none of those may delete the local
       // records on this device. Keep the local cache exactly as it is.
       console.warn('[Firestore] Students cloud snapshot is empty; keeping local data.');
+      markRoleDataSettled('students');
     }
   }, (err) => {
     console.warn('[Firestore] Students listener warning:', err.code, err.message);
+    markRoleDataSettled('students');
     firestoreSyncError = err.message;
     if (err.message && err.message.includes('API has not been used')) {
       updateCloudSyncUI('api_inactive', 'Firestore: Activate in Console');
@@ -2166,6 +3016,23 @@ function setupFirestoreRealtimeListeners() {
     }
   }, (err) => {
     console.warn('[Firestore] Schedule overrides listener warning:', err.code, err.message);
+    handleListenerError(err);
+  }));
+
+  // 8d. STUDENT JOINS REAL-TIME SYNC (a student joining early/late —
+  // the signal for a family order swap suggestion in the teacher view)
+  firestoreUnsubscribers.push(db.collection('student_joins').onSnapshot((snapshot) => {
+    if (!snapshot.empty) {
+      const liveList = [];
+      snapshot.forEach(doc => liveList.push(doc.data()));
+      AppState.studentJoins = liveList;
+      saveCache('lms_student_joins', liveList);
+      if (AppState.activeNav === 'teacher-schedule') {
+        renderApp();
+      }
+    }
+  }, (err) => {
+    console.warn('[Firestore] Student joins listener warning:', err.code, err.message);
     handleListenerError(err);
   }));
 
@@ -3171,6 +4038,8 @@ const AppState = {
   currentTeacher: null, // the signed-in teacher's record (teacher sessions only)
   previewTeacherId: null, // admin preview: which teacher's portal the admin is viewing (admin sessions only)
   previewManagerId: null, // admin preview: which manager's portal the admin is viewing (admin sessions only)
+  currentStudent: null, // the signed-in student's record (student sessions only)
+  previewStudentId: null, // admin preview: which student's portal the admin is viewing (admin sessions only)
   activeNav: 'dashboard', // 'dashboard' | 'fee-matrix' | 'students' | 'teachers' | 'trials-notices' | 'library'
   selectedFilter: 'all', // 'all' | 'paid' | 'partial' | 'advance' | 'defaulter'
   groupByFamily: true,
@@ -3195,6 +4064,7 @@ const AppState = {
   leaveRequests: loadFromStorage('lms_leave_requests', []),
   advanceRequests: loadFromStorage('lms_advance_requests', []),
   scheduleOverrides: loadFromStorage('lms_schedule_overrides', []),
+  studentJoins: loadFromStorage('lms_student_joins', []),
   timeChangeRequests: loadFromStorage('lms_time_change_requests', []),
   substitutions: loadFromStorage('lms_substitutions', []),
   students: loadFromStorage('lms_students', []),
@@ -3917,7 +4787,8 @@ function renderCommandPaletteResults(query) {
     { label: 'Library', category: 'Navigation', icon: 'book', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('library'); } },
     { label: 'Manager Radar & Live Sessions', category: 'Navigation', icon: 'radar', roles: ['admin', 'manager'], action: () => { switchRole('manager'); setNavTab('manager-radar'); } },
     { label: 'Teacher Schedule & Log', category: 'Navigation', icon: 'calendar', roles: ['admin', 'teacher'], action: () => { switchRole('teacher'); setNavTab('teacher-schedule'); } },
-    { label: 'Student & Parent Portal', category: 'Navigation', icon: 'user', roles: ['admin', 'student'], action: () => { switchRole('student'); setNavTab('student-portal'); } },
+    { label: 'Parent Portal', category: 'Navigation', icon: 'user', roles: ['admin', 'parent'], action: () => { switchRole('parent'); setNavTab('parent-portal'); } },
+    { label: 'Student Portal', category: 'Navigation', icon: 'user', roles: ['admin', 'student'], action: () => { switchRole('student'); setNavTab('student-portal'); } },
     { label: 'Academy Settings', category: 'Navigation', icon: 'settings', roles: ['admin'], action: () => openSettingsModal() },
     { label: 'Full System Activity Log', category: 'Navigation', icon: 'log', roles: ['admin'], action: () => openFullActivityLogModal() }
   ].filter(forRole);
@@ -4215,7 +5086,8 @@ function navFromHash() {
     'dashboard', 'fee-matrix', 'students', 'teachers', 'trials-notices',
     'manager-radar', 'manager-trials', 'manager-substitute', 'manager-students', 'manager-salary',
     'teacher-schedule', 'teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave',
-    'student-portal', 'student-ledger', 'student-receipts', 'library'
+    'parent-portal', 'parent-ledger', 'parent-receipts',
+    'student-portal', 'student-lessons', 'student-progress', 'student-timetable', 'library'
   ];
   if (!validNavs.includes(raw)) return null;
   let targetRole = 'admin';
@@ -4223,8 +5095,10 @@ function navFromHash() {
     targetRole = 'manager';
   } else if (['teacher-schedule', 'teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave'].includes(raw)) {
     targetRole = 'teacher';
-  } else if (['student-portal', 'student-ledger', 'student-receipts'].includes(raw)) {
+  } else if (['student-portal', 'student-lessons', 'student-progress', 'student-timetable'].includes(raw)) {
     targetRole = 'student';
+  } else if (['parent-portal', 'parent-ledger', 'parent-receipts'].includes(raw)) {
+    targetRole = 'parent';
   } else if (raw === 'library') {
     // Library is shared by all four portals — keep the current role.
     targetRole = AppState.currentRole;
@@ -4240,7 +5114,7 @@ function handleRouteHash() {
       const targetRole = nav.role;
       // A signed-in teacher can only live in the Teacher Portal (same guard
       // as switchRole): never let a back/forward step drop them into Admin.
-      if ((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager')) {
+      if ((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager') || (AppState.authRole === 'student' && targetRole !== 'student')) {
         // Restore the URL to the tab actually on screen; no new history entry.
         if (window.history && window.history.replaceState) {
           window.history.replaceState(null, '', '#' + AppState.activeNav);
@@ -5500,6 +6374,11 @@ function renderTeacherScheduleTimeline(teacher) {
   const nowMinutes = getNowPktMinutes();
   const unscheduledCount = getTeacherStudents(teacher).filter((s) => !hasExplicitSchedule(s)).length;
   const selLabel = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(selDay.iso + 'T12:00:00Z'));
+  // Family order swap suggestions (today only): a sibling joined early
+  // or late, and the teacher confirms the swap with one tap.
+  const swapSuggestionsHtml = (isToday && (AppState.authRole === 'teacher' || AppState.authRole === 'admin'))
+    ? renderFamilySwapSuggestionsHtml(teacher, selDay.iso)
+    : '';
 
   const strip = days.map((d) => {
     const count = (weekClasses[d.label] || []).length;
@@ -5582,6 +6461,11 @@ function renderTeacherScheduleTimeline(teacher) {
             <div class="text-[10px] font-bold text-[#7A8684] mb-1.5">Mark attendance</div>
             <div class="flex flex-wrap gap-1.5">${['Present', 'Absent', 'Late', 'Leave'].map(attBtn).join('')}</div>`);
     if (timeActionBtn) footerParts.push(`<div class="flex flex-wrap gap-1.5">${timeActionBtn}</div>`);
+    // Family order swap (today only): swap this student with the
+    // adjacent sibling, or restore the usual order. Never on a class
+    // a substitute is covering for this teacher.
+    const swapCtl = (isToday && !isSubstitutedAway) ? familySwapControlHtml(s, r.start, selDay.iso, teacher) : '';
+    if (swapCtl) footerParts.push(`<div class="flex flex-wrap gap-1.5">${swapCtl}</div>`);
     const cardFooter = footerParts.length ? `
           <div class="mt-2.5 pt-2.5 border-t border-[#ECEAE4] space-y-2.5">${footerParts.join('')}</div>` : '';
     const session = getClassSessionFor(s.id, selDay.iso, r.start);
@@ -5658,6 +6542,7 @@ function renderTeacherScheduleTimeline(teacher) {
           <h4 class="text-sm font-bold text-[#141F1E]">Daily Timetable</h4>
           <span class="text-[11px] font-semibold text-[#7A8684]">${selLabel}</span>
         </div>
+        ${swapSuggestionsHtml}
         ${railHtml ? `<div class="hidden md:block">${railHtml}</div>` : ''}
         <div class="${railHtml ? 'md:hidden' : ''}">${timeline}</div>
         ${movedAwayHtml}
@@ -8178,6 +9063,8 @@ function openEditStudentModal(studentId) {
   const meetingLinkInput = document.getElementById('edit-schedule-meeting-link');
   if (meetingLinkInput) meetingLinkInput.value = student.meetingLink || '';
 
+  refreshEditStudentLoginSection();
+
   modal.classList.add('active');
 }
 
@@ -8241,6 +9128,7 @@ function handleSaveEditSchedule() {
   if (!scheduleValid) return;
 
   // Check unique ID if ID was modified
+  let studentLoginChanged = false;
   if (newId.toLowerCase() !== originalId.toLowerCase()) {
     const isDuplicate = AppState.students.some(s => s.id.toLowerCase() === newId.toLowerCase() && s.id !== originalId);
     if (isDuplicate) {
@@ -8250,6 +9138,16 @@ function handleSaveEditSchedule() {
 
     // Update student ID
     student.id = newId;
+
+    // The login email is built from the student ID, so a renamed ID
+    // changes the login email: the old Auth account no longer matches.
+    // Record the new email and clear the login stamp, so the admin
+    // creates a fresh login for the new email from Edit Student.
+    if (student.loginEmail) {
+      student.loginEmail = generateStudentLoginEmail(student);
+      student.loginCreatedAt = '';
+      studentLoginChanged = true;
+    }
 
     // Update transactions in PAYMENT_LEDGER
     if (typeof PAYMENT_LEDGER !== 'undefined' && Array.isArray(PAYMENT_LEDGER)) {
@@ -8357,7 +9255,7 @@ function handleSaveEditSchedule() {
   closeEditStudentModal();
   renderApp();
 
-  showToastNotification(`✓ Student record & ID (${student.id}) updated successfully!`);
+  showToastNotification(`✓ Student record & ID (${student.id}) updated successfully!${studentLoginChanged ? ' The login email changed with the ID — create a new login account from Edit Student.' : ''}`);
 }
 
 // ==========================================
@@ -8942,6 +9840,13 @@ async function handleSaveNewStudent() {
     return;
   }
 
+  // Student login password (optional): at least 6 characters when set.
+  const loginPasswordVal = document.getElementById('add-student-login-password')?.value || '';
+  if (loginPasswordVal && loginPasswordVal.length < 6) {
+    showToastNotification('The student password must be at least 6 characters.', 'error');
+    return;
+  }
+
   const nameParts = fullName.split(' ');
   const firstName = nameParts[0];
   const lastName = nameParts.slice(1).join(' ') || '';
@@ -9060,6 +9965,32 @@ async function handleSaveNewStudent() {
     packageCloudSaved = await recalcFamilyPackage(familyId);
   }
 
+  // Student login (Majid 2026-12-08): created only when the cloud save
+  // worked — same rule as the teacher login. The academy email is a
+  // login ID only, not a real inbox; the password is set by the admin
+  // or parent and shared with the child out of band. It is never
+  // stored. Without a password, the login email is still recorded, so
+  // the account can be created later from Edit Student.
+  let studentLoginNote = '';
+  if (cloudSaved) {
+    const loginEmail = generateStudentLoginEmail(newStudent);
+    newStudent.loginEmail = loginEmail;
+    if (loginPasswordVal) {
+      const login = await createStudentLogin(loginEmail, loginPasswordVal);
+      if (login.status === 'created') {
+        newStudent.loginCreatedAt = new Date().toISOString();
+        studentLoginNote = ` A login account was also created (${loginEmail}) — share the password with the child.`;
+      } else if (login.status === 'exists') {
+        newStudent.loginCreatedAt = newStudent.loginCreatedAt || new Date().toISOString();
+        studentLoginNote = ` A login already exists for ${loginEmail}.`;
+      } else {
+        studentLoginNote = ` The login account could not be created: ${login.message} Create it later from Edit Student.`;
+      }
+    }
+    const loginSaved = await dbSaveStudent(newStudent);
+    if (!loginSaved) studentLoginNote = ' The login email could not be saved to the cloud — create the login again from Edit Student.';
+  }
+
   addSystemNotification({
     title: 'Student Enrolled',
     desc: `Enrolled ${firstName} ${lastName} (${studentId}) in ${course} with faculty ${teacherName} (${currency}${newStudent.monthlyFee}/mo).`,
@@ -9069,7 +10000,7 @@ async function handleSaveNewStudent() {
   closeModalAfterFold('add-student-modal', () => {
     renderApp();
     if (cloudSaved && teacherCloudSaved && packageCloudSaved) {
-      showToastNotification(`✓ Student ${fullName} (${studentId}) successfully enrolled and registered!`);
+      showToastNotification(`✓ Student ${fullName} (${studentId}) successfully enrolled and registered!${studentLoginNote}`);
     } else {
       showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
     }
@@ -10858,15 +11789,25 @@ const PORTAL_ROLES = {
     desc: 'Lesson Logger & Student Schedule',
     icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />`
   },
+  parent: {
+    id: 'parent',
+    name: 'Guardian',
+    shortName: 'Guardian',
+    title: 'Parent / Guardian',
+    badge: 'Family View',
+    initials: 'G',
+    desc: 'Children, Tuition Balance & Receipts',
+    icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />`
+  },
   student: {
     id: 'student',
-    name: 'Parent: Dr. Tariq Khan',
-    shortName: 'Dr. Tariq Khan',
-    title: 'Guardian (Zaid & Sara Khan)',
-    badge: 'Family View',
-    initials: 'TK',
-    desc: 'Tuition Balance, Sabaq Progress & Receipts',
-    icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />`
+    name: 'Student',
+    shortName: 'Student',
+    title: 'Student',
+    badge: 'Student',
+    initials: 'S',
+    desc: 'My Classes, Lessons & Progress',
+    icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />`
   }
 };
 
@@ -11274,8 +12215,8 @@ function renderProfileDropdownContent() {
   // teacher list.
   const __person = (typeof getShellPerson === 'function') ? getShellPerson() : null;
   if (__person) current = { ...current, name: __person.name, title: __person.title, initials: teacherInitials(__person.name), photoUrl: __person.photoUrl || '' };
-  // Teachers see only their own portal in the switcher — the other portals are the admin's preview.
-  const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager'] : ['admin', 'manager', 'teacher', 'student'];
+  // Teachers, managers and students see only their own portal in the switcher — the other portals are the admin's preview.
+  const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager'] : AppState.authRole === 'student' ? ['student'] : ['admin', 'manager', 'teacher', 'parent', 'student'];
 
   // Clean Spik style (Majid 2026-11-29): flat rows with hairline dividers,
   // no icon chips, no mint selected background, no badge pills, and NO
@@ -11283,7 +12224,7 @@ function renderProfileDropdownContent() {
   // Name + role text only; the selected row is marked by a plain teal
   // checkmark. Same data, same selectRoleFromDropdown handler.
   // Rows are labelled with plain portal names (see the header comment).
-  const PORTAL_ROW_NAMES = { admin: 'Admin Portal', manager: 'Manager Portal', teacher: 'Teacher Portal', student: 'Parent Portal' };
+  const PORTAL_ROW_NAMES = { admin: 'Admin Portal', manager: 'Manager Portal', teacher: 'Teacher Portal', parent: 'Parent Portal', student: 'Student Portal' };
   const itemsHtml = rolesList.map(rKey => {
     const r = PORTAL_ROLES[rKey];
     const isActive = AppState.currentRole === rKey;
@@ -11360,10 +12301,10 @@ function renderProfileDropdownContent() {
 // the local cache) and shows a neutral loading state meanwhile. A safety
 // timer releases the gate after 8s so a slow network can never leave the
 // app stuck on the loading state.
-let RoleDataSettled = { teachers: false, managers: false };
+let RoleDataSettled = { teachers: false, managers: false, students: false };
 let RoleGateTimer = null;
 function isRoleDataSettled() {
-  return RoleDataSettled.teachers && RoleDataSettled.managers;
+  return RoleDataSettled.teachers && RoleDataSettled.managers && RoleDataSettled.students;
 }
 function markRoleDataSettled(which) {
   RoleDataSettled[which] = true;
@@ -11407,10 +12348,12 @@ function resolveAuthRole() {
   const email = ((AuthState.user && AuthState.user.email) || '').trim().toLowerCase();
   const teacher = email ? (AppState.teachers || []).find(t => (t.email || '').trim().toLowerCase() === email) : null;
   const manager = !teacher && email ? (AppState.managers || []).find(m => (m.email || '').trim().toLowerCase() === email) : null;
+  const student = !teacher && !manager && email ? (AppState.students || []).find(s => (s.loginEmail || '').trim().toLowerCase() === email) : null;
   if (teacher) {
     AppState.authRole = 'teacher';
     AppState.currentTeacher = teacher;
     AppState.currentManager = null;
+    AppState.currentStudent = null;
     if (AppState.currentRole !== 'teacher') {
       AppState.currentRole = 'teacher';
       AppState.activeNav = 'teacher-schedule';
@@ -11419,14 +12362,25 @@ function resolveAuthRole() {
     AppState.authRole = 'manager';
     AppState.currentManager = manager;
     AppState.currentTeacher = null;
+    AppState.currentStudent = null;
     if (AppState.currentRole !== 'manager') {
       AppState.currentRole = 'manager';
       AppState.activeNav = 'manager-radar';
+    }
+  } else if (student) {
+    AppState.authRole = 'student';
+    AppState.currentStudent = student;
+    AppState.currentTeacher = null;
+    AppState.currentManager = null;
+    if (AppState.currentRole !== 'student') {
+      AppState.currentRole = 'student';
+      AppState.activeNav = 'student-portal';
     }
   } else {
     AppState.authRole = 'admin';
     AppState.currentTeacher = null;
     AppState.currentManager = null;
+    AppState.currentStudent = null;
   }
   if ((AppState.currentRole !== prevRole || AppState.authRole !== prevAuth) && typeof updateRolePillUI === 'function') updateRolePillUI();
   return AppState.authRole;
@@ -11499,12 +12453,15 @@ window.previewManagerPortal = previewManagerPortal;
 // must not leak into the next session or another tab.
 const PREVIEW_TEACHER_SESSION_KEY = 'lms_preview_teacher';
 const PREVIEW_MANAGER_SESSION_KEY = 'lms_preview_manager';
+const PREVIEW_STUDENT_SESSION_KEY = 'lms_preview_student';
 function savePreviewSession() {
   try {
     if (AppState.previewTeacherId) sessionStorage.setItem(PREVIEW_TEACHER_SESSION_KEY, String(AppState.previewTeacherId));
     else sessionStorage.removeItem(PREVIEW_TEACHER_SESSION_KEY);
     if (AppState.previewManagerId) sessionStorage.setItem(PREVIEW_MANAGER_SESSION_KEY, String(AppState.previewManagerId));
     else sessionStorage.removeItem(PREVIEW_MANAGER_SESSION_KEY);
+    if (AppState.previewStudentId) sessionStorage.setItem(PREVIEW_STUDENT_SESSION_KEY, String(AppState.previewStudentId));
+    else sessionStorage.removeItem(PREVIEW_STUDENT_SESSION_KEY);
   } catch (e) {}
 }
 function restorePreviewFromSession() {
@@ -11515,12 +12472,15 @@ function restorePreviewFromSession() {
     if (t) AppState.previewTeacherId = t;
     const m = sessionStorage.getItem(PREVIEW_MANAGER_SESSION_KEY);
     if (m) AppState.previewManagerId = m;
+    const st = sessionStorage.getItem(PREVIEW_STUDENT_SESSION_KEY);
+    if (st) AppState.previewStudentId = st;
   } catch (e) {}
 }
 function clearPreviewSession() {
   try {
     sessionStorage.removeItem(PREVIEW_TEACHER_SESSION_KEY);
     sessionStorage.removeItem(PREVIEW_MANAGER_SESSION_KEY);
+    sessionStorage.removeItem(PREVIEW_STUDENT_SESSION_KEY);
   } catch (e) {}
 }
 
@@ -11565,6 +12525,12 @@ function switchRole(role) {
     showToastNotification('A manager account can only view the Manager Portal.', 'error');
     return;
   }
+  // Students stay in their own portal too — no portal switching, no
+  // Admin/Teacher/Manager/Parent views, no other students' data.
+  if (AppState.authRole === 'student' && role !== 'student') {
+    showToastNotification('A student account can only view the Student Portal.', 'error');
+    return;
+  }
   AppState.currentRole = role;
   
   // Set default nav for each role
@@ -11572,6 +12538,7 @@ function switchRole(role) {
   if (role === 'manager') AppState.activeNav = 'manager-radar';
   if (role === 'teacher') AppState.activeNav = 'teacher-schedule';
   if (role === 'student') AppState.activeNav = 'student-portal';
+  if (role === 'parent') AppState.activeNav = 'parent-portal';
 
   // Keep the URL on the tab actually on screen, without a new history
   // entry: role switches that do not go through setNavTab (profile
@@ -11624,11 +12591,11 @@ function updateRolePillUI() {
   }
 }
 
-// The person the shell speaks as: the signed-in teacher/manager, or —
-// during an admin preview — the teacher/manager being previewed. Anyone
-// else (admin, parent) has no real person to show, so the portal demo
-// persona is used. Teacher records carry no title field, so the chip
-// title is the plain role word "Teacher".
+// The person the shell speaks as: the signed-in teacher/manager/
+// student, or — during an admin preview — the teacher/manager/student
+// being previewed. Anyone else (admin, parent) has no real person to
+// show, so the portal demo persona is used. Teacher records carry no
+// title field, so the chip title is the plain role word "Teacher".
 function getShellPerson() {
   if (AppState.authRole === 'teacher' && AppState.currentTeacher) {
     return { name: AppState.currentTeacher.name, title: 'Teacher', photoUrl: AppState.currentTeacher.avatar || '' };
@@ -11643,6 +12610,13 @@ function getShellPerson() {
   if (AppState.currentRole === 'manager' && typeof getCurrentManager === 'function') {
     const m = getCurrentManager();
     if (m) return { name: m.name, title: 'Academic Operations Manager', photoUrl: m.avatar || '' };
+  }
+  if (AppState.authRole === 'student' && AppState.currentStudent) {
+    return { name: studentFullName(AppState.currentStudent), title: 'Student', photoUrl: AppState.currentStudent.avatar || '' };
+  }
+  if (AppState.currentRole === 'student' && typeof getCurrentStudent === 'function') {
+    const st = getCurrentStudent();
+    if (st) return { name: studentFullName(st), title: 'Student', photoUrl: st.avatar || '' };
   }
   return null;
 }
@@ -11752,8 +12726,10 @@ function renderApp() {
     container.innerHTML = renderManagerPortalView();
   } else if (AppState.currentRole === 'teacher') {
     container.innerHTML = renderTeacherPortalView();
-  } else if (AppState.currentRole === 'student') {
+  } else if (AppState.currentRole === 'parent') {
     container.innerHTML = renderStudentParentPortalView();
+  } else if (AppState.currentRole === 'student') {
+    container.innerHTML = renderStudentPortalView();
   }
 
   // Dashboard animations play once per visit: the KPI count-up +
@@ -11805,11 +12781,19 @@ function renderNavLinks() {
       { id: 'teacher-leave', label: 'Leave Request', shortLabel: 'Leave', icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
+  } else if (AppState.currentRole === 'parent') {
+    links = [
+      { id: 'parent-portal', label: 'Family Dashboard', shortLabel: 'Children', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
+      { id: 'parent-ledger', label: 'Tuition Ledger', shortLabel: 'Ledger', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
+      { id: 'parent-receipts', label: 'Official Receipts', shortLabel: 'Receipts', icon: 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2z' },
+      { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
+    ];
   } else if (AppState.currentRole === 'student') {
     links = [
-      { id: 'student-portal', label: 'Class & Sabaq Portal', shortLabel: 'Classes', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' },
-      { id: 'student-ledger', label: 'My Tuition Ledger', shortLabel: 'Ledger', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
-      { id: 'student-receipts', label: 'Official Receipts', shortLabel: 'Receipts', icon: 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2z' },
+      { id: 'student-portal', label: 'My Classes', shortLabel: 'Classes', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' },
+      { id: 'student-lessons', label: 'My Lessons', shortLabel: 'Lessons', icon: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z' },
+      { id: 'student-progress', label: 'My Progress', shortLabel: 'Progress', icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z' },
+      { id: 'student-timetable', label: 'Timetable', shortLabel: 'Timetable', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
   }
@@ -21195,6 +22179,7 @@ function renderTeacherPortalView() {
 // 11. MODULE 4: STUDENT / PARENT PORTAL
 // ==========================================
 
+
 function renderStudentParentPortalView() {
   if (!AppState.students || AppState.students.length === 0) {
     return `
@@ -21214,26 +22199,27 @@ function renderStudentParentPortalView() {
   }
   if (AppState.activeNav === 'library') return renderQuranLibraryView();
   const activeStudent = AppState.students.find(s => s.id === AppState.selectedSiblingId) || AppState.students[0];
-  const siblingStudents = AppState.students.filter(s => s.familyId === 'FAM-102');
+  const familyStudents = getFamilySiblings(activeStudent);
   const feeStatus = getStudentFeeStatus(activeStudent);
   const balanceDue = getStudentBalanceDue(activeStudent);
-  const activeNav = AppState.activeNav || 'student-portal';
+  const activeNav = AppState.activeNav || 'parent-portal';
+  const familyTag = activeStudent.familyTag || activeStudent.familyId || '';
 
   const headerBanner = `
-    <!-- Top Sibling Switcher Header -->
+    <!-- Guardian header: real guardian name + family tag, real children -->
     <div class="p-6 bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
       <div>
-        <span class="text-xs text-[#7A8684] font-semibold">Guardian Portal: Dr. Tariq Khan (FAM-102)</span>
-        <h2 class="text-xl font-bold text-[#141F1E] mt-0.5">${activeStudent.firstName}'s Learning Dashboard</h2>
+        <span class="text-xs text-[#7A8684] font-semibold">Guardian Portal${familyTag ? ` (${familyTag})` : ''}</span>
+        <h2 class="text-xl font-bold text-[#141F1E] mt-0.5">${activeStudent.guardianName || 'Guardian'}'s Family Dashboard</h2>
       </div>
 
       <!-- Sibling Switcher Dropdown -->
       <div class="flex items-center gap-3">
         <span class="text-xs text-[#7A8684] font-medium">Switch Child:</span>
         <select onchange="switchSiblingChild(this.value)" class="text-xs bg-[#F8F6F1] border border-[#ECEAE4] rounded-full px-4 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer">
-          ${siblingStudents.map(sib => `
+          ${familyStudents.map(sib => `
             <option value="${sib.id}" ${sib.id === activeStudent.id ? 'selected' : ''}>
-              ${sib.firstName} Khan (${sib.course.split(' ')[0]})
+              ${sib.firstName} (${sib.course ? sib.course.split(' ')[0] : 'Quran'})
             </option>
           `).join('')}
         </select>
@@ -21243,7 +22229,7 @@ function renderStudentParentPortalView() {
 
   let bodyContent = '';
 
-  if (activeNav === 'student-ledger') {
+  if (activeNav === 'parent-ledger') {
     bodyContent = `
       <!-- Transparent Fee Ledger for Parent -->
       <div class="ts-card p-6">
@@ -21282,8 +22268,8 @@ function renderStudentParentPortalView() {
         </div>
       </div>
     `;
-  } else if (activeNav === 'student-receipts') {
-    const familyReceipts = PAYMENT_LEDGER.filter(t => t.studentId === activeStudent.id || t.studentId === 'QA-1021');
+  } else if (activeNav === 'parent-receipts') {
+    const familyReceipts = PAYMENT_LEDGER.filter(t => t.studentId === activeStudent.id);
     const displayReceipts = familyReceipts.length > 0 ? familyReceipts : PAYMENT_LEDGER;
 
     bodyContent = `
@@ -21335,53 +22321,10 @@ function renderStudentParentPortalView() {
       </div>
     `;
   } else {
-    // Default: student-portal
-    bodyContent = `
-      <!-- Prominent "Join Live Class" Card -->
-      <div class="p-6 rounded-3xl bg-[#0E4D45] text-white shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div>
-          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#236058] text-xs font-semibold mb-2">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>Live Class Room Ready</span>
-          </div>
-          <h3 class="text-xl font-bold">${activeStudent.course}</h3>
-          <p class="text-xs text-[#A3C2BE] mt-1">
-            Teacher: Ustadh Bilal Tariq • Daily 30 min Live One-on-One Session
-          </p>
-        </div>
-        <button onclick="openTimeChangeModalForParent('${activeStudent.id}')" class="inline-flex items-center gap-2 px-5 py-3 rounded-full border border-white/40 text-white font-bold text-sm hover:bg-white/10 transition-all cursor-pointer">
-          <span>Request Time Change</span>
-        </button>
-        <button onclick="simulateJoinRoom('C-201')" class="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#FFFFFF] text-[#0E4D45] font-bold text-sm hover:bg-[#F8F6F1] transition-all shadow-md">
-          <svg class="w-4 h-4 text-[#0E4D45]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-          <span>Join Live Class</span>
-        </button>
-      </div>
-
-      <!-- Daily Sabaq Progress Card -->
-      <div class="ts-card p-6">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-base font-bold text-[#141F1E]">Latest Sabaq & Homework Progress</h3>
-          <span class="ts-badge ts-badge-paid">${activeStudent.lastSabaq ? activeStudent.lastSabaq.date : 'Today'}</span>
-        </div>
-
-        <div class="p-4 rounded-2xl bg-[#F8F6F1] border border-[#ECEAE4]">
-          <div class="flex items-start justify-between">
-            <div>
-              <span class="text-xs text-[#7A8684] uppercase font-bold tracking-wider">${activeStudent.lastSabaq ? activeStudent.lastSabaq.type : 'Daily Recitation'}</span>
-              <h4 class="text-base font-bold text-[#141F1E] mt-0.5">${activeStudent.lastSabaq ? activeStudent.lastSabaq.surah : 'Surah Al-Fatiha'}</h4>
-              <p class="text-xs text-[#334E4B] mt-2 italic">"${activeStudent.lastSabaq ? activeStudent.lastSabaq.teacherNote : 'Continuous improvement in Tajweed articulation rules.'}"</p>
-            </div>
-            <div class="text-right">
-              <div class="text-base text-amber-500 font-bold">
-                ${renderStars(activeStudent.lastSabaq ? activeStudent.lastSabaq.rating : 5)}
-              </div>
-              <span class="ts-badge ts-badge-sage mt-1">${activeStudent.lastSabaq ? activeStudent.lastSabaq.status : 'Cleared'}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
+    // Default: parent-portal overview — children summaries, fees at a
+    // glance, academy notices. Lesson detail lives in the Student
+    // Portal now; the parent sees a summary per child only.
+    bodyContent = renderParentOverviewTab(activeStudent, familyStudents);
   }
 
   return `
@@ -21392,6 +22335,347 @@ function renderStudentParentPortalView() {
   `;
 }
 
+// Parent overview: one summary card per child (today's classes, latest
+// lesson, attendance, balance), the family fee total, and academy
+// notices. No lesson detail here — that is the Student Portal's job.
+function renderParentOverviewTab(activeStudent, familyStudents) {
+  const todayIso = getPktTodayIso();
+  const familyBalance = familyStudents.reduce((sum, s) => sum + getStudentBalanceDue(s), 0);
+  const familyCurrency = activeStudent.currency || '$';
+  const notices = (typeof ACADEMY_NOTICES !== 'undefined' && Array.isArray(ACADEMY_NOTICES) ? ACADEMY_NOTICES : []).slice(0, 5);
+  const childCards = familyStudents.map(child => {
+    const prog = getStudentProgress(child);
+    const todayClasses = getStudentTodayClasses(child, todayIso);
+    const balance = getStudentBalanceDue(child);
+    const photo = String(child.avatar || '').trim();
+    const avatarHtml = (photo && !isGeneratedAvatar(photo))
+      ? `<img src="${photo}" alt="${studentFullName(child)}" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(studentFullName(child))}';">`
+      : `<div class="w-10 h-10 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-sm shrink-0">${firstLetterOfName(studentFullName(child))}</div>`;
+    const classTimes = todayClasses.length
+      ? todayClasses.map(c => formatMinutesTo12h(parsePktTimeToMinutes(c.slot.pktTime))).join(', ')
+      : 'No class today';
+    return `
+      <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
+        <div class="flex items-center gap-3">
+          ${avatarHtml}
+          <div class="flex-1 min-w-0">
+            <button onclick="switchSiblingChild('${child.id}')" class="text-sm font-bold text-[#141F1E] hover:text-[#0E4D45] cursor-pointer">${studentFullName(child)}</button>
+            <p class="text-[11px] text-[#7A8684] mt-0.5">${child.course || 'Quran Class'}</p>
+          </div>
+          <span class="text-[11px] font-bold ${balance > 0 ? 'text-[#991B1B]' : 'text-[#065F46]'}">${balance > 0 ? `${child.currency || ''}${balance} due` : 'Paid'}</span>
+        </div>
+        <div class="mt-3 space-y-1.5 text-xs text-[#334E4B]">
+          <p><span class="font-bold text-[#141F1E]">Today:</span> ${classTimes}</p>
+          <p><span class="font-bold text-[#141F1E]">Latest lesson:</span> ${child.lastSabaq ? `${child.lastSabaq.surah} (${child.lastSabaq.date})` : 'No lesson logged yet'}</p>
+          <p class="flex items-center gap-2"><span class="font-bold text-[#141F1E]">Rating:</span> ${renderStars(child.lastSabaq ? child.lastSabaq.rating : 5)}</p>
+          <p><span class="font-bold text-[#141F1E]">Attendance this month:</span> ${prog.attendancePct === null ? '—' : prog.attendancePct + '%'} (${prog.attendedThisMonth} of ${prog.scheduledDays === null ? '—' : prog.scheduledDays} days)</p>
+        </div>
+        <div class="mt-3 pt-3 border-t border-[#ECEAE4] flex flex-wrap gap-2">
+          <button onclick="openTimeChangeModalForParent('${child.id}')" class="px-3 py-1.5 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#F8F6F1] transition-colors cursor-pointer">Request time change</button>
+          <button onclick="switchSiblingChild('${child.id}'); setNavTab('parent-ledger');" class="px-3 py-1.5 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#F8F6F1] transition-colors cursor-pointer">View ledger</button>
+        </div>
+      </div>`;
+  }).join('');
+  const noticesHtml = notices.length === 0 ? '<p class="text-xs text-[#7A8684]">No academy notices yet.</p>' : notices.map(n => `
+    <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
+      <p class="text-xs font-bold text-[#141F1E]">${n.title || 'Academy notice'}</p>
+      ${(n.desc || n.content || n.body) ? `<p class="text-xs text-[#334E4B] mt-1 leading-relaxed">${n.desc || n.content || n.body}</p>` : ''}
+      ${n.date ? `<p class="text-[11px] text-[#7A8684] mt-1">${n.date}</p>` : ''}
+    </div>`).join('');
+  return `
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-[#141F1E]">My Children</h3>
+          <span class="text-[11px] font-semibold text-[#7A8684]">${familyStudents.length} ${familyStudents.length === 1 ? 'child' : 'children'}</span>
+        </div>
+        ${childCards}
+      </div>
+      <div class="space-y-4">
+        <div class="ts-card p-6">
+          <h3 class="text-base font-bold text-[#141F1E]">Fees at a glance</h3>
+          <p class="text-xs text-[#7A8684] mt-1">Total outstanding across the family</p>
+          <p class="text-xl font-bold ${familyBalance > 0 ? 'text-[#991B1B]' : 'text-[#065F46]'} mt-2">${familyBalance > 0 ? `${familyCurrency}${familyBalance} due` : 'Fully paid'}</p>
+          <button onclick="setNavTab('parent-ledger')" class="mt-3 px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">View tuition ledger</button>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-[#141F1E] mb-3">Academy Notices</h3>
+          <div class="space-y-3">${noticesHtml}</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ==========================================
+// STUDENT PORTAL (Majid 2026-12-08)
+// One child, their own login, their own data only: today's classes
+// with Join Class, lessons (read-only), real progress, their teacher,
+// and their weekly timetable. No fees, no payment info, no guardian
+// contact details, no other students.
+// ==========================================
+function renderStudentPortalView() {
+  if (AppState.activeNav === 'library') return renderQuranLibraryView();
+  const student = getCurrentStudent();
+  const activeNav = AppState.activeNav || 'student-portal';
+  if (!student) {
+    return `
+      <div class="max-w-2xl mx-auto py-16 px-6 text-center mb-8">
+        <div class="p-8 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
+          <h3 class="text-base font-bold text-[#141F1E]">No student profile found</h3>
+          <p class="text-xs text-[#7A8684] mt-1.5 mb-5">Sign in with your student login to open your portal. Ask a parent or the admin if you need help.</p>
+          ${AppState.authRole === 'admin' ? `<button onclick="switchRole('admin')" class="px-5 py-2.5 rounded-full bg-[#0E4D45] hover:bg-[#14534B] text-white text-xs font-bold transition-all shadow-xs cursor-pointer">Return to Admin Portal</button>` : `<button onclick="handleSignOut()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] hover:bg-[#14534B] text-white text-xs font-bold transition-all shadow-xs cursor-pointer">Sign Out</button>`}
+        </div>
+      </div>
+    `;
+  }
+  const todayIso = getPktTodayIso();
+  const teacher = getStudentTeacher(student);
+  const teacherName = teacher ? teacher.name : (student.teacherName || 'Unassigned');
+  const photo = String(student.avatar || '').trim();
+  const avatarHtml = (photo && !isGeneratedAvatar(photo))
+    ? `<img src="${photo}" alt="${studentFullName(student)}" class="w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" onerror="this.onerror=null; this.src='${getAvatarUrl(studentFullName(student))}';">`
+    : `<div class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-lg shrink-0">${firstLetterOfName(studentFullName(student))}</div>`;
+  const headerBanner = `
+    <div class="p-4 sm:p-5 bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] shadow-sm flex flex-col sm:flex-row items-start sm:items-center gap-4">
+      ${avatarHtml}
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 class="text-lg font-bold text-[#141F1E]">${studentFullName(student)}</h2>
+          <span class="ts-badge ts-badge-paid">Student Portal</span>
+        </div>
+        <p class="text-xs text-[#7A8684] mt-0.5">My Teacher: ${teacherName} • ${student.course || 'Quran Class'}</p>
+      </div>
+      <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+        ${AppState.authRole === 'admin' ? `
+        <label class="flex items-center gap-2 text-[11px] font-bold text-[#7A8684]">
+          Preview as
+          <select onchange="setPreviewStudent(this.value)" class="text-xs bg-[#F8F6F1] border border-[#ECEAE4] rounded-full px-3 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer">
+            ${(AppState.students || []).map(s => `<option value="${s.id}" ${s.id === student.id ? 'selected' : ''}>${studentFullName(s)}</option>`).join('')}
+          </select>
+        </label>` : ''}
+        ${AppState.authRole === 'student' ? `<button onclick="openStudentSwitchChooser()" class="px-5 py-2.5 text-xs font-bold rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#F8F6F1] transition-colors shadow-sm cursor-pointer">Switch student</button>` : ''}
+      </div>
+    </div>
+  `;
+  let bodyContent = '';
+  if (activeNav === 'student-lessons') {
+    bodyContent = renderStudentLessonsTab(student);
+  } else if (activeNav === 'student-progress') {
+    bodyContent = renderStudentProgressTab(student);
+  } else if (activeNav === 'student-timetable') {
+    bodyContent = renderStudentTimetableTab(student);
+  } else {
+    bodyContent = renderStudentTodayTab(student, todayIso);
+  }
+  return `
+    <div class="space-y-6 mb-8">
+      ${headerBanner}
+      ${bodyContent}
+    </div>
+  `;
+}
+
+// Today's classes for one student: Join Class opens the meeting link
+// (student link, then their teacher's link, then the academy link).
+// Joining never marks attendance — the teacher marks that.
+function renderStudentTodayTab(student, todayIso) {
+  const classes = getStudentTodayClasses(student, todayIso);
+  const nowMinutes = getNowPktMinutes();
+  const teacher = getStudentTeacher(student);
+  const teacherName = teacher ? teacher.name : (student.teacherName || 'Unassigned');
+  const teacherPhoto = teacher && teacher.avatar ? String(teacher.avatar) : '';
+  const teacherCard = `
+    <div class="ts-card p-6">
+      <h3 class="text-base font-bold text-[#141F1E] mb-3">My Teacher</h3>
+      <div class="flex items-center gap-3">
+        ${(teacherPhoto && !isGeneratedAvatar(teacherPhoto))
+          ? `<img src="${teacherPhoto}" alt="${teacherName}" class="w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(teacherName)}';">`
+          : `<div class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-lg shrink-0">${firstLetterOfName(teacherName)}</div>`}
+        <div>
+          <p class="text-sm font-bold text-[#141F1E]">${teacherName}</p>
+          <p class="text-[11px] text-[#7A8684] mt-0.5">${student.course || 'Quran Class'}</p>
+        </div>
+      </div>
+    </div>`;
+  const classCards = classes.length === 0 ? `
+    <div class="p-6 rounded-2xl border border-dashed border-[#ECEAE4] bg-[#F8F6F1]/50 text-center">
+      <p class="text-xs font-bold text-[#141F1E]">No classes today.</p>
+      <p class="text-[11px] text-[#7A8684] mt-1">Your next class will appear here on its day.</p>
+    </div>` : classes.map(c => {
+    const slot = c.slot;
+    const start = parsePktTimeToMinutes(slot.pktTime);
+    const dur = railMinutesForDuration(slot.duration);
+    const session = getClassSessionFor(student.id, todayIso, start);
+    const isLive = session && session.status === 'live';
+    const isDone = session && session.status === 'completed';
+    const statusLabel = isLive ? 'Live now' : isDone ? 'Completed' : (start + dur <= nowMinutes ? 'Time passed' : 'Upcoming');
+    const statusPill = isLive
+      ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0E4D45] text-white text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Live now</span>`
+      : isDone
+      ? `<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-[#0E4D45] text-white text-[10px] font-bold">Completed</span>`
+      : `<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-[#EFEDE6] text-[#141F1E] text-[10px] font-bold">${statusLabel}</span>`;
+    return `
+      <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4 sm:p-5">
+        <div class="flex items-start gap-3">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h4 class="text-sm font-bold text-[#141F1E]">${student.course || 'Quran Class'}</h4>
+              ${statusPill}
+            </div>
+            <p class="text-xs text-[#7A8684] mt-1">${slot.day ? slot.day + ' ' : ''}${slot.time || ''} your time • ${String(slot.pktTime || '').replace(/\s*PKT\s*$/i, '')} PKT • ${slot.duration || '45m'}</p>
+            <p class="text-xs text-[#7A8684]">Teacher: ${teacherName}</p>
+            ${slot.movedFromLabel ? `<p class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Moved from ${slot.movedFromLabel}</p>` : ''}
+            ${session ? `<p class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${classSessionLine(session)}</p>` : ''}
+          </div>
+          ${isDone ? '' : `<button onclick="joinStudentClass('${student.id}', '${slot.pktTime}')" class="shrink-0 px-5 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Join Class</button>`}
+        </div>
+      </div>`;
+  }).join('');
+  // "Next student?" — after this student joins a class, the next child
+  // on the shared device taps their own name (password only).
+  let nextStudentHtml = '';
+  if (AppState.authRole === 'student') {
+    try {
+      const joined = JSON.parse(sessionStorage.getItem('lms_joined_class') || 'null');
+      if (joined && joined.studentId === student.id && joined.date === todayIso) {
+        const nextChildren = getFamilySiblings(student).filter(s => s.id !== student.id && s.loginEmail);
+        if (nextChildren.length) {
+          nextStudentHtml = `
+            <div class="rounded-2xl border border-[#E8E6DF] bg-[#F8F6F1] p-4 sm:p-5">
+              <h4 class="text-sm font-bold text-[#141F1E]">Next student?</h4>
+              <p class="text-[11px] text-[#7A8684] mt-0.5 mb-3">Tap your name below, then enter your password.</p>
+              ${renderStudentSwitchTilesHtml(nextChildren, 'chooseStudentSwitch')}
+            </div>`;
+        }
+      }
+    } catch (e) {}
+  }
+  return `
+    <div class="space-y-4">
+      <div>
+        <h3 class="text-base font-bold text-[#141F1E]">Today's Classes</h3>
+        <p class="text-xs text-[#7A8684]">Join your class when it is time — your teacher marks attendance.</p>
+      </div>
+      ${classCards}
+      ${nextStudentHtml}
+      ${teacherCard}
+    </div>
+  `;
+}
+
+// Lessons for one student (read-only — the teacher logs lessons). The
+// lesson types shown are exactly what the teacher logged; no Sabaq /
+// Sabqi / Manzil categories are invented when the log does not use them.
+function renderStudentLessonsTab(student) {
+  const prog = getStudentProgress(student);
+  const todayIso = getPktTodayIso();
+  const history = prog.recentHistory || [];
+  const todayLesson = history.find(h => String(h.date || '') === todayIso) || (student.lastSabaq && String(student.lastSabaq.date || '') === todayIso ? student.lastSabaq : null);
+  const lessonCard = (lesson) => `
+    <div class="p-4 rounded-2xl bg-[#F8F6F1] border border-[#ECEAE4]">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <span class="text-xs text-[#7A8684] uppercase font-bold tracking-wider">${lesson.type || 'Lesson'}</span>
+          <h4 class="text-base font-bold text-[#141F1E] mt-0.5">${lesson.surah || 'Surah Al-Fatiha'}</h4>
+          ${lesson.teacherNote ? `<p class="text-xs text-[#334E4B] mt-2 italic">"${lesson.teacherNote}"</p>` : ''}
+          <p class="text-[11px] text-[#7A8684] mt-2">${lesson.date || ''}${lesson.status ? ` • ${lesson.status}` : ''}</p>
+        </div>
+        <div class="text-right shrink-0">
+          <div class="text-base text-amber-500 font-bold">${renderStars(lesson.rating)}</div>
+        </div>
+      </div>
+    </div>`;
+  return `
+    <div class="space-y-6">
+      <div class="ts-card p-6">
+        <h3 class="text-base font-bold text-[#141F1E] mb-1">Today's Lesson</h3>
+        <p class="text-xs text-[#7A8684] mb-4">Logged by your teacher — read-only.</p>
+        ${todayLesson ? lessonCard(todayLesson) : `<p class="text-xs text-[#7A8684]">No lesson logged today yet.</p>`}
+      </div>
+      <div class="ts-card p-6">
+        <h3 class="text-base font-bold text-[#141F1E] mb-4">Recent Lessons</h3>
+        ${history.length === 0 ? `<p class="text-xs text-[#7A8684]">No lessons logged yet.</p>` : `<div class="space-y-3">${history.map(lessonCard).join('')}</div>`}
+      </div>
+    </div>
+  `;
+}
+
+// Progress for one student: real data only — lessons logged, stars
+// earned, attendance. No levels, streaks, or invented metrics.
+function renderStudentProgressTab(student) {
+  const prog = getStudentProgress(student);
+  const surahs = prog.distinctSurahs || [];
+  return `
+    <div class="space-y-6">
+      <div class="ts-card p-6">
+        <h3 class="text-base font-bold text-[#141F1E] mb-4">My Progress</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
+            <p class="text-[11px] font-bold text-[#7A8684] uppercase tracking-wider">Lessons logged</p>
+            <p class="text-2xl font-bold text-[#141F1E] mt-1">${prog.totalLessons}</p>
+          </div>
+          <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
+            <p class="text-[11px] font-bold text-[#7A8684] uppercase tracking-wider">Attendance this month</p>
+            <p class="text-2xl font-bold text-[#141F1E] mt-1">${prog.attendancePct === null ? '—' : prog.attendancePct + '%'}</p>
+            <p class="text-[11px] text-[#7A8684] mt-0.5">${prog.attendedThisMonth} of ${prog.scheduledDays === null ? '—' : prog.scheduledDays} days</p>
+          </div>
+          <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
+            <p class="text-[11px] font-bold text-[#7A8684] uppercase tracking-wider">Surahs covered</p>
+            <p class="text-2xl font-bold text-[#141F1E] mt-1">${surahs.length}</p>
+          </div>
+        </div>
+        ${surahs.length ? `<p class="text-xs text-[#334E4B] mt-4">${surahs.join(', ')}</p>` : ''}
+      </div>
+      <div class="ts-card p-6">
+        <h3 class="text-base font-bold text-[#141F1E] mb-4">Latest Lesson</h3>
+        ${prog.lastSabaq ? `
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <span class="text-xs text-[#7A8684] uppercase font-bold tracking-wider">${prog.lastSabaq.type || 'Lesson'}</span>
+            <h4 class="text-base font-bold text-[#141F1E] mt-0.5">${prog.lastSabaq.surah || ''}</h4>
+            ${prog.lastSabaq.teacherNote ? `<p class="text-xs text-[#334E4B] mt-2 italic">"${prog.lastSabaq.teacherNote}"</p>` : ''}
+            <p class="text-[11px] text-[#7A8684] mt-2">${prog.lastSabaq.date || ''}</p>
+          </div>
+          <div class="text-right shrink-0"><div class="text-base text-amber-500 font-bold">${renderStars(prog.lastSabaq.rating)}</div></div>
+        </div>` : `<p class="text-xs text-[#7A8684]">No lessons logged yet.</p>`}
+      </div>
+    </div>
+  `;
+}
+
+// Weekly timetable for one student: their own schedule in their local
+// time, with the Pakistan time beside it, and one-day moves applied.
+function renderStudentTimetableTab(student) {
+  const { days, week } = getStudentWeekClasses(student);
+  const todayIso = getPktTodayIso();
+  return `
+    <div class="ts-card p-6">
+      <h3 class="text-base font-bold text-[#141F1E]">My Weekly Timetable</h3>
+      <p class="text-xs text-[#7A8684] mt-1 mb-5">Your classes in your local time, with the Pakistan time beside them.</p>
+      <div class="space-y-4">
+        ${days.map(d => {
+          const classes = week[d.label] || [];
+          return `
+          <div>
+            <div class="flex items-baseline gap-2">
+              <h4 class="text-sm font-bold text-[#141F1E]">${d.label}</h4>
+              <span class="text-[11px] text-[#7A8684]">${d.dateNum} ${d.monthShort}${d.iso === todayIso ? ' • Today' : ''}</span>
+            </div>
+            ${classes.length === 0 ? `<p class="text-xs text-[#7A8684] mt-1">No class.</p>` : `<div class="mt-2 space-y-2">${classes.map(c => `
+              <div class="rounded-xl border border-[#E8E6DF] bg-white px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-[#141F1E]">${c.slot.time || ''} your time</p>
+                  <p class="text-[11px] text-[#7A8684] mt-0.5">${c.student.course || 'Quran Class'} • ${String(c.slot.pktTime || '').replace(/\s*PKT\s*$/i, '')} PKT • ${c.slot.duration || '45m'}</p>
+                  ${c.slot.movedFromLabel ? `<p class="text-[11px] font-semibold text-[#0E4D45]">Moved from ${c.slot.movedFromLabel}</p>` : ''}
+                </div>
+              </div>`).join('')}</div>`}
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
 
 function switchSiblingChild(studentId) {
   AppState.selectedSiblingId = studentId;
@@ -22518,6 +23802,10 @@ function openStudentDetailModal(studentId, event) {
         <p class="text-xs text-[#7A8684] mt-0.5">${student.course || 'Quran Class'} \u2022 ${student.id}</p>
       </div>
     </div>
+    ${AppState.authRole === 'admin' ? `<div class="flex flex-wrap gap-2">
+      <button onclick="closeStudentDetailModal(); previewStudentPortal('${student.id}')" class="text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">Preview student portal</button>
+      <button onclick="closeStudentDetailModal(); previewParentPortal('${student.id}')" class="text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">Preview parent portal</button>
+    </div>` : ''}
     <div class="grid grid-cols-2 gap-2">
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Student ID</span><p class="modal-detail-value">${student.id}</p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Enrolled</span><p class="modal-detail-value">${enrolled}</p></div>
@@ -23200,7 +24488,8 @@ function openSettingsModal() {
   if (AppState.authRole === 'admin') { openSystemSettingsModal(); return; }
   if (AppState.authRole === 'teacher') { openMySettingsModal('teacher'); return; }
   if (AppState.authRole === 'manager') { openMySettingsModal('manager'); return; }
-  openMySettingsModal('student');
+  if (AppState.authRole === 'student') { openMySettingsModal('student'); return; }
+  openMySettingsModal('parent');
 }
 function openSystemSettingsModal() {
   const modal = document.getElementById('settings-modal');
@@ -23251,10 +24540,10 @@ let MySettingsRole = 'teacher';
 let MySettingsPendingPhoto = null; // null = unchanged, '' = removed, data URL = new photo
 
 function openMySettingsModal(role) {
-  MySettingsRole = (role === 'manager' || role === 'student') ? role : 'teacher';
+  MySettingsRole = (role === 'manager' || role === 'parent' || role === 'student') ? role : 'teacher';
   MySettingsPendingPhoto = null;
   const saveBtn = document.getElementById('my-settings-save-btn');
-  if (saveBtn) saveBtn.style.display = (MySettingsRole === 'student') ? 'none' : '';
+  if (saveBtn) saveBtn.style.display = (MySettingsRole === 'parent') ? 'none' : '';
   renderMySettingsBody();
   const modal = document.getElementById('my-settings-modal');
   if (modal) modal.classList.add('active');
@@ -23269,8 +24558,8 @@ function renderMySettingsBody() {
   if (!body) return;
   const role = MySettingsRole;
   const email = (AuthState.user && AuthState.user.email) || '';
-  if (role === 'student') {
-    const name = (typeof PORTAL_ROLES !== 'undefined' && PORTAL_ROLES.student) ? PORTAL_ROLES.student.shortName : 'Parent';
+  if (role === 'parent') {
+    const name = (typeof PORTAL_ROLES !== 'undefined' && PORTAL_ROLES.parent) ? PORTAL_ROLES.parent.shortName : 'Parent';
     body.innerHTML = `
       <div class="modal-section space-y-2">
         <h4 class="modal-section-title">My Identity</h4>
@@ -23298,6 +24587,53 @@ function renderMySettingsBody() {
         <h4 class="modal-section-title">Sign Out</h4>
         <button type="button" onclick="handleSignOut()" class="modal-btn-danger-outline">Sign Out</button>
       </div>`;
+    return;
+  }
+  if (role === 'student') {
+    const student = (typeof getCurrentStudent === 'function') ? getCurrentStudent() : null;
+    if (!student) {
+      body.innerHTML = `<p class="text-xs text-[#7A8684]">No profile found for this account. Contact the admin.</p>`;
+      return;
+    }
+    const photo = String(student.avatar || '').trim();
+    const photoHtml = (photo && !isGeneratedAvatar(photo))
+      ? `<img src="${photo}" alt="" class="w-full h-full rounded-full object-cover">`
+      : firstLetterOfName(studentFullName(student));
+    body.innerHTML = `
+      <div class="modal-section space-y-2">
+        <h4 class="modal-section-title">My Profile</h4>
+        <div class="flex items-center gap-3">
+          <div id="my-settings-photo-preview" class="w-14 h-14 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-lg shrink-0 overflow-hidden">${photoHtml}</div>
+          <div class="flex items-center gap-2">
+            <label for="my-settings-photo-file" class="modal-link">Change photo</label>
+            <button type="button" id="my-settings-photo-remove" onclick="removeMySettingsPhoto()" class="hidden modal-link-danger">Remove</button>
+            <input type="file" id="my-settings-photo-file" accept="image/*" class="hidden" onchange="handleMySettingsPhotoSelect(event)">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1">Name</label>
+          <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium">${studentFullName(student)}</div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1">Login email</label>
+          <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium">${student.loginEmail || ''}</div>
+        </div>
+        <p class="text-[11px] text-[#7A8684]">Your name and login email are set by the academy. Contact the admin to change them.</p>
+      </div>
+      <div class="modal-section space-y-2">
+        <h4 class="modal-section-title">Password</h4>
+        <p class="text-[11px] text-[#7A8684]">Your password is set by your parent or the admin. Ask them if you need it changed.</p>
+      </div>
+      <div class="modal-section space-y-2">
+        <h4 class="modal-section-title">Switch student</h4>
+        <p class="text-[11px] text-[#7A8684]">Sharing this device with a brother or sister? Switch to their portal.</p>
+        <button type="button" onclick="closeMySettingsModal(); openStudentSwitchChooser()" class="modal-btn-primary">Switch student</button>
+      </div>
+      <div class="modal-section space-y-2">
+        <h4 class="modal-section-title">Sign Out</h4>
+        <button type="button" onclick="handleSignOut()" class="modal-btn-danger-outline">Sign Out</button>
+      </div>`;
+    updateMySettingsPhotoPreview();
     return;
   }
   const person = role === 'manager'
@@ -23369,6 +24705,8 @@ function updateMySettingsPhotoPreview() {
   const role = MySettingsRole;
   const person = role === 'manager'
     ? (typeof getCurrentManager === 'function' ? getCurrentManager() : null)
+    : role === 'student'
+    ? (typeof getCurrentStudent === 'function' ? getCurrentStudent() : null)
     : (typeof getCurrentTeacher === 'function' ? getCurrentTeacher() : null);
   const photo = (MySettingsPendingPhoto !== null) ? MySettingsPendingPhoto : (person && person.avatar ? String(person.avatar) : '');
   const removeBtn = document.getElementById('my-settings-photo-remove');
@@ -23408,7 +24746,25 @@ function handleMySettingsPhotoSelect(event) {
 
 async function saveMySettings() {
   const role = MySettingsRole;
-  if (role === 'student') return;
+  if (role === 'parent') return;
+  if (role === 'student') {
+    const student = (typeof getCurrentStudent === 'function') ? getCurrentStudent() : null;
+    if (!student) {
+      if (typeof showToastNotification === 'function') showToastNotification('No profile found to save.', 'error');
+      return;
+    }
+    if (MySettingsPendingPhoto !== null) student.avatar = MySettingsPendingPhoto;
+    if (typeof saveToStorage === 'function') saveToStorage('lms_students', AppState.students);
+    const cloudSaved = (typeof dbSaveStudent === 'function') ? await dbSaveStudent(student) : false;
+    if (!cloudSaved) {
+      if (typeof showToastNotification === 'function') showToastNotification('Settings saved on this device only — cloud save failed.', 'error');
+      return;
+    }
+    closeMySettingsModal();
+    if (typeof updateRolePillUI === 'function') updateRolePillUI();
+    if (typeof showToastNotification === 'function') showToastNotification('Settings saved.');
+    return;
+  }
   const person = role === 'manager'
     ? (typeof getCurrentManager === 'function' ? getCurrentManager() : null)
     : (typeof getCurrentTeacher === 'function' ? getCurrentTeacher() : null);
@@ -23476,6 +24832,7 @@ async function sendMySettingsPasswordReset() {
   const noteEl = document.getElementById('my-settings-reset-note');
   const setNote = (msg) => { if (noteEl) noteEl.textContent = msg; };
   if (!email) { setNote('No email address is attached to this account.'); return; }
+  if (typeof isStudentLoginEmail === 'function' && isStudentLoginEmail(email)) { setNote('Student passwords are set by a parent or the admin — a reset email cannot reach the student login.'); return; }
   if (!auth) { setNote('The sign-in system did not load — please refresh the page.'); return; }
   try {
     await auth.sendPasswordResetEmail(email);

@@ -11250,7 +11250,15 @@ function selectRoleFromDropdown(roleId) {
   switchRole(roleId);
   const info = PORTAL_ROLES[roleId];
   if (info) {
-    showToastNotification(`\u2713 Switched to ${info.badge} (${info.name})`);
+    // The toast must name the person whose portal actually opened — the
+    // previewed teacher/manager — not the demo persona (Majid 2026-12-08:
+    // the toast said "Ustadh Bilal Tariq" while Majid Ur Rehman's portal
+    // opened). Same source the dropdown header and the shell hero use;
+    // the demo name stays as the fallback when no real person is
+    // resolved.
+    const person = (typeof getShellPerson === 'function') ? getShellPerson() : null;
+    const displayName = person ? person.name : info.name;
+    showToastNotification(`\u2713 Switched to ${info.badge} (${displayName})`);
   }
 }
 

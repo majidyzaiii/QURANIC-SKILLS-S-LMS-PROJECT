@@ -6924,7 +6924,12 @@ function getStudentLessonList(student) {
     const key = [String(last.date || ''), String(last.surah || ''), String(last.type || '')].join('|');
     if (!seen.has(key)) history.push(last);
   }
-  history.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  // Newest first: the date decides, and when two lessons share a date
+  // (a copy saved before 05:00 PKT has the same UTC date as the lesson
+  // it was copied from) the canonical instant decides, so the newest
+  // saved lesson is the latest — never the one it was copied from.
+  // Lessons without loggedAt keep their existing order.
+  history.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.loggedAt || '').localeCompare(String(a.loggedAt || '')));
   return history;
 }
 
@@ -24002,12 +24007,7 @@ function openSabaqEditModal(studentId) {
     el.classList.toggle('selected', tags.includes(el.textContent.trim()));
   });
   setLoggerRating(last.rating || 5);
-  currentLoggerSections = (last.sections || []).map(sec => ({
-    key: 'saved-' + Math.random().toString(36).slice(2, 8),
-    kind: (sec.lines || []).every(l => l && l.item != null) ? 'items' : ((sec.lines || []).every(l => l && l.text != null) ? 'text' : 'kv'),
-    heading: sec.heading || '',
-    lines: (sec.lines || []).map(l => ({ ...l }))
-  }));
+  currentLoggerSections = savedLessonToLoggerSections(last);
   currentLoggerHeadingColor = (last.reportStyle && last.reportStyle.headingColor) || LESSON_DEFAULT_HEADING_COLOR;
   currentLoggerBgColor = (last.reportStyle && last.reportStyle.bgColor) || LESSON_DEFAULT_BG_COLOR;
   currentLoggerTitleWeight = (last.reportStyle && last.reportStyle.titleWeight) || LESSON_DEFAULT_TITLE_WEIGHT;
@@ -24018,6 +24018,7 @@ function openSabaqEditModal(studentId) {
   syncLoggerWeightPills();
   setLoggerMode(true);
   setLoggerDateLabel(last);
+  syncLoggerCopyButton();
 }
 
 /**
@@ -24042,6 +24043,7 @@ function openSabaqLoggerModal(preselectedStudentId = 'QA-1042') {
     `).join('')
       : '<option value="">No students assigned yet</option>';
   }
+  syncLoggerCopyButton();
 
   modal.classList.add('active');
 }
@@ -24587,6 +24589,78 @@ function collectLoggerReportStyle() {
     && currentLoggerHeadingWeight === LESSON_DEFAULT_HEADING_WEIGHT
     && currentLoggerSubheadingWeight === LESSON_DEFAULT_SUBHEADING_WEIGHT) return null;
   return { headingColor: currentLoggerHeadingColor, bgColor: currentLoggerBgColor, titleWeight: currentLoggerTitleWeight, headingWeight: currentLoggerHeadingWeight, subheadingWeight: currentLoggerSubheadingWeight };
+}
+// Copy last lesson (Majid 2026-12-09 03:08 PKT): making a whole new
+// lesson from scratch every day is difficult — the teacher's workflow
+// is copying the old lesson, editing the date/day and the new lesson,
+// and sending it, so the old stays and a new lesson is made. A saved
+// lesson's sections are turned back into editable logger state; the
+// kind is inferred from the saved lines, exactly as the edit flow
+// does. The copy never auto-saves — the teacher must tap Save, and
+// saving makes a NEW entry with a fresh loggedAt.
+function savedLessonToLoggerSections(saved) {
+  return (saved.sections || []).map(sec => ({
+    key: 'saved-' + Math.random().toString(36).slice(2, 8),
+    kind: (sec.lines || []).every(l => l && l.item != null) ? 'items' : ((sec.lines || []).every(l => l && l.text != null) ? 'text' : 'kv'),
+    heading: sec.heading || '',
+    lines: (sec.lines || []).map(l => ({ ...l }))
+  }));
+}
+// The latest lesson for the selected student: lastSabaq when it
+// exists, otherwise the newest entry of the merged lesson list.
+function getLatestLessonForCopy(student) {
+  if (!student) return null;
+  if (student.lastSabaq) return student.lastSabaq;
+  const list = getStudentLessonList(student);
+  return list.length ? list[0] : null;
+}
+// The Copy last lesson button only shows when the selected student
+// has an earlier lesson to copy from — never in edit mode (that form
+// is already filled from the latest lesson), never for a student with
+// no lesson yet. Both display classes are toggled together so the
+// shown/hidden state never depends on stylesheet ordering.
+function syncLoggerCopyButton() {
+  const btn = document.getElementById('logger-copy-last-btn');
+  if (!btn) return;
+  const studentId = document.getElementById('logger-student-select')?.value;
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  const show = !!getLatestLessonForCopy(student) && !currentEditSabaqStudentId;
+  btn.classList.toggle('hidden', !show);
+  btn.classList.toggle('inline-flex', show);
+}
+// Pre-fill the new-lesson form from the latest lesson. The date/day
+// stay today in the teacher's own time (setLoggerDateLabel with no
+// lesson defaults to today in PKT), and currentEditSabaqStudentId
+// stays null, so saving makes a new entry with a fresh loggedAt and
+// leaves the old lesson untouched.
+function copyLastLesson() {
+  if (currentEditSabaqStudentId) return;
+  const studentId = document.getElementById('logger-student-select')?.value;
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  const last = getLatestLessonForCopy(student);
+  if (!last) return;
+  const surahInput = document.getElementById('logger-surah-input');
+  if (surahInput) surahInput.value = last.surah || '';
+  const noteInput = document.getElementById('logger-note-input');
+  if (noteInput) noteInput.value = last.teacherNote || '';
+  document.querySelectorAll('.attendance-pill').forEach((el) => {
+    el.classList.toggle('selected', el.dataset.status === (last.status || 'Present'));
+  });
+  const tags = last.tags || [];
+  document.querySelectorAll('.remark-tag-pill').forEach((el) => {
+    el.classList.toggle('selected', tags.includes(el.textContent.trim()));
+  });
+  setLoggerRating(last.rating || 5);
+  currentLoggerSections = savedLessonToLoggerSections(last);
+  currentLoggerHeadingColor = (last.reportStyle && last.reportStyle.headingColor) || LESSON_DEFAULT_HEADING_COLOR;
+  currentLoggerBgColor = (last.reportStyle && last.reportStyle.bgColor) || LESSON_DEFAULT_BG_COLOR;
+  currentLoggerTitleWeight = (last.reportStyle && last.reportStyle.titleWeight) || LESSON_DEFAULT_TITLE_WEIGHT;
+  currentLoggerHeadingWeight = (last.reportStyle && last.reportStyle.headingWeight) || LESSON_DEFAULT_HEADING_WEIGHT;
+  currentLoggerSubheadingWeight = (last.reportStyle && last.reportStyle.subheadingWeight) || LESSON_DEFAULT_SUBHEADING_WEIGHT;
+  renderLoggerSections();
+  syncLoggerColourSwatches();
+  syncLoggerWeightPills();
+  setLoggerDateLabel();
 }
 function selectLoggerHeadingColor(color) {
   currentLoggerHeadingColor = color;

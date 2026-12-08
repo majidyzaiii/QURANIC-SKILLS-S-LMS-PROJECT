@@ -40,7 +40,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261209-preview-chrome-fix">
+  <link rel="stylesheet" href="styles.css?v=20261209-lesson-report">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -415,6 +415,7 @@
             <h3 id="logger-modal-title" class="text-base font-bold text-[#141F1E]">Log Lesson</h3>
           </div>
           <p id="logger-modal-subtitle" class="text-xs text-[#7A8684] mt-0.5">Select the pills and save — it takes seconds.</p>
+          <p id="logger-date-label" class="text-xs text-[#7A8684] mt-0.5"></p>
         </div>
         <button onclick="closeSabaqLoggerModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
@@ -467,6 +468,56 @@
               class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
           </div>
         </div>
+        </div>
+        <div class="modal-section">
+          <h4 class="modal-section-title">Lesson Report</h4>
+          <p class="text-xs text-[#7A8684] mb-2">Tick only the sections taught today. Headings are editable — rename one, add your own heading, add sub-headings inside a section, or remove a section.</p>
+          <div id="logger-sections-body"></div>
+        </div>
+        <div class="modal-section">
+          <h4 class="modal-section-title">Report Colours</h4>
+          <p class="text-xs text-[#7A8684] mb-1.5">Heading colour</p>
+          <div class="flex flex-wrap gap-2 mb-3">
+            <button type="button" data-logger-heading-color="#0E4D45" onclick="selectLoggerHeadingColor('#0E4D45')" aria-label="Deep teal heading" title="Deep teal" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#0E4D45"></button>
+            <button type="button" data-logger-heading-color="#0d4d2e" onclick="selectLoggerHeadingColor('#0d4d2e')" aria-label="Deep green heading" title="Deep green" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#0d4d2e"></button>
+            <button type="button" data-logger-heading-color="#b26e12" onclick="selectLoggerHeadingColor('#b26e12')" aria-label="Gold heading" title="Gold" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#b26e12"></button>
+            <button type="button" data-logger-heading-color="#334E4B" onclick="selectLoggerHeadingColor('#334E4B')" aria-label="Slate heading" title="Slate" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#334E4B"></button>
+          </div>
+          <p class="text-xs text-[#7A8684] mb-1.5">Lesson background</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-logger-bg-color="#FFFFFF" onclick="selectLoggerBgColor('#FFFFFF')" aria-label="White background" title="White" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#FFFFFF"></button>
+            <button type="button" data-logger-bg-color="#F9F8F5" onclick="selectLoggerBgColor('#F9F8F5')" aria-label="Cream background" title="Cream" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#F9F8F5"></button>
+            <button type="button" data-logger-bg-color="#E8EFEE" onclick="selectLoggerBgColor('#E8EFEE')" aria-label="Pale green background" title="Pale green" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#E8EFEE"></button>
+            <button type="button" data-logger-bg-color="#F7EFD8" onclick="selectLoggerBgColor('#F7EFD8')" aria-label="Pale gold background" title="Pale gold" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#F7EFD8"></button>
+          </div>
+        </div>
+        <div class="modal-section">
+          <h4 class="modal-section-title">Report Weights</h4>
+          <p class="text-xs text-[#7A8684] mb-2">Title is the student name, Heading is the section headings, Sub-heading is the field labels. Values stay Semi-bold.</p>
+          <p class="text-xs font-semibold text-[#141F1E] mb-1.5">Title</p>
+          <div class="flex flex-wrap gap-2 mb-3">
+            <button type="button" data-logger-weight-level="title" data-logger-weight="400" onclick="selectLoggerWeight('title', 400)" class="pill-choice">Regular</button>
+            <button type="button" data-logger-weight-level="title" data-logger-weight="500" onclick="selectLoggerWeight('title', 500)" class="pill-choice">Medium</button>
+            <button type="button" data-logger-weight-level="title" data-logger-weight="600" onclick="selectLoggerWeight('title', 600)" class="pill-choice">Semi-bold</button>
+            <button type="button" data-logger-weight-level="title" data-logger-weight="700" onclick="selectLoggerWeight('title', 700)" class="pill-choice">Bold</button>
+            <button type="button" data-logger-weight-level="title" data-logger-weight="800" onclick="selectLoggerWeight('title', 800)" class="pill-choice">Extra Bold</button>
+          </div>
+          <p class="text-xs font-semibold text-[#141F1E] mb-1.5">Heading</p>
+          <div class="flex flex-wrap gap-2 mb-3">
+            <button type="button" data-logger-weight-level="heading" data-logger-weight="400" onclick="selectLoggerWeight('heading', 400)" class="pill-choice">Regular</button>
+            <button type="button" data-logger-weight-level="heading" data-logger-weight="500" onclick="selectLoggerWeight('heading', 500)" class="pill-choice">Medium</button>
+            <button type="button" data-logger-weight-level="heading" data-logger-weight="600" onclick="selectLoggerWeight('heading', 600)" class="pill-choice">Semi-bold</button>
+            <button type="button" data-logger-weight-level="heading" data-logger-weight="700" onclick="selectLoggerWeight('heading', 700)" class="pill-choice">Bold</button>
+            <button type="button" data-logger-weight-level="heading" data-logger-weight="800" onclick="selectLoggerWeight('heading', 800)" class="pill-choice">Extra Bold</button>
+          </div>
+          <p class="text-xs font-semibold text-[#141F1E] mb-1.5">Sub-heading</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-logger-weight-level="subheading" data-logger-weight="400" onclick="selectLoggerWeight('subheading', 400)" class="pill-choice">Regular</button>
+            <button type="button" data-logger-weight-level="subheading" data-logger-weight="500" onclick="selectLoggerWeight('subheading', 500)" class="pill-choice">Medium</button>
+            <button type="button" data-logger-weight-level="subheading" data-logger-weight="600" onclick="selectLoggerWeight('subheading', 600)" class="pill-choice">Semi-bold</button>
+            <button type="button" data-logger-weight-level="subheading" data-logger-weight="700" onclick="selectLoggerWeight('subheading', 700)" class="pill-choice">Bold</button>
+            <button type="button" data-logger-weight-level="subheading" data-logger-weight="800" onclick="selectLoggerWeight('subheading', 800)" class="pill-choice">Extra Bold</button>
+          </div>
         </div>
         <div class="modal-section">
           <h4 class="modal-section-title">Remarks &amp; Rating</h4>
@@ -3441,7 +3492,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261209-preview-chrome-fix"></script>
+  <script src="app.js?v=20261209-lesson-report"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

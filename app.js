@@ -22297,6 +22297,45 @@ function portalWeekdayName(dateStr) {
   return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()];
 }
 
+// Timezone-aware lesson date/day (Majid 2026-12-09): one canonical
+// lesson instant is stored on the entry (lesson.loggedAt — the UTC
+// moment the teacher saved the lesson; lesson.date stays the UTC
+// calendar date of that instant, kept so all existing date matching
+// is unchanged). The date and day are rendered from that instant in
+// the viewer's timezone: the teacher/admin sees PKT, the student sees
+// their own zone. A lesson without a saved instant (logged before this
+// change) keeps the stored date, rendered exactly as today.
+function lessonViewerTimeZone(student) {
+  const raw = student ? migrateLegacyTimezone(student.timezone || '', student.country || '') : '';
+  if (!raw) return '';
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: raw });
+    return raw;
+  } catch (e) {
+    return '';
+  }
+}
+function lessonViewerDateParts(lesson, timeZone) {
+  const stored = lesson && lesson.date ? String(lesson.date) : '';
+  const fallback = { weekday: stored ? portalWeekdayName(stored) : '', short: stored ? formatPortalDateShort(stored) : '', long: stored ? formatPortalDateLong(stored) : '' };
+  if (!lesson || !lesson.loggedAt || !timeZone) return fallback;
+  const d = new Date(lesson.loggedAt);
+  if (isNaN(d.getTime())) return fallback;
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(d);
+    const get = (t) => (parts.find(p => p.type === t) || {}).value || '';
+    const day = parseInt(get('day'), 10);
+    const monthIdx = parseInt(get('month'), 10) - 1;
+    const year = get('year');
+    const monthsLong = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    if (!day || monthIdx < 0 || monthIdx > 11 || !year) return fallback;
+    return { weekday: get('weekday'), short: day + ' ' + monthsShort[monthIdx] + ' ' + year, long: day + ' ' + monthsLong[monthIdx] + ' ' + year };
+  } catch (e) {
+    return fallback;
+  }
+}
+
 function portalOrdinal(n) {
   const d = Math.abs(Number(n) || 1);
   const s = (d % 100 >= 11 && d % 100 <= 13) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[d % 10] || 'th');
@@ -22336,10 +22375,78 @@ function exitPortalPreview() {
 // (both read the same lesson list, so the two can never disagree).
 // The mockup's box: the lesson type as a small label, the surah as the
 // title, the date below, stars at the right.
-function studentLessonBoxHtml(lesson) {
+// Escape teacher-entered text before it renders in a lesson report.
+function escapeHtmlText(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// Full lesson report card (Majid 2026-12-09 02:26 PKT): the lesson as
+// the teacher sends it — student name, weekday and date at the top,
+// then the lesson under headings and sub-headings. A lesson entry
+// carries optional `sections` (see the Log Lesson form) and an
+// optional `reportStyle`; a lesson without sections renders as the
+// compact box below, exactly as today.
+function studentLessonReportHtml(student, lesson, viewerTimeZone) {
+  const style = (lesson && lesson.reportStyle) || {};
+  const headingColor = style.headingColor || LESSON_DEFAULT_HEADING_COLOR;
+  const bgColor = style.bgColor || LESSON_DEFAULT_BG_COLOR;
+  const titleWeight = style.titleWeight || LESSON_DEFAULT_TITLE_WEIGHT;
+  const headingWeight = style.headingWeight || LESSON_DEFAULT_HEADING_WEIGHT;
+  const subheadingWeight = style.subheadingWeight || LESSON_DEFAULT_SUBHEADING_WEIGHT;
+  const zone = viewerTimeZone || lessonViewerTimeZone(student);
+  const dateParts = lessonViewerDateParts(lesson, zone);
+  const dayName = dateParts.weekday;
+  const dateLabel = dateParts.long;
+  const starsHtml = lesson && lesson.rating ? renderStars(lesson.rating) : '';
+  const sections = (lesson && Array.isArray(lesson.sections) ? lesson.sections : [])
+    .filter(s => s && s.heading && Array.isArray(s.lines) && s.lines.length > 0);
+  const sectionsHtml = sections.map(sec => {
+    const allItems = sec.lines.every(l => l && l.item != null);
+    const linesHtml = sec.lines.map(line => {
+      if (line && line.value != null) {
+        return `<div class="flex gap-2 text-[13px] py-0.5">${line.label ? `<span class="shrink-0 min-w-[104px] font-semibold" style="color:${headingColor};font-weight:${subheadingWeight}">${escapeHtmlText(line.label)}</span>` : ''}<span class="font-semibold text-[#141F1E] min-w-0">${escapeHtmlText(line.value)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</span></div>`;
+      }
+      if (line && line.text != null) {
+        return `<p class="text-[13px] font-semibold text-[#141F1E] py-0.5">${escapeHtmlText(line.text)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</p>`;
+      }
+      if (line && line.item != null) {
+        return `<p class="text-[13px] text-[#141F1E] py-0.5">— ${escapeHtmlText(line.item)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</p>`;
+      }
+      return '';
+    }).join('');
+    return `
+      <div class="py-3 border-t border-[#ECEAE4]">
+        <p class="text-[11px] font-bold tracking-[0.08em] uppercase" style="color:${headingColor};font-weight:${headingWeight}">${escapeHtmlText(sec.heading)}</p>
+        <div class="mt-1.5 ${allItems ? 'sm:columns-2 sm:gap-6 [&>*]:break-inside-avoid' : ''}">${linesHtml}</div>
+      </div>`;
+  }).join('');
+  return `
+    <div class="rounded-2xl border border-[#E8E6DF] p-4 sm:p-5" style="background:${bgColor}">
+      <div class="flex items-start justify-between gap-3 pb-3">
+        <div class="min-w-0">
+          <p class="text-base font-bold" style="color:${headingColor};font-weight:${titleWeight}">${escapeHtmlText(studentFullName(student))}</p>
+          ${dateLabel ? `<p class="text-xs text-[#7A8684] mt-0.5"><b style="color:${headingColor}">${escapeHtmlText(dayName)}</b> · ${escapeHtmlText(dateLabel)}</p>` : ''}
+        </div>
+        <span class="shrink-0">${starsHtml}</span>
+      </div>
+      ${sectionsHtml}
+    </div>`;
+}
+
+// A lesson with sections renders as the full report card; a lesson
+// without sections keeps the compact box, exactly as today.
+function studentLessonFullHtml(student, lesson, viewerTimeZone) {
+  const zone = viewerTimeZone || lessonViewerTimeZone(student);
+  if (lesson && Array.isArray(lesson.sections) && lesson.sections.length) return studentLessonReportHtml(student, lesson, zone);
+  return studentLessonBoxHtml(lesson, zone);
+}
+
+function studentLessonBoxHtml(lesson, viewerTimeZone) {
   const lessonType = lesson.type ? String(lesson.type) : '';
   const lessonTitle = lesson.surah ? String(lesson.surah) : 'Lesson';
-  const dateLabel = lesson.date ? formatPortalDateShort(lesson.date) : '';
+  const dateLabel = lessonViewerDateParts(lesson, viewerTimeZone || '').short;
   const starsHtml = lesson.rating ? renderStars(lesson.rating) : '';
   return `
     <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
@@ -22621,6 +22728,7 @@ function renderParentLedgerTab(activeStudent, balanceDue) {
 // a summary per child only.
 function renderParentOverviewTab(activeStudent, familyStudents) {
   const todayIso = getPktTodayIso();
+  const latestLesson = getStudentProgress(activeStudent).lastSabaq;
   const notices = (typeof ACADEMY_NOTICES !== 'undefined' && Array.isArray(ACADEMY_NOTICES) ? ACADEMY_NOTICES : []).slice(0, 5);
   const childRows = familyStudents.map(child => {
     const prog = getStudentProgress(child);
@@ -22664,6 +22772,7 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
         <div class="mt-1">${childRows}</div>
         <p class="text-xs text-[#7A8684] leading-relaxed mt-3">Tap a child for attendance, lesson detail, time-change and leave requests.</p>
         <p class="text-xs mt-2"><button onclick="openTimeChangeModalForParent('${activeStudent.id}')" class="font-bold text-[#0E4D45] hover:underline cursor-pointer">Request time change for ${studentFullName(activeStudent)}</button></p>
+        ${latestLesson ? `<div class="mt-6"><p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Latest Lesson</p><div class="mt-3">${studentLessonFullHtml(activeStudent, latestLesson)}</div></div>` : ''}
       </div>
       <div class="space-y-6">
         ${renderFamilyFeesHtml(activeStudent, familyStudents)}
@@ -22819,7 +22928,7 @@ function renderStudentLessonsTab(student) {
   return `
     <div>
       <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">My Lessons · Recent</p>
-      ${history.length === 0 ? `<p class="text-xs text-[#7A8684] mt-3">No lessons logged yet.</p>` : `<div class="space-y-2.5 mt-3">${history.map(lesson => studentLessonBoxHtml(lesson)).join('')}</div>`}
+      ${history.length === 0 ? `<p class="text-xs text-[#7A8684] mt-3">No lessons logged yet.</p>` : `<div class="space-y-2.5 mt-3">${history.map(lesson => studentLessonFullHtml(student, lesson)).join('')}</div>`}
       ${history.length === 1 ? `<p class="text-xs text-[#7A8684] mt-3">No other lessons logged yet.</p>` : ''}
     </div>
   `;
@@ -22833,7 +22942,7 @@ function renderStudentProgressTab(student) {
   return `
     <div>
       <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">My Progress · Latest lesson</p>
-      ${prog.lastSabaq ? `<div class="mt-3">${studentLessonBoxHtml(prog.lastSabaq)}</div>` : `<p class="text-xs text-[#7A8684] mt-3">No lessons logged yet.</p>`}
+      ${prog.lastSabaq ? `<div class="mt-3">${studentLessonBoxHtml(prog.lastSabaq, lessonViewerTimeZone(student))}</div>` : `<p class="text-xs text-[#7A8684] mt-3">No lessons logged yet.</p>`}
       <p class="text-xs text-[#7A8684] mt-3">Lessons logged: ${prog.totalLessons} · Surahs covered: ${surahs.length}</p>
     </div>
   `;
@@ -23769,6 +23878,44 @@ function sabaqStatusBadge(last) {
 let currentEditSabaqStudentId = null;
 let currentLoggerRating = 5;
 
+// Lesson report sections (Majid 2026-12-09 02:23 PKT): the teacher logs
+// the lesson the way they send it — Qaida or Hifz, plus Kalimas, Duas,
+// Ethics and Manners, Faith. Each section is optional (tick only what
+// was taught that day). Every heading is editable (Majid 2026-12-09
+// 02:28 PKT: some students need extra things taught) — the teacher can
+// rename a heading, add a custom heading, or remove a section, per
+// lesson. A section line is a label/value pair, a plain text line, or
+// a list item; a line can be marked New. Sections are stored on the
+// lesson entry (both sabaqHistory and lastSabaq) and render as the
+// report card in the Student and Parent portals.
+const LESSON_SECTION_TEMPLATES = [
+  { key: 'qaida', heading: 'Qaida Noorania', kind: 'kv', lines: [{ label: 'Lesson No', value: '' }, { label: 'Page', value: '' }, { label: 'Line', value: '' }] },
+  { key: 'prevLesson', heading: 'Previous Lesson', kind: 'kv', lines: [{ label: 'Page No', value: '' }, { label: 'Lesson No', value: '' }, { label: 'Revision', value: '' }] },
+  { key: 'kalimas', heading: 'Kalimas', kind: 'text', lines: [{ text: '' }] },
+  { key: 'duas', heading: 'Duas', kind: 'items', lines: [{ item: '' }] },
+  { key: 'ethics', heading: 'Ethics and Manners', kind: 'items', lines: [{ item: '' }] },
+  { key: 'faith', heading: 'Faith', kind: 'text', lines: [{ text: '' }] },
+  { key: 'surah', heading: 'Surah', kind: 'kv', lines: [{ label: 'Juzz No', value: '' }, { label: 'Page No', value: '' }, { label: 'Verses', value: '' }] },
+  { key: 'memorization', heading: 'Memorization Lesson', kind: 'kv', lines: [{ label: 'Surah', value: '' }, { label: 'Page No', value: '' }, { label: 'Verses', value: '' }] },
+  { key: 'prevMemorization', heading: 'Previous Memorization Lesson', kind: 'kv', lines: [{ label: 'Surah', value: '' }, { label: 'Page No', value: '' }] },
+];
+// Report colours (Majid 2026-12-09 02:30 PKT): one heading colour and
+// one background per lesson, from a small preset palette only — never
+// a free hex picker, never a gradient. Defaults are deep teal on white.
+const LESSON_HEADING_COLORS = ['#0E4D45', '#0d4d2e', '#b26e12', '#334E4B'];
+const LESSON_BG_COLORS = ['#FFFFFF', '#F9F8F5', '#E8EFEE', '#F7EFD8'];
+const LESSON_DEFAULT_HEADING_COLOR = '#0E4D45';
+const LESSON_DEFAULT_BG_COLOR = '#FFFFFF';
+const LESSON_DEFAULT_TITLE_WEIGHT = 800;
+const LESSON_DEFAULT_HEADING_WEIGHT = 800;
+const LESSON_DEFAULT_SUBHEADING_WEIGHT = 400;
+let currentLoggerSections = [];
+let currentLoggerHeadingColor = LESSON_DEFAULT_HEADING_COLOR;
+let currentLoggerBgColor = LESSON_DEFAULT_BG_COLOR;
+let currentLoggerTitleWeight = LESSON_DEFAULT_TITLE_WEIGHT;
+let currentLoggerHeadingWeight = LESSON_DEFAULT_HEADING_WEIGHT;
+let currentLoggerSubheadingWeight = LESSON_DEFAULT_SUBHEADING_WEIGHT;
+
 function setLoggerMode(isEdit) {
   const title = document.getElementById('logger-modal-title');
   if (title) title.textContent = isEdit ? 'Edit Lesson Log' : 'Log Lesson';
@@ -23799,6 +23946,15 @@ function setLoggerRating(n) {
   }
 }
 
+// The lesson date/day in the teacher's own time (PKT): a new lesson
+// shows today in PKT; editing shows the saved lesson's PKT date/day.
+function setLoggerDateLabel(lesson) {
+  const el = document.getElementById('logger-date-label');
+  if (!el) return;
+  const entry = lesson || { date: new Date().toISOString().split('T')[0], loggedAt: new Date().toISOString() };
+  const parts = lessonViewerDateParts(entry, 'Asia/Karachi');
+  el.textContent = parts.weekday && parts.long ? parts.weekday + ', ' + parts.long : '';
+}
 function resetLoggerForm() {
   const surahInput = document.getElementById('logger-surah-input');
   if (surahInput) surahInput.value = 'Surah Maryam (Ayah 1-22)';
@@ -23812,6 +23968,16 @@ function resetLoggerForm() {
     el.classList.toggle('selected', defaultTags.includes(el.textContent.trim()));
   });
   setLoggerRating(5);
+  currentLoggerSections = [];
+  currentLoggerHeadingColor = LESSON_DEFAULT_HEADING_COLOR;
+  currentLoggerBgColor = LESSON_DEFAULT_BG_COLOR;
+  currentLoggerTitleWeight = LESSON_DEFAULT_TITLE_WEIGHT;
+  currentLoggerHeadingWeight = LESSON_DEFAULT_HEADING_WEIGHT;
+  currentLoggerSubheadingWeight = LESSON_DEFAULT_SUBHEADING_WEIGHT;
+  renderLoggerSections();
+  syncLoggerColourSwatches();
+  syncLoggerWeightPills();
+  setLoggerDateLabel();
 }
 
 function openSabaqEditModal(studentId) {
@@ -23836,7 +24002,22 @@ function openSabaqEditModal(studentId) {
     el.classList.toggle('selected', tags.includes(el.textContent.trim()));
   });
   setLoggerRating(last.rating || 5);
+  currentLoggerSections = (last.sections || []).map(sec => ({
+    key: 'saved-' + Math.random().toString(36).slice(2, 8),
+    kind: (sec.lines || []).every(l => l && l.item != null) ? 'items' : ((sec.lines || []).every(l => l && l.text != null) ? 'text' : 'kv'),
+    heading: sec.heading || '',
+    lines: (sec.lines || []).map(l => ({ ...l }))
+  }));
+  currentLoggerHeadingColor = (last.reportStyle && last.reportStyle.headingColor) || LESSON_DEFAULT_HEADING_COLOR;
+  currentLoggerBgColor = (last.reportStyle && last.reportStyle.bgColor) || LESSON_DEFAULT_BG_COLOR;
+  currentLoggerTitleWeight = (last.reportStyle && last.reportStyle.titleWeight) || LESSON_DEFAULT_TITLE_WEIGHT;
+  currentLoggerHeadingWeight = (last.reportStyle && last.reportStyle.headingWeight) || LESSON_DEFAULT_HEADING_WEIGHT;
+  currentLoggerSubheadingWeight = (last.reportStyle && last.reportStyle.subheadingWeight) || LESSON_DEFAULT_SUBHEADING_WEIGHT;
+  renderLoggerSections();
+  syncLoggerColourSwatches();
+  syncLoggerWeightPills();
   setLoggerMode(true);
+  setLoggerDateLabel(last);
 }
 
 /**
@@ -24218,7 +24399,8 @@ function handleSaveSabaq() {
   const tags = Array.from(selectedTagEls).map(el => el.textContent.trim());
 
   if (student) {
-    const todayIso = new Date().toISOString().split('T')[0];
+    const nowIso = new Date().toISOString();
+    const todayIso = nowIso.split('T')[0];
     // Edit mode: update the saved lesson in place (keep its date + type),
     // and update the matching history entry instead of adding a new one.
     // No new attendance log — an edit is a correction, not a new class.
@@ -24233,6 +24415,11 @@ function handleSaveSabaq() {
         tags: tags.length ? tags : (prev.tags && prev.tags.length ? prev.tags : ['MashaAllah Good']),
         teacherNote: note || prev.teacherNote || ''
       };
+      if (prev.loggedAt) updated.loggedAt = prev.loggedAt;
+      const editSections = collectLoggerSections();
+      if (editSections.length) updated.sections = editSections;
+      const editReportStyle = collectLoggerReportStyle();
+      if (editReportStyle) updated.reportStyle = editReportStyle;
       student.lastSabaq = updated;
       if (!student.sabaqHistory) student.sabaqHistory = [];
       const idx = student.sabaqHistory.findIndex((h) => h.date === prev.date && h.surah === prev.surah);
@@ -24247,6 +24434,7 @@ function handleSaveSabaq() {
     }
     const sabaqEntry = {
       date: todayIso,
+      loggedAt: nowIso,
       type: 'Daily Sabaq',
       surah: surah,
       status: attendanceStatus,
@@ -24254,6 +24442,10 @@ function handleSaveSabaq() {
       tags: tags.length ? tags : ['MashaAllah Good'],
       teacherNote: note || ''
     };
+    const newSections = collectLoggerSections();
+    if (newSections.length) sabaqEntry.sections = newSections;
+    const newReportStyle = collectLoggerReportStyle();
+    if (newReportStyle) sabaqEntry.reportStyle = newReportStyle;
     student.lastSabaq = sabaqEntry;
     if (!student.sabaqHistory) student.sabaqHistory = [];
     student.sabaqHistory.push(sabaqEntry);
@@ -24279,6 +24471,153 @@ function handleSaveSabaq() {
   closeModalAfterFold('sabaq-logger-modal', () => {
     renderApp();
     showToastNotification(`✓ Lesson logged for ${student?.firstName || 'Student'}.`);
+  });
+}
+
+// ---- Lesson report sections editor (Log Lesson form) ----
+function loggerSectionTemplate(key) {
+  const t = LESSON_SECTION_TEMPLATES.find(t => t.key === key);
+  if (!t) return null;
+  return { key: t.key, kind: t.kind, heading: t.heading, lines: t.lines.map(l => ({ ...l, isNew: false })) };
+}
+function toggleLoggerTemplate(key) {
+  const idx = currentLoggerSections.findIndex(s => s.key === key);
+  if (idx >= 0) currentLoggerSections.splice(idx, 1);
+  else { const t = loggerSectionTemplate(key); if (t) currentLoggerSections.push(t); }
+  renderLoggerSections();
+}
+function addLoggerCustomSection() {
+  currentLoggerSections.push({ key: 'custom-' + Date.now(), kind: 'kv', heading: '', lines: [{ label: '', value: '', isNew: false }] });
+  renderLoggerSections();
+}
+function removeLoggerSection(idx) {
+  currentLoggerSections.splice(idx, 1);
+  renderLoggerSections();
+}
+function addLoggerSectionLine(idx) {
+  const sec = currentLoggerSections[idx];
+  if (!sec) return;
+  if (sec.kind === 'text') sec.lines.push({ text: '', isNew: false });
+  else if (sec.kind === 'items') sec.lines.push({ item: '', isNew: false });
+  else sec.lines.push({ label: '', value: '', isNew: false });
+  renderLoggerSections();
+}
+function removeLoggerSectionLine(idx, lineIdx) {
+  const sec = currentLoggerSections[idx];
+  if (!sec) return;
+  sec.lines.splice(lineIdx, 1);
+  renderLoggerSections();
+}
+function renderLoggerSections() {
+  const body = document.getElementById('logger-sections-body');
+  if (!body) return;
+  const picked = new Set(currentLoggerSections.map(s => s.key));
+  const pills = LESSON_SECTION_TEMPLATES.map(t => `
+    <button type="button" onclick="toggleLoggerTemplate('${t.key}')" class="pill-choice ${picked.has(t.key) ? 'selected' : ''}">${t.heading}</button>`).join('');
+  const blocks = currentLoggerSections.map((sec, i) => {
+    const linesHtml = sec.lines.map((line, j) => {
+      const newBox = `<label class="flex items-center gap-1 text-[11px] font-semibold text-[#7A8684] shrink-0 cursor-pointer"><input type="checkbox" ${line.isNew ? 'checked' : ''} onchange="currentLoggerSections[${i}].lines[${j}].isNew = this.checked"> New</label>`;
+      const removeBtn = `<button type="button" onclick="removeLoggerSectionLine(${i}, ${j})" class="text-[11px] font-bold text-[#991B1B] hover:underline cursor-pointer shrink-0">Remove</button>`;
+      if (sec.kind === 'text') {
+        return `<div class="flex items-center gap-2 mt-2">
+          <input type="text" value="${escapeHtmlText(line.text || '')}" placeholder="What was taught" oninput="currentLoggerSections[${i}].lines[${j}].text = this.value" class="flex-1 min-w-0 text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+          ${newBox}${removeBtn}
+        </div>`;
+      }
+      if (sec.kind === 'items') {
+        return `<div class="flex items-center gap-2 mt-2">
+          <input type="text" value="${escapeHtmlText(line.item || '')}" placeholder="One item" oninput="currentLoggerSections[${i}].lines[${j}].item = this.value" class="flex-1 min-w-0 text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+          ${newBox}${removeBtn}
+        </div>`;
+      }
+      return `<div class="flex items-center gap-2 mt-2">
+        <input type="text" value="${escapeHtmlText(line.label || '')}" placeholder="Sub-heading" oninput="currentLoggerSections[${i}].lines[${j}].label = this.value" class="w-[104px] shrink-0 text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+        <input type="text" value="${escapeHtmlText(line.value || '')}" placeholder="Value" oninput="currentLoggerSections[${i}].lines[${j}].value = this.value" class="flex-1 min-w-0 text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+        ${newBox}${removeBtn}
+      </div>`;
+    }).join('');
+    return `<div class="mt-3 rounded-xl border border-[#ECEAE4] bg-[#F9F8F5] p-3">
+      <div class="flex items-center justify-between gap-2">
+        <label for="logger-heading-${i}" class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Heading</label>
+        <button type="button" onclick="removeLoggerSection(${i})" class="text-[11px] font-bold text-[#991B1B] hover:underline cursor-pointer shrink-0">Remove</button>
+      </div>
+      <input id="logger-heading-${i}" type="text" value="${escapeHtmlText(sec.heading)}" placeholder="Heading" oninput="currentLoggerSections[${i}].heading = this.value" style="font-size:14px" class="mt-1.5 w-full font-bold bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] outline-none focus:border-[#0E4D45]">
+      <div class="ml-4 mt-1">${linesHtml}</div>
+      <button type="button" onclick="addLoggerSectionLine(${i})" class="mt-2 ml-4 text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">+ Add sub-heading</button>
+    </div>`;
+  }).join('');
+  body.innerHTML = `
+    <div class="flex flex-wrap gap-2">${pills}</div>
+    ${blocks}
+    <button type="button" onclick="addLoggerCustomSection()" class="mt-3 text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">+ Add heading</button>`;
+}
+// Sections with no heading or no filled lines are dropped on save.
+function collectLoggerSections() {
+  return currentLoggerSections.map(sec => {
+    const heading = String(sec.heading || '').trim();
+    const lines = (sec.lines || []).map(line => {
+      if (sec.kind === 'text') {
+        const text = String(line.text || '').trim();
+        if (!text) return null;
+        return line.isNew ? { text, isNew: true } : { text };
+      }
+      if (sec.kind === 'items') {
+        const item = String(line.item || '').trim();
+        if (!item) return null;
+        return line.isNew ? { item, isNew: true } : { item };
+      }
+      const label = String(line.label || '').trim();
+      const value = String(line.value || '').trim();
+      if (!value) return null;
+      const out = label ? { label, value } : { value };
+      if (line.isNew) out.isNew = true;
+      return out;
+    }).filter(Boolean);
+    if (!heading || lines.length === 0) return null;
+    return { heading, lines };
+  }).filter(Boolean);
+}
+// Report colours + weights: only stored when they differ from the
+// defaults (deep teal headings on white, Title 800, Heading 800,
+// Sub-heading 400). Values stay Semi-bold (600) and are not changeable.
+function collectLoggerReportStyle() {
+  if (currentLoggerHeadingColor === LESSON_DEFAULT_HEADING_COLOR
+    && currentLoggerBgColor === LESSON_DEFAULT_BG_COLOR
+    && currentLoggerTitleWeight === LESSON_DEFAULT_TITLE_WEIGHT
+    && currentLoggerHeadingWeight === LESSON_DEFAULT_HEADING_WEIGHT
+    && currentLoggerSubheadingWeight === LESSON_DEFAULT_SUBHEADING_WEIGHT) return null;
+  return { headingColor: currentLoggerHeadingColor, bgColor: currentLoggerBgColor, titleWeight: currentLoggerTitleWeight, headingWeight: currentLoggerHeadingWeight, subheadingWeight: currentLoggerSubheadingWeight };
+}
+function selectLoggerHeadingColor(color) {
+  currentLoggerHeadingColor = color;
+  syncLoggerColourSwatches();
+}
+function selectLoggerBgColor(color) {
+  currentLoggerBgColor = color;
+  syncLoggerColourSwatches();
+}
+// The swatch ring is an inline style (no styles.css change): the
+// selected swatch gets a teal ring, the rest get none.
+function syncLoggerColourSwatches() {
+  document.querySelectorAll('[data-logger-heading-color]').forEach(el => {
+    el.style.boxShadow = el.dataset.loggerHeadingColor === currentLoggerHeadingColor ? '0 0 0 2px #FFFFFF, 0 0 0 4px #0E4D45' : '';
+  });
+  document.querySelectorAll('[data-logger-bg-color]').forEach(el => {
+    el.style.boxShadow = el.dataset.loggerBgColor === currentLoggerBgColor ? '0 0 0 2px #FFFFFF, 0 0 0 4px #0E4D45' : '';
+  });
+}
+function selectLoggerWeight(level, weight) {
+  if (level === 'title') currentLoggerTitleWeight = weight;
+  else if (level === 'heading') currentLoggerHeadingWeight = weight;
+  else if (level === 'subheading') currentLoggerSubheadingWeight = weight;
+  syncLoggerWeightPills();
+}
+function syncLoggerWeightPills() {
+  document.querySelectorAll('[data-logger-weight-level]').forEach(el => {
+    const level = el.dataset.loggerWeightLevel;
+    const w = Number(el.dataset.loggerWeight);
+    const current = level === 'title' ? currentLoggerTitleWeight : (level === 'heading' ? currentLoggerHeadingWeight : currentLoggerSubheadingWeight);
+    el.classList.toggle('selected', w === current);
   });
 }
 

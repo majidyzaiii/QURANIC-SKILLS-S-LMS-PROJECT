@@ -15745,7 +15745,9 @@ function setDirectorySheetFeeFilter(status) {
 }
 
 function clearDirectorySheetFilters() {
-  resetStudentDirectoryAdvancedFilters();
+  // Clear all means ALL directory filters: status, country, course,
+  // teacher, fee and the search query — not just the three sheet ones.
+  resetStudentDirectoryFilters();
   updateDirectoryFilterSheetUI();
 }
 
@@ -15816,6 +15818,13 @@ function resetFeeFilters() {
   AppState.selectedCurrency = 'all';
   AppState.groupByFamily = true;
   AppState.searchQuery = '';
+  // Clear all also restores the Active Ledger Month to the current
+  // month (the month stepper is a filter control in the sheet).
+  CURRENT_MONTH_INDEX = _systemCurrentDate.getMonth();
+  CURRENT_YEAR = _systemCurrentDate.getFullYear();
+  AppState.currentMonthIndex = CURRENT_MONTH_INDEX;
+  AppState.currentYear = CURRENT_YEAR;
+  updateHeaderDateDisplay();
   closeFeeFilterDropdown();
   renderApp();
 }

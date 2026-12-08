@@ -12890,14 +12890,19 @@ function renderNavLinks() {
   }
 }
 
-// Role chrome (Majid 2026-12-09, portal redesign): the notifications
-// bell and the hero month stepper are admin tools. A signed-in student
-// or parent never sees them — students get Academy Notices inside
-// their own portal instead. Gated on authRole (the signed-in
-// account), not currentRole: an admin previewing a student portal
-// still sees admin chrome, and the preview strip says so.
+// Role chrome (Majid 2026-12-09, portal redesign; preview fix the
+// same day): the notifications bell and the hero month stepper are
+// admin tools. A signed-in student or parent never sees them —
+// students get Academy Notices inside their own portal instead.
+// Gated on the VIEWED role, not only the signed-in account: an admin
+// previewing a student or parent portal sees the previewed role's
+// chrome (no bell, no stepper), so the preview shows what the
+// student/parent actually sees. The preview strip stays visible.
 function updatePortalChromeVisibility() {
-  const hide = AppState.authRole === 'student' || AppState.authRole === 'parent';
+  const previewingStudentOrParent = AppState.authRole === 'admin'
+    && (AppState.currentRole === 'student' || AppState.currentRole === 'parent');
+  const hide = previewingStudentOrParent
+    || AppState.authRole === 'student' || AppState.authRole === 'parent';
   const bell = document.getElementById('notifications-dropdown-container');
   if (bell && bell.style) bell.style.display = hide ? 'none' : '';
   const stepper = document.getElementById('hero-month-stepper');
@@ -24701,6 +24706,13 @@ async function loadAcademySettings() {
 // Settings modal — no full backup, no Admin Profile, no device list,
 // no academy, payroll or currency settings.
 function openSettingsModal() {
+  // Admin preview (Majid 2026-12-09): the gear opens the PREVIEWED
+  // role's compact My Settings, never Academy Settings — the preview
+  // must show what the student/parent sees.
+  if (AppState.authRole === 'admin' && (AppState.currentRole === 'student' || AppState.currentRole === 'parent')) {
+    openMySettingsModal(AppState.currentRole);
+    return;
+  }
   if (AppState.authRole === 'admin') { openSystemSettingsModal(); return; }
   if (AppState.authRole === 'teacher') { openMySettingsModal('teacher'); return; }
   if (AppState.authRole === 'manager') { openMySettingsModal('manager'); return; }
@@ -24775,7 +24787,16 @@ function renderMySettingsBody() {
   const role = MySettingsRole;
   const email = (AuthState.user && AuthState.user.email) || '';
   if (role === 'parent') {
-    const name = (typeof PORTAL_ROLES !== 'undefined' && PORTAL_ROLES.parent) ? PORTAL_ROLES.parent.shortName : 'Parent';
+    // Admin preview (Majid 2026-12-09): the parent portal is previewed
+    // for one family, picked by the selected sibling — the identity
+    // shows that family's guardian, not the generic "Guardian".
+    const previewParentStudent = (AppState.authRole === 'admin' && AppState.currentRole === 'parent')
+      ? ((AppState.students || []).find(s => s.id === AppState.selectedSiblingId) || (AppState.students || [])[0] || null)
+      : null;
+    const name = previewParentStudent ? (previewParentStudent.guardianName || 'Guardian') : ((typeof PORTAL_ROLES !== 'undefined' && PORTAL_ROLES.parent) ? PORTAL_ROLES.parent.shortName : 'Parent');
+    // A parent has no login account: in preview the email stays blank
+    // so the signed-in admin's email is never shown as the parent's login.
+    const parentEmail = previewParentStudent ? '' : email;
     body.innerHTML = `
       <div class="modal-section space-y-2">
         <h4 class="modal-section-title">My Identity</h4>
@@ -24786,14 +24807,14 @@ function renderMySettingsBody() {
           </div>
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Email (login account)</label>
-            <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium">${email || 'Not signed in with an email account'}</div>
+            <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium">${parentEmail || 'Not signed in with an email account'}</div>
           </div>
         </div>
         <p class="text-[11px] text-[#7A8684]">Your name and email are set by the academy. Contact the admin to change them.</p>
       </div>
       <div class="modal-section space-y-2">
         <h4 class="modal-section-title">Change Password</h4>
-        ${email ? `
+        ${parentEmail ? `
         <p class="text-[11px] text-[#7A8684]">A reset link will be sent to your email. Use it to choose a new password.</p>
         <button type="button" onclick="sendMySettingsPasswordReset()" class="modal-btn-primary">Send Password Reset Email</button>
         <span id="my-settings-reset-note" class="text-[11px] text-[#7A8684]"></span>` : `

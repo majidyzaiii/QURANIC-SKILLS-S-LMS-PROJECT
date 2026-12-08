@@ -23928,25 +23928,15 @@ let currentLoggerRating = 5;
 
 // Lesson report sections (Majid 2026-12-09 02:23 PKT): the teacher logs
 // the lesson the way they send it — Qaida or Hifz, plus Kalimas, Duas,
-// Ethics and Manners, Faith. Each section is optional (tick only what
-// was taught that day). Every heading is editable (Majid 2026-12-09
-// 02:28 PKT: some students need extra things taught) — the teacher can
-// rename a heading, add a custom heading, or remove a section, per
-// lesson. A section line is a label/value pair, a plain text line, or
-// a list item; a line can be marked New. Sections are stored on the
-// lesson entry (both sabaqHistory and lastSabaq) and render as the
-// report card in the Student and Parent portals.
-const LESSON_SECTION_TEMPLATES = [
-  { key: 'qaida', heading: 'Qaida Noorania', kind: 'kv', lines: [{ label: 'Lesson No', value: '' }, { label: 'Page', value: '' }, { label: 'Line', value: '' }] },
-  { key: 'prevLesson', heading: 'Previous Lesson', kind: 'kv', lines: [{ label: 'Page No', value: '' }, { label: 'Lesson No', value: '' }, { label: 'Revision', value: '' }] },
-  { key: 'kalimas', heading: 'Kalimas', kind: 'text', lines: [{ text: '' }] },
-  { key: 'duas', heading: 'Duas', kind: 'items', lines: [{ item: '' }] },
-  { key: 'ethics', heading: 'Ethics and Manners', kind: 'items', lines: [{ item: '' }] },
-  { key: 'faith', heading: 'Faith', kind: 'text', lines: [{ text: '' }] },
-  { key: 'surah', heading: 'Surah', kind: 'kv', lines: [{ label: 'Juzz No', value: '' }, { label: 'Page No', value: '' }, { label: 'Verses', value: '' }] },
-  { key: 'memorization', heading: 'Memorization Lesson', kind: 'kv', lines: [{ label: 'Surah', value: '' }, { label: 'Page No', value: '' }, { label: 'Verses', value: '' }] },
-  { key: 'prevMemorization', heading: 'Previous Memorization Lesson', kind: 'kv', lines: [{ label: 'Surah', value: '' }, { label: 'Page No', value: '' }] },
-];
+// Ethics and Manners, Faith. Every heading is editable (Majid
+// 2026-12-09 02:28 PKT: some students need extra things taught) — the
+// teacher can rename a heading, add a custom heading, or remove a
+// section, per lesson. A section line is a label/value pair, a plain
+// text line, or a list item; a line can be marked New. Sections are
+// stored on the lesson entry (both sabaqHistory and lastSabaq) and
+// render as the report card in the Student and Parent portals. There
+// are no template pills in the form (Majid 2026-12-09 04:41 PKT): the
+// teacher adds a section only by typing its heading.
 // Report colours (Majid 2026-12-09 02:30 PKT): one heading colour and
 // one background per lesson, from a small preset palette only — never
 // a free hex picker, never a gradient. Defaults are deep teal on white.
@@ -24122,23 +24112,20 @@ function openSabaqDetailModal(studentId) {
     return;
   }
   currentDetailStudentId = student.id;
-  const display = getStudentDisplay(student, 'teacher');
   const last = student.lastSabaq;
-  const avatar = student.avatar || student.photo || getAvatarUrl(display.displayName);
+  // The report is the content (Majid 2026-12-09 04:41 PKT): the saved
+  // lesson opens as the same report card the student and parent see,
+  // with the date/day in the teacher's time (PKT). A section-less old
+  // lesson still shows its compact box, exactly as today. The old
+  // course/date/status line and the Surah/Lesson title line are gone —
+  // the report already carries the name, date/day and headings. The
+  // tappable stars, Remarks tags and Teacher Note stay below the
+  // report (the note is not in the report card; the compact box
+  // already shows it, so it is not repeated there).
+  const hasSections = Array.isArray(last.sections) && last.sections.length > 0;
   body.innerHTML = `
-    <div class="flex items-center gap-3">
-      <img src="${avatar}" alt="${display.displayName}" class="w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';">
-      <div class="min-w-0">
-        <div class="flex items-center gap-2 flex-wrap">
-          <h3 class="text-base font-bold text-[#141F1E]">${display.displayName}</h3>
-          <span class="ts-badge ts-badge-sage">${last.type}</span>
-        </div>
-        <p class="text-xs text-[#7A8684] mt-0.5">${student.course || 'Quran Class'} • ${last.date}${last.status ? ` • ${last.status}` : ''}</p>
-      </div>
-    </div>
+    ${studentLessonFullHtml(student, last, 'Asia/Karachi')}
     <div>
-      <span class="modal-detail-label">${last.surah ? 'Surah' : 'Lesson'}</span>
-      <p class="modal-detail-value">${lessonDisplayTitle(last)}</p>
       <div class="mt-2">${renderDetailStars(last.rating || 5)}</div>
       <p class="text-[11px] text-[#7A8684] mt-1">Tap a star to change the rating</p>
     </div>
@@ -24147,7 +24134,7 @@ function openSabaqDetailModal(studentId) {
       <span class="modal-detail-label">Remarks</span>
       <div class="flex flex-wrap gap-1.5 mt-1.5">${last.tags.map((t) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${t}</span>`).join('')}</div>
     </div>` : ''}
-    ${last.teacherNote ? `
+    ${hasSections && last.teacherNote ? `
     <div>
       <span class="modal-detail-label">Teacher Note</span>
       <p class="text-xs text-[#334E4B] italic mt-1">"${last.teacherNote}"</p>
@@ -24547,34 +24534,11 @@ function handleSaveSabaq() {
 function newEmptyLoggerSection() {
   return { key: 'custom-' + Date.now(), kind: 'kv', heading: '', lines: [{ label: '', value: '', isNew: false }] };
 }
-function isLoggerSectionEmpty(sec) {
-  if (!sec) return true;
-  if (String(sec.heading || '').trim()) return false;
-  return (sec.lines || []).every((l) => !String(l.label || l.value || l.text || l.item || '').trim());
-}
 // The form never shows zero boxes: edit and copy fill from the saved
 // lesson, and when that lesson has no sections the form still starts
 // with one empty box to write in.
 function ensureLoggerSection() {
   if (!currentLoggerSections.length) currentLoggerSections.push(newEmptyLoggerSection());
-}
-function loggerSectionTemplate(key) {
-  const t = LESSON_SECTION_TEMPLATES.find(t => t.key === key);
-  if (!t) return null;
-  return { key: t.key, kind: t.kind, heading: t.heading, lines: t.lines.map(l => ({ ...l, isNew: false })) };
-}
-function toggleLoggerTemplate(key) {
-  const idx = currentLoggerSections.findIndex(s => s.key === key);
-  if (idx >= 0) { currentLoggerSections.splice(idx, 1); renderLoggerSections(); return; }
-  const t = loggerSectionTemplate(key);
-  if (!t) return;
-  // Fresh form: one empty heading box — tapping a template fills that
-  // box instead of adding a second one. Once the teacher has typed
-  // anything, or there is more than one section, a template appends
-  // as a new section (nothing the teacher wrote is ever replaced).
-  if (currentLoggerSections.length === 1 && isLoggerSectionEmpty(currentLoggerSections[0])) currentLoggerSections[0] = t;
-  else currentLoggerSections.push(t);
-  renderLoggerSections();
 }
 function addLoggerCustomSection() {
   currentLoggerSections.push({ key: 'custom-' + Date.now(), kind: 'kv', heading: '', lines: [{ label: '', value: '', isNew: false }] });
@@ -24598,12 +24562,11 @@ function removeLoggerSectionLine(idx, lineIdx) {
   sec.lines.splice(lineIdx, 1);
   renderLoggerSections();
 }
+// No template pills (Majid 2026-12-09 04:41 PKT): the teacher adds a
+// section only by typing its heading — the pills are gone from the form.
 function renderLoggerSections() {
   const body = document.getElementById('logger-sections-body');
   if (!body) return;
-  const picked = new Set(currentLoggerSections.map(s => s.key));
-  const pills = LESSON_SECTION_TEMPLATES.map(t => `
-    <button type="button" onclick="toggleLoggerTemplate('${t.key}')" class="pill-choice ${picked.has(t.key) ? 'selected' : ''}">${t.heading}</button>`).join('');
   const blocks = currentLoggerSections.map((sec, i) => {
     const linesHtml = sec.lines.map((line, j) => {
       const newBox = `<label class="flex items-center gap-1 text-[11px] font-semibold text-[#7A8684] shrink-0 cursor-pointer"><input type="checkbox" ${line.isNew ? 'checked' : ''} onchange="currentLoggerSections[${i}].lines[${j}].isNew = this.checked"> New</label>`;
@@ -24637,7 +24600,6 @@ function renderLoggerSections() {
     </div>`;
   }).join('');
   body.innerHTML = `
-    <div class="flex flex-wrap gap-2">${pills}</div>
     ${blocks}
     <button type="button" onclick="addLoggerCustomSection()" class="mt-3 text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">+ Add heading</button>`;
 }

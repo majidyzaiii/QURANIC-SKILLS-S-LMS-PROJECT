@@ -22361,6 +22361,7 @@ function studentMonthFee(student, monthRow) {
 }
 
 function renderStudentParentPortalView() {
+  if (AppState.activeNav === 'library') return renderQuranLibraryView();
   if (!AppState.students || AppState.students.length === 0) {
     return `
       <div class="max-w-2xl mx-auto py-16 px-6 text-center mb-8">
@@ -22678,6 +22679,7 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
 // contact details, no other students.
 // ==========================================
 function renderStudentPortalView() {
+  if (AppState.activeNav === 'library') return renderQuranLibraryView();
   const student = getCurrentStudent();
   const studentNavs = ['student-portal', 'student-lessons', 'student-progress', 'student-timetable'];
   const activeNav = studentNavs.includes(AppState.activeNav) ? AppState.activeNav : 'student-portal';
@@ -22833,7 +22835,7 @@ function renderStudentProgressTab(student) {
 }
 
 // Weekly timetable for one student: their own schedule in their local
-// time, with the Pakistan time beside it, and one-day moves applied.
+// time only, and one-day moves applied.
 function renderStudentTimetableTab(student) {
   const { days, week } = getStudentWeekClasses(student);
   const todayIso = getPktTodayIso();
@@ -22846,12 +22848,11 @@ function renderStudentTimetableTab(student) {
       <p class="text-[11px] text-[#7A8684]">No class</p>` : classes.map(c => {
       const slot = c.slot;
       const localTime = slot.time || formatMinutesTo12h(parsePktTimeToMinutes(slot.pktTime));
-      const pktTime = String(slot.pktTime || '').replace(/\s*PKT\s*$/i, '');
       const dur = railMinutesForDuration(slot.duration);
       return `
         <div>
           <p class="text-xs font-bold text-[#0E4D45]">${localTime}</p>
-          <p class="text-[11px] text-[#7A8684] mt-0.5">${pktTime} PKT · ${dur}m</p>
+          <p class="text-[11px] text-[#7A8684] mt-0.5">${dur}m</p>
         </div>`;
     }).join('');
     return `
@@ -22874,8 +22875,7 @@ function renderStudentTimetableTab(student) {
     const summary = classes.map(c => {
       const slot = c.slot;
       const localTime = slot.time || formatMinutesTo12h(parsePktTimeToMinutes(slot.pktTime));
-      const pktTime = String(slot.pktTime || '').replace(/\s*PKT\s*$/i, '');
-      return `${localTime} · ${pktTime} PKT`;
+      return `${localTime}`;
     }).join(' · ');
     return `
       <div class="flex items-baseline gap-3 py-2.5 border-b border-[#ECEAE4]">
@@ -22886,7 +22886,7 @@ function renderStudentTimetableTab(student) {
   }).join('');
   return `
     <div>
-      <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Week of ${weekLabel} · Your time, Pakistan time beside it</p>
+      <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Week of ${weekLabel} · Your time</p>
       <div class="hidden lg:grid grid-cols-7 gap-2 mt-4">${columns}</div>
       <div class="lg:hidden mt-1">${listRows}</div>
     </div>

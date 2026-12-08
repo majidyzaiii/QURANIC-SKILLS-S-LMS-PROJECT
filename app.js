@@ -12785,18 +12785,11 @@ function renderNavLinks() {
   const navContainer = document.getElementById('header-nav-links');
   const bottomNavContainer = document.getElementById('mobile-bottom-nav');
 
-  // Portal redesign (Majid 2026-12-09): the student and parent portals
-  // navigate by their own plain text tabs, not by the header pill nav
-  // or the mobile floating pill nav (a child has no quick actions).
-  // Hide both navs for those roles — the portal tabs are the nav.
-  if (AppState.currentRole === 'student' || AppState.currentRole === 'parent') {
-    if (navContainer) navContainer.innerHTML = '';
-    if (navContainer && navContainer.parentElement) navContainer.parentElement.style.display = 'none';
-    const navRow = document.getElementById('header-nav-row');
-    if (navRow) navRow.style.display = 'none';
-    if (bottomNavContainer) bottomNavContainer.style.display = 'none';
-    return;
-  }
+  // Nav fix (Majid 2026-12-09 01:40 PKT): the redesign's plain text
+  // tabs called setStudentNav/setParentNav, which never existed, so
+  // the portals had no working navigation at all. The header pill nav
+  // and the mobile bottom pill nav are the navigation again for every
+  // role, including student and parent — wired to setNavTab as before.
   if (navContainer && navContainer.parentElement) navContainer.parentElement.style.display = '';
   const navRow = document.getElementById('header-nav-row');
   if (navRow) navRow.style.display = '';
@@ -12830,8 +12823,22 @@ function renderNavLinks() {
       { id: 'teacher-leave', label: 'Leave Request', shortLabel: 'Leave', icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
+  } else if (AppState.currentRole === 'parent') {
+    links = [
+      { id: 'parent-portal', label: 'Family Dashboard', shortLabel: 'Children', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
+      { id: 'parent-ledger', label: 'Tuition Ledger', shortLabel: 'Ledger', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
+      { id: 'parent-receipts', label: 'Official Receipts', shortLabel: 'Receipts', icon: 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2z' },
+      { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
+    ];
+  } else if (AppState.currentRole === 'student') {
+    links = [
+      { id: 'student-portal', label: 'My Classes', shortLabel: 'Classes', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' },
+      { id: 'student-lessons', label: 'My Lessons', shortLabel: 'Lessons', icon: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z' },
+      { id: 'student-progress', label: 'My Progress', shortLabel: 'Progress', icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z' },
+      { id: 'student-timetable', label: 'Timetable', shortLabel: 'Timetable', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
+      { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
+    ];
   }
-  // 1. Desktop Header Horizontal Navigation Pills
   // 1. Desktop Header Horizontal Navigation Pills
   if (navContainer) {
     navContainer.innerHTML = links.map(link => {
@@ -12853,6 +12860,13 @@ function renderNavLinks() {
   // only; a detached teal "+" opens the command palette (quick actions).
   if (bottomNavContainer) {
     const bottomSlice = links.slice(0, 4);
+    // Nav fix (Majid 2026-12-09): the detached "+" opens the command
+    // palette (quick actions), not navigation. A student or parent has
+    // no quick actions, so the pill stays and the "+" goes for them.
+    const plusBtn = (AppState.currentRole === 'student' || AppState.currentRole === 'parent') ? '' : `
+      <button type="button" onclick="openCommandPalette()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0">
+        <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14M5 12h14"></path></svg>
+      </button>`;
     bottomNavContainer.innerHTML = `
       <div class="mobile-bottom-pill flex items-center gap-0.5 rounded-full bg-[#F9F8F5] border border-[#E8E6DF] shadow-[0_8px_24px_rgba(20,31,30,0.12)] px-1.5 py-1.5">
         ${bottomSlice.map(link => {
@@ -12871,9 +12885,7 @@ function renderNavLinks() {
           </button>`;
         }).join('')}
       </div>
-      <button type="button" onclick="openCommandPalette()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0">
-        <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14M5 12h14"></path></svg>
-      </button>
+      ${plusBtn}
     `;
   }
 }
@@ -22295,15 +22307,6 @@ function portalDueDateLabel(monthIdx, year) {
   return dueDay + ' ' + months[idx] + ' ' + year;
 }
 
-// Plain text tabs — the Student Detail tab pattern (text + teal
-// underline), not pills. Shared by both portals.
-function portalTabsHtml(tabs, activeId) {
-  return `
-    <div class="flex gap-5 border-b border-[#E8E6DF] overflow-x-auto -mb-px">
-      ${tabs.map(t => `
-        <button onclick="${t.onclick}" class="px-0 py-2 text-[13px] whitespace-nowrap cursor-pointer bg-transparent border-0 ${t.id === activeId ? 'text-[#0E4D45] font-bold border-b-2 border-[#0E4D45] -mb-px' : 'text-[#7A8684] font-semibold hover:text-[#141F1E]'}">${t.label}</button>`).join('')}
-    </div>`;
-}
 
 // "Previewing as …" strip: an admin previewing a parent or student
 // portal sees, at the top, whose portal this is — with a way out.
@@ -22459,11 +22462,6 @@ function renderStudentParentPortalView() {
     <div class="max-w-[960px] mx-auto space-y-6 mb-8">
       ${isPreview ? portalPreviewStripHtml(stripText) : ''}
       ${headerBanner}
-      ${portalTabsHtml([
-        { id: 'parent-portal', label: 'Children', onclick: `setParentNav('parent-portal')` },
-        { id: 'parent-ledger', label: '<span class="hidden sm:inline">Tuition Ledger</span><span class="sm:hidden">Ledger</span>', onclick: `setParentNav('parent-ledger')` },
-        { id: 'parent-receipts', label: 'Receipts', onclick: `setParentNav('parent-receipts')` }
-      ], activeNav)}
       ${bodyContent}
     </div>
   `;
@@ -22556,7 +22554,7 @@ function renderFamilyFeesHtml(activeStudent, familyStudents) {
       <p class="text-xl font-bold text-[#141F1E] mt-2">${big}</p>
       <p class="text-xs text-[#334E4B] mt-1 leading-relaxed">${paidLine}<span class="hidden sm:inline">${feePhraseDesktop}</span><span class="sm:hidden">${feePhraseMobile}</span><span class="sm:hidden"> Next payment ${s.nextDue}.</span></p>
       <div class="hidden sm:block mt-3">${miniRows}</div>
-      <div class="mt-4"><button onclick="setParentNav('parent-ledger')" class="h-10 px-[18px] rounded-lg bg-[#0E4D45] text-white text-[13px] font-semibold hover:bg-[#0A3D36] cursor-pointer">View tuition ledger</button></div>
+      <div class="mt-4"><button onclick="setNavTab('parent-ledger')" class="h-10 px-[18px] rounded-lg bg-[#0E4D45] text-white text-[13px] font-semibold hover:bg-[#0A3D36] cursor-pointer">View tuition ledger</button></div>
     </div>`;
 }
 
@@ -22722,12 +22720,6 @@ function renderStudentPortalView() {
     <div class="max-w-[760px] mx-auto space-y-6 mb-8">
       ${isPreview ? portalPreviewStripHtml(stripText) : ''}
       ${headerBanner}
-      ${portalTabsHtml([
-        { id: 'student-portal', label: 'Classes', onclick: `setStudentNav('student-portal')` },
-        { id: 'student-lessons', label: 'Lessons', onclick: `setStudentNav('student-lessons')` },
-        { id: 'student-progress', label: 'Progress', onclick: `setStudentNav('student-progress')` },
-        { id: 'student-timetable', label: 'Timetable', onclick: `setStudentNav('student-timetable')` }
-      ], activeNav)}
       ${bodyContent}
     </div>
   `;

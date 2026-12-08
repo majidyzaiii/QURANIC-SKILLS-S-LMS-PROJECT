@@ -5337,6 +5337,9 @@ function updateHeaderDateDisplay() {
 window.updateHeaderDateDisplay = updateHeaderDateDisplay;
 
 function stepYear(delta) {
+  // Portal redesign (Majid 2026-12-09): the year stepper is an admin
+  // tool — a student or parent never changes the academy's year.
+  if (AppState.authRole === 'student' || AppState.authRole === 'parent') return;
   let targetYear = (CURRENT_YEAR || _systemCurrentDate.getFullYear()) + delta;
   if (targetYear < 2020) targetYear = 2020;
   if (targetYear > 2050) targetYear = 2050;
@@ -5358,6 +5361,8 @@ function stepYear(delta) {
 }
 
 function changeYearSelection(year) {
+  // Portal redesign (Majid 2026-12-09): see stepYear.
+  if (AppState.authRole === 'student' || AppState.authRole === 'parent') return;
   CURRENT_YEAR = Number(year);
   AppState.currentYear = CURRENT_YEAR;
 
@@ -5370,6 +5375,8 @@ function changeYearSelection(year) {
 }
 
 function setAcademyMonthYear(monthIndex, year) {
+  // Portal redesign (Majid 2026-12-09): see stepAcademicMonth.
+  if (AppState.authRole === 'student' || AppState.authRole === 'parent') return;
   CURRENT_MONTH_INDEX = Number(monthIndex);
   CURRENT_YEAR = Number(year);
   AppState.currentMonthIndex = CURRENT_MONTH_INDEX;
@@ -5384,6 +5391,9 @@ function setAcademyMonthYear(monthIndex, year) {
 }
 
 function stepAcademicMonth(delta) {
+  // Portal redesign (Majid 2026-12-09): the month stepper is an admin
+  // tool — a student or parent never changes the academy's month.
+  if (AppState.authRole === 'student' || AppState.authRole === 'parent') return;
   let newMonth = CURRENT_MONTH_INDEX + delta;
   let newYear = CURRENT_YEAR;
   if (newMonth < 0) {
@@ -6900,8 +6910,26 @@ function getStudentScheduledDaysThisMonth(student) {
 // month's attended days over scheduled days (capped at 100 for make-up
 // classes); Hifz progress is the distinct surahs logged so far — there is
 // no Juz-level field in the data, so no Juz % is invented.
+// One lesson list for the Student Portal (Majid 2026-12-09, portal
+// redesign): the teacher's sabaqHistory plus the student's lastSabaq
+// when it is not already in the history. Lessons and Progress both
+// read this list, so the two tabs can never disagree — a lesson logged
+// by the teacher appears in both places, or in neither. Dedupe by
+// date + surah + type, newest first.
+function getStudentLessonList(student) {
+  const history = ((student && student.sabaqHistory) || []).slice();
+  const seen = new Set(history.map(h => [String(h.date || ''), String(h.surah || ''), String(h.type || '')].join('|')));
+  const last = student && student.lastSabaq;
+  if (last && last.surah) {
+    const key = [String(last.date || ''), String(last.surah || ''), String(last.type || '')].join('|');
+    if (!seen.has(key)) history.push(last);
+  }
+  history.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  return history;
+}
+
 function getStudentProgress(student) {
-  const history = (student.sabaqHistory || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const history = getStudentLessonList(student);
   const attended = getStudentAttendedDates(student);
   const monthPrefix = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
   let attendedThisMonth = 0;
@@ -6912,16 +6940,16 @@ function getStudentProgress(student) {
     ? null
     : Math.min(100, Math.round((attendedThisMonth / scheduledDays) * 100));
   const surahs = [];
-  (student.sabaqHistory || []).forEach(e => {
+  history.forEach(e => {
     const s = (e && e.surah ? String(e.surah).trim() : '');
     if (s && !surahs.includes(s)) surahs.push(s);
   });
   return {
-    totalLessons: (student.sabaqHistory || []).length,
+    totalLessons: history.length,
     attendedThisMonth,
     scheduledDays,
     attendancePct,
-    lastSabaq: student.lastSabaq || history[0] || null,
+    lastSabaq: history[0] || null,
     distinctSurahs: surahs,
     recentHistory: history.slice(0, 10)
   };
@@ -12031,6 +12059,9 @@ function renderFullActivityLogContent() {
 window.renderFullActivityLogContent = renderFullActivityLogContent;
 
 function toggleNotificationsDropdown(event) {
+  // Portal redesign (Majid 2026-12-09): the bell is an admin tool — a
+  // student or parent never sees admin notifications.
+  if (AppState.authRole === 'student' || AppState.authRole === 'parent') return;
   if (event) event.stopPropagation();
   const menu = document.getElementById('notifications-dropdown-menu');
   if (!menu) return;
@@ -12747,11 +12778,29 @@ function renderApp() {
   // Update Top Navigation Bar active links
   renderNavLinks();
   updateHeaderDateDisplay();
+  updatePortalChromeVisibility();
 }
 
 function renderNavLinks() {
   const navContainer = document.getElementById('header-nav-links');
   const bottomNavContainer = document.getElementById('mobile-bottom-nav');
+
+  // Portal redesign (Majid 2026-12-09): the student and parent portals
+  // navigate by their own plain text tabs, not by the header pill nav
+  // or the mobile floating pill nav (a child has no quick actions).
+  // Hide both navs for those roles — the portal tabs are the nav.
+  if (AppState.currentRole === 'student' || AppState.currentRole === 'parent') {
+    if (navContainer) navContainer.innerHTML = '';
+    if (navContainer && navContainer.parentElement) navContainer.parentElement.style.display = 'none';
+    const navRow = document.getElementById('header-nav-row');
+    if (navRow) navRow.style.display = 'none';
+    if (bottomNavContainer) bottomNavContainer.style.display = 'none';
+    return;
+  }
+  if (navContainer && navContainer.parentElement) navContainer.parentElement.style.display = '';
+  const navRow = document.getElementById('header-nav-row');
+  if (navRow) navRow.style.display = '';
+  if (bottomNavContainer) bottomNavContainer.style.display = '';
 
   let links = [];
   if (AppState.currentRole === 'admin') {
@@ -12781,23 +12830,8 @@ function renderNavLinks() {
       { id: 'teacher-leave', label: 'Leave Request', shortLabel: 'Leave', icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
-  } else if (AppState.currentRole === 'parent') {
-    links = [
-      { id: 'parent-portal', label: 'Family Dashboard', shortLabel: 'Children', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
-      { id: 'parent-ledger', label: 'Tuition Ledger', shortLabel: 'Ledger', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
-      { id: 'parent-receipts', label: 'Official Receipts', shortLabel: 'Receipts', icon: 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2z' },
-      { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
-    ];
-  } else if (AppState.currentRole === 'student') {
-    links = [
-      { id: 'student-portal', label: 'My Classes', shortLabel: 'Classes', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' },
-      { id: 'student-lessons', label: 'My Lessons', shortLabel: 'Lessons', icon: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z' },
-      { id: 'student-progress', label: 'My Progress', shortLabel: 'Progress', icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z' },
-      { id: 'student-timetable', label: 'Timetable', shortLabel: 'Timetable', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
-      { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
-    ];
   }
-
+  // 1. Desktop Header Horizontal Navigation Pills
   // 1. Desktop Header Horizontal Navigation Pills
   if (navContainer) {
     navContainer.innerHTML = links.map(link => {
@@ -12842,6 +12876,20 @@ function renderNavLinks() {
       </button>
     `;
   }
+}
+
+// Role chrome (Majid 2026-12-09, portal redesign): the notifications
+// bell and the hero month stepper are admin tools. A signed-in student
+// or parent never sees them — students get Academy Notices inside
+// their own portal instead. Gated on authRole (the signed-in
+// account), not currentRole: an admin previewing a student portal
+// still sees admin chrome, and the preview strip says so.
+function updatePortalChromeVisibility() {
+  const hide = AppState.authRole === 'student' || AppState.authRole === 'parent';
+  const bell = document.getElementById('notifications-dropdown-container');
+  if (bell && bell.style) bell.style.display = hide ? 'none' : '';
+  const stepper = document.getElementById('hero-month-stepper');
+  if (stepper && stepper.style) stepper.style.display = hide ? 'none' : '';
 }
 
 // Every tab switch writes the URL hash, so each switch is a browser
@@ -22180,6 +22228,135 @@ function renderTeacherPortalView() {
 // ==========================================
 
 
+
+// ---------------------------------------------------------------------------
+// Portal redesign helpers (Majid 2026-12-09): shared by the Parent and
+// Student portals — short dates, plain text tabs (the Student Detail
+// pattern), the honest "Previewing as …" strip, one lesson box used by
+// both the Lessons and Progress tabs, and the monthly fee.
+// ---------------------------------------------------------------------------
+// Short date used in portal rows: "24 Nov 2026". Accepts an ISO date
+// ("2026-11-24") or any date the app stored; unparseable input is
+// returned as-is rather than shown as a wrong date.
+function formatPortalDateShort(dateStr) {
+  if (!dateStr) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr).trim());
+  if (m) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const day = parseInt(m[3], 10);
+    return day + ' ' + months[parseInt(m[2], 10) - 1] + ' ' + m[1];
+  }
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return String(dateStr);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
+}
+
+function formatPortalDateLong(dateStr) {
+  if (!dateStr) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr).trim());
+  if (m) {
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const day = parseInt(m[3], 10);
+    return day + ' ' + months[parseInt(m[2], 10) - 1] + ' ' + m[1];
+  }
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return String(dateStr);
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
+}
+
+function formatPortalMonthLong(year, monthIdx) {
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const idx = Math.max(0, Math.min(11, Number(monthIdx) || 0));
+  return months[idx] + ' ' + year;
+}
+
+// The weekday of an ISO date ("Wednesday"), for the Today label.
+function portalWeekdayName(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(String(dateStr).trim() + 'T12:00:00Z');
+  if (isNaN(d.getTime())) return '';
+  return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()];
+}
+
+function portalOrdinal(n) {
+  const d = Math.abs(Number(n) || 1);
+  const s = (d % 100 >= 11 && d % 100 <= 13) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[d % 10] || 'th');
+  return d + s;
+}
+
+// The due date a family sees for a fee month: the academy's monthly
+// due day in that month ("5 Dec 2026").
+function portalDueDateLabel(monthIdx, year) {
+  const dueDay = getMonthlyDueDay();
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const idx = Math.max(0, Math.min(11, Number(monthIdx) || 0));
+  return dueDay + ' ' + months[idx] + ' ' + year;
+}
+
+// Plain text tabs — the Student Detail tab pattern (text + teal
+// underline), not pills. Shared by both portals.
+function portalTabsHtml(tabs, activeId) {
+  return `
+    <div class="flex gap-5 border-b border-[#E8E6DF] overflow-x-auto -mb-px">
+      ${tabs.map(t => `
+        <button onclick="${t.onclick}" class="px-0 py-2 text-[13px] whitespace-nowrap cursor-pointer bg-transparent border-0 ${t.id === activeId ? 'text-[#0E4D45] font-bold border-b-2 border-[#0E4D45] -mb-px' : 'text-[#7A8684] font-semibold hover:text-[#141F1E]'}">${t.label}</button>`).join('')}
+    </div>`;
+}
+
+// "Previewing as …" strip: an admin previewing a parent or student
+// portal sees, at the top, whose portal this is — with a way out.
+function portalPreviewStripHtml(text) {
+  return `
+    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-[#E8E6DF] bg-white px-3.5 py-2.5">
+      <p class="text-[12px] text-[#334E4B]">${text}</p>
+      <button onclick="exitPortalPreview()" class="text-[12px] font-bold text-[#0E4D45] hover:text-[#0A3D36] cursor-pointer whitespace-nowrap">Exit preview</button>
+    </div>`;
+}
+
+function exitPortalPreview() {
+  AppState.currentRole = 'admin';
+  AppState.selectedStudent = null;
+  AppState.selectedSiblingId = null;
+  AppState.activeNav = 'dashboard';
+  AppState.previewingStudentId = null;
+  renderApp();
+}
+
+// One lesson box, used by the Lessons tab and the Progress tab alike
+// (both read the same lesson list, so the two can never disagree).
+// The mockup's box: the lesson type as a small label, the surah as the
+// title, the date below, stars at the right.
+function studentLessonBoxHtml(lesson) {
+  const lessonType = lesson.type ? String(lesson.type) : '';
+  const lessonTitle = lesson.surah ? String(lesson.surah) : 'Lesson';
+  const dateLabel = lesson.date ? formatPortalDateShort(lesson.date) : '';
+  const starsHtml = lesson.rating ? renderStars(lesson.rating) : '';
+  return `
+    <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          ${lessonType ? `<p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">${lessonType}</p>` : ''}
+          <p class="text-[15px] font-bold text-[#141F1E] ${lessonType ? 'mt-1' : ''}">${lessonTitle}</p>
+          ${dateLabel ? `<p class="text-xs text-[#7A8684] mt-1">${dateLabel}</p>` : ''}
+          ${lesson.teacherNote ? `<p class="text-xs text-[#334E4B] mt-1.5">${lesson.teacherNote}</p>` : ''}
+        </div>
+        <span class="shrink-0">${starsHtml}</span>
+      </div>
+    </div>`;
+}
+
+// The fee this student pays each month. A Package child pays the
+// family package share set by the Package button; other students pay
+// their own monthly fee, or the standard fee when none is set.
+function studentMonthFee(student, monthRow) {
+  if (monthRow && monthRow.packageShare != null && Number(monthRow.packageShare) > 0) return Number(monthRow.packageShare);
+  if (monthRow && monthRow.monthlyFee != null && Number(monthRow.monthlyFee) > 0) return Number(monthRow.monthlyFee);
+  if (student && Number(student.monthlyFee) > 0) return Number(student.monthlyFee);
+  return 50;
+}
+
 function renderStudentParentPortalView() {
   if (!AppState.students || AppState.students.length === 0) {
     return `
@@ -22197,78 +22374,27 @@ function renderStudentParentPortalView() {
       </div>
     `;
   }
-  if (AppState.activeNav === 'library') return renderQuranLibraryView();
   const activeStudent = AppState.students.find(s => s.id === AppState.selectedSiblingId) || AppState.students[0];
   const familyStudents = getFamilySiblings(activeStudent);
   const feeStatus = getStudentFeeStatus(activeStudent);
   const balanceDue = getStudentBalanceDue(activeStudent);
-  const activeNav = AppState.activeNav || 'parent-portal';
+  const portalNavs = ['parent-portal', 'parent-ledger', 'parent-receipts'];
+  const activeNav = portalNavs.includes(AppState.activeNav) ? AppState.activeNav : 'parent-portal';
   const familyTag = activeStudent.familyTag || activeStudent.familyId || '';
 
   const headerBanner = `
-    <!-- Guardian header: real guardian name + family tag, real children -->
-    <div class="p-6 bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-      <div>
-        <span class="text-xs text-[#7A8684] font-semibold">Guardian Portal${familyTag ? ` (${familyTag})` : ''}</span>
-        <h2 class="text-xl font-bold text-[#141F1E] mt-0.5">${activeStudent.guardianName || 'Guardian'}'s Family Dashboard</h2>
+    <div class="flex items-start justify-between gap-3 pb-3 border-b border-[#E8E6DF]">
+      <div class="min-w-0">
+        <h1 class="text-xl font-bold text-[#141F1E] leading-tight">${activeStudent.guardianName || 'Guardian'}</h1>
+        <p class="text-xs text-[#7A8684] mt-1">${familyTag ? 'Family ' + familyTag + ' · ' : ''}${familyStudents.length} ${familyStudents.length === 1 ? 'child' : 'children'}</p>
       </div>
-
-      <!-- Sibling Switcher Dropdown -->
-      <div class="flex items-center gap-3">
-        <span class="text-xs text-[#7A8684] font-medium">Switch Child:</span>
-        <select onchange="switchSiblingChild(this.value)" class="text-xs bg-[#F8F6F1] border border-[#ECEAE4] rounded-full px-4 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer">
-          ${familyStudents.map(sib => `
-            <option value="${sib.id}" ${sib.id === activeStudent.id ? 'selected' : ''}>
-              ${sib.firstName} (${sib.course ? sib.course.split(' ')[0] : 'Quran'})
-            </option>
-          `).join('')}
-        </select>
-      </div>
-    </div>
-  `;
-
+      <button onclick="cycleParentChild()" class="text-[12px] font-semibold text-[#0E4D45] hover:underline cursor-pointer whitespace-nowrap shrink-0 mt-1">Switch child: ${studentFullName(activeStudent)}</button>
+    </div>`;
   let bodyContent = '';
 
   if (activeNav === 'parent-ledger') {
-    bodyContent = `
-      <!-- Transparent Fee Ledger for Parent -->
-      <div class="ts-card p-6">
-        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-[#ECEAE4]">
-          <div>
-            <h3 class="text-base font-bold text-[#141F1E]">Tuition Ledger & 12-Month Matrix (${CURRENT_YEAR})</h3>
-            <p class="text-xs text-[#7A8684]">Transparent breakdown of monthly dues, partial payments, and advance credits</p>
-          </div>
-          <div class="text-right">
-            <span class="text-xs text-[#7A8684]">Current Outstanding Due</span>
-            <p class="text-xl font-bold ${balanceDue > 0 ? 'text-[#991B1B]' : 'text-[#065F46]'}">
-              ${balanceDue > 0 ? `${activeStudent.currency}${balanceDue} Due` : 'Fully Paid'}
-            </p>
-          </div>
-        </div>
-
-        <!-- 12 Month Grid for this student -->
-        <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-12 gap-2 mb-6">
-          ${activeStudent.months.map(m => `
-            <div class="month-cell ${m.status} p-2 text-center">
-              <span class="font-bold">${m.month}</span>
-              <span class="text-[9px] mt-0.5">
-                ${m.status === 'paid' ? 'Paid' : (m.status === 'partial' ? `Partial (${activeStudent.currency}${m.amountPaid})` : (m.status === 'advance' ? 'ADV' : (m.status === 'defaulter' ? 'Due' : '-')))}
-              </span>
-            </div>
-          `).join('')}
-        </div>
-
-        <div class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-[#ECEAE4]">
-          <button onclick="openReceiptModal('TXN-9020')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#FFFFFF] border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#F8F6F1] transition-colors">
-            View Last Official Receipt
-          </button>
-          <button onclick="openReceiveFeeModal('${activeStudent.id}')" class="px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm">
-            Pay Tuition Online
-          </button>
-        </div>
-      </div>
-    `;
-  } else if (activeNav === 'parent-receipts') {
+    bodyContent = renderParentLedgerTab(activeStudent, balanceDue);
+    } else if (activeNav === 'parent-receipts') {
     const familyReceipts = PAYMENT_LEDGER.filter(t => t.studentId === activeStudent.id);
     const displayReceipts = familyReceipts.length > 0 ? familyReceipts : PAYMENT_LEDGER;
 
@@ -22327,23 +22453,172 @@ function renderStudentParentPortalView() {
     bodyContent = renderParentOverviewTab(activeStudent, familyStudents);
   }
 
+  const isPreview = AppState.authRole === 'admin' && AppState.currentRole === 'parent';
+  const stripText = `Previewing the family of <b>${activeStudent.guardianName || 'Guardian'}${familyTag ? ` (${familyTag})` : ''}</b> — this is what the parent sees`;
   return `
-    <div class="space-y-6 mb-8">
+    <div class="max-w-[960px] mx-auto space-y-6 mb-8">
+      ${isPreview ? portalPreviewStripHtml(stripText) : ''}
       ${headerBanner}
+      ${portalTabsHtml([
+        { id: 'parent-portal', label: 'Children', onclick: `setParentNav('parent-portal')` },
+        { id: 'parent-ledger', label: '<span class="hidden sm:inline">Tuition Ledger</span><span class="sm:hidden">Ledger</span>', onclick: `setParentNav('parent-ledger')` },
+        { id: 'parent-receipts', label: 'Receipts', onclick: `setParentNav('parent-receipts')` }
+      ], activeNav)}
       ${bodyContent}
     </div>
   `;
 }
 
-// Parent overview: one summary card per child (today's classes, latest
-// lesson, attendance, balance), the family fee total, and academy
-// notices. No lesson detail here — that is the Student Portal's job.
+
+// The family fee summary: the monthly package (or the children's fees
+// added up), how far the family has paid, and the next payment date.
+// Only real computed values — nothing is invented here.
+function getFamilyFeeSummary(activeStudent, familyStudents) {
+  const currency = familyStudents.length ? (familyStudents[0].currency || '') : '';
+  const monthlyFee = familyStudents.reduce((sum, s) => sum + studentMonthFee(s), 0);
+  const monthlyFeeLabel = familyStudents.length ? currency + monthlyFee : '';
+  const paidThroughLabel = (function() {
+    const allPaid = familyStudents.length > 0 && familyStudents.every(s => {
+      const rows = (s.months || []);
+      const cur = rows.find(m => m && m.month === MONTHS_LIST[CURRENT_MONTH_INDEX]);
+      return cur && cur.status === 'paid';
+    });
+    if (!allPaid) return null;
+    return formatPortalMonthLong(CURRENT_YEAR, CURRENT_MONTH_INDEX);
+  })();
+  const nextDue = (function() {
+    const dueDay = getMonthlyDueDay();
+    const y = CURRENT_MONTH_INDEX === 11 ? CURRENT_YEAR + 1 : CURRENT_YEAR;
+    const m = (CURRENT_MONTH_INDEX + 1) % 12;
+    return dueDay + ' ' + formatPortalMonthLong(y, m);
+  })();
+  return { currency, monthlyFee, monthlyFeeLabel, paidThroughLabel, nextDue };
+}
+
+// The family's fee and payment status for one month (by month name):
+// the fee is the children's monthly fees added up; the status is Paid
+// when every enrolled child is paid, Unpaid when none is, and
+// Partially paid in between. Only real ledger values.
+function getFamilyMonthSummary(familyStudents, monthName) {
+  let fee = 0; let paid = 0; let enrolled = 0;
+  familyStudents.forEach(s => {
+    const row = (s.months || []).find(m => m && m.month === monthName);
+    if (!row || row.status === 'not_enrolled') return;
+    enrolled++;
+    fee += studentMonthFee(s, row);
+    if (row.status === 'paid' || row.status === 'advance') paid++;
+  });
+  const status = enrolled === 0 ? 'Not enrolled' : (paid === enrolled ? 'Paid' : (paid === 0 ? 'Unpaid' : 'Partially paid'));
+  return { fee, status, enrolled };
+}
+
+// "Switch child" in the parent header: move to the next child in the
+// family (wrapping to the first). The rows switch directly; this link
+// is the header shortcut the mockup shows.
+function cycleParentChild() {
+  const current = AppState.students.find(s => s.id === AppState.selectedSiblingId) || AppState.students[0];
+  if (!current) return;
+  const family = getFamilySiblings(current);
+  if (family.length < 2) return;
+  const idx = family.findIndex(s => s.id === current.id);
+  const next = family[(idx + 1) % family.length];
+  switchSiblingChild(next.id);
+}
+
+// "Fees at a glance": the mockup's block — the balance state big, one
+// honest sentence, the current and previous months with the family fee
+// and status, the next payment, and a "View tuition ledger" button.
+// The mini month rows show on desktop only; on a phone the sentence
+// carries the next payment date instead.
+function renderFamilyFeesHtml(activeStudent, familyStudents) {
+  const s = getFamilyFeeSummary(activeStudent, familyStudents);
+  const balance = familyStudents.reduce((sum, st) => sum + getStudentBalanceDue(st), 0);
+  const count = familyStudents.length;
+  const childWord = count === 1 ? 'child' : 'children';
+  const big = balance > 0 ? `${s.currency}${balance} due` : 'Nothing due';
+  const fees = familyStudents.map(st => studentMonthFee(st));
+  const uniform = fees.length > 0 && fees.every(f => f === fees[0]);
+  const perChild = uniform ? fees[0] : null;
+  const feePhraseDesktop = `The family fee is ${s.monthlyFeeLabel} a month${perChild !== null ? ` — ${s.currency}${perChild} per child for ${count} ${childWord}` : ` for ${count} ${childWord}`}.`;
+  const feePhraseMobile = `${s.monthlyFeeLabel} a month for ${count} ${childWord}.`;
+  const paidLine = s.paidThroughLabel ? `Paid up to ${s.paidThroughLabel}. ` : (balance > 0 ? `${s.currency}${balance} outstanding. ` : '');
+  const curIdx = CURRENT_MONTH_INDEX;
+  const prevIdx = (CURRENT_MONTH_INDEX + 11) % 12;
+  const cur = getFamilyMonthSummary(familyStudents, MONTHS_LIST[curIdx]);
+  const prev = getFamilyMonthSummary(familyStudents, MONTHS_LIST[prevIdx]);
+  const miniRows = `
+    <div class="flex justify-between gap-3 py-[7px] border-b border-[#ECEAE4] text-xs"><span class="text-[#334E4B]">${formatPortalMonthLong(CURRENT_YEAR, curIdx)}</span><b class="font-semibold text-[#141F1E]">${s.currency}${cur.fee} · ${cur.status}</b></div>
+    <div class="flex justify-between gap-3 py-[7px] border-b border-[#ECEAE4] text-xs"><span class="text-[#334E4B]">${formatPortalMonthLong(CURRENT_YEAR, prevIdx)}</span><b class="font-semibold text-[#141F1E]">${s.currency}${prev.fee} · ${prev.status}</b></div>
+    <div class="flex justify-between gap-3 py-[7px] text-xs"><span class="text-[#334E4B]">Next payment</span><b class="font-semibold text-[#141F1E]">${s.nextDue} · ${s.monthlyFeeLabel}</b></div>`;
+  return `
+    <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4 sm:p-5">
+      <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Fees at a glance</p>
+      <p class="text-xl font-bold text-[#141F1E] mt-2">${big}</p>
+      <p class="text-xs text-[#334E4B] mt-1 leading-relaxed">${paidLine}<span class="hidden sm:inline">${feePhraseDesktop}</span><span class="sm:hidden">${feePhraseMobile}</span><span class="sm:hidden"> Next payment ${s.nextDue}.</span></p>
+      <div class="hidden sm:block mt-3">${miniRows}</div>
+      <div class="mt-4"><button onclick="setParentNav('parent-ledger')" class="h-10 px-[18px] rounded-lg bg-[#0E4D45] text-white text-[13px] font-semibold hover:bg-[#0A3D36] cursor-pointer">View tuition ledger</button></div>
+    </div>`;
+}
+
+// Tuition Ledger for one family: month / fee / due date / status rows,
+// newest month first. Months before enrolment say "Not enrolled" in
+// the due column and carry a bare dash for the status, as the mockup
+// shows. The rows are plain — Pay and Receipt live in the footer:
+// "Pay tuition" records a payment for this child, "View last receipt"
+// opens their most recent receipt.
+function renderParentLedgerTab(activeStudent, balanceDue) {
+  const currency = activeStudent.currency || '';
+  const months = (activeStudent.months || []).slice().reverse();
+  const monthlyFee = studentMonthFee(activeStudent);
+  const dueDay = getMonthlyDueDay();
+  const rows = months.map((m, revIdx) => {
+    const pos = (activeStudent.months || []).length - 1 - revIdx;
+    const found = MONTHS_LIST.indexOf(m.month);
+    const monthIdx = found >= 0 ? found : pos;
+    const enrolled = m.status !== 'not_enrolled';
+    const fee = enrolled ? studentMonthFee(activeStudent, m) : null;
+    const dueLabel = enrolled ? 'Due ' + portalDueDateLabel(monthIdx, CURRENT_YEAR) : 'Not enrolled';
+    const statusHtml = enrolled
+      ? `<span class="text-[13px] font-bold ${m.status === 'paid' ? 'text-[#0E4D45]' : m.status === 'partial' ? 'text-[#B45309]' : m.status === 'advance' ? 'text-[#334E4B]' : 'text-[#991B1B]'} whitespace-nowrap">${m.status === 'paid' ? 'Paid' : m.status === 'partial' ? 'Partially paid' : m.status === 'advance' ? 'Paid in advance' : 'Unpaid'}</span>`
+      : `<span class="text-[13px] font-bold text-[#7A8684]">—</span>`;
+    return `
+      <div class="flex items-center gap-3 py-[11px] border-b border-[#ECEAE4]">
+        <p class="w-[110px] shrink-0 text-[13px] font-bold ${enrolled ? 'text-[#141F1E]' : 'text-[#7A8684]'}">${formatPortalMonthLong(CURRENT_YEAR, monthIdx)}</p>
+        <p class="w-[64px] shrink-0 text-right text-[13px] font-bold ${enrolled ? 'text-[#141F1E]' : 'text-[#7A8684]'}">${enrolled ? currency + fee : '—'}</p>
+        <p class="flex-1 min-w-0 text-xs text-[#7A8684]">${dueLabel}</p>
+        ${statusHtml}
+      </div>`;
+  }).join('');
+  const receipts = (typeof PAYMENT_LEDGER !== 'undefined' && Array.isArray(PAYMENT_LEDGER) ? PAYMENT_LEDGER : [])
+    .filter(t => t.studentId === activeStudent.id)
+    .slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const lastReceipt = receipts[0] || null;
+  return `
+    <div>
+      <div class="pb-3 border-b border-[#E8E6DF]">
+        <h1 class="text-xl font-bold text-[#141F1E] leading-tight">Tuition Ledger — ${studentFullName(activeStudent)}</h1>
+        <p class="text-xs text-[#7A8684] mt-1">${currency}${monthlyFee} a month · Due on the ${portalOrdinal(dueDay)} of each month · ${CURRENT_YEAR}</p>
+      </div>
+      <div class="mt-1">${rows}</div>
+      <div class="flex flex-wrap items-center justify-end gap-2.5 mt-4">
+        ${lastReceipt ? `<button onclick="openReceiptModal('${lastReceipt.id}')" class="h-10 px-3.5 rounded-lg bg-white border border-[#E8E6DF] text-[13px] font-semibold text-[#141F1E] hover:bg-[#F8F6F1] cursor-pointer">View last receipt</button>` : ''}
+        <button onclick="openReceiveFeeModal('${activeStudent.id}')" class="h-10 px-[18px] rounded-lg bg-[#0E4D45] text-white text-[13px] font-semibold hover:bg-[#0A3D36] cursor-pointer">Pay tuition</button>
+      </div>
+    </div>
+  `;
+}
+
+// Parent overview (Majid 2026-12-09, portal redesign): children as
+// compact rows, not cards — one line per child with the latest lesson
+// and the balance at the right. Attendance lives in the child detail,
+// not on the row. Fees show the real family total and the next payment
+// date. Tapping a child switches to them; their ledger and receipts
+// follow. Lesson detail lives in the Student Portal; the parent sees
+// a summary per child only.
 function renderParentOverviewTab(activeStudent, familyStudents) {
   const todayIso = getPktTodayIso();
-  const familyBalance = familyStudents.reduce((sum, s) => sum + getStudentBalanceDue(s), 0);
-  const familyCurrency = activeStudent.currency || '$';
   const notices = (typeof ACADEMY_NOTICES !== 'undefined' && Array.isArray(ACADEMY_NOTICES) ? ACADEMY_NOTICES : []).slice(0, 5);
-  const childCards = familyStudents.map(child => {
+  const childRows = familyStudents.map(child => {
     const prog = getStudentProgress(child);
     const todayClasses = getStudentTodayClasses(child, todayIso);
     const balance = getStudentBalanceDue(child);
@@ -22351,28 +22626,24 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
     const avatarHtml = (photo && !isGeneratedAvatar(photo))
       ? `<img src="${photo}" alt="${studentFullName(child)}" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(studentFullName(child))}';">`
       : `<div class="w-10 h-10 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-sm shrink-0">${firstLetterOfName(studentFullName(child))}</div>`;
-    const classTimes = todayClasses.length
-      ? todayClasses.map(c => formatMinutesTo12h(parsePktTimeToMinutes(c.slot.pktTime))).join(', ')
-      : 'No class today';
+    const firstTime = todayClasses.length ? (todayClasses[0].slot.time || formatMinutesTo12h(parsePktTimeToMinutes(todayClasses[0].slot.pktTime))) : null;
+    const latest = prog.lastSabaq;
+    const latestText = latest ? `${latest.surah} (${formatPortalDateShort(latest.date)})` : 'No lesson logged yet';
+    const starsHtml = latest ? renderStars(latest.rating) : '';
+    const monthlyFee = Number(child.monthlyFee) || 50;
     return `
-      <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
-        <div class="flex items-center gap-3">
-          ${avatarHtml}
-          <div class="flex-1 min-w-0">
-            <button onclick="switchSiblingChild('${child.id}')" class="text-sm font-bold text-[#141F1E] hover:text-[#0E4D45] cursor-pointer">${studentFullName(child)}</button>
-            <p class="text-[11px] text-[#7A8684] mt-0.5">${child.course || 'Quran Class'}</p>
-          </div>
-          <span class="text-[11px] font-bold ${balance > 0 ? 'text-[#991B1B]' : 'text-[#065F46]'}">${balance > 0 ? `${child.currency || ''}${balance} due` : 'Paid'}</span>
+      <div class="flex items-center gap-3 py-[13px] border-b border-[#ECEAE4]">
+        ${avatarHtml}
+        <div class="flex-1 min-w-0">
+          <button onclick="switchSiblingChild('${child.id}')" class="text-sm font-bold text-[#141F1E] hover:text-[#0E4D45] cursor-pointer">${studentFullName(child)}</button>
+          <p class="hidden sm:block text-xs text-[#7A8684] mt-0.5 whitespace-nowrap overflow-hidden text-ellipsis">${child.course || 'Quran Class'} · ${firstTime ? 'Today ' + firstTime : 'No class today'} · Latest lesson: ${latestText}</p>
+          <p class="sm:hidden text-xs text-[#7A8684] mt-0.5">${child.course || 'Quran Class'} · ${firstTime ? 'Today ' + firstTime : 'No class today'}</p>
+          <p class="sm:hidden text-xs text-[#7A8684] mt-0.5">Latest: ${latestText}${starsHtml ? ` <span class="inline-flex align-middle">${starsHtml}</span>` : ''}</p>
         </div>
-        <div class="mt-3 space-y-1.5 text-xs text-[#334E4B]">
-          <p><span class="font-bold text-[#141F1E]">Today:</span> ${classTimes}</p>
-          <p><span class="font-bold text-[#141F1E]">Latest lesson:</span> ${child.lastSabaq ? `${child.lastSabaq.surah} (${child.lastSabaq.date})` : 'No lesson logged yet'}</p>
-          <p class="flex items-center gap-2"><span class="font-bold text-[#141F1E]">Rating:</span> ${renderStars(child.lastSabaq ? child.lastSabaq.rating : 5)}</p>
-          <p><span class="font-bold text-[#141F1E]">Attendance this month:</span> ${prog.attendancePct === null ? '—' : prog.attendancePct + '%'} (${prog.attendedThisMonth} of ${prog.scheduledDays === null ? '—' : prog.scheduledDays} days)</p>
-        </div>
-        <div class="mt-3 pt-3 border-t border-[#ECEAE4] flex flex-wrap gap-2">
-          <button onclick="openTimeChangeModalForParent('${child.id}')" class="px-3 py-1.5 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#F8F6F1] transition-colors cursor-pointer">Request time change</button>
-          <button onclick="switchSiblingChild('${child.id}'); setNavTab('parent-ledger');" class="px-3 py-1.5 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#F8F6F1] transition-colors cursor-pointer">View ledger</button>
+        <span class="hidden sm:block shrink-0">${starsHtml}</span>
+        <div class="shrink-0 text-right">
+          <p class="text-[13px] font-bold ${balance > 0 ? 'text-[#991B1B]' : 'text-[#0E4D45]'}">${balance > 0 ? `${child.currency || ''}${balance} due` : 'Paid'}</p>
+          <p class="text-[11px] font-semibold text-[#7A8684] mt-0.5">${child.currency || ''}${monthlyFee} / <span class="hidden sm:inline">month</span><span class="sm:hidden">mo</span></p>
         </div>
       </div>`;
   }).join('');
@@ -22383,24 +22654,18 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
       ${n.date ? `<p class="text-[11px] text-[#7A8684] mt-1">${n.date}</p>` : ''}
     </div>`).join('');
   return `
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <div class="space-y-4">
-        <div class="flex items-center justify-between">
-          <h3 class="text-base font-bold text-[#141F1E]">My Children</h3>
-          <span class="text-[11px] font-semibold text-[#7A8684]">${familyStudents.length} ${familyStudents.length === 1 ? 'child' : 'children'}</span>
-        </div>
-        ${childCards}
+    <div class="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-6">
+      <div>
+        <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">My Children</p>
+        <div class="mt-1">${childRows}</div>
+        <p class="text-xs text-[#7A8684] leading-relaxed mt-3">Tap a child for attendance, lesson detail, time-change and leave requests.</p>
+        <p class="text-xs mt-2"><button onclick="openTimeChangeModalForParent('${activeStudent.id}')" class="font-bold text-[#0E4D45] hover:underline cursor-pointer">Request time change for ${studentFullName(activeStudent)}</button></p>
       </div>
-      <div class="space-y-4">
-        <div class="ts-card p-6">
-          <h3 class="text-base font-bold text-[#141F1E]">Fees at a glance</h3>
-          <p class="text-xs text-[#7A8684] mt-1">Total outstanding across the family</p>
-          <p class="text-xl font-bold ${familyBalance > 0 ? 'text-[#991B1B]' : 'text-[#065F46]'} mt-2">${familyBalance > 0 ? `${familyCurrency}${familyBalance} due` : 'Fully paid'}</p>
-          <button onclick="setNavTab('parent-ledger')" class="mt-3 px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">View tuition ledger</button>
-        </div>
+      <div class="space-y-6">
+        ${renderFamilyFeesHtml(activeStudent, familyStudents)}
         <div>
-          <h3 class="text-base font-bold text-[#141F1E] mb-3">Academy Notices</h3>
-          <div class="space-y-3">${noticesHtml}</div>
+          <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Academy Notices</p>
+          <div class="space-y-3 mt-3">${noticesHtml}</div>
         </div>
       </div>
     </div>
@@ -22415,9 +22680,9 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
 // contact details, no other students.
 // ==========================================
 function renderStudentPortalView() {
-  if (AppState.activeNav === 'library') return renderQuranLibraryView();
   const student = getCurrentStudent();
-  const activeNav = AppState.activeNav || 'student-portal';
+  const studentNavs = ['student-portal', 'student-lessons', 'student-progress', 'student-timetable'];
+  const activeNav = studentNavs.includes(AppState.activeNav) ? AppState.activeNav : 'student-portal';
   if (!student) {
     return `
       <div class="max-w-2xl mx-auto py-16 px-6 text-center mb-8">
@@ -22432,32 +22697,14 @@ function renderStudentPortalView() {
   const todayIso = getPktTodayIso();
   const teacher = getStudentTeacher(student);
   const teacherName = teacher ? teacher.name : (student.teacherName || 'Unassigned');
-  const photo = String(student.avatar || '').trim();
-  const avatarHtml = (photo && !isGeneratedAvatar(photo))
-    ? `<img src="${photo}" alt="${studentFullName(student)}" class="w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" onerror="this.onerror=null; this.src='${getAvatarUrl(studentFullName(student))}';">`
-    : `<div class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-lg shrink-0">${firstLetterOfName(studentFullName(student))}</div>`;
   const headerBanner = `
-    <div class="p-4 sm:p-5 bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] shadow-sm flex flex-col sm:flex-row items-start sm:items-center gap-4">
-      ${avatarHtml}
-      <div class="flex-1 min-w-0">
-        <div class="flex items-center gap-2 flex-wrap">
-          <h2 class="text-lg font-bold text-[#141F1E]">${studentFullName(student)}</h2>
-          <span class="ts-badge ts-badge-paid">Student Portal</span>
-        </div>
-        <p class="text-xs text-[#7A8684] mt-0.5">My Teacher: ${teacherName} • ${student.course || 'Quran Class'}</p>
+    <div class="flex items-start justify-between gap-3 pb-3 border-b border-[#E8E6DF]">
+      <div class="min-w-0">
+        <h1 class="text-xl font-bold text-[#141F1E] leading-tight">${studentFullName(student)}</h1>
+        <p class="text-xs text-[#7A8684] mt-1">${student.course || 'Quran Class'} · ${teacherName}</p>
       </div>
-      <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
-        ${AppState.authRole === 'admin' ? `
-        <label class="flex items-center gap-2 text-[11px] font-bold text-[#7A8684]">
-          Preview as
-          <select onchange="setPreviewStudent(this.value)" class="text-xs bg-[#F8F6F1] border border-[#ECEAE4] rounded-full px-3 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer">
-            ${(AppState.students || []).map(s => `<option value="${s.id}" ${s.id === student.id ? 'selected' : ''}>${studentFullName(s)}</option>`).join('')}
-          </select>
-        </label>` : ''}
-        ${AppState.authRole === 'student' ? `<button onclick="openStudentSwitchChooser()" class="px-5 py-2.5 text-xs font-bold rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#F8F6F1] transition-colors shadow-sm cursor-pointer">Switch student</button>` : ''}
-      </div>
-    </div>
-  `;
+      <button onclick="openStudentSwitchChooser()" class="text-[12px] font-semibold text-[#0E4D45] hover:underline cursor-pointer whitespace-nowrap shrink-0 mt-1">Switch student</button>
+    </div>`;
   let bodyContent = '';
   if (activeNav === 'student-lessons') {
     bodyContent = renderStudentLessonsTab(student);
@@ -22468,9 +22715,19 @@ function renderStudentPortalView() {
   } else {
     bodyContent = renderStudentTodayTab(student, todayIso);
   }
+
+  const isPreview = AppState.authRole === 'admin' && AppState.currentRole === 'student';
+  const stripText = `Previewing as <b>${studentFullName(student)}</b> — this is what the student sees`;
   return `
-    <div class="space-y-6 mb-8">
+    <div class="max-w-[760px] mx-auto space-y-6 mb-8">
+      ${isPreview ? portalPreviewStripHtml(stripText) : ''}
       ${headerBanner}
+      ${portalTabsHtml([
+        { id: 'student-portal', label: 'Classes', onclick: `setStudentNav('student-portal')` },
+        { id: 'student-lessons', label: 'Lessons', onclick: `setStudentNav('student-lessons')` },
+        { id: 'student-progress', label: 'Progress', onclick: `setStudentNav('student-progress')` },
+        { id: 'student-timetable', label: 'Timetable', onclick: `setStudentNav('student-timetable')` }
+      ], activeNav)}
       ${bodyContent}
     </div>
   `;
@@ -22485,20 +22742,18 @@ function renderStudentTodayTab(student, todayIso) {
   const teacher = getStudentTeacher(student);
   const teacherName = teacher ? teacher.name : (student.teacherName || 'Unassigned');
   const teacherPhoto = teacher && teacher.avatar ? String(teacher.avatar) : '';
-  const teacherCard = `
-    <div class="ts-card p-6">
-      <h3 class="text-base font-bold text-[#141F1E] mb-3">My Teacher</h3>
-      <div class="flex items-center gap-3">
-        ${(teacherPhoto && !isGeneratedAvatar(teacherPhoto))
-          ? `<img src="${teacherPhoto}" alt="${teacherName}" class="w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(teacherName)}';">`
-          : `<div class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-lg shrink-0">${firstLetterOfName(teacherName)}</div>`}
-        <div>
-          <p class="text-sm font-bold text-[#141F1E]">${teacherName}</p>
-          <p class="text-[11px] text-[#7A8684] mt-0.5">${student.course || 'Quran Class'}</p>
-        </div>
+  const firstTime = classes.length ? (classes[0].slot.time || formatMinutesTo12h(parsePktTimeToMinutes(classes[0].slot.pktTime))) : null;
+  const teacherRow = `
+    <div class="flex items-center gap-3 py-3.5">
+      ${(teacherPhoto && !isGeneratedAvatar(teacherPhoto))
+        ? `<img src="${teacherPhoto}" alt="${teacherName}" class="w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(teacherName)}';">`
+        : `<div class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-lg shrink-0">${firstLetterOfName(teacherName)}</div>`}
+      <div class="min-w-0">
+        <p class="text-sm font-bold text-[#141F1E]">${teacherName}</p>
+        <p class="text-xs text-[#7A8684] mt-0.5">${student.course || 'Quran Class'} · ${firstTime ? 'Today ' + firstTime : 'No class today'}</p>
       </div>
     </div>`;
-  const classCards = classes.length === 0 ? `
+  const classRows = classes.length === 0 ? `
     <div class="p-6 rounded-2xl border border-dashed border-[#ECEAE4] bg-[#F8F6F1]/50 text-center">
       <p class="text-xs font-bold text-[#141F1E]">No classes today.</p>
       <p class="text-[11px] text-[#7A8684] mt-1">Your next class will appear here on its day.</p>
@@ -22510,26 +22765,20 @@ function renderStudentTodayTab(student, todayIso) {
     const isLive = session && session.status === 'live';
     const isDone = session && session.status === 'completed';
     const statusLabel = isLive ? 'Live now' : isDone ? 'Completed' : (start + dur <= nowMinutes ? 'Time passed' : 'Upcoming');
-    const statusPill = isLive
-      ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0E4D45] text-white text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Live now</span>`
-      : isDone
-      ? `<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-[#0E4D45] text-white text-[10px] font-bold">Completed</span>`
-      : `<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-[#EFEDE6] text-[#141F1E] text-[10px] font-bold">${statusLabel}</span>`;
+    const statusClass = isLive ? 'text-[#0E4D45] font-bold' : 'text-[#7A8684] font-semibold';
+    const localTime = slot.time || formatMinutesTo12h(start);
+    const pktTime = String(slot.pktTime || '').replace(/\s*PKT\s*$/i, '');
     return `
-      <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4 sm:p-5">
-        <div class="flex items-start gap-3">
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-2 flex-wrap">
-              <h4 class="text-sm font-bold text-[#141F1E]">${student.course || 'Quran Class'}</h4>
-              ${statusPill}
-            </div>
-            <p class="text-xs text-[#7A8684] mt-1">${slot.day ? slot.day + ' ' : ''}${slot.time || ''} your time • ${String(slot.pktTime || '').replace(/\s*PKT\s*$/i, '')} PKT • ${slot.duration || '45m'}</p>
-            <p class="text-xs text-[#7A8684]">Teacher: ${teacherName}</p>
-            ${slot.movedFromLabel ? `<p class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Moved from ${slot.movedFromLabel}</p>` : ''}
-            ${session ? `<p class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${classSessionLine(session)}</p>` : ''}
-          </div>
-          ${isDone ? '' : `<button onclick="joinStudentClass('${student.id}', '${slot.pktTime}')" class="shrink-0 px-5 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm cursor-pointer">Join Class</button>`}
+      <div class="flex flex-wrap items-center gap-x-3.5 gap-y-2.5 py-4 border-b border-[#ECEAE4]">
+        <div class="text-[15px] font-bold whitespace-nowrap">${localTime}<span class="block text-[11px] font-semibold text-[#7A8684] mt-0.5">${dur} minutes</span></div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-bold text-[#141F1E]">${student.course || 'Quran Class'}</p>
+          <p class="text-xs text-[#7A8684] mt-0.5">${teacherName} · ${pktTime} PKT</p>
+          ${slot.movedFromLabel ? `<p class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Moved from ${slot.movedFromLabel}</p>` : ''}
+          ${session ? `<p class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${classSessionLine(session)}</p>` : ''}
         </div>
+        <span class="hidden sm:block text-xs ${statusClass} whitespace-nowrap">${statusLabel}</span>
+        ${isDone ? '' : `<button onclick="joinStudentClass('${student.id}', '${slot.pktTime}')" class="w-full sm:w-auto h-10 px-[18px] rounded-lg bg-[#0E4D45] text-white text-[13px] font-semibold hover:bg-[#0A3D36] whitespace-nowrap cursor-pointer">Join Class</button>`}
       </div>`;
   }).join('');
   // "Next student?" — after this student joins a class, the next child
@@ -22552,14 +22801,12 @@ function renderStudentTodayTab(student, todayIso) {
     } catch (e) {}
   }
   return `
-    <div class="space-y-4">
-      <div>
-        <h3 class="text-base font-bold text-[#141F1E]">Today's Classes</h3>
-        <p class="text-xs text-[#7A8684]">Join your class when it is time — your teacher marks attendance.</p>
-      </div>
-      ${classCards}
+    <div>
+      <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Today · ${portalWeekdayName(todayIso)} ${formatPortalDateLong(todayIso)}</p>
+      <div class="mt-1">${classRows}</div>
       ${nextStudentHtml}
-      ${teacherCard}
+      <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684] mt-5">My Teacher</p>
+      ${teacherRow}
     </div>
   `;
 }
@@ -22569,34 +22816,12 @@ function renderStudentTodayTab(student, todayIso) {
 // Sabqi / Manzil categories are invented when the log does not use them.
 function renderStudentLessonsTab(student) {
   const prog = getStudentProgress(student);
-  const todayIso = getPktTodayIso();
   const history = prog.recentHistory || [];
-  const todayLesson = history.find(h => String(h.date || '') === todayIso) || (student.lastSabaq && String(student.lastSabaq.date || '') === todayIso ? student.lastSabaq : null);
-  const lessonCard = (lesson) => `
-    <div class="p-4 rounded-2xl bg-[#F8F6F1] border border-[#ECEAE4]">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <span class="text-xs text-[#7A8684] uppercase font-bold tracking-wider">${lesson.type || 'Lesson'}</span>
-          <h4 class="text-base font-bold text-[#141F1E] mt-0.5">${lesson.surah || 'Surah Al-Fatiha'}</h4>
-          ${lesson.teacherNote ? `<p class="text-xs text-[#334E4B] mt-2 italic">"${lesson.teacherNote}"</p>` : ''}
-          <p class="text-[11px] text-[#7A8684] mt-2">${lesson.date || ''}${lesson.status ? ` • ${lesson.status}` : ''}</p>
-        </div>
-        <div class="text-right shrink-0">
-          <div class="text-base text-amber-500 font-bold">${renderStars(lesson.rating)}</div>
-        </div>
-      </div>
-    </div>`;
   return `
-    <div class="space-y-6">
-      <div class="ts-card p-6">
-        <h3 class="text-base font-bold text-[#141F1E] mb-1">Today's Lesson</h3>
-        <p class="text-xs text-[#7A8684] mb-4">Logged by your teacher — read-only.</p>
-        ${todayLesson ? lessonCard(todayLesson) : `<p class="text-xs text-[#7A8684]">No lesson logged today yet.</p>`}
-      </div>
-      <div class="ts-card p-6">
-        <h3 class="text-base font-bold text-[#141F1E] mb-4">Recent Lessons</h3>
-        ${history.length === 0 ? `<p class="text-xs text-[#7A8684]">No lessons logged yet.</p>` : `<div class="space-y-3">${history.map(lessonCard).join('')}</div>`}
-      </div>
+    <div>
+      <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">My Lessons · Recent</p>
+      ${history.length === 0 ? `<p class="text-xs text-[#7A8684] mt-3">No lessons logged yet.</p>` : `<div class="space-y-2.5 mt-3">${history.map(lesson => studentLessonBoxHtml(lesson)).join('')}</div>`}
+      ${history.length === 1 ? `<p class="text-xs text-[#7A8684] mt-3">No other lessons logged yet.</p>` : ''}
     </div>
   `;
 }
@@ -22607,39 +22832,10 @@ function renderStudentProgressTab(student) {
   const prog = getStudentProgress(student);
   const surahs = prog.distinctSurahs || [];
   return `
-    <div class="space-y-6">
-      <div class="ts-card p-6">
-        <h3 class="text-base font-bold text-[#141F1E] mb-4">My Progress</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
-            <p class="text-[11px] font-bold text-[#7A8684] uppercase tracking-wider">Lessons logged</p>
-            <p class="text-2xl font-bold text-[#141F1E] mt-1">${prog.totalLessons}</p>
-          </div>
-          <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
-            <p class="text-[11px] font-bold text-[#7A8684] uppercase tracking-wider">Attendance this month</p>
-            <p class="text-2xl font-bold text-[#141F1E] mt-1">${prog.attendancePct === null ? '—' : prog.attendancePct + '%'}</p>
-            <p class="text-[11px] text-[#7A8684] mt-0.5">${prog.attendedThisMonth} of ${prog.scheduledDays === null ? '—' : prog.scheduledDays} days</p>
-          </div>
-          <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
-            <p class="text-[11px] font-bold text-[#7A8684] uppercase tracking-wider">Surahs covered</p>
-            <p class="text-2xl font-bold text-[#141F1E] mt-1">${surahs.length}</p>
-          </div>
-        </div>
-        ${surahs.length ? `<p class="text-xs text-[#334E4B] mt-4">${surahs.join(', ')}</p>` : ''}
-      </div>
-      <div class="ts-card p-6">
-        <h3 class="text-base font-bold text-[#141F1E] mb-4">Latest Lesson</h3>
-        ${prog.lastSabaq ? `
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <span class="text-xs text-[#7A8684] uppercase font-bold tracking-wider">${prog.lastSabaq.type || 'Lesson'}</span>
-            <h4 class="text-base font-bold text-[#141F1E] mt-0.5">${prog.lastSabaq.surah || ''}</h4>
-            ${prog.lastSabaq.teacherNote ? `<p class="text-xs text-[#334E4B] mt-2 italic">"${prog.lastSabaq.teacherNote}"</p>` : ''}
-            <p class="text-[11px] text-[#7A8684] mt-2">${prog.lastSabaq.date || ''}</p>
-          </div>
-          <div class="text-right shrink-0"><div class="text-base text-amber-500 font-bold">${renderStars(prog.lastSabaq.rating)}</div></div>
-        </div>` : `<p class="text-xs text-[#7A8684]">No lessons logged yet.</p>`}
-      </div>
+    <div>
+      <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">My Progress · Latest lesson</p>
+      ${prog.lastSabaq ? `<div class="mt-3">${studentLessonBoxHtml(prog.lastSabaq)}</div>` : `<p class="text-xs text-[#7A8684] mt-3">No lessons logged yet.</p>`}
+      <p class="text-xs text-[#7A8684] mt-3">Lessons logged: ${prog.totalLessons} · Surahs covered: ${surahs.length}</p>
     </div>
   `;
 }
@@ -22649,30 +22845,58 @@ function renderStudentProgressTab(student) {
 function renderStudentTimetableTab(student) {
   const { days, week } = getStudentWeekClasses(student);
   const todayIso = getPktTodayIso();
+  const todayIdx = days.findIndex(d => d.iso === todayIso);
+  const weekLabel = days.length ? formatPortalDateLong(days[0].iso) : '';
+  const columns = days.map((day, idx) => {
+    const isToday = idx === todayIdx;
+    const classes = week[day.label] || [];
+    const cellRows = classes.length === 0 ? `
+      <p class="text-[11px] text-[#7A8684]">No class</p>` : classes.map(c => {
+      const slot = c.slot;
+      const localTime = slot.time || formatMinutesTo12h(parsePktTimeToMinutes(slot.pktTime));
+      const pktTime = String(slot.pktTime || '').replace(/\s*PKT\s*$/i, '');
+      const dur = railMinutesForDuration(slot.duration);
+      return `
+        <div>
+          <p class="text-xs font-bold text-[#0E4D45]">${localTime}</p>
+          <p class="text-[11px] text-[#7A8684] mt-0.5">${pktTime} PKT · ${dur}m</p>
+        </div>`;
+    }).join('');
+    return `
+      <div class="rounded-2xl border ${isToday ? 'border-[#0E4D45] bg-[#F8F6F1]' : 'border-[#E8E6DF] bg-white'} p-3">
+        <p class="text-xs font-bold ${isToday ? 'text-[#0E4D45]' : 'text-[#141F1E]'}">${day.label}</p>
+        <p class="text-[11px] text-[#7A8684] mt-0.5 mb-2">${day.dateNum} ${day.monthShort}${isToday ? ' · Today' : ''}</p>
+        <div class="space-y-2">${cellRows}</div>
+      </div>`;
+  }).join('');
+  const listRows = days.map((day, idx) => {
+    const isToday = idx === todayIdx;
+    const classes = week[day.label] || [];
+    if (classes.length === 0) {
+      return `
+      <div class="flex items-baseline gap-3 py-2.5 border-b border-[#ECEAE4]">
+        <p class="w-[52px] shrink-0 text-[13px] font-bold ${isToday ? 'text-[#0E4D45]' : 'text-[#141F1E]'}">${day.label}</p>
+        <p class="text-xs text-[#7A8684]">${day.dateNum} ${day.monthShort} · No class</p>
+      </div>`;
+    }
+    const summary = classes.map(c => {
+      const slot = c.slot;
+      const localTime = slot.time || formatMinutesTo12h(parsePktTimeToMinutes(slot.pktTime));
+      const pktTime = String(slot.pktTime || '').replace(/\s*PKT\s*$/i, '');
+      return `${localTime} · ${pktTime} PKT`;
+    }).join(' · ');
+    return `
+      <div class="flex items-baseline gap-3 py-2.5 border-b border-[#ECEAE4]">
+        <p class="w-[52px] shrink-0 text-[13px] font-bold ${isToday ? 'text-[#0E4D45]' : 'text-[#141F1E]'}">${day.label}</p>
+        <p class="text-xs text-[#7A8684]">${day.dateNum} ${day.monthShort}${isToday ? ' · Today' : ''}</p>
+        <p class="ml-auto text-xs font-bold text-[#0E4D45] whitespace-nowrap">${summary}</p>
+      </div>`;
+  }).join('');
   return `
-    <div class="ts-card p-6">
-      <h3 class="text-base font-bold text-[#141F1E]">My Weekly Timetable</h3>
-      <p class="text-xs text-[#7A8684] mt-1 mb-5">Your classes in your local time, with the Pakistan time beside them.</p>
-      <div class="space-y-4">
-        ${days.map(d => {
-          const classes = week[d.label] || [];
-          return `
-          <div>
-            <div class="flex items-baseline gap-2">
-              <h4 class="text-sm font-bold text-[#141F1E]">${d.label}</h4>
-              <span class="text-[11px] text-[#7A8684]">${d.dateNum} ${d.monthShort}${d.iso === todayIso ? ' • Today' : ''}</span>
-            </div>
-            ${classes.length === 0 ? `<p class="text-xs text-[#7A8684] mt-1">No class.</p>` : `<div class="mt-2 space-y-2">${classes.map(c => `
-              <div class="rounded-xl border border-[#E8E6DF] bg-white px-3.5 py-2.5 flex items-center justify-between gap-3">
-                <div class="min-w-0">
-                  <p class="text-xs font-bold text-[#141F1E]">${c.slot.time || ''} your time</p>
-                  <p class="text-[11px] text-[#7A8684] mt-0.5">${c.student.course || 'Quran Class'} • ${String(c.slot.pktTime || '').replace(/\s*PKT\s*$/i, '')} PKT • ${c.slot.duration || '45m'}</p>
-                  ${c.slot.movedFromLabel ? `<p class="text-[11px] font-semibold text-[#0E4D45]">Moved from ${c.slot.movedFromLabel}</p>` : ''}
-                </div>
-              </div>`).join('')}</div>`}
-          </div>`;
-        }).join('')}
-      </div>
+    <div>
+      <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Week of ${weekLabel} · Your time, Pakistan time beside it</p>
+      <div class="hidden lg:grid grid-cols-7 gap-2 mt-4">${columns}</div>
+      <div class="lg:hidden mt-1">${listRows}</div>
     </div>
   `;
 }

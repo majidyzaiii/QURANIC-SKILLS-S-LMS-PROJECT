@@ -566,10 +566,13 @@ html, body {
     display: none !important;
   }
 
-    /* Student Directory mobile list (Majid 2026-12-08): photo + name on
-     line 1, student ID + FAM ID pills on line 2 — one compact row per
-     student; tap the row to open the student detail. The teacher lives
-     inside Student Detail, not on the row. Desktop table untouched;
+    /* Student Directory mobile list (Majid 2026-12-08): photo + name +
+     student ID on one line — one compact row per student; tap the row
+     to open the student detail. The teacher lives inside Student
+     Detail, not on the row. The FAM ID lives inside Student Detail
+     too, not on the row (Majid 2026-12-08 05:27: the FAM pill eats
+     the row's space and long names truncate to "PKG..."). Desktop
+     table untouched;
      scoped to #student-directory-table so the other responsive-table-
      cards tables keep the old card style. Row is a horizontal flex row
      (flex-direction: row): the generic .responsive-table-cards rule sets
@@ -597,8 +600,11 @@ html, body {
   #student-directory-table tbody td[data-label]::before {
     display: none !important;
   }
-  /* Only the Student cell shows on mobile. The family tag now shows too
-     (FAM ID pill, Majid 2026-12-08) — the row is the student only.
+  /* Only the Student cell shows on mobile. The family tag is NOT on the
+     row any more (Majid 2026-12-08 05:27: the FAM pill eats the row's
+     space and long names truncate to "PKG..." — the row keeps ONLY
+     photo + name + student ID; the FAM ID lives inside Student Detail,
+     Information tab "Family" row). The row is the student only.
      2026-12-08 fix: the emitted label is "Teacher", not "Assigned
      Teacher" — the old selector never matched, so the teacher showed. */
   #student-directory-table tbody td[data-label="Course Track"],
@@ -621,11 +627,13 @@ html, body {
     height: 40px !important;
   }
   /* Student cell: ONE line (Majid 2026-12-08 05:18: "text upar-neeche
-     hai" — the two-line layout is gone). Photo, name, ID pill, FAM
-     pill all on one line, vertically centred with the photo. The
-     toprow uses display: contents so the avatar + name are flex items
-     of the wrap; the subline (pills) is a flex item that never
-     shrinks, so only a too-long name truncates with an ellipsis. */
+     hai" — the two-line layout is gone). Photo, name, student ID pill
+     on one line, vertically centred with the photo. The FAM ID pill is
+     hidden here (Majid 2026-12-08 05:27) — it lives inside Student
+     Detail. The toprow uses display: contents so the avatar + name
+     are flex items of the wrap; the subline (ID pill) is a flex item
+     that never shrinks, so only a too-long name truncates with an
+     ellipsis. */
   #student-directory-table tbody td[data-label="Student"] .student-cell-wrap {
     display: flex !important;
     align-items: center !important;
@@ -649,6 +657,11 @@ html, body {
     flex-shrink: 0 !important;
     min-width: 0 !important;
     text-align: left !important;
+  }
+  /* FAM ID pill: hidden on the mobile row only (Majid 2026-12-08
+     05:27). Desktop table, Student Detail and Ledger keep it. */
+  #student-directory-table tbody td[data-label="Student"] .student-cell-family {
+    display: none !important;
   }
   #student-directory-table tbody td[data-label="Student"] .student-cell-name {
     flex: 1 1 auto !important;

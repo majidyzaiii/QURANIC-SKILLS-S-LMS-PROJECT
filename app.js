@@ -6454,17 +6454,18 @@ function renderTeacherScheduleTimeline(teacher) {
         : 'bg-[#334E4B] text-white border-[#334E4B]';
       return `<button onclick="markClassAttendance('${s.id}', '${selDay.iso}', '${label}')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border transition-colors cursor-pointer ${active ? activeCls : 'bg-white border-[#ECEAE4] text-[#141F1E] hover:border-[#0E4D45]'}">${label}</button>`;
     };
-    // Move / request: today and future days only. Only the Admin or
-    // Manager can move a class; a teacher can only ask for a move.
-    const canChangeTime = (AppState.authRole === 'admin' || AppState.authRole === 'manager') && selDay.iso >= todayIso;
-    const canRequestTime = AppState.authRole === 'teacher' && selDay.iso >= todayIso && !isSubstitutedAway;
+    // Move: today and future days only. Only the Admin or Manager can
+    // move a class — judged by the VIEWED role (AppState.currentRole),
+    // so an admin previewing a teacher's portal sees no move buttons
+    // here. A teacher has no time-change action in this schedule at
+    // all (Majid 2026-12-09 03:44 PKT): only a parent can request a
+    // time change, from the Parent Portal link.
+    const canChangeTime = (AppState.currentRole === 'admin' || AppState.currentRole === 'manager') && selDay.iso >= todayIso;
     // The class can still be moved once a substitute is assigned (the
     // cover follows the move), but a second substitute is never
     // offered — the save would refuse it.
     const timeActionBtn = canChangeTime
       ? `<button onclick="openTimeChangeModal('${s.id}', '${selDay.iso}', '${slot.pktTime}', 'move')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Move class</button>${sub ? '' : ` <button onclick="openClassSubstituteModal('${s.id}', '${selDay.iso}', '${slot.pktTime}')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Substitute</button>`}`
-      : canRequestTime
-      ? `<button onclick="openTimeChangeModal('${s.id}', '${selDay.iso}', '${slot.pktTime}', 'request')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Request time change</button>`
       : '';
     const footerParts = [];
     if (canMarkAttendance) footerParts.push(`
@@ -6499,7 +6500,7 @@ function renderTeacherScheduleTimeline(teacher) {
               <div class="text-xs font-bold text-[#141F1E] truncate">${display.displayName}</div>
               <div class="text-[11px] text-[#7A8684] mt-0.5">${s.course || 'Quran Class'} • ${slot.duration || '45m'}</div>
               <div class="text-[11px] text-[#7A8684]">${slot.day ? slot.day + ' ' : ''}${format24hTo12h(slot.time)} student time</div>
-              ${slot.movedFromLabel ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Moved from ${slot.movedFromLabel}${(AppState.authRole === 'admin' || AppState.authRole === 'manager') && slot.overrideId ? ` <button onclick="cancelScheduleMove('${slot.overrideId}')" class="ml-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Cancel move</button>` : ''}</div>` : ''}
+              ${slot.movedFromLabel ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Moved from ${slot.movedFromLabel}${(AppState.currentRole === 'admin' || AppState.currentRole === 'manager') && slot.overrideId ? ` <button onclick="cancelScheduleMove('${slot.overrideId}')" class="ml-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Cancel move</button>` : ''}</div>` : ''}
               ${sub ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${isCovering ? `Covering for ${sub.teacherName}` : `Substitute: ${sub.substituteTeacherName}`}</div>` : ''}
               ${slot.substitutedFrom ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Covering for ${slot.substitutedFrom}</div>` : ''}
               ${session ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${classSessionLine(session)}</div>` : ''}
@@ -6520,7 +6521,7 @@ function renderTeacherScheduleTimeline(teacher) {
     const s = m.student;
     const ov = m.override;
     const display = getStudentDisplay(s, 'teacher');
-    const canCancel = AppState.authRole === 'admin' || AppState.authRole === 'manager';
+    const canCancel = AppState.currentRole === 'admin' || AppState.currentRole === 'manager';
     return `
       <div class="flex gap-3 mb-3 opacity-80">
         <div class="w-[64px] shrink-0 text-right pt-3">
@@ -6915,13 +6916,19 @@ function getStudentScheduledDaysThisMonth(student) {
 // when it is not already in the history. Lessons and Progress both
 // read this list, so the two tabs can never disagree — a lesson logged
 // by the teacher appears in both places, or in neither. Dedupe by
-// date + surah + type, newest first.
+// date + surah + type + loggedAt, newest first.
 function getStudentLessonList(student) {
   const history = ((student && student.sabaqHistory) || []).slice();
-  const seen = new Set(history.map(h => [String(h.date || ''), String(h.surah || ''), String(h.type || '')].join('|')));
+  // The dedupe key carries the canonical instant: two surah-less
+  // lessons can share a date, a surah of '' and a type (a copy saved
+  // before 05:00 PKT shares the old lesson's UTC date), so date +
+  // surah + type alone would drop the newer one from the list.
+  // Lessons without loggedAt keep the old key, exactly as before.
+  const keyOf = (h) => [String(h.date || ''), String(h.surah || ''), String(h.type || ''), String(h.loggedAt || '')].join('|');
+  const seen = new Set(history.map(keyOf));
   const last = student && student.lastSabaq;
-  if (last && last.surah) {
-    const key = [String(last.date || ''), String(last.surah || ''), String(last.type || '')].join('|');
+  if (last && last.date) {
+    const key = keyOf(last);
     if (!seen.has(key)) history.push(last);
   }
   // Newest first: the date decides, and when two lessons share a date
@@ -6931,6 +6938,20 @@ function getStudentLessonList(student) {
   // Lessons without loggedAt keep their existing order.
   history.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.loggedAt || '').localeCompare(String(a.loggedAt || '')));
   return history;
+}
+
+// Display title for a lesson (Majid 2026-12-09 03:33 PKT — no course
+// track, no separate surah field): the saved surah when the lesson
+// has one, else the first section heading (a surah-less lesson is
+// defined by its headings), else the generic word. Never an invented
+// surah, never a blank line. Old lessons keep rendering exactly as
+// today — they have a surah, so this returns it unchanged.
+function lessonDisplayTitle(lesson) {
+  const s = (lesson && lesson.surah ? String(lesson.surah).trim() : '');
+  if (s) return s;
+  const first = (lesson && Array.isArray(lesson.sections) && lesson.sections.length) ? String(lesson.sections[0].heading || '').trim() : '';
+  if (first) return first;
+  return 'Sabaq';
 }
 
 function getStudentProgress(student) {
@@ -7067,7 +7088,7 @@ function openTeacherProgressModal(studentId) {
     </div>
     <div>
       <p class="text-[11px] font-semibold text-[#7A8684] mb-1">Last Sabaq</p>
-      <p class="text-xs font-semibold text-[#141F1E]">${p.lastSabaq ? `${p.lastSabaq.surah} <span class="text-[#7A8684] font-medium">• ${fmtDate(p.lastSabaq.date)} • ${p.lastSabaq.status || ''}</span>` : 'No sabaq logged yet'}</p>
+      <p class="text-xs font-semibold text-[#141F1E]">${p.lastSabaq ? `${lessonDisplayTitle(p.lastSabaq)} <span class="text-[#7A8684] font-medium">• ${fmtDate(p.lastSabaq.date)} • ${p.lastSabaq.status || ''}</span>` : 'No sabaq logged yet'}</p>
     </div>
     ${isHifz ? `
     <div>
@@ -7084,7 +7105,7 @@ function openTeacherProgressModal(studentId) {
         ${p.recentHistory.map(e => `
         <div class="flex items-center justify-between gap-3 py-2 border-b border-[#F8F6F1] last:border-0">
           <div class="min-w-0">
-            <p class="text-xs font-bold text-[#141F1E] truncate">${e.surah || 'Sabaq'}</p>
+            <p class="text-xs font-bold text-[#141F1E] truncate">${lessonDisplayTitle(e)}</p>
             <p class="text-[11px] text-[#7A8684]">${fmtDate(e.date)}${e.tags && e.tags.length ? ' • ' + e.tags.join(', ') : ''}</p>
           </div>
           <span class="ts-badge ${isAttendedStatus(e.status) ? 'ts-badge-paid' : 'ts-badge-partial'} shrink-0">${e.status || ''}</span>
@@ -7630,23 +7651,27 @@ function renderPendingAdvanceWidgetMarkup() {
 
 // ---------- One-day time moves / time-change requests ----------
 // A class can move to another time or another day, for one day only. The
-// weekly timetable never changes. Parents and teachers can only REQUEST;
+// weekly timetable never changes. Only a parent can REQUEST a time
+// change (Majid 2026-12-09 03:44 PKT — a teacher cannot request one);
 // only the Admin or Manager can move a class or decide a request.
 let timeChangeContext = null;
 
 function openTimeChangeModal(studentId, dateIso, pktTime, mode) {
   const student = (AppState.students || []).find(s => s.id === studentId);
   if (!student) return;
-  if (mode === 'move' && AppState.authRole !== 'admin' && AppState.authRole !== 'manager') {
-    showToastNotification('Only the Admin or Manager can move a class. Teachers and parents can only send a request.');
+  // Move and request are judged by the VIEWED role (currentRole), not
+  // the signed-in account: an admin previewing a teacher's portal
+  // must not move a class, and a teacher cannot request a time change
+  // at all (Majid 2026-12-09 03:44 PKT — requests are parent-only).
+  // The Parent Portal runs as currentRole 'parent' (admin preview
+  // included); there is no parent login account, so authRole is never
+  // 'parent'.
+  if (mode === 'move' && AppState.currentRole !== 'admin' && AppState.currentRole !== 'manager') {
+    showToastNotification('Only the Admin or Manager can move a class.');
     return;
   }
-  // A parent requests from the Student & Parent Portal, which runs as
-  // currentRole 'student' — authRole is the signed-in account's real role
-  // and is never 'student' (admin preview included), so the portal check
-  // has to use currentRole, not authRole.
-  if (mode === 'request' && AppState.authRole !== 'teacher' && AppState.currentRole !== 'student') {
-    showToastNotification('Only a teacher or parent can request a time change.');
+  if (mode === 'request' && AppState.currentRole !== 'parent') {
+    showToastNotification('Only a parent can request a time change.');
     return;
   }
   const pktStart = parsePktTimeToMinutes(pktTime);
@@ -7707,6 +7732,18 @@ async function handleSaveTimeChange() {
   if (!ctx) return;
   const student = (AppState.students || []).find(s => s.id === ctx.studentId);
   if (!student) return;
+  // Defense in depth (same gate as openTimeChangeModal): a move is
+  // admin/manager only and a request is parent only — judged by the
+  // VIEWED role, so a teacher cannot move a class or send a request
+  // even if the modal is opened another way.
+  if (ctx.mode === 'move' && AppState.currentRole !== 'admin' && AppState.currentRole !== 'manager') {
+    showToastNotification('Only the Admin or Manager can move a class.');
+    return;
+  }
+  if (ctx.mode === 'request' && AppState.currentRole !== 'parent') {
+    showToastNotification('Only a parent can request a time change.');
+    return;
+  }
   const newDate = (document.getElementById('time-change-new-date')?.value || '').trim();
   const newTimeVal = (document.getElementById('time-change-new-time')?.value || '').trim();
   const reason = (document.getElementById('time-change-reason')?.value || '').trim();
@@ -7756,16 +7793,19 @@ async function handleSaveTimeChange() {
     await dbSaveScheduleOverride(override);
     addSystemNotification({ title: 'Class moved', desc: `${display.displayName} - moved to ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}`, type: 'teacher' });
     closeModalAfterFold('time-change-modal', () => {
+      closeTimeChangeModal();
       renderApp();
       showToastNotification(`Class moved to ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}.`);
     });
   } else {
-    const requester = AppState.authRole === 'teacher' ? ((getCurrentTeacher() || {}).name || 'Teacher') : (student.guardianName || 'Parent');
+    // Requests are parent-only (Majid 2026-12-09 03:44 PKT): the
+    // requester is always the guardian, never a teacher.
+    const requester = student.guardianName || 'Parent';
     const req = {
       id: 'TCR-' + Date.now(),
       studentId: student.id, studentName: display.displayName,
       teacherId: teacher ? teacher.id : '', teacherName,
-      requestedByRole: AppState.authRole === 'teacher' ? 'teacher' : 'parent',
+      requestedByRole: 'parent',
       requestedByName: requester,
       originalDate: ctx.dateIso, originalPktStart: ctx.pktStart, originalPktLabel: ctx.pktLabel, originalStudentDate: origLocal.date,
       newDate, newPktStart, newPktLabel: formatMinutesTo12h(newPktStart) + ' PKT', newPktDay,
@@ -7777,6 +7817,7 @@ async function handleSaveTimeChange() {
     await dbSaveTimeChangeRequest(req);
     addSystemNotification({ title: 'Time change requested', desc: `${display.displayName} - asked for ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}`, type: 'teacher' });
     closeModalAfterFold('time-change-modal', () => {
+      closeTimeChangeModal();
       renderApp();
       showToastNotification('Request sent — the Manager or Admin will respond.');
     });
@@ -7833,7 +7874,9 @@ window.handleTimeChangeDecision = handleTimeChangeDecision;
 // Cancel a move: the class returns to its usual time. The override is kept
 // as 'cancelled' so the change stays visible in the record.
 async function cancelScheduleMove(overrideId) {
-  if (AppState.authRole !== 'admin' && AppState.authRole !== 'manager') {
+  // Judged by the VIEWED role (currentRole), like the Cancel move
+  // buttons in the schedule.
+  if (AppState.currentRole !== 'admin' && AppState.currentRole !== 'manager') {
     showToastNotification('Only the Admin or Manager can cancel a class move.');
     return Promise.resolve(false);
   }
@@ -7883,7 +7926,7 @@ function renderPendingTimeChangeWidgetMarkup() {
       <button type="button" onclick="switchRole('manager'); setNavTab('manager-substitute')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer shrink-0">Review</button>
     </div>`;
   if (pending.length === 0) {
-    return head + `<p class="text-xs text-[#7A8684] mt-4">No pending time change requests. Requests from parents and teachers will appear here.</p>`;
+    return head + `<p class="text-xs text-[#7A8684] mt-4">No pending time change requests. Requests from parents will appear here.</p>`;
   }
   const rows = pending.slice(0, 4).map(r => `
       <div class="py-3 border-b border-[#ECEAE4] last:border-0">
@@ -21857,7 +21900,7 @@ function renderManagerPortalView() {
       <div class="ts-card p-6 mb-4">
         <div class="mb-4">
           <h3 class="text-base font-bold text-[#141F1E]">Time Change Requests</h3>
-          <p class="text-xs text-[#7A8684]">Parents and teachers can only request a new time — approve it here and the class moves.</p>
+          <p class="text-xs text-[#7A8684]">Parents can only request a new time — approve it here and the class moves.</p>
         </div>
         ${renderManagerTimeChangeRequests()}
       </div>
@@ -22200,7 +22243,7 @@ function renderTeacherPortalView() {
                       </div>
                     </td>
                     <td class="py-3.5 text-[#334E4B] font-medium" data-label="Course Track">${s.course}</td>
-                    <td class="py-3.5 text-[#0E4D45] font-semibold" data-label="Current Lesson">${s.lastSabaq ? s.lastSabaq.surah : 'First Lesson Pending'}</td>
+                    <td class="py-3.5 text-[#0E4D45] font-semibold" data-label="Current Lesson">${s.lastSabaq ? lessonDisplayTitle(s.lastSabaq) : 'First Lesson Pending'}</td>
                     <td class="py-3.5" data-label="Rating">
                       <div class="text-amber-500 font-bold">${renderStars(s.lastSabaq ? s.lastSabaq.rating : 5)}</div>
                     </td>
@@ -22450,7 +22493,7 @@ function studentLessonFullHtml(student, lesson, viewerTimeZone) {
 
 function studentLessonBoxHtml(lesson, viewerTimeZone) {
   const lessonType = lesson.type ? String(lesson.type) : '';
-  const lessonTitle = lesson.surah ? String(lesson.surah) : 'Lesson';
+  const lessonTitle = lessonDisplayTitle(lesson);
   const dateLabel = lessonViewerDateParts(lesson, viewerTimeZone || '').short;
   const starsHtml = lesson.rating ? renderStars(lesson.rating) : '';
   return `
@@ -22745,7 +22788,7 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
       : `<div class="w-10 h-10 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-sm shrink-0">${firstLetterOfName(studentFullName(child))}</div>`;
     const firstTime = todayClasses.length ? (todayClasses[0].slot.time || formatMinutesTo12h(parsePktTimeToMinutes(todayClasses[0].slot.pktTime))) : null;
     const latest = prog.lastSabaq;
-    const latestText = latest ? `${latest.surah} (${formatPortalDateShort(latest.date)})` : 'No lesson logged yet';
+    const latestText = latest ? `${lessonDisplayTitle(latest)} (${formatPortalDateShort(latest.date)})` : 'No lesson logged yet';
     const starsHtml = latest ? renderStars(latest.rating) : '';
     const monthlyFee = Number(child.monthlyFee) || 50;
     return `
@@ -23925,13 +23968,17 @@ function setLoggerMode(isEdit) {
   const title = document.getElementById('logger-modal-title');
   if (title) title.textContent = isEdit ? 'Edit Lesson Log' : 'Log Lesson';
   const sub = document.getElementById('logger-modal-subtitle');
-  if (sub) sub.textContent = isEdit ? 'Update the saved lesson for this student.' : 'Select the pills and save — it takes seconds.';
+  if (sub) sub.textContent = isEdit ? 'Update the saved lesson for this student.' : 'New lesson for this student.';
   const saveBtn = document.getElementById('logger-save-btn');
-  if (saveBtn) saveBtn.textContent = isEdit ? 'Save Changes' : 'Save Lesson & Attendance';
+  if (saveBtn) saveBtn.textContent = isEdit ? 'Save Changes' : 'Save Lesson';
 }
 
 function setLoggerRating(n) {
-  currentLoggerRating = Math.max(1, Math.min(5, n || 5));
+  // A fresh form has no stars selected (Majid 2026-12-09 03:33 PKT):
+  // 0 means "not rated yet" — all stars grey, label says so. Saving
+  // still defaults to 5 (handleSaveSabaq uses currentLoggerRating || 5),
+  // so attendance and progress counts are unchanged.
+  currentLoggerRating = (n === 0) ? 0 : Math.max(1, Math.min(5, Number(n) || 5));
   document.querySelectorAll('#logger-rating-row svg').forEach((svg, i) => {
     const on = i < currentLoggerRating;
     // Colour set directly on the SVG — never through a toggled Tailwind
@@ -23946,8 +23993,11 @@ function setLoggerRating(n) {
   });
   const label = document.getElementById('logger-rating-label');
   if (label) {
-    const word = currentLoggerRating >= 5 ? 'Excellent' : currentLoggerRating === 4 ? 'Very Good' : currentLoggerRating === 3 ? 'Good' : currentLoggerRating === 2 ? 'Fair' : 'Needs Work';
-    label.textContent = `(${currentLoggerRating}/5 ${word})`;
+    if (currentLoggerRating === 0) label.textContent = '(not rated yet)';
+    else {
+      const word = currentLoggerRating >= 5 ? 'Excellent' : currentLoggerRating === 4 ? 'Very Good' : currentLoggerRating === 3 ? 'Good' : currentLoggerRating === 2 ? 'Fair' : 'Needs Work';
+      label.textContent = `(${currentLoggerRating}/5 ${word})`;
+    }
   }
 }
 
@@ -23961,19 +24011,23 @@ function setLoggerDateLabel(lesson) {
   el.textContent = parts.weekday && parts.long ? parts.weekday + ', ' + parts.long : '';
 }
 function resetLoggerForm() {
-  const surahInput = document.getElementById('logger-surah-input');
-  if (surahInput) surahInput.value = 'Surah Maryam (Ayah 1-22)';
+  // The simple form (Majid 2026-12-09 03:33 PKT) starts completely
+  // empty: no course track, no surah field, no attendance, no tags,
+  // no stars — and one empty heading box to write in. Saving still
+  // defaults an untouched attendance to Present and untouched tags
+  // to MashaAllah Good (handleSaveSabaq), so the counts are unchanged.
   const noteInput = document.getElementById('logger-note-input');
   if (noteInput) noteInput.value = '';
   document.querySelectorAll('.attendance-pill').forEach((el) => {
-    el.classList.toggle('selected', el.dataset.status === 'Present');
+    el.classList.remove('selected');
   });
-  const defaultTags = ['MashaAllah Good', 'Tajweed Focus'];
   document.querySelectorAll('.remark-tag-pill').forEach((el) => {
-    el.classList.toggle('selected', defaultTags.includes(el.textContent.trim()));
+    el.classList.remove('selected');
   });
-  setLoggerRating(5);
-  currentLoggerSections = [];
+  setLoggerRating(0);
+  currentLoggerSections = [newEmptyLoggerSection()];
+  const more = document.getElementById('logger-more-options');
+  if (more) more.open = false;
   currentLoggerHeadingColor = LESSON_DEFAULT_HEADING_COLOR;
   currentLoggerBgColor = LESSON_DEFAULT_BG_COLOR;
   currentLoggerTitleWeight = LESSON_DEFAULT_TITLE_WEIGHT;
@@ -23995,8 +24049,6 @@ function openSabaqEditModal(studentId) {
   openSabaqLoggerModal(student.id);
   currentEditSabaqStudentId = student.id;
   const last = student.lastSabaq;
-  const surahInput = document.getElementById('logger-surah-input');
-  if (surahInput) surahInput.value = last.surah || '';
   const noteInput = document.getElementById('logger-note-input');
   if (noteInput) noteInput.value = last.teacherNote || '';
   document.querySelectorAll('.attendance-pill').forEach((el) => {
@@ -24008,6 +24060,7 @@ function openSabaqEditModal(studentId) {
   });
   setLoggerRating(last.rating || 5);
   currentLoggerSections = savedLessonToLoggerSections(last);
+  ensureLoggerSection();
   currentLoggerHeadingColor = (last.reportStyle && last.reportStyle.headingColor) || LESSON_DEFAULT_HEADING_COLOR;
   currentLoggerBgColor = (last.reportStyle && last.reportStyle.bgColor) || LESSON_DEFAULT_BG_COLOR;
   currentLoggerTitleWeight = (last.reportStyle && last.reportStyle.titleWeight) || LESSON_DEFAULT_TITLE_WEIGHT;
@@ -24084,8 +24137,8 @@ function openSabaqDetailModal(studentId) {
       </div>
     </div>
     <div>
-      <span class="modal-detail-label">Surah</span>
-      <p class="modal-detail-value">${last.surah || 'Sabaq'}</p>
+      <span class="modal-detail-label">${last.surah ? 'Surah' : 'Lesson'}</span>
+      <p class="modal-detail-value">${lessonDisplayTitle(last)}</p>
       <div class="mt-2">${renderDetailStars(last.rating || 5)}</div>
       <p class="text-[11px] text-[#7A8684] mt-1">Tap a star to change the rating</p>
     </div>
@@ -24119,7 +24172,9 @@ function setDetailRating(n) {
   const last = student.lastSabaq;
   last.rating = rating;
   if (!student.sabaqHistory) student.sabaqHistory = [];
-  const idx = student.sabaqHistory.findIndex((h) => h.date === last.date && h.surah === last.surah);
+  // Match by the canonical instant when the lesson has one (see
+  // handleSaveSabaq): two surah-less lessons can share a date.
+  const idx = student.sabaqHistory.findIndex((h) => last.loggedAt ? h.loggedAt === last.loggedAt : (h.date === last.date && h.surah === last.surah));
   if (idx >= 0) student.sabaqHistory[idx].rating = rating;
   else student.sabaqHistory.push({ ...last });
   saveToStorage('lms_students', AppState.students);
@@ -24316,7 +24371,7 @@ function renderStudentDetailResultTab(student) {
     ${last ? `
     <div>
       <span class="modal-detail-label">Last Sabaq</span>
-      <p class="modal-detail-value">${last.surah || 'Sabaq'}</p>
+      <p class="modal-detail-value">${lessonDisplayTitle(last)}</p>
       <p class="text-xs text-[#7A8684] mt-1">${fmtDate(last.date)} \u2022 ${last.type || ''}</p>
       <div class="flex items-center gap-2 mt-2">${sabaqStatusBadge(last)}${renderStars(last.rating || 5)}</div>
       ${(last.tags || []).length ? `<div class="flex flex-wrap gap-1.5 mt-2">${last.tags.map((t) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${t}</span>`).join('')}</div>` : ''}
@@ -24326,7 +24381,7 @@ function renderStudentDetailResultTab(student) {
     <div>
       <span class="modal-detail-label">Recent lessons</span>
       <div class="divide-y divide-[#F1EFEA] mt-1">
-        ${p.recentHistory.slice(0, 10).map((e) => `<div class="flex items-center justify-between gap-2 py-2"><span class="text-xs text-[#141F1E] font-semibold truncate">${e.surah || 'Sabaq'}</span><span class="text-[11px] text-[#7A8684] whitespace-nowrap">${fmtDate(e.date)} \u2022 ${e.type || ''}</span></div>`).join('')}
+        ${p.recentHistory.slice(0, 10).map((e) => `<div class="flex items-center justify-between gap-2 py-2"><span class="text-xs text-[#141F1E] font-semibold truncate">${lessonDisplayTitle(e)}</span><span class="text-[11px] text-[#7A8684] whitespace-nowrap">${fmtDate(e.date)} \u2022 ${e.type || ''}</span></div>`).join('')}
       </div>
     </div>` : ''}
     ${isHifz && (p.distinctSurahs || []).length ? `
@@ -24391,7 +24446,11 @@ function handleSaveSabaq() {
     setFormFieldError('logger-student-select', 'This student is not assigned to you.');
     return;
   }
-  const surah = document.getElementById('logger-surah-input')?.value || 'Surah Al-Mulk (Ayah 1-15)';
+  // No course track and no separate surah field any more (Majid
+  // 2026-12-09 03:33 PKT): a lesson is defined only by its headings
+  // and sub-headings. New lessons save surah as '' — display falls
+  // back to the first section heading (lessonDisplayTitle), never an
+  // invented surah. Editing keeps the saved surah of an old lesson.
   const note = (document.getElementById('logger-note-input')?.value || '').trim();
   const statusEl = document.querySelector('.attendance-pill.selected');
   const attendanceStatus = statusEl ? statusEl.dataset.status : 'Present';
@@ -24411,7 +24470,7 @@ function handleSaveSabaq() {
       const updated = {
         date: prev.date || todayIso,
         type: prev.type || 'Daily Sabaq',
-        surah: surah,
+        surah: prev.surah || '', 
         status: attendanceStatus,
         rating: currentLoggerRating || 5,
         tags: tags.length ? tags : (prev.tags && prev.tags.length ? prev.tags : ['MashaAllah Good']),
@@ -24424,7 +24483,11 @@ function handleSaveSabaq() {
       if (editReportStyle) updated.reportStyle = editReportStyle;
       student.lastSabaq = updated;
       if (!student.sabaqHistory) student.sabaqHistory = [];
-      const idx = student.sabaqHistory.findIndex((h) => h.date === prev.date && h.surah === prev.surah);
+      // Match by the canonical instant when the lesson has one — two
+      // surah-less lessons can share a date, so date + surah alone
+      // could update the wrong entry. Lessons without loggedAt keep
+      // the old date + surah match, exactly as before.
+      const idx = student.sabaqHistory.findIndex((h) => prev.loggedAt ? h.loggedAt === prev.loggedAt : (h.date === prev.date && h.surah === prev.surah));
       if (idx >= 0) student.sabaqHistory[idx] = updated;
       else student.sabaqHistory.push(updated);
       saveToStorage('lms_students', AppState.students);
@@ -24438,7 +24501,7 @@ function handleSaveSabaq() {
       date: todayIso,
       loggedAt: nowIso,
       type: 'Daily Sabaq',
-      surah: surah,
+      surah: '', 
       status: attendanceStatus,
       rating: currentLoggerRating || 5,
       tags: tags.length ? tags : ['MashaAllah Good'],
@@ -24464,7 +24527,7 @@ function handleSaveSabaq() {
       status: attendanceStatus,
       passed: (attendanceStatus === 'Present' || attendanceStatus === 'Late') && sabaqEntry.rating >= 3,
       rating: sabaqEntry.rating || 5,
-      surah: surah,
+      surah: '',
       timestamp: Date.now()
     };
     dbSaveAttendanceLog(logDoc);
@@ -24477,6 +24540,24 @@ function handleSaveSabaq() {
 }
 
 // ---- Lesson report sections editor (Log Lesson form) ----
+// One empty heading box to write in (Majid 2026-12-09 03:33 PKT): the
+// simple form starts with exactly one empty section — no template
+// pre-ticked, nothing pre-filled. A section with no heading and no
+// filled lines is dropped on save, so an untouched box saves nothing.
+function newEmptyLoggerSection() {
+  return { key: 'custom-' + Date.now(), kind: 'kv', heading: '', lines: [{ label: '', value: '', isNew: false }] };
+}
+function isLoggerSectionEmpty(sec) {
+  if (!sec) return true;
+  if (String(sec.heading || '').trim()) return false;
+  return (sec.lines || []).every((l) => !String(l.label || l.value || l.text || l.item || '').trim());
+}
+// The form never shows zero boxes: edit and copy fill from the saved
+// lesson, and when that lesson has no sections the form still starts
+// with one empty box to write in.
+function ensureLoggerSection() {
+  if (!currentLoggerSections.length) currentLoggerSections.push(newEmptyLoggerSection());
+}
 function loggerSectionTemplate(key) {
   const t = LESSON_SECTION_TEMPLATES.find(t => t.key === key);
   if (!t) return null;
@@ -24484,8 +24565,15 @@ function loggerSectionTemplate(key) {
 }
 function toggleLoggerTemplate(key) {
   const idx = currentLoggerSections.findIndex(s => s.key === key);
-  if (idx >= 0) currentLoggerSections.splice(idx, 1);
-  else { const t = loggerSectionTemplate(key); if (t) currentLoggerSections.push(t); }
+  if (idx >= 0) { currentLoggerSections.splice(idx, 1); renderLoggerSections(); return; }
+  const t = loggerSectionTemplate(key);
+  if (!t) return;
+  // Fresh form: one empty heading box — tapping a template fills that
+  // box instead of adding a second one. Once the teacher has typed
+  // anything, or there is more than one section, a template appends
+  // as a new section (nothing the teacher wrote is ever replaced).
+  if (currentLoggerSections.length === 1 && isLoggerSectionEmpty(currentLoggerSections[0])) currentLoggerSections[0] = t;
+  else currentLoggerSections.push(t);
   renderLoggerSections();
 }
 function addLoggerCustomSection() {
@@ -24639,8 +24727,6 @@ function copyLastLesson() {
   const student = (AppState.students || []).find(s => s.id === studentId);
   const last = getLatestLessonForCopy(student);
   if (!last) return;
-  const surahInput = document.getElementById('logger-surah-input');
-  if (surahInput) surahInput.value = last.surah || '';
   const noteInput = document.getElementById('logger-note-input');
   if (noteInput) noteInput.value = last.teacherNote || '';
   document.querySelectorAll('.attendance-pill').forEach((el) => {
@@ -24652,6 +24738,7 @@ function copyLastLesson() {
   });
   setLoggerRating(last.rating || 5);
   currentLoggerSections = savedLessonToLoggerSections(last);
+  ensureLoggerSection();
   currentLoggerHeadingColor = (last.reportStyle && last.reportStyle.headingColor) || LESSON_DEFAULT_HEADING_COLOR;
   currentLoggerBgColor = (last.reportStyle && last.reportStyle.bgColor) || LESSON_DEFAULT_BG_COLOR;
   currentLoggerTitleWeight = (last.reportStyle && last.reportStyle.titleWeight) || LESSON_DEFAULT_TITLE_WEIGHT;
@@ -24722,7 +24809,9 @@ function openSubstituteModal() {
 // The assigned teacher is fixed; only the covering teacher is chosen.
 let substituteContext = null;
 function openClassSubstituteModal(studentId, dateIso, pktTime) {
-  if (AppState.authRole !== 'admin' && AppState.authRole !== 'manager') {
+  // Judged by the VIEWED role (currentRole): an admin previewing a
+  // teacher's portal must not assign a substitute.
+  if (AppState.currentRole !== 'admin' && AppState.currentRole !== 'manager') {
     showToastNotification('Only the Admin or Manager can assign a substitute.');
     return;
   }
@@ -24777,6 +24866,14 @@ async function handleAssignSubstitute() {
     return;
   }
   const ctx = substituteContext;
+  // Defense in depth (same gate as openClassSubstituteModal): only the
+  // Admin or Manager can assign a substitute — judged by the VIEWED
+  // role. (The combined move inside this save is covered too: a
+  // teacher cannot reach the save at all.)
+  if (AppState.currentRole !== 'admin' && AppState.currentRole !== 'manager') {
+    showToastNotification('Only the Admin or Manager can assign a substitute.');
+    return;
+  }
   const targetId = document.getElementById('substitute-target-teacher')?.value || '';
   const target = (AppState.teachers || []).find(t => t.id === targetId) || null;
   if (!target) {

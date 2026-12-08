@@ -1007,6 +1007,14 @@ html, body {
   border-bottom: 1px solid #E8E6DF;
   margin: 0 0 12px;
 }
+/* Log Lesson "More options" (Majid 2026-12-09 03:33 PKT): Report
+   Colours, Report Weights, remark tags and the teacher note sit inside
+   one collapsed section, closed by default, so the new-lesson form
+   starts empty and simple. Nothing is removed — one tap opens it. */
+#sabaq-logger-modal details.logger-more { margin-top: 24px; }
+#sabaq-logger-modal details.logger-more summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; color: #0E4D45; }
+#sabaq-logger-modal details.logger-more summary::-webkit-details-marker { display: none; }
+#sabaq-logger-modal details.logger-more .logger-more-chev { color: #7A8684; font-weight: 400; }
 /* Read-only detail views (Spik-style): small grey label above a bold value,
    two-column grid. Used by the Sabaq Detail modal; Month Detail, Teacher
    Progress and the timetable guardian card already use the same pattern

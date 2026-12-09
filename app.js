@@ -6036,6 +6036,8 @@ window.joinClassRoom = joinClassRoom;
 // it when the lesson finishes. The session records the verified start,
 // end, minutes taught and lateness — nothing is self-reported. Late means
 // started more than LATE_AFTER_MINUTES after the scheduled PKT start.
+// Early mirrors late: started more than LATE_AFTER_MINUTES before the
+// scheduled PKT start shows 'Started X min early'.
 const LATE_AFTER_MINUTES = 5;
 
 // Pure helpers (sliced by class_session_check.js — keep them side-effect
@@ -6043,6 +6045,10 @@ const LATE_AFTER_MINUTES = 5;
 function calcSessionLateMinutes(startMinutes, scheduledStart) {
   const late = (startMinutes || 0) - (scheduledStart || 0);
   return late > 0 ? late : 0;
+}
+function calcSessionEarlyMinutes(startMinutes, scheduledStart) {
+  const early = (scheduledStart || 0) - (startMinutes || 0);
+  return early > 0 ? early : 0;
 }
 function calcSessionMinutesTaught(startedAt, endedAt) {
   const mins = Math.round(((endedAt || 0) - (startedAt || 0)) / 60000);
@@ -6077,7 +6083,12 @@ function classSessionLine(session) {
   if (!session) return '';
   if (session.status === 'live') return `Live - started ${session.startedAtLabel || ''}`;
   const late = (session.lateMinutes || 0) > LATE_AFTER_MINUTES ? ` • Started ${session.lateMinutes} min late` : '';
-  return `Ended ${session.startedAtLabel || ''}-${session.endedAtLabel || ''} • ${session.minutesTaught || 0} min${late}`;
+  // Early mirrors late (Majid 2026-12-10 01:06 PKT): over 5 min early
+  // shows 'Started X min early'. Old sessions have no earlyMinutes, so
+  // a missing field reads as 0 and shows no note. Late and early are
+  // mutually exclusive — a start is one or the other, never both.
+  const early = (session.earlyMinutes || 0) > LATE_AFTER_MINUTES ? ` • Started ${session.earlyMinutes} min early` : '';
+  return `Ended ${session.startedAtLabel || ''}-${session.endedAtLabel || ''} • ${session.minutesTaught || 0} min${late}${early}`;
 }
 
 // Start a class: record the session, then open the real meeting room.
@@ -6119,6 +6130,7 @@ function startClassSession(studentId, pktTime) {
     endedAt: null,
     endedAtLabel: '',
     lateMinutes: calcSessionLateMinutes(getNowPktMinutes(), scheduledStart),
+    earlyMinutes: calcSessionEarlyMinutes(getNowPktMinutes(), scheduledStart),
     minutesTaught: null,
     status: 'live'
   };
@@ -6147,7 +6159,8 @@ function endClassSession(studentId, pktTime) {
   live.status = 'completed';
   dbSaveClassSession(live);
   const late = (live.lateMinutes || 0) > LATE_AFTER_MINUTES ? ` • Started ${live.lateMinutes} min late` : '';
-  showToastNotification(`Class ended - ${live.minutesTaught} minutes taught${late}`);
+  const early = (live.earlyMinutes || 0) > LATE_AFTER_MINUTES ? ` • Started ${live.earlyMinutes} min early` : '';
+  showToastNotification(`Class ended - ${live.minutesTaught} minutes taught${late}${early}`);
   renderApp();
 }
 window.endClassSession = endClassSession;
@@ -10129,6 +10142,9 @@ function openAddTeacherModal() {
   const phoneInput = document.getElementById('add-teacher-phone');
   if (phoneInput) phoneInput.value = '';
 
+  const joiningInput = document.getElementById('add-teacher-joining-date');
+  if (joiningInput) joiningInput.value = '';
+
 
   // Blank photo zone (no dummy faces); the name's first letter appears
   // once a name is typed or restored from a draft.
@@ -10139,11 +10155,13 @@ function openAddTeacherModal() {
   clearAllFormErrors('add-teacher-modal');
   initFormDraftAutoSave('add-teacher-modal', 'new_teacher', [
     'add-teacher-id', 'add-teacher-name', 'add-teacher-father-name',
-    'add-teacher-cnic', 'add-teacher-email', 'add-teacher-phone'
+    'add-teacher-cnic', 'add-teacher-email', 'add-teacher-phone',
+    'add-teacher-joining-date'
   ]);
   restoreFormDraft('add-teacher-modal', 'new_teacher', [
     'add-teacher-id', 'add-teacher-name', 'add-teacher-father-name',
-    'add-teacher-cnic', 'add-teacher-email', 'add-teacher-phone'
+    'add-teacher-cnic', 'add-teacher-email', 'add-teacher-phone',
+    'add-teacher-joining-date'
   ]);
   refreshAddPhotoInitial('teacher');
 
@@ -10166,6 +10184,7 @@ async function handleSaveNewTeacher() {
   const email = document.getElementById('add-teacher-email')?.value?.trim();
   const phone = document.getElementById('add-teacher-phone')?.value?.trim();
   const meetingLink = document.getElementById('add-teacher-meeting-link')?.value?.trim() || '';
+  const joiningDate = document.getElementById('add-teacher-joining-date')?.value?.trim() || '';
 
   clearAllFormErrors('add-teacher-modal');
 
@@ -10182,6 +10201,11 @@ async function handleSaveNewTeacher() {
     { id: 'add-teacher-email', required: true, label: 'Gmail / Email Address', customValidator: (val) => validateEmailValue(val) },
     { id: 'add-teacher-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, 'Pakistan') },
     { id: 'add-teacher-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
+    { id: 'add-teacher-joining-date', label: 'Joining Date', customValidator: (val) => {
+      if (!val) return null;
+      const d = new Date(val + 'T00:00:00');
+      return isNaN(d.getTime()) ? 'Joining Date must be a valid date.' : null;
+    }},
   ];
 
   if (!validateSharedForm(validationRules)) {
@@ -10207,6 +10231,7 @@ async function handleSaveNewTeacher() {
     whatsapp: phone,
     email: email,
     meetingLink: meetingLink,
+    joiningDate: joiningDate,
     avatar: avatar
   };
 
@@ -10335,6 +10360,22 @@ function openEditTeacherModal(teacherId) {
 
   const meetingLinkInput = document.getElementById('edit-teacher-meeting-link');
   if (meetingLinkInput) meetingLinkInput.value = teacher.meetingLink || '';
+
+  const joiningInput = document.getElementById('edit-teacher-joining-date');
+  if (joiningInput) joiningInput.value = teacher.joiningDate || '';
+  // Joining Date display (teacher detail view): the formatted date shows
+  // in the header only when a date is stored — existing teachers without
+  // one see nothing here.
+  const joinedLine = document.getElementById('edit-teacher-joined-line');
+  if (joinedLine) {
+    if (teacher.joiningDate) {
+      joinedLine.textContent = `Joined ${formatFullDate(teacher.joiningDate)}`;
+      joinedLine.classList.remove('hidden');
+    } else {
+      joinedLine.textContent = '';
+      joinedLine.classList.add('hidden');
+    }
+  }
   // Photo: show the teacher's current photo (or the placeholder) and
   // clear any pending crop left over from a previous edit.
   EditTeacherPendingPhoto = null;
@@ -10365,6 +10406,7 @@ async function handleSaveEditTeacher() {
   const cnic = document.getElementById('edit-teacher-cnic')?.value?.trim();
   const email = document.getElementById('edit-teacher-email')?.value?.trim();
   const phone = document.getElementById('edit-teacher-phone')?.value?.trim();
+  const joiningDate = document.getElementById('edit-teacher-joining-date')?.value?.trim() || '';
 
   clearAllFormErrors('edit-teacher-modal');
 
@@ -10378,6 +10420,11 @@ async function handleSaveEditTeacher() {
     { id: 'edit-teacher-email', required: true, label: 'Gmail / Email Address', customValidator: (val) => validateEmailValue(val) },
     { id: 'edit-teacher-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, teacher.country || 'Pakistan') },
     { id: 'edit-teacher-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
+    { id: 'edit-teacher-joining-date', label: 'Joining Date', customValidator: (val) => {
+      if (!val) return null;
+      const d = new Date(val + 'T00:00:00');
+      return isNaN(d.getTime()) ? 'Joining Date must be a valid date.' : null;
+    }},
   ];
 
   if (!validateSharedForm(validationRules)) {
@@ -10395,6 +10442,7 @@ async function handleSaveEditTeacher() {
     cnic,
     email,
     meetingLink: document.getElementById('edit-teacher-meeting-link')?.value?.trim() || '',
+    joiningDate,
     phone,
     whatsapp: phone,
     isHafiz: Boolean(document.getElementById('edit-teacher-is-hafiz')?.checked),
@@ -24364,7 +24412,7 @@ function renderStudentDetailAttendanceTab(student) {
     </div>
     ${monthMinutes > 0 ? `<p class="text-xs text-[#7A8684] mt-2">${monthMinutes} minutes taught in ${monthLabel}.</p>` : ''}
     ${p.scheduledDays === null ? `<p class="text-xs text-[#7A8684]">No weekly timetable set for this student, so attendance shows as \u2014 (never guessed).</p>` : ''}
-    ${dates.length ? `<div><span class="modal-detail-label">Recent attended days</span><div class="flex flex-wrap gap-1.5 mt-1.5">${dates.map((d) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${formatShortDate(d)}${sessionByDate[d] ? ' • ' + (sessionByDate[d].minutesTaught || 0) + ' min' + ((sessionByDate[d].lateMinutes || 0) > LATE_AFTER_MINUTES ? ' • Late ' + sessionByDate[d].lateMinutes + ' min' : '') : ''}</span>`).join('')}</div></div>` : ''}
+    ${dates.length ? `<div><span class="modal-detail-label">Recent attended days</span><div class="flex flex-wrap gap-1.5 mt-1.5">${dates.map((d) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${formatShortDate(d)}${sessionByDate[d] ? ' • ' + (sessionByDate[d].minutesTaught || 0) + ' min' + ((sessionByDate[d].lateMinutes || 0) > LATE_AFTER_MINUTES ? ' • Late ' + sessionByDate[d].lateMinutes + ' min' : '') + ((sessionByDate[d].earlyMinutes || 0) > LATE_AFTER_MINUTES ? ' • Early ' + sessionByDate[d].earlyMinutes + ' min' : '') : ''}</span>`).join('')}</div></div>` : ''}
   `;
 }
 

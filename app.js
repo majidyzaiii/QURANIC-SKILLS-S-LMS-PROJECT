@@ -6331,10 +6331,20 @@ function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
     // visible text pill — Start Class / End Class / Log Lesson — on
     // the block itself. Same handlers as before; only the affordance
     // changed. The mobile timeline already labels its buttons.
+    // Late start (Majid 2026-12-10 01:04 PKT): once a class's time
+    // passed today with no lesson logged, the status flips to 'Not
+    // logged' and the Start Class option disappeared in both views —
+    // the teacher could only log the lesson, never start the class
+    // or open the meeting link. The session logic already records
+    // lateness (lateMinutes; over 5 min shows 'Started X min late'),
+    // so a class with no session yet can still be started late for
+    // the rest of today. A class with a completed session keeps Log
+    // Lesson only — it was already taught.
     const isActionToday = isToday && status === 'Scheduled';
+    const isLateStart = isToday && status === 'Not logged' && !session;
     const action = railSubstitutedAway ? null : liveSession
       ? { on: `endClassSession('${s.id}', '${slot.pktTime}')`, title: 'End the class', label: 'End Class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>' }
-      : isActionToday
+      : (isActionToday || isLateStart)
       ? { on: `startClassSession('${s.id}', '${slot.pktTime}')`, title: 'Join the class', label: 'Start Class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>' }
       : (status === 'Completed' || status === 'Not logged')
       ? { on: `openSabaqLoggerModal('${s.id}')`, title: 'Open the lesson log', label: 'Log Lesson', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' }
@@ -6489,7 +6499,11 @@ function renderTeacherScheduleTimeline(teacher) {
     const liveSession = session && session.status === 'live' ? session : null;
     const action = isSubstitutedAway ? '' : liveSession
       ? `<button onclick="endClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">End Class</button>`
-      : isToday && status === 'Scheduled'
+      // Late start (Majid 2026-12-10 01:04 PKT): a class whose time
+      // passed today with no lesson logged and no session yet can
+      // still be started — the session records the lateness. A class
+      // with a completed session keeps '+ Log Lesson' only.
+      : isToday && (status === 'Scheduled' || (status === 'Not logged' && !session))
       ? `<button onclick="startClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Start Class</button>`
       : (status === 'Completed' || status === 'Not logged')
       ? `<button onclick="openSabaqLoggerModal('${s.id}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">+ Log Lesson</button>`

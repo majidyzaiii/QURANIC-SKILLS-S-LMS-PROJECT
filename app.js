@@ -6325,13 +6325,19 @@ function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
     const displayStatus = liveSession ? 'Live now' : (attLabel || status);
     const dot = liveSession ? 'bg-[#0E4D45]' : attLabel === 'Late' ? 'bg-[#D97706]' : attLabel === 'Absent' ? 'bg-[#DC2626]' : attLabel === 'Leave' ? 'bg-[#7A8684]' : status === 'Completed' ? 'bg-[#0E4D45]' : status === 'Not logged' ? 'bg-[#D97706]' : 'bg-[#65A30D]';
     const statusColor = liveSession ? 'text-[#0E4D45]' : attLabel === 'Late' ? 'text-[#92400E]' : attLabel === 'Absent' ? 'text-[#991B1B]' : attLabel === 'Leave' ? 'text-[#334E4B]' : status === 'Completed' ? 'text-[#0E4D45]' : status === 'Not logged' ? 'text-[#92400E]' : 'text-[#141F1E]';
+    // Labelled action (Majid 2026-12-09 07:01 PKT): the desktop grid
+    // showed only a small icon with a hover tooltip, so the teacher
+    // could not see or find a Start Class option. The action is now a
+    // visible text pill — Start Class / End Class / Log Lesson — on
+    // the block itself. Same handlers as before; only the affordance
+    // changed. The mobile timeline already labels its buttons.
     const isActionToday = isToday && status === 'Scheduled';
     const action = railSubstitutedAway ? null : liveSession
-      ? { on: `endClassSession('${s.id}', '${slot.pktTime}')`, title: 'End the class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>' }
+      ? { on: `endClassSession('${s.id}', '${slot.pktTime}')`, title: 'End the class', label: 'End Class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>' }
       : isActionToday
-      ? { on: `startClassSession('${s.id}', '${slot.pktTime}')`, title: 'Join the class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>' }
+      ? { on: `startClassSession('${s.id}', '${slot.pktTime}')`, title: 'Join the class', label: 'Start Class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>' }
       : (status === 'Completed' || status === 'Not logged')
-      ? { on: `openSabaqLoggerModal('${s.id}')`, title: 'Open the lesson log', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' }
+      ? { on: `openSabaqLoggerModal('${s.id}')`, title: 'Open the lesson log', label: 'Log Lesson', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' }
       : null;
     const left = pct(e.start);
     let width = pct(e.visualEnd) - left;
@@ -6347,8 +6353,8 @@ function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
           <span class="w-2 h-2 rounded-full shrink-0 ${dot}"></span>
         </div>
         <div class="flex items-center justify-between gap-1 mt-1.5">
-          <span class="text-[10px] font-bold ${statusColor}">${displayStatus}${session && session.status === 'completed' ? ' • ' + session.minutesTaught + ' min' : ''}${subLabel}</span>
-          ${action ? `<span class="w-5 h-5 rounded-full bg-[#0E4D45] text-white inline-flex items-center justify-center shrink-0">${action.icon}</span>` : '<span></span>'}
+          <span class="min-w-0 flex-1 truncate text-[10px] font-bold ${statusColor}">${displayStatus}${session && session.status === 'completed' ? ' • ' + session.minutesTaught + ' min' : ''}${subLabel}</span>
+          ${action ? `<span class="inline-flex items-center gap-1 shrink-0 rounded-full bg-[#0E4D45] text-white px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap">${action.icon}${action.label}</span>` : '<span></span>'}
         </div>
       </div>`;
   }).join('');

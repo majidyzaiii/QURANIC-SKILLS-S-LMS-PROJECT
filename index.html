@@ -40,7 +40,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261210-early-joining">
+  <link rel="stylesheet" href="styles.css?v=20261210-commuting-pay">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -2061,6 +2061,19 @@
             >
           </div>
 
+          <!-- Teacher Type — Resident (lives at the academy) or Commuting (travels in) -->
+          <div>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Teacher Type</label>
+            <select
+              id="add-teacher-teacher-type"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
+            >
+              <option value="resident">Resident — lives at the academy</option>
+              <option value="commuting">Commuting — travels in for classes</option>
+            </select>
+            <p class="text-[11px] text-[#7A8684] mt-1">Commuting teachers use the separate payroll rules in Payroll Settings.</p>
+          </div>
+
           <!-- Hafiz-e-Quran -->
           <div class="sm:col-span-2">
             <label class="flex items-center gap-2.5 cursor-pointer">
@@ -2255,6 +2268,19 @@
               id="edit-teacher-joining-date"
               class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
+          </div>
+
+          <!-- Teacher Type — Resident (lives at the academy) or Commuting (travels in) -->
+          <div>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Teacher Type</label>
+            <select
+              id="edit-teacher-teacher-type"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
+            >
+              <option value="resident">Resident — lives at the academy</option>
+              <option value="commuting">Commuting — travels in for classes</option>
+            </select>
+            <p class="text-[11px] text-[#7A8684] mt-1">Commuting teachers use the separate payroll rules in Payroll Settings.</p>
           </div>
 
           <!-- Hafiz-e-Quran -->
@@ -2591,6 +2617,33 @@
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Fund Contribution (PKR)</label>
               <input type="number" id="payroll-setting-manager-deduction" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+            </div>
+          </div>
+        </div>
+        <div class="pt-4 mt-2 border-t border-[#ECEAE4]">
+          <h4 class="text-xs font-bold text-[#141F1E]">Commuting Teachers</h4>
+          <p class="text-[11px] text-[#7A8684] mt-1 mb-3">Separate rules for teachers who travel in instead of living at the academy. Basic 19,000 and no allowance by default — set Allowance to 0 if commuting teachers get no allowance.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Basic Salary (PKR)</label>
+              <input type="number" id="payroll-setting-commuter-basic-salary" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Basic Student Units Included</label>
+              <input type="number" id="payroll-setting-commuter-basic-units" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+              <p class="text-[11px] text-[#7A8684] mt-1">Units up to this count are covered by the Basic Salary (30 min class = 1 unit).</p>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1 whitespace-nowrap">Extra Per-Student Rate (PKR, 30-min unit)</label>
+              <input type="number" id="payroll-setting-commuter-extra-rate" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Allowance (PKR)</label>
+              <input type="number" id="payroll-setting-commuter-allowance" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Fund Contribution (PKR)</label>
+              <input type="number" id="payroll-setting-commuter-deduction" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
             </div>
           </div>
         </div>
@@ -3492,7 +3545,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261210-early-joining"></script>
+  <script src="app.js?v=20261210-commuting-pay"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

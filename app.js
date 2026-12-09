@@ -6625,7 +6625,6 @@ function getTeacherPayrollHistory(teacher) {
 // admin sees (computeTeacherPayroll), no edit controls, no other teacher.
 function renderTeacherSalaryTab(teacher) {
   const calc = computeTeacherPayroll(teacher);
-  const settings = getPayrollSettings();
   const monthLabel = `${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
   const history = getTeacherPayrollHistory(teacher);
   const paidDate = calc.paidAt ? new Date(calc.paidAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -6643,10 +6642,10 @@ function renderTeacherSalaryTab(teacher) {
         <div class="mt-5 space-y-2.5">
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
             <span class="text-xs font-semibold text-[#334E4B]">Basic Salary</span>
-            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(settings.basicSalary)}</span>
+            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.basicSalary)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
-            <span class="text-xs font-semibold text-[#334E4B]">Extra Pay <span class="text-[#7A8684] font-medium">(${formatPayrollUnits(calc.extraUnits)} extra units × ${formatPKR(settings.extraRate)})</span></span>
+            <span class="text-xs font-semibold text-[#334E4B]">Extra Pay <span class="text-[#7A8684] font-medium">(${formatPayrollUnits(calc.extraUnits)} extra units × ${formatPKR(calc.extraRate)})</span></span>
             <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.extraPay)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
@@ -6688,7 +6687,7 @@ function renderTeacherSalaryTab(teacher) {
         </div>
         <button onclick="openSalarySlip('${teacher.id}', 'teacher')" class="mt-4 px-5 py-2.5 text-xs font-bold rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors cursor-pointer">View Salary Slip</button>
         ${renderPayrollUnitsDetail(teacher, 'teacher', calc, getPayrollMonthKey(), false)}
-        <p class="text-[11px] text-[#7A8684] mt-4">Units: based on each active student's class duration — 15 min = 0.5, 30 min = 1, 45 min = 1.5, 60 min = 2 units. Basic covers up to ${formatPayrollUnits(settings.basicUnits)} units; extra pay applies above that.</p>
+        <p class="text-[11px] text-[#7A8684] mt-4">Units: based on each active student's class duration — 15 min = 0.5, 30 min = 1, 45 min = 1.5, 60 min = 2 units. Basic covers up to ${formatPayrollUnits(calc.basicUnits)} units; extra pay applies above that.</p>
       </div>
       ${history.length === 0 ? '' : `
       <div class="ts-card p-6">
@@ -6719,7 +6718,6 @@ function renderTeacherSalaryTab(teacher) {
 // payrollMonths, so it works for a manager record too.
 function renderManagerSalaryTab(manager) {
   const calc = computeManagerPayroll(manager);
-  const settings = getPayrollSettings();
   const monthLabel = `${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
   const history = getTeacherPayrollHistory(manager);
   const paidDate = calc.paidAt ? new Date(calc.paidAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -6737,10 +6735,10 @@ function renderManagerSalaryTab(manager) {
         <div class="mt-5 space-y-2.5">
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
             <span class="text-xs font-semibold text-[#334E4B]">Basic Salary</span>
-            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(settings.basicSalary)}</span>
+            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.basicSalary)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
-            <span class="text-xs font-semibold text-[#334E4B]">Extra Pay <span class="text-[#7A8684] font-medium">(${formatPayrollUnits(calc.extraUnits)} teaching units × ${formatPKR(settings.extraRate)})</span></span>
+            <span class="text-xs font-semibold text-[#334E4B]">Extra Pay <span class="text-[#7A8684] font-medium">(${formatPayrollUnits(calc.extraUnits)} teaching units × ${formatPKR(calc.extraRate)})</span></span>
             <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(calc.extraPay)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
@@ -10145,6 +10143,9 @@ function openAddTeacherModal() {
   const joiningInput = document.getElementById('add-teacher-joining-date');
   if (joiningInput) joiningInput.value = '';
 
+  const typeSelect = document.getElementById('add-teacher-teacher-type');
+  if (typeSelect) typeSelect.value = 'resident';
+
 
   // Blank photo zone (no dummy faces); the name's first letter appears
   // once a name is typed or restored from a draft.
@@ -10185,6 +10186,7 @@ async function handleSaveNewTeacher() {
   const phone = document.getElementById('add-teacher-phone')?.value?.trim();
   const meetingLink = document.getElementById('add-teacher-meeting-link')?.value?.trim() || '';
   const joiningDate = document.getElementById('add-teacher-joining-date')?.value?.trim() || '';
+  const teacherType = document.getElementById('add-teacher-teacher-type')?.value === 'commuting' ? 'commuting' : 'resident';
 
   clearAllFormErrors('add-teacher-modal');
 
@@ -10232,6 +10234,7 @@ async function handleSaveNewTeacher() {
     email: email,
     meetingLink: meetingLink,
     joiningDate: joiningDate,
+    teacherType: teacherType,
     avatar: avatar
   };
 
@@ -10363,6 +10366,9 @@ function openEditTeacherModal(teacherId) {
 
   const joiningInput = document.getElementById('edit-teacher-joining-date');
   if (joiningInput) joiningInput.value = teacher.joiningDate || '';
+
+  const typeSelect = document.getElementById('edit-teacher-teacher-type');
+  if (typeSelect) typeSelect.value = teacher.teacherType === 'commuting' ? 'commuting' : 'resident';
   // Joining Date display (teacher detail view): the formatted date shows
   // in the header only when a date is stored — existing teachers without
   // one see nothing here.
@@ -10407,6 +10413,7 @@ async function handleSaveEditTeacher() {
   const email = document.getElementById('edit-teacher-email')?.value?.trim();
   const phone = document.getElementById('edit-teacher-phone')?.value?.trim();
   const joiningDate = document.getElementById('edit-teacher-joining-date')?.value?.trim() || '';
+  const teacherType = document.getElementById('edit-teacher-teacher-type')?.value === 'commuting' ? 'commuting' : 'resident';
 
   clearAllFormErrors('edit-teacher-modal');
 
@@ -10443,6 +10450,7 @@ async function handleSaveEditTeacher() {
     email,
     meetingLink: document.getElementById('edit-teacher-meeting-link')?.value?.trim() || '',
     joiningDate,
+    teacherType,
     phone,
     whatsapp: phone,
     isHafiz: Boolean(document.getElementById('edit-teacher-is-hafiz')?.checked),
@@ -18080,6 +18088,13 @@ const DEFAULT_PAYROLL_SETTINGS = {
   extraRate: 2250,
   allowance: 3500,
   deduction: 2000,
+  // Commuting teachers (Majid 2026-12-10): teachers who travel in
+  // instead of living at the academy — lower Basic, no allowance.
+  commuterBasicSalary: 19000,
+  commuterBasicUnits: 9,
+  commuterExtraRate: 2250,
+  commuterAllowance: 0,
+  commuterDeduction: 2000,
   advanceRequestsEnabled: true
 };
 const PAYROLL_SETTINGS_CACHE_KEY = 'lms_payroll_settings';
@@ -18298,7 +18313,7 @@ function getAdvanceRemaining(req, person) {
 // Paid months return their recorded snapshot (frozen history); Pending
 // months are computed live from the current settings + bonus.
 function computeTeacherPayroll(teacher, monthIndex) {
-  const settings = getPayrollSettings();
+  const settings = getTeacherPayrollSettingsFor(teacher);
   const monthKey = getPayrollMonthKey(monthIndex);
   const activeStudents = getTeacherActiveStudents(teacher);
   const record = getTeacherPayrollRecord(teacher, monthKey);
@@ -18343,6 +18358,9 @@ function computeTeacherPayroll(teacher, monthIndex) {
   if (record && record.status === 'Paid' && typeof record.paidAmount === 'number') {
     return {
       monthKey,
+      basicSalary: settings.basicSalary,
+      basicUnits: settings.basicUnits,
+      extraRate: settings.extraRate,
       units: (record && typeof record.units === 'number' ? record.units : units),
       activeCount: activeStudents.length,
       extraUnits: frozenExtraUnits,
@@ -18364,6 +18382,9 @@ function computeTeacherPayroll(teacher, monthIndex) {
 
   return {
     monthKey,
+    basicSalary: settings.basicSalary,
+    basicUnits: settings.basicUnits,
+    extraRate: settings.extraRate,
     units,
     activeCount: activeStudents.length,
     extraUnits,
@@ -18410,6 +18431,42 @@ function getManagerPayrollSettings() {
     allowance: pick(s.managerAllowance, t.allowance),
     deduction: pick(s.managerDeduction, t.deduction)
   };
+}
+
+// Commuting-teacher payroll settings — a SEPARATE set of amounts in
+// settings/payroll (commuterBasicSalary, commuterBasicUnits,
+// commuterExtraRate, commuterAllowance, commuterDeduction), edited in the
+// Payroll Settings modal next to the teacher and manager rules
+// (Majid 2026-12-10: commuting teachers get a lower Basic and no
+// allowance). A missing commuter field falls back to its own default
+// (Basic 19,000, 9 units, rate 2,250, Allowance 0, deduction 2,000),
+// and only if that is missing too to the resident teacher value — so
+// the 19,000 seed always applies until the admin changes it in
+// Payroll Settings. Allowance 0 means no allowance.
+// A teacher with no teacherType stored is Resident — existing teachers
+// are unaffected with no migration.
+function isCommutingTeacher(teacher) {
+  return !!teacher && String(teacher.teacherType || '').toLowerCase() === 'commuting';
+}
+function getCommutingPayrollSettings() {
+  const t = getPayrollSettings();
+  const s = AppState.payrollSettings || {};
+  const pick = (v, fallback) => (typeof v === 'number' && !isNaN(v) ? v : fallback);
+  return {
+    basicSalary: pick(s.commuterBasicSalary, pick(t.commuterBasicSalary, t.basicSalary)),
+    basicUnits: pick(s.commuterBasicUnits, pick(t.commuterBasicUnits, t.basicUnits)),
+    extraRate: pick(s.commuterExtraRate, pick(t.commuterExtraRate, t.extraRate)),
+    allowance: pick(s.commuterAllowance, pick(t.commuterAllowance, t.allowance)),
+    deduction: pick(s.commuterDeduction, pick(t.commuterDeduction, t.deduction))
+  };
+}
+function getTeacherPayrollSettingsFor(teacher) {
+  return isCommutingTeacher(teacher) ? getCommutingPayrollSettings() : getPayrollSettings();
+}
+function teacherTypeTagHtml(teacher) {
+  return isCommutingTeacher(teacher)
+    ? '<span class="shrink-0 px-2 py-0.5 rounded-full bg-[#E8EFEE] text-[#0E4D45] text-[10px] font-bold">Commuting</span>'
+    : '';
 }
 
 function computeManagerPayroll(manager, monthIndex) {
@@ -18459,6 +18516,9 @@ function computeManagerPayroll(manager, monthIndex) {
   if (record && record.status === 'Paid' && typeof record.paidAmount === 'number') {
     return {
       monthKey,
+      basicSalary: settings.basicSalary,
+      basicUnits: settings.basicUnits,
+      extraRate: settings.extraRate,
       units: (record && typeof record.units === 'number' ? record.units : units),
       activeCount: activeStudents.length,
       extraUnits: frozenExtraUnits,
@@ -18480,6 +18540,9 @@ function computeManagerPayroll(manager, monthIndex) {
 
   return {
     monthKey,
+    basicSalary: settings.basicSalary,
+    basicUnits: settings.basicUnits,
+    extraRate: settings.extraRate,
     units,
     activeCount: activeStudents.length,
     extraUnits,
@@ -18562,8 +18625,21 @@ async function loadPayrollSettings() {
           basicUnits: num(d.basicUnits, DEFAULT_PAYROLL_SETTINGS.basicUnits, 0),
           extraRate: num(d.extraRate, DEFAULT_PAYROLL_SETTINGS.extraRate, 0),
           allowance: num(d.allowance, DEFAULT_PAYROLL_SETTINGS.allowance, 0),
-          deduction: num(d.deduction, DEFAULT_PAYROLL_SETTINGS.deduction, 0)
+          deduction: num(d.deduction, DEFAULT_PAYROLL_SETTINGS.deduction, 0),
+          commuterBasicSalary: num(d.commuterBasicSalary, DEFAULT_PAYROLL_SETTINGS.commuterBasicSalary, 0),
+          commuterBasicUnits: num(d.commuterBasicUnits, DEFAULT_PAYROLL_SETTINGS.commuterBasicUnits, 0),
+          commuterExtraRate: num(d.commuterExtraRate, DEFAULT_PAYROLL_SETTINGS.commuterExtraRate, 0),
+          commuterAllowance: num(d.commuterAllowance, DEFAULT_PAYROLL_SETTINGS.commuterAllowance, 0),
+          commuterDeduction: num(d.commuterDeduction, DEFAULT_PAYROLL_SETTINGS.commuterDeduction, 0)
         };
+        // Manager amounts: only when the doc stores them — a missing
+        // manager field keeps falling back to the teacher value in
+        // getManagerPayrollSettings. (The old load dropped them, so a
+        // fresh load silently reset managers to teacher amounts.)
+        ['managerBasicSalary', 'managerExtraRate', 'managerAllowance', 'managerDeduction'].forEach((k) => {
+          const n = Number(d[k]);
+          if (!isNaN(n) && n >= 0) AppState.payrollSettings[k] = n;
+        });
         saveCache(PAYROLL_SETTINGS_CACHE_KEY, AppState.payrollSettings);
       }
     } catch (e) {
@@ -18608,6 +18684,12 @@ function openPayrollSettingsModal() {
   set('payroll-setting-manager-extra-rate', m.extraRate);
   set('payroll-setting-manager-allowance', m.allowance);
   set('payroll-setting-manager-deduction', m.deduction);
+  const cm = getCommutingPayrollSettings();
+  set('payroll-setting-commuter-basic-salary', cm.basicSalary);
+  set('payroll-setting-commuter-basic-units', cm.basicUnits);
+  set('payroll-setting-commuter-extra-rate', cm.extraRate);
+  set('payroll-setting-commuter-allowance', cm.allowance);
+  set('payroll-setting-commuter-deduction', cm.deduction);
   modal.classList.add('active');
 }
 window.openPayrollSettingsModal = openPayrollSettingsModal;
@@ -18621,6 +18703,7 @@ window.closePayrollSettingsModal = closePayrollSettingsModal;
 async function handleSavePayrollSettings() {
   const current = getPayrollSettings();
   const mgrCurrent = getManagerPayrollSettings();
+  const cmCurrent = getCommutingPayrollSettings();
   const read = (id, fallback, min) => {
     const raw = document.getElementById(id)?.value;
     if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
@@ -18637,6 +18720,11 @@ async function handleSavePayrollSettings() {
     managerExtraRate: read('payroll-setting-manager-extra-rate', mgrCurrent.extraRate, 0),
     managerAllowance: read('payroll-setting-manager-allowance', mgrCurrent.allowance, 0),
     managerDeduction: read('payroll-setting-manager-deduction', mgrCurrent.deduction, 0),
+    commuterBasicSalary: read('payroll-setting-commuter-basic-salary', cmCurrent.basicSalary, 0),
+    commuterBasicUnits: read('payroll-setting-commuter-basic-units', cmCurrent.basicUnits, 0),
+    commuterExtraRate: read('payroll-setting-commuter-extra-rate', cmCurrent.extraRate, 0),
+    commuterAllowance: read('payroll-setting-commuter-allowance', cmCurrent.allowance, 0),
+    commuterDeduction: read('payroll-setting-commuter-deduction', cmCurrent.deduction, 0),
     advanceRequestsEnabled: document.getElementById('payroll-setting-advance-requests')?.checked !== false
   };
   const ok = await savePayrollSettingsToCloud(next);
@@ -20118,7 +20206,6 @@ function numberToWordsPKR(n) {
 // (the basic salary itself is not stored in the frozen record).
 function getSalarySlipData(person, kind) {
   const isManager = kind === 'manager';
-  const settings = isManager ? getManagerPayrollSettings() : getPayrollSettings();
   const calc = isManager ? computeManagerPayroll(person) : computeTeacherPayroll(person);
   const basic = Math.round(calc.basicExtra - calc.extraPay);
   const extraPay = Math.round(calc.extraPay);
@@ -20146,7 +20233,7 @@ function getSalarySlipData(person, kind) {
     basic: basic,
     extraPay: extraPay,
     extraUnits: calc.extraUnits,
-    extraRate: settings.extraRate,
+    extraRate: calc.extraRate,
     allowance: allowance,
     bonus: bonus,
     referenceBonus: referenceBonus,
@@ -21002,7 +21089,7 @@ function renderAdminTeacherPayrollView() {
               class="w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
               onerror="this.onerror=null; this.src='${getAvatarUrl(t.name)}';"
             />
-            <span class="cursor-pointer hover:text-[#0E4D45] hover:underline" onclick="openEditTeacherModal('${t.id}')" title="Edit Teacher">${t.name}</span>
+            <span class="cursor-pointer hover:text-[#0E4D45] hover:underline" onclick="openEditTeacherModal('${t.id}')" title="Edit Teacher">${t.name}</span>${teacherTypeTagHtml(t)}
           </div>
         </td>
         <td class="py-3.5 font-semibold text-[#0E4D45] tabular-nums" data-label="Student Units">${unitsCell}</td>
@@ -21075,7 +21162,10 @@ ${renderPayrollActionCell('teacher', t, isPaid, tIdx >= displayedTeachers.length
               onerror="this.onerror=null; this.src='${getAvatarUrl(t.name)}';"
             />
             <div class="min-w-0">
-              <p class="text-sm font-bold text-[#141F1E] truncate cursor-pointer hover:text-[#0E4D45]" onclick="openEditTeacherModal('${t.id}')" title="Edit Teacher">${t.name}</p>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <p class="text-sm font-bold text-[#141F1E] truncate flex-1 min-w-0 cursor-pointer hover:text-[#0E4D45]" onclick="openEditTeacherModal('${t.id}')" title="Edit Teacher">${t.name}</p>
+                ${teacherTypeTagHtml(t)}
+              </div>
               <p class="text-[11px] text-[#7A8684]">${c.activeCount} Active Student${c.activeCount === 1 ? '' : 's'} • ${formatPayrollCount(c.units, 'unit', 'units')}</p>
             </div>
           </div>

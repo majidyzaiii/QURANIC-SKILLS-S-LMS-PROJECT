@@ -6766,7 +6766,7 @@ function renderManagerSalaryTab(manager) {
             <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.deduction)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
-            <span class="text-xs font-semibold text-[#334E4B]">Teacher Absence Deduction</span>
+            <span class="text-xs font-semibold text-[#334E4B]">Manager Absence Deduction</span>
             <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.missedDeduction)}</span>
           </div>
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
@@ -18491,8 +18491,8 @@ function computeManagerPayroll(manager, monthIndex) {
   // Fund Contribution: the monthly deduction, editable per month — a value
   // stored on the month's record overrides the Payroll Settings default.
   const deduction = record && typeof record.deduction === 'number' ? record.deduction : settings.deduction;
-  // Teacher Absence Deduction: a manual PKR amount the admin deducts when
-  // the TEACHER was absent (ghair hazir), by the admin's own calculation.
+  // Manager Absence Deduction: a manual PKR amount the admin deducts when
+  // the MANAGER was absent (ghair hazir), by the admin's own calculation.
   // It has nothing to do with students missing classes — that is handled
   // by the per-student unit adjustment (Full/Half/None/Custom), which
   // lowers Extra Pay. The two are different things, not a double charge.
@@ -19912,8 +19912,8 @@ async function handleManagerDeductionChange(managerId, inputEl) {
 }
 window.handleManagerDeductionChange = handleManagerDeductionChange;
 
-// Teacher Absence Deduction — a manual PKR amount the admin deducts when
-// the teacher was absent, by the admin's own calculation (see the note in
+// Manager Absence Deduction — a manual PKR amount the admin deducts when
+// the manager was absent, by the admin's own calculation (see the note in
 // computeManagerPayroll). It is not tied to student attendance.
 async function handleManagerMissedDeductionChange(managerId, inputEl) {
   const manager = (AppState.managers || []).find(m => m.id === managerId);
@@ -19931,7 +19931,7 @@ async function handleManagerMissedDeductionChange(managerId, inputEl) {
   const ok = await dbSaveManager(manager);
   renderApp();
   if (ok) {
-    showToastNotification(`✓ Teacher Absence Deduction of ${formatPKR(missedDeduction)} saved for ${manager.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
+    showToastNotification(`✓ Manager Absence Deduction of ${formatPKR(missedDeduction)} saved for ${manager.name} (${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}).`);
   } else {
     showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
   }
@@ -20081,7 +20081,7 @@ window.toggleManagerSalaryStatus = toggleManagerSalaryStatus;
 // on My Salary. Pay Salary from the slip flips it to Signed in place
 // (no separate signing flow): the teacher's name + date appear in
 // Received by. Download saves a standalone .html copy; Print prints
-// the slip only. Absent days beside Teacher Absence Deduction come
+// the slip only. Absent days beside the Absence Deduction line come
 // from getTeacherAbsentDays (Majid 2026-12-04: DONO — both): an approved
 // leave day, or a day whose classes were all untaught (no session
 // started, no attendance marked; a substitute's cover is not the
@@ -20310,7 +20310,7 @@ function renderSalarySlipHTML(data, opts) {
       <thead><tr><th class="sl-no">No.</th><th class="sl-info">Description</th><th class="sl-amt">Amount</th></tr></thead>
       <tbody>
         <tr><td class="sl-no">1</td><td>Fund Contribution</td><td class="sl-amt">${amt(data.deduction)}</td></tr>
-        <tr><td class="sl-no">2</td><td>Teacher Absence Deduction</td><td class="sl-amt">${amt(data.missedDeduction)} <span class="sl-amt-sub">(${data.absentDays} ${data.absentDays === 1 ? 'day' : 'days'})</span></td></tr>
+        <tr><td class="sl-no">2</td><td>${data.roleLabel} Absence Deduction</td><td class="sl-amt">${amt(data.missedDeduction)} <span class="sl-amt-sub">(${data.absentDays} ${data.absentDays === 1 ? 'day' : 'days'})</span></td></tr>
         <tr><td class="sl-no">3</td><td>Advance / Loan Repayment</td><td class="sl-amt">${amt(data.advanceDeduction)}</td></tr>
       </tbody>
       <tfoot><tr><td colspan="2" class="sl-t-label">Total Deductions</td><td class="sl-t-amt">${formatPKR(data.totalDeductions)}</td></tr></tfoot>
@@ -20555,8 +20555,9 @@ function payrollAmountHandler(kind, field) {
 // One editable PKR cell for Staff Payroll (table): Paid months show the
 // frozen value as text; Pending months get the same Rs. input as Bonus.
 function payrollAmountInput(kind, personId, value, field, isPaid, monthLabel) {
-  const title = field === 'deduction' ? 'Fund Contribution' : field === 'referenceBonus' ? 'Reference Bonus' : 'Teacher Absence Deduction';
-  // Teacher Absence Deduction carries the absent-days count beside it —
+  const absenceLabel = kind === 'manager' ? 'Manager Absence Deduction' : 'Teacher Absence Deduction';
+  const title = field === 'deduction' ? 'Fund Contribution' : field === 'referenceBonus' ? 'Reference Bonus' : absenceLabel;
+  // The Absence Deduction carries the absent-days count beside it —
   // the decision aid for the amount (Majid 2026-12-04: DONO — both).
   // Other fields show no count. The count is for the viewed month.
   const absentDays = field === 'missedDeduction' ? getTeacherAbsentDays(personId, getPayrollMonthKey()) : null;
@@ -20576,7 +20577,7 @@ function payrollAmountInput(kind, personId, value, field, isPaid, monthLabel) {
 // One editable PKR row for the mobile payroll card: same Paid/Pending
 // split as the Bonus / Extra rows.
 function payrollAmountCardRow(kind, personId, label, value, field, isPaid, monthLabel) {
-  // Teacher Absence Deduction carries the absent-days count beside it —
+  // The Absence Deduction carries the absent-days count beside it —
   // the decision aid for the amount (Majid 2026-12-04: DONO — both).
   const absentDays = field === 'missedDeduction' ? getTeacherAbsentDays(personId, getPayrollMonthKey()) : null;
   const absentNote = absentDays === null ? '' : `<div class="text-[10px] font-medium text-[#7A8684] mt-1">${absentDays} absent ${absentDays === 1 ? 'day' : 'days'} in ${monthLabel}</div>`;
@@ -21426,7 +21427,7 @@ function renderAdminManagerPayrollSection() {
         <td class="py-3.5 text-[#141F1E] font-medium tabular-nums" data-label="Basic + Extra">${formatPKR(c.basicExtra)}</td>
         <td class="py-3.5 text-[#141F1E] tabular-nums" data-label="Allowance">${formatPKR(c.allowance)}</td>
         <td class="py-3.5" data-label="Fund Contribution">${payrollAmountInput('manager', m.id, c.deduction, 'deduction', isPaid, monthLabel)}</td>
-        <td class="py-3.5" data-label="Teacher Absence">${payrollAmountInput('manager', m.id, c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}</td>
+        <td class="py-3.5" data-label="Manager Absence">${payrollAmountInput('manager', m.id, c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}</td>
         <td class="py-3.5" data-label="Performance Bonus">${bonusCell}</td>
         <td class="py-3.5" data-label="Reference Bonus">${payrollAmountInput('manager', m.id, c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}</td>
         <td class="py-3.5" data-label="Extra">${extraCell}</td>
@@ -21524,7 +21525,7 @@ ${renderPayrollActionCell('manager', m, isPaid, mIdx >= displayedManagers.length
         ${extraRow}
         ${payrollAmountCardRow('manager', m.id, 'Reference Bonus', c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}
         ${payrollAmountCardRow('manager', m.id, 'Fund Contribution', c.deduction, 'deduction', isPaid, monthLabel)}
-        ${payrollAmountCardRow('manager', m.id, 'Teacher Absence Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
+        ${payrollAmountCardRow('manager', m.id, 'Manager Absence Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
 ${renderPayrollCardActions('manager', m, isPaid, mIdx >= displayedManagers.length - 2)}
       </div>
     `;
@@ -21589,7 +21590,7 @@ ${renderPayrollCardActions('manager', m, isPaid, mIdx >= displayedManagers.lengt
               <th class="pb-3">Basic + Extra</th>
               <th class="pb-3">Allowance</th>
               <th class="pb-3">Fund Contribution</th>
-              <th class="pb-3">Teacher Absence</th>
+              <th class="pb-3">Manager Absence</th>
               <th class="pb-3">Performance Bonus</th>
               <th class="pb-3">Reference Bonus</th>
               <th class="pb-3">Extra</th>

@@ -1967,6 +1967,7 @@ function bootPortalAfterAuth() {
   // teacher until the first snapshot arrives. Data already in the local
   // cache counts as settled, so a returning device still renders at once.
   RoleDataSettled = { teachers: false, managers: false, students: false };
+  RoleGateFallbackTried = false;
   AuthState.awaitingRoleData = false;
   try {
     const cachedT = loadFromStorage('lms_teachers', []);
@@ -1979,7 +1980,7 @@ function bootPortalAfterAuth() {
   if (!isRoleDataSettled()) {
     AuthState.awaitingRoleData = true;
     renderRoleLoadingState();
-    RoleGateTimer = setTimeout(function () { finishRoleGate(); }, 8000);
+    RoleGateTimer = setTimeout(function () { handleRoleGateTimeout(); }, 8000);
   } else {
     renderApp();
   }
@@ -12525,6 +12526,65 @@ function finishRoleGate() {
   if (typeof isPortalUnlocked === 'function' && !isPortalUnlocked()) return;
   renderApp();
   if (typeof updateRolePillUI === 'function') updateRolePillUI();
+}
+
+// 8s safety timer: if the live listeners have not delivered yet (slow
+// network/proxy), fetch the role data once with plain one-time reads
+// before rendering — never render the wrong portal from empty lists
+// (Majid 2026-12-10: teacher sign-in opened Admin on the first try,
+// a refresh opened the right Teacher Portal).
+let RoleGateFallbackTried = false;
+async function handleRoleGateTimeout() {
+  if (!AuthState.awaitingRoleData) return;
+  if (!RoleGateFallbackTried && !isRoleDataSettled() && typeof db !== 'undefined' && db) {
+    RoleGateFallbackTried = true;
+    try {
+      await Promise.race([
+        fetchRoleDataOnce(),
+        new Promise(function (resolve) { setTimeout(resolve, 10000); })
+      ]);
+    } catch (e) {}
+  }
+  finishRoleGate();
+}
+
+// One-time role data fetch (plain REST reads, no live stream): the same
+// reads the currency rates already use, so they pass through proxies
+// that stall the live listener stream. Never wipes local data on an
+// empty result — an empty cloud read can mean the listener simply has
+// not caught up yet. The live listeners keep running afterwards and
+// replace this with fresher data when they deliver.
+async function fetchRoleDataOnce() {
+  const cols = [
+    { key: 'teachers', state: 'teachers', cache: 'lms_teachers' },
+    { key: 'managers', state: 'managers', cache: 'lms_managers' },
+    { key: 'students', state: 'students', cache: 'lms_students' }
+  ];
+  let deliveredAny = false;
+  for (const c of cols) {
+    try {
+      const snap = await db.collection(c.key).get();
+      if (!snap.empty) {
+        const liveList = [];
+        snap.forEach(function (doc) {
+          const item = doc.data();
+          if (!item.id) item.id = doc.id;
+          liveList.push(item);
+        });
+        AppState[c.state] = liveList;
+        RoleDataDelivered[c.state] = true;
+        deliveredAny = true;
+        saveCache(c.cache, liveList);
+        try { localStorage.setItem(c.cache, JSON.stringify(liveList)); } catch (e) {}
+      }
+      markRoleDataSettled(c.state);
+    } catch (e) {
+      console.warn('[Firestore] One-time role fetch failed for ' + c.key + ':', e && e.code, e && e.message);
+      markRoleDataSettled(c.state);
+    }
+  }
+  if (deliveredAny) renderApp();
+  return deliveredAny;
 }
 function renderRoleLoadingState() {
   const container = document.getElementById('main-dynamic-content');

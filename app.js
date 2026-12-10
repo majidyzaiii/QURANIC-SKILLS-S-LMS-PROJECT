@@ -9571,7 +9571,29 @@ function handleSaveEditSchedule() {
   student.course = newCourse;
   const rawDuration = document.getElementById('edit-schedule-class-duration')?.value;
   student.classDuration = (rawDuration === '15' || rawDuration === '45' || rawDuration === '60') ? Number(rawDuration) : 30;
+  // Parent login follows the family (Majid 2026-12-11): moving a child
+  // to another family attaches that family's parent login, and moving
+  // them out of a family clears the old one — so a parent never sees a
+  // child that is no longer theirs. Empty strings clear the old login
+  // in Firestore (a deleted key would survive a merge write).
+  const prevFamilyId = student.familyId;
   student.familyId = familyId;
+  let parentLoginNote = '';
+  if (prevFamilyId !== familyId) {
+    const newFamilyLogin = (AppState.students || [])
+      .filter(s => s.id !== student.id && (s.familyId === familyId || s.familyTag === familyId))
+      .map(s => ({ email: String(s.parentLoginEmail || '').trim(), at: s.parentLoginCreatedAt || '' }))
+      .find(x => x.email);
+    if (newFamilyLogin) {
+      student.parentLoginEmail = newFamilyLogin.email;
+      student.parentLoginCreatedAt = newFamilyLogin.at || student.parentLoginCreatedAt || new Date().toISOString();
+      parentLoginNote = ` The family's parent login (${newFamilyLogin.email}) now applies to this child.`;
+    } else {
+      student.parentLoginEmail = '';
+      student.parentLoginCreatedAt = '';
+      parentLoginNote = ' The previous family\'s parent login no longer applies to this child.';
+    }
+  }
   student.weeklySchedule = newWeeklySchedule;
   student.meetingLink = document.getElementById('edit-schedule-meeting-link')?.value?.trim() || '';
   student.classSchedule = getSchedulePillSummary(student);
@@ -9583,7 +9605,7 @@ function handleSaveEditSchedule() {
   closeEditStudentModal();
   renderApp();
 
-  showToastNotification(`✓ Student record & ID (${student.id}) updated successfully!${studentLoginChanged ? ' The login email changed with the ID — create a new login account from Edit Student.' : ''}`);
+  showToastNotification(`✓ Student record & ID (${student.id}) updated successfully!${studentLoginChanged ? ' The login email changed with the ID — create a new login account from Edit Student.' : ''}${parentLoginNote}`);
 }
 
 // ==========================================
@@ -9897,6 +9919,8 @@ function openAddStudentModal() {
   if (familyInput) {
     familyInput.value = '';
   }
+  const familyLoginNote = document.getElementById('add-student-family-login-note');
+  if (familyLoginNote) { familyLoginNote.textContent = ''; familyLoginNote.classList.add('hidden'); }
 
   // Course / Track - neutral blank selection
   const courseSelect = document.getElementById('add-student-course');
@@ -10300,6 +10324,7 @@ async function handleSaveNewStudent() {
   // stored. Without a password, the login email is still recorded, so
   // the account can be created later from Edit Student.
   let studentLoginNote = '';
+  let parentLoginNote = '';
   if (cloudSaved) {
     const loginEmail = generateStudentLoginEmail(newStudent);
     newStudent.loginEmail = loginEmail;
@@ -10317,6 +10342,23 @@ async function handleSaveNewStudent() {
     }
     const loginSaved = await dbSaveStudent(newStudent);
     if (!loginSaved) studentLoginNote = ' The login email could not be saved to the cloud — create the login again from Edit Student.';
+    // Parent login (Majid 2026-12-11): if this family already has a
+    // parent login, the new child joins it automatically — the family's
+    // login email is copied onto the new record, so the parent sees the
+    // new child in their portal with the same email and password. The
+    // password itself is never stored or copied: it lives only in the
+    // family's Auth account.
+    const familyParent = (AppState.students || [])
+      .filter(s => s.id !== newStudent.id && (s.familyId === familyId || s.familyTag === familyId))
+      .map(s => ({ email: String(s.parentLoginEmail || '').trim(), at: s.parentLoginCreatedAt || '' }))
+      .find(x => x.email);
+    if (familyParent) {
+      newStudent.parentLoginEmail = familyParent.email;
+      newStudent.parentLoginCreatedAt = familyParent.at || new Date().toISOString();
+      if (await dbSaveStudent(newStudent)) {
+        parentLoginNote = ` The family's parent login (${familyParent.email}) applies to this child too — same password.`;
+      }
+    }
   }
 
   addSystemNotification({
@@ -10328,7 +10370,7 @@ async function handleSaveNewStudent() {
   closeModalAfterFold('add-student-modal', () => {
     renderApp();
     if (cloudSaved && teacherCloudSaved && packageCloudSaved) {
-      showToastNotification(`✓ Student ${fullName} (${studentId}) successfully enrolled and registered!${studentLoginNote}`);
+      showToastNotification(`✓ Student ${fullName} (${studentId}) successfully enrolled and registered!${studentLoginNote}${parentLoginNote}`);
     } else {
       showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
     }
@@ -16285,6 +16327,20 @@ function handleAddStudentFamilyTagChange() {
   const raiseHint = document.getElementById('add-student-package-raise-hint');
   if (!familyInput || !feeInput || !note) return;
   const tag = (familyInput.value || '').trim();
+  // Parent login (Majid 2026-12-11): if this family already has a
+  // parent login, say so — the new child will use the same login and
+  // password, nothing extra to set up.
+  const loginNote = document.getElementById('add-student-family-login-note');
+  if (loginNote) {
+    const familyParent = tag ? (AppState.students || []).find(s => (s.familyId === tag || s.familyTag === tag) && String(s.parentLoginEmail || '').trim()) : null;
+    if (familyParent) {
+      loginNote.textContent = `This family already has a parent login (${String(familyParent.parentLoginEmail).trim()}) — the new child will use the same login and password.`;
+      loginNote.classList.remove('hidden');
+    } else {
+      loginNote.textContent = '';
+      loginNote.classList.add('hidden');
+    }
+  }
   const pkgFee = tag ? getFamilyPackage(tag) : null;
   if (!pkgFee) {
     // Undo only an auto-filled share; never touch a manually typed fee.

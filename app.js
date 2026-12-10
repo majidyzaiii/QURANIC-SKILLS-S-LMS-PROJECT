@@ -1209,10 +1209,12 @@ function renderAuthScreen() {
   let inner = '';
   if (AuthState.status === 'checking') {
     inner = `
-      <div class="py-8 flex flex-col items-center text-center">
-        <svg class="w-8 h-8 text-[#0E4D45] animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
-        <p class="text-sm font-semibold text-[#141F1E] mt-4">Checking sign-in…</p>
-        <p class="text-[11px] text-[#7A8684] mt-1">Please wait a moment.</p>
+      <div class="py-8 flex flex-col items-center gap-3">
+        <span class="sk" style="width:48px;height:48px;border-radius:12px"></span>
+        <span class="sk" style="width:140px;height:14px"></span>
+        <span class="sk" style="width:100%;height:44px;border-radius:12px"></span>
+        <span class="sk" style="width:100%;height:44px;border-radius:12px"></span>
+        <span class="sk" style="width:100%;height:40px;border-radius:999px"></span>
       </div>`;
   } else if (AuthState.status === 'fatal') {
     inner = `
@@ -1838,6 +1840,23 @@ async function deleteCurrentAdminSession() {
   try { await db.collection('admin_sessions').doc(getAdminDeviceId()).delete(); } catch (e) {}
 }
 
+// Skeleton rows matching the Manage Devices session row shape
+// (avatar circle + name/sub bars + button bar).
+function renderDevicesSkeleton() {
+  return [0, 1, 2].map(() => `
+    <div class="flex items-center justify-between gap-2 py-2.5 border-b border-[#F1EFEA] last:border-0">
+      <div class="flex items-center gap-2.5 min-w-0 flex-1">
+        <span class="sk sk-circle" style="width:32px;height:32px"></span>
+        <span class="min-w-0 flex-1">
+          <span class="sk" style="display:block;width:45%;height:11px;margin-bottom:6px"></span>
+          <span class="sk" style="display:block;width:65%;height:10px"></span>
+        </span>
+      </div>
+      <span class="sk" style="width:64px;height:28px;border-radius:999px;flex:none"></span>
+    </div>`).join('');
+}
+window.renderDevicesSkeleton = renderDevicesSkeleton;
+
 async function loadAdminSessionsList() {
   const listEl = document.getElementById('admin-sessions-list');
   if (!listEl) return;
@@ -1845,7 +1864,7 @@ async function loadAdminSessionsList() {
     listEl.innerHTML = '<p class="text-[11px] text-[#7A8684]">Sign-in required.</p>';
     return;
   }
-  listEl.innerHTML = '<p class="text-[11px] text-[#7A8684]">Loading devices…</p>';
+  listEl.innerHTML = renderDevicesSkeleton();
   try {
     const snap = await db.collection('admin_sessions').orderBy('lastActive', 'desc').get();
     const rows = [];
@@ -4143,9 +4162,9 @@ function renderSkeletonLoader({ type = 'table', count = 4, columns = 5 } = {}) {
       <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 mb-6">
         ${Array.from({ length: 5 }).map(() => `
           <div class="p-4 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
-            <div class="w-24 h-3.5 skeleton-shimmer mb-3"></div>
-            <div class="w-16 h-7 skeleton-shimmer mb-2"></div>
-            <div class="w-32 h-3 skeleton-shimmer"></div>
+            <div class="w-24 h-3.5 sk mb-3"></div>
+            <div class="w-16 h-7 sk mb-2"></div>
+            <div class="w-32 h-3 sk"></div>
           </div>
         `).join('')}
       </div>
@@ -4157,13 +4176,13 @@ function renderSkeletonLoader({ type = 'table', count = 4, columns = 5 } = {}) {
         ${Array.from({ length: count || 3 }).map(() => `
           <div class="p-5 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs space-y-3">
             <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-full skeleton-shimmer shrink-0"></div>
+              <div class="w-10 h-10 rounded-full sk shrink-0"></div>
               <div class="space-y-1.5 flex-1">
-                <div class="w-3/4 h-4 skeleton-shimmer"></div>
-                <div class="w-1/2 h-3 skeleton-shimmer"></div>
+                <div class="w-3/4 h-4 sk"></div>
+                <div class="w-1/2 h-3 sk"></div>
               </div>
             </div>
-            <div class="w-full h-8 skeleton-shimmer rounded-xl"></div>
+            <div class="w-full h-8 sk rounded-xl"></div>
           </div>
         `).join('')}
       </div>
@@ -4175,13 +4194,13 @@ function renderSkeletonLoader({ type = 'table', count = 4, columns = 5 } = {}) {
         ${renderSkeletonLoader({ type: 'kpi' })}
         <div class="p-6 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs space-y-4">
           <div class="flex items-center justify-between pb-3 border-b border-[#ECEAE4]">
-            <div class="w-48 h-5 skeleton-shimmer"></div>
-            <div class="w-24 h-7 skeleton-shimmer rounded-full"></div>
+            <div class="w-48 h-5 sk"></div>
+            <div class="w-24 h-7 sk rounded-full"></div>
           </div>
           <div class="space-y-3">
-            <div class="w-full h-12 skeleton-shimmer rounded-xl"></div>
-            <div class="w-full h-12 skeleton-shimmer rounded-xl"></div>
-            <div class="w-full h-12 skeleton-shimmer rounded-xl"></div>
+            <div class="w-full h-12 sk rounded-xl"></div>
+            <div class="w-full h-12 sk rounded-xl"></div>
+            <div class="w-full h-12 sk rounded-xl"></div>
           </div>
         </div>
       </div>
@@ -4191,16 +4210,16 @@ function renderSkeletonLoader({ type = 'table', count = 4, columns = 5 } = {}) {
   return `
     <div class="w-full bg-white rounded-2xl border border-[#ECEAE4] overflow-hidden shadow-xs">
       <div class="p-4 border-b border-[#ECEAE4] flex items-center justify-between bg-[#F8F6F1]">
-        <div class="w-36 h-4 skeleton-shimmer"></div>
-        <div class="w-28 h-6 skeleton-shimmer rounded-full"></div>
+        <div class="w-36 h-4 sk"></div>
+        <div class="w-28 h-6 sk rounded-full"></div>
       </div>
       <div class="p-4 space-y-3">
         <div class="grid grid-cols-${columns} gap-3 pb-2 border-b border-[#ECEAE4]">
-          ${Array.from({ length: columns }).map(() => `<div class="h-3.5 skeleton-shimmer"></div>`).join('')}
+          ${Array.from({ length: columns }).map(() => `<div class="h-3.5 sk"></div>`).join('')}
         </div>
         ${Array.from({ length: count || 4 }).map(() => `
           <div class="grid grid-cols-${columns} gap-3 py-2 border-b border-[#F8F6F1]">
-            ${Array.from({ length: columns }).map(() => `<div class="h-4 skeleton-shimmer"></div>`).join('')}
+            ${Array.from({ length: columns }).map(() => `<div class="h-4 sk"></div>`).join('')}
           </div>
         `).join('')}
       </div>
@@ -12492,17 +12511,14 @@ function finishRoleGate() {
 function renderRoleLoadingState() {
   const container = document.getElementById('main-dynamic-content');
   if (container) {
-    container.innerHTML = `
-      <div class="py-16 flex flex-col items-center text-center">
-        <svg class="w-8 h-8 text-[#0E4D45] animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
-        <p class="text-sm font-semibold text-[#141F1E] mt-4">Loading your portal…</p>
-        <p class="text-[11px] text-[#7A8684] mt-1">Please wait a moment.</p>
-      </div>`;
+    container.innerHTML = renderSkeletonLoader({ type: 'dashboard' });
   }
   const heroEl = document.getElementById('hero-user-name');
-  if (heroEl) heroEl.textContent = 'Loading…';
+  if (heroEl) heroEl.innerHTML = '<span class="sk" style="display:inline-block;width:160px;height:20px;vertical-align:middle"></span>';
+  const dateEl = document.getElementById('hero-today-date');
+  if (dateEl) dateEl.innerHTML = '<span class="sk" style="display:inline-block;width:130px;height:12px;vertical-align:middle"></span>';
   const nameEl = document.getElementById('top-user-name');
-  if (nameEl) nameEl.textContent = 'Loading…';
+  if (nameEl) nameEl.innerHTML = '<span class="sk" style="display:inline-block;width:90px;height:14px;vertical-align:middle"></span>';
   const roleEl = document.getElementById('top-user-role');
   if (roleEl) roleEl.textContent = '';
 }

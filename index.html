@@ -40,7 +40,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261210-caption-ampm">
+  <link rel="stylesheet" href="styles.css?v=20261210-skeleton">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -2799,7 +2799,7 @@
         <div class="modal-section space-y-2">
           <h4 class="modal-section-title">Currency Settings</h4>
           <div class="space-y-2">
-            <p id="settings-currency-summary" class="text-[11px] text-[#7A8684]">Loading rates…</p>
+            <p id="settings-currency-summary" class="text-[11px] text-[#7A8684]"><span class="sk" style="display:inline-block;width:180px;height:11px;vertical-align:middle"></span></p>
             <button type="button" onclick="closeSettingsModal(); openCurrencySettingsModal()" class="modal-btn-secondary">Open Currency Settings</button>
           </div>
         </div>
@@ -2864,7 +2864,36 @@
           <div class="space-y-2">
             <p class="text-[11px] text-[#7A8684]">Every device you sign in on is listed here. Signing a device out takes effect on that device the next time it loads the app, or within 5 minutes.</p>
             <div id="admin-sessions-list" class="space-y-2">
-              <p class="text-[11px] text-[#7A8684]">Loading devices…</p>
+              <div class="flex items-center justify-between gap-2 py-2.5 border-b border-[#F1EFEA] last:border-0">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span class="sk sk-circle" style="width:32px;height:32px"></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="sk" style="display:block;width:45%;height:11px;margin-bottom:6px"></span>
+                    <span class="sk" style="display:block;width:65%;height:10px"></span>
+                  </span>
+                </div>
+                <span class="sk" style="width:64px;height:28px;border-radius:999px;flex:none"></span>
+              </div>
+              <div class="flex items-center justify-between gap-2 py-2.5 border-b border-[#F1EFEA] last:border-0">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span class="sk sk-circle" style="width:32px;height:32px"></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="sk" style="display:block;width:45%;height:11px;margin-bottom:6px"></span>
+                    <span class="sk" style="display:block;width:65%;height:10px"></span>
+                  </span>
+                </div>
+                <span class="sk" style="width:64px;height:28px;border-radius:999px;flex:none"></span>
+              </div>
+              <div class="flex items-center justify-between gap-2 py-2.5 border-b border-[#F1EFEA] last:border-0">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span class="sk sk-circle" style="width:32px;height:32px"></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="sk" style="display:block;width:45%;height:11px;margin-bottom:6px"></span>
+                    <span class="sk" style="display:block;width:65%;height:10px"></span>
+                  </span>
+                </div>
+                <span class="sk" style="width:64px;height:28px;border-radius:999px;flex:none"></span>
+              </div>
             </div>
             <div class="flex items-center gap-2 pt-1">
               <button type="button" onclick="loadAdminSessionsList()" class="modal-btn-secondary">Refresh</button>
@@ -3528,7 +3557,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261210-caption-ampm"></script>
+  <script src="app.js?v=20261210-skeleton"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

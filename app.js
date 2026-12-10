@@ -4046,7 +4046,7 @@ const AppState = {
   collapsedFamilies: {},
   selectedCurrency: 'all',
   searchQuery: '',
-  studentDirectoryStatusFilter: 'all', // 'all' | 'Active' | 'On Trial' | 'On Leave' | 'Inactive'
+  studentDirectoryStatusFilter: 'all', // 'all' | 'Active' | 'On Leave' | 'Inactive'
   studentDirectoryCountryFilter: 'all',
   studentDirectorySearchQuery: '',
   activeStudentActionMenuId: null,
@@ -17551,23 +17551,7 @@ function renderStudentDirectoryRows(students) {
                     ${(s.academicStatus || 'Active') === 'Active' ? '<span class="text-[#0E4D45] text-xs font-bold">✓</span>' : ''}
                   </button>
 
-                  <!-- 2. On Trial -->
-                  <button 
-                    onclick="setStudentStatus('${s.id}', 'On Trial', event)" 
-                    class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                      s.academicStatus === 'On Trial' 
-                        ? 'text-[#141F1E]' 
-                        : 'text-[#141F1E] hover:bg-[#F8F6F1]'
-                    }"
-                  >
-                    <span class="flex items-center gap-2">
-                      <span class="w-2 h-2 rounded-full bg-[#F59E0B] shadow-2xs"></span>
-                      <span>On Trial</span>
-                    </span>
-                    ${s.academicStatus === 'On Trial' ? '<span class="text-[#0E4D45] text-xs font-bold">✓</span>' : ''}
-                  </button>
-
-                  <!-- 3. On Leave / Inactive -->
+                  <!-- 2. On Leave / Inactive -->
                   <button 
                     onclick="setStudentStatus('${s.id}', 'Inactive', event)" 
                     class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
@@ -17898,7 +17882,6 @@ function renderAdminStudentsDirectory() {
   const counts = {
     all: totalStudents,
     active: AppState.students.filter(s => (s.academicStatus || 'Active') === 'Active').length,
-    onTrial: AppState.students.filter(s => s.academicStatus === 'On Trial').length,
     onLeave: AppState.students.filter(s => s.academicStatus === 'On Leave').length,
     inactive: AppState.students.filter(s => s.academicStatus === 'Inactive').length
   };
@@ -17908,7 +17891,6 @@ function renderAdminStudentsDirectory() {
   const filterTabs = [
     { key: 'all', label: 'All Students', count: counts.all },
     { key: 'Active', label: 'Active', count: counts.active },
-    { key: 'On Trial', label: 'On Trial', count: counts.onTrial },
     { key: 'On Leave', label: 'On Leave / Paused', count: counts.onLeave },
     { key: 'Inactive', label: 'Inactive', count: counts.inactive }
   ];

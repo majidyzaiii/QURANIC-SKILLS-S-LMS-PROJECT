@@ -12734,6 +12734,10 @@ function getCurrentTeacher() {
   if (AppState.previewTeacherId) {
     const picked = (AppState.teachers || []).find(t => String(t.id) === String(AppState.previewTeacherId));
     if (picked) return picked;
+    // Managers teach too (Majid 2026-12-11): a manager picked in the
+    // "Preview as" list previews the Teacher Portal with his own classes.
+    const pickedManager = (AppState.managers || []).find(m => String(m.id) === String(AppState.previewTeacherId));
+    if (pickedManager) return pickedManager;
   }
   return (AppState.teachers || [])[0] || null;
 }
@@ -22589,7 +22593,7 @@ function renderTeacherPortalView() {
         <label class="flex items-center gap-2 text-[11px] font-bold text-[#7A8684]">
           Preview as
           <select onchange="setPreviewTeacher(this.value)" class="text-xs bg-[#F8F6F1] border border-[#ECEAE4] rounded-full px-3 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer">
-            ${(AppState.teachers || []).map(t => `<option value="${t.id}" ${currentTeacher && t.id === currentTeacher.id ? 'selected' : ''}>${t.name}</option>`).join('')}
+            ${getTeachingStaff().map(t => `<option value="${t.id}" ${currentTeacher && t.id === currentTeacher.id ? 'selected' : ''}>${t.name}</option>`).join('')}
           </select>
         </label>` : ''}
         <button onclick="openSabaqLoggerModal()" class="px-5 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm flex items-center gap-2">
@@ -22714,7 +22718,11 @@ function renderTeacherPortalView() {
       </div>
     `;
   } else if (activeNav === 'teacher-salary') {
-    bodyContent = renderTeacherSalaryTab(currentTeacher);
+    // A manager previewed as a teacher sees his manager salary, not a
+    // teacher-style calc (Majid 2026-12-11): the teacher calc would read
+    // the wrong payroll record and could show the wrong Paid/Pending state.
+    const isManagerPreview = currentTeacher && (AppState.managers || []).some(m => String(m.id) === String(currentTeacher.id));
+    bodyContent = isManagerPreview ? renderManagerSalaryTab(currentTeacher) : renderTeacherSalaryTab(currentTeacher);
   } else if (activeNav === 'teacher-leave') {
     bodyContent = renderTeacherLeaveTab(currentTeacher);
   } else {

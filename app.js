@@ -12368,6 +12368,14 @@ function renderProfileDropdownContent() {
   // teacher list.
   const __person = (typeof getShellPerson === 'function') ? getShellPerson() : null;
   if (__person) current = { ...current, name: __person.name, title: __person.title, initials: teacherInitials(__person.name), photoUrl: __person.photoUrl || '' };
+  // Admin photo (Majid 2026-12-10): getShellPerson() returns null for
+  // the admin, so without this the popup header shows the initial
+  // even though the photo is set. Same fallback as the top bar
+  // (updateRolePillUI): the admin profile photo for the admin role.
+  if (!current.photoUrl && AppState.currentRole === 'admin' && typeof getAdminPhotoUrl === 'function') {
+    const __adminPhoto = getAdminPhotoUrl();
+    if (__adminPhoto) current = { ...current, photoUrl: __adminPhoto };
+  }
   // Teachers, managers and students see only their own portal in the switcher — the other portals are the admin's preview.
   const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager'] : AppState.authRole === 'student' ? ['student'] : ['admin', 'manager', 'teacher', 'parent', 'student'];
 
@@ -12397,7 +12405,7 @@ function renderProfileDropdownContent() {
     <div class="px-3.5 pt-3.5 pb-3 border-b border-[#ECEAE4]">
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-full bg-[#0A3D36] text-white font-bold text-sm flex items-center justify-center flex-shrink-0 overflow-hidden">
-          ${current.photoUrl ? `<img src="${current.photoUrl}" alt="" class="w-full h-full rounded-full object-cover">` : current.initials}
+          ${current.photoUrl ? `<img src="${current.photoUrl}" alt="" class="w-full h-full rounded-full object-cover" data-i="${current.initials}" onerror="this.replaceWith(document.createTextNode(this.dataset.i))">` : current.initials}
         </div>
         <div class="min-w-0">
           <div class="text-[15px] font-semibold text-[#141F1E] truncate">${current.name}</div>

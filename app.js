@@ -21941,9 +21941,11 @@ function renderManagerClassesToCover() {
   const onLeaveIds = [...new Set((AppState.leaveRequests || []).filter(r => r && r.status === 'Approved' && r.fromDate <= todayIso && todayIso <= r.toDate).map(r => r.teacherId).filter(Boolean))];
   const staff = getTeachingStaff();
   const withClasses = staff.filter(t => getTeacherClassesForDate(t, todayIso).length > 0);
-  // Filter kept in AppState so a re-render keeps the choice.
+  // Filter kept in AppState so a re-render keeps the choice. The dropdown
+  // lists ALL teachers (Majid 2026-12-10: show every teacher) — picking
+  // one with no class today shows "No classes today".
   let filter = AppState.coverTeacherFilter || 'leave';
-  if (filter !== 'leave' && filter !== 'all' && !withClasses.some(t => t.id === filter)) filter = 'leave';
+  if (filter !== 'leave' && filter !== 'all' && !staff.some(t => t.id === filter)) filter = 'leave';
   // All of today's classes, deduped by student + PKT time (a covered
   // class joins the covering teacher's day too — the row always shows
   // the ASSIGNED teacher, so it appears once, under the right name).
@@ -21966,7 +21968,7 @@ function renderManagerClassesToCover() {
   const filterOptions = [
     `<option value="leave" ${filter === 'leave' ? 'selected' : ''}>Teachers on leave today${onLeaveNames.length ? ` (${onLeaveNames.length})` : ''}</option>`,
     `<option value="all" ${filter === 'all' ? 'selected' : ''}>All teachers</option>`,
-    ...withClasses.map(t => `<option value="${t.id}" ${filter === t.id ? 'selected' : ''}>${t.name}</option>`)
+    ...staff.map(t => `<option value="${t.id}" ${filter === t.id ? 'selected' : ''}>${t.name}</option>`)
   ].join('');
   const rowsHtml = rows.length === 0 ? `
         <div class="py-8 text-center">

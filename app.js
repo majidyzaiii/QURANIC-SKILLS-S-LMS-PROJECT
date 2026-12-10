@@ -22382,7 +22382,7 @@ function renderTeacherPortalView() {
                 <th class="pb-3">Course Track</th>
                 <th class="pb-3">Current Lesson</th>
                 <th class="pb-3">Last Rating</th>
-                <th class="pb-3">Progress</th>
+                <th class="pb-3">Attendance</th>
                 <th class="pb-3 text-right">Quick Action</th>
               </tr>
             </thead>
@@ -22406,7 +22406,7 @@ function renderTeacherPortalView() {
                     <td class="py-3.5" data-label="Rating">
                       <div class="text-amber-500 font-bold">${renderStars(s.lastSabaq ? s.lastSabaq.rating : 5)}</div>
                     </td>
-                    <td class="py-3.5" data-label="Progress">
+                    <td class="py-3.5" data-label="Attendance">
                       <div class="font-bold text-[#0E4D45] tabular-nums">${prog.attendancePct === null ? '—' : prog.attendancePct + '%'}</div>
                       <div class="text-[11px] text-[#7A8684]">${prog.totalLessons} lesson${prog.totalLessons === 1 ? '' : 's'}</div>
                     </td>
@@ -22414,7 +22414,7 @@ function renderTeacherPortalView() {
                       <div class="flex items-center justify-end gap-1.5">
                         <button onclick="openTeacherProgressModal('${s.id}')"
                           class="px-3 py-1 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors whitespace-nowrap shadow-2xs">
-                          Progress
+                          Details
                         </button>
                         <button onclick="openSabaqLoggerModal('${s.id}')"
                           class="px-3 py-1 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors whitespace-nowrap shadow-sm">
@@ -22613,7 +22613,7 @@ function studentLessonReportHtml(student, lesson, viewerTimeZone) {
     const allItems = sec.lines.every(l => l && l.item != null);
     const linesHtml = sec.lines.map(line => {
       if (line && line.value != null) {
-        return `<div class="flex gap-2 text-[13px] py-0.5">${line.label ? `<span class="shrink-0 min-w-[104px] font-semibold" style="color:${headingColor};font-weight:${subheadingWeight}">${escapeHtmlText(line.label)}</span>` : ''}<span class="font-semibold text-[#141F1E] min-w-0">${escapeHtmlText(line.value)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</span></div>`;
+        return `<div class="flex gap-2 text-[13px] py-0.5">${line.label ? `<span class="shrink-0 min-w-[104px] font-semibold" style="color:${headingColor};font-weight:${subheadingWeight}">${escapeHtmlText(line.label)}</span>` : ''}<span class="font-semibold text-[#000000] min-w-0">${escapeHtmlText(line.value)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</span></div>`;
       }
       if (line && line.text != null) {
         return `<p class="text-[13px] font-semibold text-[#141F1E] py-0.5">${escapeHtmlText(line.text)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</p>`;
@@ -24248,6 +24248,7 @@ function openSabaqLoggerModal(preselectedStudentId = 'QA-1042') {
   syncLoggerCopyButton();
 
   modal.classList.add('active');
+  document.querySelectorAll('#logger-sections-body textarea[data-logger-value]').forEach(el => autoResizeLoggerValue(el));
 }
 
 function closeSabaqLoggerModal() {
@@ -24742,9 +24743,12 @@ function renderLoggerSections() {
           ${newBox}${removeBtn}
         </div>`;
       }
-      return `<div class="flex items-center gap-2 mt-2">
-        <input type="text" value="${escapeHtmlText(line.label || '')}" placeholder="Sub-heading" oninput="currentLoggerSections[${i}].lines[${j}].label = this.value" class="w-[104px] shrink-0 text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
-        <input type="text" value="${escapeHtmlText(line.value || '')}" placeholder="Value" oninput="currentLoggerSections[${i}].lines[${j}].value = this.value" class="flex-1 min-w-0 text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+      return `<div class="flex items-start gap-2 mt-2">
+        <div class="logger-one-row flex-1 min-w-0 flex items-start gap-1 bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 focus-within:border-[#0E4D45]">
+          <input type="text" value="${escapeHtmlText(line.label || '')}" placeholder="Sub-heading" oninput="currentLoggerSections[${i}].lines[${j}].label = this.value" class="w-[84px] shrink-0 text-xs bg-transparent border-0 outline-none p-0 text-[#141F1E] font-medium">
+          <span class="text-xs text-[#141F1E] font-medium shrink-0">:</span>
+          <textarea rows="1" data-logger-value placeholder="Value" oninput="currentLoggerSections[${i}].lines[${j}].value = this.value; autoResizeLoggerValue(this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="flex-1 min-w-0 text-xs bg-transparent border-0 outline-none p-0 resize-none overflow-hidden text-[#000000] font-semibold leading-[1.45]">${escapeHtmlText(line.value || '')}</textarea>
+        </div>
         ${newBox}${removeBtn}
       </div>`;
     }).join('');
@@ -24761,6 +24765,18 @@ function renderLoggerSections() {
   body.innerHTML = `
     ${blocks}
     <button type="button" onclick="addLoggerCustomSection()" class="mt-3 text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">+ Add heading</button>`;
+  document.querySelectorAll('#logger-sections-body textarea[data-logger-value]').forEach(el => autoResizeLoggerValue(el));
+}
+
+// Value box grows with a long detail (Majid 2026-12-10 06:13 PKT): a
+// textarea that resizes to its content, so a detail wraps inside the
+// same box instead of scrolling away. Guarded: while the modal is still
+// hidden scrollHeight is 0 and the height is left alone (rows=1).
+function autoResizeLoggerValue(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  const h = el.scrollHeight;
+  if (h > 0) el.style.height = h + 'px';
 }
 // Sections with no heading or no filled lines are dropped on save.
 function collectLoggerSections() {

@@ -1286,7 +1286,7 @@ body:not(.auth-locked) #auth-screen-root { display: none; }
   pointer-events: none;
 }
 #auth-screen-root::after {
-  content: "© 2026 Quranic Skills LMS";
+  content: "© " attr(data-copyright-year) " Quranic Skills LMS";
   position: absolute;
   z-index: 1;
   left: 0;

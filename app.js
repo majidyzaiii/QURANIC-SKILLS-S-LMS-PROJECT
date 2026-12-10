@@ -1205,6 +1205,7 @@ function authScreenShell(innerHtml) {
 function renderAuthScreen() {
   const root = document.getElementById('auth-screen-root');
   if (!root) return;
+  root.setAttribute('data-copyright-year', String(new Date().getFullYear()));
   if (AuthState.status === 'authenticated') { root.innerHTML = ''; return; }
   let inner = '';
   if (AuthState.status === 'checking') {
@@ -6466,7 +6467,7 @@ function renderTeacherScheduleTimeline(teacher) {
       <button onclick="setScheduleDay('${d.iso}')" class="flex-1 min-w-0 rounded-2xl px-1 py-2.5 cursor-pointer transition-colors ${sel ? 'bg-[#0E4D45] text-white' : 'bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1]'}">
         <div class="text-[11px] font-semibold ${sel ? 'text-white/75' : 'text-[#7A8684]'}">${d.label}</div>
         <div class="text-base font-extrabold leading-tight">${d.dateNum}</div>
-        <div class="text-[10px] font-semibold ${sel ? 'text-white/75' : 'text-[#7A8684]'}">${count === 0 ? 'No class' : count + (count === 1 ? ' class' : ' classes')}</div>
+        <div class="text-xs font-bold ${sel ? 'text-white' : count === 0 ? 'text-[#B9BCBB]' : 'text-[#0E4D45]'}">${count}</div>
         ${isTodayCell ? `<div class="flex justify-center mt-1"><span class="w-1 h-1 rounded-full ${sel ? 'bg-white' : 'bg-[#0E4D45]'}"></span></div>` : ''}
       </button>`;
   }).join('');

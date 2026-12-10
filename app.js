@@ -396,6 +396,32 @@ function generateStudentLoginEmail(student) {
   return (raw || 'student') + '@' + STUDENT_LOGIN_DOMAIN;
 }
 
+// Parent login email for one family (Majid 2026-12-11): one login per
+// family, shared by all the children. From the Family ID Tag when the
+// family has one (FAM-101 -> fam-101@quranicskills.com); a child with
+// no tag falls back to their own id (S-004 -> s-004-parent@...).
+// Same academy domain as student logins, so the sign-in gate already
+// exempts it from email verification and no reset email is attempted.
+function generateParentLoginEmail(student) {
+  const tag = String((student && (student.familyTag || student.familyId)) || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+  if (tag) return tag + '@' + STUDENT_LOGIN_DOMAIN;
+  const raw = String((student && student.id) || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+  return (raw || 'family') + '-parent@' + STUDENT_LOGIN_DOMAIN;
+}
+
+// The family's parent login email, from any sibling that already
+// carries one (a sibling added later has none until the login is
+// created from their Edit — creating it writes it to all siblings).
+function getFamilyParentLogin(student) {
+  if (!student) return '';
+  // Siblings by Family ID Tag, inlined (mirrors getFamilyMembers, which
+  // lives outside the Edit-Student eval slices some checks use).
+  const tag = String(student.familyTag || student.familyId || '').trim();
+  const siblings = tag ? (AppState.students || []).filter(s => s.familyId === tag || s.familyTag === tag) : [student];
+  const found = siblings.find(s => String(s.parentLoginEmail || '').trim());
+  return found ? String(found.parentLoginEmail).trim() : '';
+}
+
 // True for a student login email: the academy domain, or a student
 // record's stored login email. Student accounts can never verify an
 // email (the inbox does not exist), so the auth gate exempts them.
@@ -551,6 +577,106 @@ async function setPasswordForEditStudent() {
   }
   refreshEditStudentLoginSection();
 }
+
+// Edit Student modal: refresh the Parent Login section for the family
+// of the student currently being edited (called when the modal opens,
+// and after a parent login is created or a password is set).
+function refreshEditStudentParentLoginSection() {
+  const studentId = document.getElementById('edit-schedule-original-id')?.value;
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  const emailEl = document.getElementById('edit-parent-login-email');
+  const statusEl = document.getElementById('edit-parent-login-status');
+  const createRow = document.getElementById('edit-parent-login-create-row');
+  const setRow = document.getElementById('edit-parent-login-set-row');
+  if (!student || !emailEl || !statusEl) return;
+  const familyEmail = getFamilyParentLogin(student);
+  const loginEmail = familyEmail || generateParentLoginEmail(student);
+  emailEl.textContent = loginEmail;
+  const tag = String(student.familyTag || student.familyId || '').trim();
+  const siblings = tag ? (AppState.students || []).filter(s => s.familyId === tag || s.familyTag === tag) : [student];
+  const hasLogin = !!(familyEmail && siblings.some(s => String(s.parentLoginEmail || '').trim() === familyEmail && s.parentLoginCreatedAt));
+  if (hasLogin) {
+    statusEl.textContent = 'Parent login active — the parent signs in with this email and the password you set. One login for the whole family.';
+    if (createRow) createRow.classList.add('hidden');
+    if (setRow) setRow.classList.remove('hidden');
+  } else {
+    statusEl.textContent = 'No parent login yet — set a password to create one for this family.';
+    if (createRow) createRow.classList.remove('hidden');
+    if (setRow) setRow.classList.add('hidden');
+  }
+}
+window.refreshEditStudentParentLoginSection = refreshEditStudentParentLoginSection;
+
+// Edit Student modal: create the parent login for the family of the
+// student being edited, with the password typed in the Parent Login
+// section. The Auth account is created with the same generic login
+// creator as student logins (no verification email — the academy
+// inbox does not exist), and the login email is written to every
+// sibling so each child's Edit shows the same family login.
+async function createLoginForEditParent() {
+  const studentId = document.getElementById('edit-schedule-original-id')?.value;
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  const pwEl = document.getElementById('edit-parent-login-password');
+  const btnEl = document.getElementById('edit-parent-login-create-btn');
+  if (!student) return;
+  const password = (pwEl && pwEl.value) || '';
+  if (password.length < 6) {
+    showToastNotification('The parent password must be at least 6 characters.', 'error');
+    return;
+  }
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Creating...'; }
+  const loginEmail = getFamilyParentLogin(student) || generateParentLoginEmail(student);
+  const result = await createStudentLogin(loginEmail, password);
+  if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
+  if (pwEl) pwEl.value = '';
+  if (result.status === 'created' || result.status === 'exists') {
+    const tag = String(student.familyTag || student.familyId || '').trim();
+    const siblings = tag ? (AppState.students || []).filter(s => s.familyId === tag || s.familyTag === tag) : [student];
+    const now = new Date().toISOString();
+    for (const sib of siblings) {
+      sib.parentLoginEmail = loginEmail;
+      sib.parentLoginCreatedAt = sib.parentLoginCreatedAt || now;
+      await dbSaveStudent(sib);
+    }
+    showToastNotification(result.status === 'created'
+      ? `Parent login created for ${loginEmail} — share the password with the parent.`
+      : `A parent login already exists for ${loginEmail}.`);
+  } else {
+    showToastNotification(`Parent login could not be created: ${result.message}`, 'error');
+  }
+  refreshEditStudentParentLoginSection();
+}
+window.createLoginForEditParent = createLoginForEditParent;
+
+// Edit Student modal: set a new password for the family's parent login.
+// The admin must know the current password (the parent or admin set it).
+async function setPasswordForEditParent() {
+  const studentId = document.getElementById('edit-schedule-original-id')?.value;
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  const curEl = document.getElementById('edit-parent-login-current-password');
+  const newEl = document.getElementById('edit-parent-login-new-password');
+  const btnEl = document.getElementById('edit-parent-login-set-btn');
+  const loginEmail = student ? getFamilyParentLogin(student) : '';
+  if (!student || !loginEmail) return;
+  const current = (curEl && curEl.value) || '';
+  const next = (newEl && newEl.value) || '';
+  if (next.length < 6) {
+    showToastNotification('The new password must be at least 6 characters.', 'error');
+    return;
+  }
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Saving...'; }
+  const result = await setStudentPassword(loginEmail, current, next);
+  if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Set new password'; }
+  if (curEl) curEl.value = '';
+  if (newEl) newEl.value = '';
+  if (result.status === 'updated') {
+    showToastNotification('Parent password updated — share the new password with the parent.');
+  } else {
+    showToastNotification(`Password could not be changed: ${result.message}`, 'error');
+  }
+  refreshEditStudentParentLoginSection();
+}
+window.setPasswordForEditParent = setPasswordForEditParent;
 window.setPasswordForEditStudent = setPasswordForEditStudent;
 
 // Add Student modal: keep the shown login email in step with the typed
@@ -1388,7 +1514,8 @@ async function handleAuthSendReset() {
     return;
   }
   if (isStudentLoginEmail(email)) {
-    if (errEl) { errEl.textContent = 'Student passwords are set by a parent or the admin — a reset email cannot reach the student login. Ask a parent or the admin to set a new password.'; errEl.classList.remove('hidden'); }
+    const isParentEmail = (AppState.students || []).some(s => (s.parentLoginEmail || '').trim().toLowerCase() === email.trim().toLowerCase());
+    if (errEl) { errEl.textContent = isParentEmail ? 'Parent passwords are set by the admin — a reset email cannot reach the parent login. Ask the admin to set a new password.' : 'Student passwords are set by a parent or the admin — a reset email cannot reach the student login. Ask a parent or the admin to set a new password.'; errEl.classList.remove('hidden'); }
     return;
   }
   try {
@@ -9264,6 +9391,7 @@ function openEditStudentModal(studentId) {
   if (meetingLinkInput) meetingLinkInput.value = student.meetingLink || '';
 
   refreshEditStudentLoginSection();
+  refreshEditStudentParentLoginSection();
 
   modal.classList.add('active');
 }
@@ -12472,7 +12600,7 @@ function renderProfileDropdownContent() {
     if (__adminPhoto) current = { ...current, photoUrl: __adminPhoto };
   }
   // Teachers, managers and students see only their own portal in the switcher — the other portals are the admin's preview.
-  const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager'] : AppState.authRole === 'student' ? ['student'] : ['admin', 'manager', 'teacher', 'parent', 'student'];
+  const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager'] : AppState.authRole === 'student' ? ['student'] : AppState.authRole === 'parent' ? ['parent'] : ['admin', 'manager', 'teacher', 'parent', 'student'];
 
   // Avatar menu redesign, Option 1 (Majid 2026-12-10): the active portal
   // is a dark left bar on a light background — no tick, no badge text.
@@ -12690,6 +12818,7 @@ function resolveAuthRole() {
   const teacher = email ? (AppState.teachers || []).find(t => (t.email || '').trim().toLowerCase() === email) : null;
   const manager = !teacher && email ? (AppState.managers || []).find(m => (m.email || '').trim().toLowerCase() === email) : null;
   const student = !teacher && !manager && email ? (AppState.students || []).find(s => (s.loginEmail || '').trim().toLowerCase() === email) : null;
+  const parentStudent = !teacher && !manager && !student && email ? (AppState.students || []).find(s => (s.parentLoginEmail || '').trim().toLowerCase() === email) : null;
   if (teacher) {
     AppState.authRole = 'teacher';
     AppState.currentTeacher = teacher;
@@ -12716,6 +12845,19 @@ function resolveAuthRole() {
     if (AppState.currentRole !== 'student') {
       AppState.currentRole = 'student';
       AppState.activeNav = 'student-portal';
+    }
+  } else if (parentStudent) {
+    // Parent login (Majid 2026-12-11): one academy login per family.
+    // The parent portal is scoped to this family's children via
+    // selectedSiblingId, exactly like the admin preview does.
+    AppState.authRole = 'parent';
+    AppState.currentStudent = parentStudent;
+    AppState.selectedSiblingId = parentStudent.id;
+    AppState.currentTeacher = null;
+    AppState.currentManager = null;
+    if (AppState.currentRole !== 'parent') {
+      AppState.currentRole = 'parent';
+      AppState.activeNav = 'parent-portal';
     }
   } else {
     AppState.authRole = 'admin';
@@ -12882,6 +13024,12 @@ function switchRole(role) {
     showToastNotification('A student account can only view the Student Portal.', 'error');
     return;
   }
+  // Parents stay in their own portal too — one family view, no
+  // Admin/Teacher/Manager/Student views, no other families' data.
+  if (AppState.authRole === 'parent' && role !== 'parent') {
+    showToastNotification('A parent account can only view the Parent Portal.', 'error');
+    return;
+  }
   AppState.currentRole = role;
 
   // Set default nav for each role
@@ -13013,6 +13161,10 @@ function getShellPerson() {
   if (AppState.currentRole === 'student' && typeof getCurrentStudent === 'function') {
     const st = getCurrentStudent();
     if (st) return { name: studentFullName(st), title: 'Student', photoUrl: st.avatar || '' };
+  }
+  if (AppState.currentRole === 'parent' && typeof getCurrentStudent === 'function') {
+    const st = getCurrentStudent();
+    if (st) return { name: st.guardianName || 'Guardian', title: 'Parent / Guardian', photoUrl: '' };
   }
   return null;
 }
@@ -25763,10 +25915,20 @@ function renderMySettingsBody() {
       <div class="modal-section space-y-2">
         <h4 class="modal-section-title">Change Password</h4>
         ${parentEmail ? `
-        <p class="text-[11px] text-[#7A8684]">A reset link will be sent to your email. Use it to choose a new password.</p>
-        <button type="button" onclick="sendMySettingsPasswordReset()" class="modal-btn-primary">Send Password Reset Email</button>
-        <span id="my-settings-reset-note" class="text-[11px] text-[#7A8684]"></span>` : `
-        <p class="text-[11px] text-[#7A8684]">No email address is attached to this account, so a password reset email cannot be sent.</p>`}
+        <p class="text-[11px] text-[#7A8684]">Your login has no inbox, so there is no reset email — enter the current password and a new one.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Current password</label>
+            <input type="password" id="my-parent-current-password" placeholder="Current password" autocomplete="current-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">New password</label>
+            <input type="password" id="my-parent-new-password" placeholder="New password (at least 6 characters)" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+          </div>
+        </div>
+        <button type="button" id="my-parent-set-password-btn" onclick="changeMyParentPassword()" class="modal-btn-primary">Change password</button>
+        <span id="my-settings-parent-password-note" class="text-[11px] text-[#7A8684]"></span>` : `
+        <p class="text-[11px] text-[#7A8684]">No email address is attached to this account, so a password cannot be changed here.</p>`}
       </div>
       <div class="modal-section space-y-2">
         <h4 class="modal-section-title">Sign Out</h4>
@@ -26010,6 +26172,36 @@ async function saveMySettings() {
   if (typeof updateRolePillUI === 'function') updateRolePillUI();
   if (typeof showToastNotification === 'function') showToastNotification('Settings saved.');
 }
+
+// My Settings (parent): change the family login password. There is no
+// inbox for the academy email, so there is no reset link — the parent
+// enters the current password they know and a new one. Same
+// secondary-app pattern as Edit Student's password change; the
+// admin's own session is never touched.
+async function changeMyParentPassword() {
+  const email = (AuthState.user && AuthState.user.email) || '';
+  const curEl = document.getElementById('my-parent-current-password');
+  const newEl = document.getElementById('my-parent-new-password');
+  const btnEl = document.getElementById('my-parent-set-password-btn');
+  const noteEl = document.getElementById('my-settings-parent-password-note');
+  const setNote = (msg) => { if (noteEl) noteEl.textContent = msg; };
+  if (!email) { setNote('No email address is attached to this account.'); return; }
+  const current = (curEl && curEl.value) || '';
+  const next = (newEl && newEl.value) || '';
+  if (next.length < 6) { setNote('The new password must be at least 6 characters.'); return; }
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Saving...'; }
+  const result = await setStudentPassword(email, current, next);
+  if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Change password'; }
+  if (result.status === 'updated') {
+    if (curEl) curEl.value = '';
+    if (newEl) newEl.value = '';
+    setNote('Password changed.');
+    if (typeof showToastNotification === 'function') showToastNotification('Password changed.');
+  } else {
+    setNote(result.message || 'The password could not be changed.');
+  }
+}
+window.changeMyParentPassword = changeMyParentPassword;
 
 async function sendMySettingsPasswordReset() {
   const auth = (typeof getAuth === 'function') ? getAuth() : null;

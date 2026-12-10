@@ -40,7 +40,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261210-manager-preview">
+  <link rel="stylesheet" href="styles.css?v=20261210-parent-login">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -1866,6 +1866,39 @@
             <p class="text-[11px] text-[#7A8684]">This email is a login ID only — it is not a real inbox and receives no mail. The password is set by a parent or the admin and shared with the child.</p>
           </div>
         </div>
+
+        <!-- Parent Login (one login per family) -->
+        <div class="modal-section">
+          <h4 class="modal-section-title">Parent Login</h4>
+          <div class="space-y-2">
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Login email (academy)</label>
+              <div id="edit-parent-login-email" class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs text-[#141F1E] font-medium">—</div>
+            </div>
+            <p id="edit-parent-login-status" class="text-[11px] text-[#7A8684]">Checking...</p>
+            <div id="edit-parent-login-create-row" class="space-y-2">
+              <div>
+                <label class="block text-xs font-semibold text-[#141F1E] mb-1">Parent password</label>
+                <input type="password" id="edit-parent-login-password" placeholder="Set a password for the parent" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+              </div>
+              <button type="button" id="edit-parent-login-create-btn" onclick="createLoginForEditParent()" class="modal-btn-primary">Create login account</button>
+            </div>
+            <div id="edit-parent-login-set-row" class="space-y-2 hidden">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-xs font-semibold text-[#141F1E] mb-1">Current password</label>
+                  <input type="password" id="edit-parent-login-current-password" placeholder="Current password" autocomplete="current-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-[#141F1E] mb-1">New password</label>
+                  <input type="password" id="edit-parent-login-new-password" placeholder="New password" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+                </div>
+              </div>
+              <button type="button" id="edit-parent-login-set-btn" onclick="setPasswordForEditParent()" class="modal-btn-primary">Set new password</button>
+            </div>
+            <p class="text-[11px] text-[#7A8684]">One login for the whole family — from the Family ID Tag when the family has one. This email is a login ID only, it is not a real inbox and receives no mail. The password is set by the admin and shared with the parent.</p>
+          </div>
+        </div>
       </div>
 
       <!-- Modal Footer (Right Aligned: Cancel & Save Changes) -->
@@ -3557,7 +3590,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261210-manager-preview"></script>
+  <script src="app.js?v=20261210-parent-login"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

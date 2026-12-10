@@ -6231,11 +6231,19 @@ function formatMinutesTo12h(mins) {
   return `${h12}:${mm} ${ap}`;
 }
 
-// "18:00" (24h) -> "6:00 PM"
+// "18:00" (24h) -> "6:00 PM"; "1:15 PM" (already 12h) stays "1:15 PM".
+// The schedule matrix stores times in 12h form ("10:00 AM - 10:45 AM"),
+// so the old regex silently dropped the PM and the caption read "1:15 AM"
+// for a 1:15 PM class (Ayesha, 2026-12-10). A bare "13:15" still parses
+// as 24h; an explicit AM/PM is honoured (PM +12, 12 AM -> 0).
 function format24hTo12h(t) {
-  const m = String(t || '').match(/(\d{1,2}):(\d{2})/);
+  const m = String(t || '').match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
   if (!m) return t || '';
-  return formatMinutesTo12h(parseInt(m[1], 10) * 60 + parseInt(m[2], 10));
+  let h = parseInt(m[1], 10);
+  const ampm = (m[3] || '').toUpperCase();
+  if (ampm === 'PM' && h < 12) h += 12;
+  if (ampm === 'AM' && h === 12) h = 0;
+  return formatMinutesTo12h(h * 60 + parseInt(m[2], 10));
 }
 
 // Class status for one day, from real data only:

@@ -7096,48 +7096,46 @@ function openTeacherProgressModal(studentId) {
     <div class="flex items-center gap-3">
       <div class="w-11 h-11 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center font-bold text-sm shrink-0">${disp.initials || 'S'}</div>
       <div class="min-w-0">
-        <h3 class="text-base font-bold text-[#141F1E] truncate">${disp.displayName}</h3>
-        <p class="text-xs text-[#7A8684]">${student.course || ''} • ${monthLabel}</p>
+        <h3 class="text-[17px] font-bold text-[#141F1E] truncate">${disp.displayName}</h3>
+        <p class="text-[13px] text-[#334E4B]">${student.course || ''} • ${monthLabel}</p>
       </div>
     </div>
-    <div class="grid grid-cols-3 gap-2">
+    <!-- Two stats only (Majid 2026-12-10): the Surahs Covered stat is
+         removed. The Hifz surah chips below stay — they list the actual
+         surahs, which is different data from the count. -->
+    <div class="grid grid-cols-2 gap-2">
       <div class="px-3 py-1 text-center">
-        <p class="text-[10px] font-semibold text-[#7A8684]">Attendance</p>
-        <p class="text-lg font-bold text-[#0E4D45] tabular-nums">${p.attendancePct === null ? '—' : p.attendancePct + '%'}</p>
-        <p class="text-[10px] text-[#7A8684]">${p.scheduledDays === null ? 'No timetable' : p.attendedThisMonth + ' / ' + p.scheduledDays + ' days'}</p>
+        <p class="text-[13px] font-semibold text-[#141F1E]">Attendance</p>
+        <p class="text-xl font-bold text-[#0E4D45] tabular-nums">${p.attendancePct === null ? '—' : p.attendancePct + '%'}</p>
+        <p class="text-[13px] text-[#334E4B]">${p.scheduledDays === null ? 'No timetable' : p.attendedThisMonth + ' / ' + p.scheduledDays + ' days'}</p>
       </div>
       <div class="px-3 py-1 text-center">
-        <p class="text-[10px] font-semibold text-[#7A8684]">Sabaq Logged</p>
-        <p class="text-lg font-bold text-[#0E4D45] tabular-nums">${p.totalLessons}</p>
-        <p class="text-[10px] text-[#7A8684]">total lessons</p>
-      </div>
-      <div class="px-3 py-1 text-center">
-        <p class="text-[10px] font-semibold text-[#7A8684]">Surahs Covered</p>
-        <p class="text-lg font-bold text-[#0E4D45] tabular-nums">${p.distinctSurahs.length}</p>
-        <p class="text-[10px] text-[#7A8684]">distinct</p>
+        <p class="text-[13px] font-semibold text-[#141F1E]">Sabaq Logged</p>
+        <p class="text-xl font-bold text-[#0E4D45] tabular-nums">${p.totalLessons}</p>
+        <p class="text-[13px] text-[#334E4B]">lessons</p>
       </div>
     </div>
     <div>
-      <p class="text-[11px] font-semibold text-[#7A8684] mb-1">Last Sabaq</p>
-      <p class="text-xs font-semibold text-[#141F1E]">${p.lastSabaq ? `${lessonDisplayTitle(p.lastSabaq)} <span class="text-[#7A8684] font-medium">• ${fmtDate(p.lastSabaq.date)} • ${p.lastSabaq.status || ''}</span>` : 'No sabaq logged yet'}</p>
+      <p class="text-[13px] font-semibold text-[#141F1E] mb-1">Last Sabaq</p>
+      <p class="text-sm font-semibold text-[#141F1E]">${p.lastSabaq ? `${lessonDisplayTitle(p.lastSabaq)} <span class="text-[#334E4B] font-medium">• ${fmtDate(p.lastSabaq.date)} • ${p.lastSabaq.status || ''}</span>` : 'No sabaq logged yet'}</p>
     </div>
     ${isHifz ? `
     <div>
-      <p class="text-[11px] font-semibold text-[#7A8684] mb-2">Hifz Progress — Surahs Covered</p>
-      ${p.distinctSurahs.length === 0 ? `<p class="text-xs text-[#7A8684]">No surah has been logged yet.</p>` : `
+      <p class="text-[13px] font-semibold text-[#141F1E] mb-2">Hifz Progress — Surahs Covered</p>
+      ${p.distinctSurahs.length === 0 ? `<p class="text-sm text-[#334E4B]">No surah has been logged yet.</p>` : `
       <div class="flex flex-wrap gap-1.5">
-        ${p.distinctSurahs.map(s => `<span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45]">${s}</span>`).join('')}
+        ${p.distinctSurahs.map(s => `<span class="text-[13px] font-semibold px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45]">${s}</span>`).join('')}
       </div>`}
     </div>` : ''}
     <div>
-      <p class="text-[11px] font-semibold text-[#7A8684] mb-2">Recent Lessons</p>
-      ${p.recentHistory.length === 0 ? `<p class="text-xs text-[#7A8684]">No lessons logged yet.</p>` : `
+      <p class="text-[13px] font-semibold text-[#141F1E] mb-2">Recent Lessons</p>
+      ${p.recentHistory.length === 0 ? `<p class="text-sm text-[#334E4B]">No lessons logged yet.</p>` : `
       <div class="space-y-2">
         ${p.recentHistory.map(e => `
         <div class="flex items-center justify-between gap-3 py-2 border-b border-[#F8F6F1] last:border-0">
           <div class="min-w-0">
-            <p class="text-xs font-bold text-[#141F1E] truncate">${lessonDisplayTitle(e)}</p>
-            <p class="text-[11px] text-[#7A8684]">${fmtDate(e.date)}${e.tags && e.tags.length ? ' • ' + e.tags.join(', ') : ''}</p>
+            <p class="text-sm font-bold text-[#141F1E] truncate">${lessonDisplayTitle(e)}</p>
+            <p class="text-[13px] text-[#334E4B]">${fmtDate(e.date)}${e.tags && e.tags.length ? ' • ' + e.tags.join(', ') : ''}</p>
           </div>
           <span class="ts-badge ${isAttendedStatus(e.status) ? 'ts-badge-paid' : 'ts-badge-partial'} shrink-0">${e.status || ''}</span>
         </div>`).join('')}
@@ -22355,19 +22353,15 @@ function renderTeacherPortalView() {
     bodyContent = `
       <!-- My Enrolled Students Roster -->
       <div class="ts-card p-6">
-        <div class="flex items-center justify-between mb-4">
-          <div>
-            <h3 class="text-base font-bold text-[#141F1E]">My Students</h3>
-            <p class="text-xs text-[#7A8684]">Your assigned students — lessons, ratings and progress</p>
-          </div>
-          <span class="ts-badge ts-badge-paid">${myStudents.length} ${myStudents.length === 1 ? 'Student' : 'Students'} Assigned</span>
+        <div class="mb-4">
+          <h3 class="text-[17px] font-bold text-[#141F1E]">My Students</h3>
         </div>
-        ${myStudents.length === 0 ? `<p class="text-xs text-[#7A8684] mt-3">No students assigned yet — ask the Admin to assign your students.</p>` : ''}
+        ${myStudents.length === 0 ? `<p class="text-sm text-[#334E4B] mt-3">No students assigned yet — ask the Admin to assign your students.</p>` : ''}
 
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse min-w-0 md:min-w-[700px] responsive-table-cards">
             <thead>
-              <tr class="border-b border-[#ECEAE4] text-[11px] font-semibold text-[#7A8684]">
+              <tr class="border-b border-[#ECEAE4] text-xs font-semibold text-[#7A8684]">
                 <th class="pb-3">Student</th>
                 <th class="pb-3">Course Track</th>
                 <th class="pb-3">Current Lesson</th>
@@ -22376,7 +22370,7 @@ function renderTeacherPortalView() {
                 <th class="pb-3 text-right">Quick Action</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-[#ECEAE4] text-xs">
+            <tbody class="divide-y divide-[#ECEAE4] text-sm">
               ${myStudents.map(s => {
                 const display = getStudentDisplay(s, 'teacher');
                 const prog = getStudentProgress(s);
@@ -22387,7 +22381,6 @@ function renderTeacherPortalView() {
                         <img src="${s.avatar || s.photo || getAvatarUrl(display.displayName)}" alt="${display.displayName}" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';">
                         <div class="min-w-0">
                           <div class="font-bold text-[#141F1E]">${display.displayName}</div>
-                          <div class="text-[11px] text-[#7A8684]">${s.timezone}</div>
                         </div>
                       </div>
                     </td>
@@ -22397,17 +22390,17 @@ function renderTeacherPortalView() {
                       <div class="text-amber-500 font-bold">${renderStars(s.lastSabaq ? s.lastSabaq.rating : 5)}</div>
                     </td>
                     <td class="py-3.5" data-label="Attendance">
-                      <div class="font-bold text-[#0E4D45] tabular-nums">${prog.attendancePct === null ? '—' : prog.attendancePct + '%'}</div>
-                      <div class="text-[11px] text-[#7A8684]">${prog.totalLessons} lesson${prog.totalLessons === 1 ? '' : 's'}</div>
+                      <div class="text-[15px] font-bold text-[#0E4D45] tabular-nums">${prog.attendancePct === null ? '—' : prog.attendancePct + '%'}</div>
+                      <div class="text-[13px] text-[#334E4B]">${prog.totalLessons} lesson${prog.totalLessons === 1 ? '' : 's'}</div>
                     </td>
                     <td class="py-3.5 text-right pl-2" data-label="Action">
                       <div class="flex items-center justify-end gap-1.5">
                         <button onclick="openTeacherProgressModal('${s.id}')"
-                          class="px-3 py-1 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors whitespace-nowrap shadow-2xs">
+                          class="px-3 py-1 text-[13px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors whitespace-nowrap shadow-2xs">
                           Details
                         </button>
                         <button onclick="openSabaqLoggerModal('${s.id}')"
-                          class="px-3 py-1 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors whitespace-nowrap shadow-sm">
+                          class="px-3 py-1 text-[13px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors whitespace-nowrap shadow-sm">
                           Log Lesson
                         </button>
                       </div>

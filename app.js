@@ -22217,13 +22217,13 @@ function renderManagerPortalView() {
     bodyContent = `
       <!-- Live Classes Card -->
       <div class="ts-card p-6">
-        <div class="flex items-center justify-between mb-4">
+        <div class="flex flex-col items-start gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Live Classes</h3>
             <p class="text-xs text-[#7A8684]">Real-time teacher presence and audio/video connectivity monitor</p>
           </div>
-          <button onclick="switchRole('manager'); setNavTab('manager-substitute')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">
-            Assign Substitute Teacher
+          <button onclick="switchRole('manager'); setNavTab('manager-substitute')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer whitespace-nowrap">
+            Assign Substitute
           </button>
         </div>
 

@@ -12711,7 +12711,12 @@ function updateRolePillUI() {
   // demo persona ("Ustadh Bilal") for a real person.
   const person = (typeof getShellPerson === 'function') ? getShellPerson() : null;
   const displayName = person ? person.name : current.name;
-  const displayShort = person ? person.name : current.shortName;
+  // Hero greeting uses the full name (Majid 2026-12-10): teachers,
+  // managers and students already see their full person.name, but
+  // the admin (no person) got only the first word from
+  // current.shortName, so the greeting read "Assalam-o-Alaikum,
+  // Aamir" instead of "Assalam-o-Alaikum, Aamir Mahmood".
+  const displayHeroName = person ? person.name : current.name;
   const displayTitle = person ? person.title : current.title;
   const displayInitials = person ? teacherInitials(person.name) : current.initials;
 
@@ -12723,7 +12728,7 @@ function updateRolePillUI() {
   if (avatarEl) avatarEl.textContent = displayInitials;
   if (userNameEl) userNameEl.textContent = displayName;
   if (userRoleEl) userRoleEl.textContent = displayTitle;
-  if (heroGreetingEl) heroGreetingEl.textContent = displayShort;
+  if (heroGreetingEl) heroGreetingEl.textContent = displayHeroName;
 
   // Profile photo: the signed-in teacher/manager's own photo when they set
   // one in My Settings, else the admin profile photo for the admin role,

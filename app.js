@@ -5834,11 +5834,15 @@ function normalizeDaySlots(rawDay) {
     active: !!rawDay.active,
     time: rawDay.time || '',
     duration: rawDay.duration || '45m',
+    // Per-slot teacher (Majid 2026-12-11): the day's teacher and each
+    // extra class's teacher survive normalization, or the slot's
+    // teacher would be lost on every read.
+    teacherId: rawDay.teacherId || '',
     extraSlots: extras
       .map(x => {
         if (!x) return null;
         if (typeof x === 'string') return { time: x, duration: '45m' };
-        if (typeof x === 'object' && x.time) return { time: x.time, duration: x.duration || '45m' };
+        if (typeof x === 'object' && x.time) return { time: x.time, duration: x.duration || '45m', teacherId: x.teacherId || '' };
         return null;
       })
       .filter(Boolean)
@@ -5931,7 +5935,9 @@ function getStudentScheduleSlots(student) {
         time: slot.time,
         duration: slot.duration || '45m',
         timeRange: timeRange,
-        pktTime: pktStart
+        pktTime: pktStart,
+        teacherId: slot.teacherId || student.teacherId || '',
+        teacherName: slot.teacherName || ''
       };
     });
   }
@@ -5943,8 +5949,8 @@ function getStudentScheduleSlots(student) {
   days.forEach(d => {
     if (!sched[d] || !sched[d].active) return;
     // A day can hold more than one class: the main time plus extras.
-    const daySlots = [{ time: sched[d].time, duration: sched[d].duration || '45m', isExtra: false }]
-      .concat((sched[d].extraSlots || []).map(x => ({ time: x.time, duration: x.duration || '45m', isExtra: true })));
+    const daySlots = [{ time: sched[d].time, duration: sched[d].duration || '45m', isExtra: false, teacherId: sched[d].teacherId || '' }]
+      .concat((sched[d].extraSlots || []).map(x => ({ time: x.time, duration: x.duration || '45m', isExtra: true, teacherId: x.teacherId || sched[d].teacherId || '' })));
     daySlots.forEach(ds => {
       if (!ds.time) return;
       const timeRange = ds.time;
@@ -5962,7 +5968,9 @@ function getStudentScheduleSlots(student) {
         duration: ds.duration,
         timeRange: timeRange,
         pktTime: pktStart,
-        isExtra: ds.isExtra
+        isExtra: ds.isExtra,
+        teacherId: ds.teacherId || student.teacherId || '',
+        teacherName: ds.teacherName || ''
       });
     });
   });
@@ -6075,9 +6083,12 @@ function applyScheduleOverridesToClasses(classes, dateIso, teacher) {
     if (ov.newDate !== dateIso) return;
     const student = (AppState.students || []).find(s => s.id === ov.studentId);
     if (!student) return;
-    if (teacher && !getTeacherStudents(teacher).some(s => s.id === ov.studentId)) return;
     const origSlot = (getStudentScheduleSlots(student) || []).find(x => parsePktTimeToMinutes(x.pktTime) === Number(ov.originalPktStart));
     if (!origSlot) return;
+    // Slot-aware (Majid 2026-12-11): a moved class lands on the day of
+    // the teacher who teaches THAT slot, not necessarily the student's
+    // assigned teacher.
+    if (teacher && !slotTeacherMatches(teacher, origSlot, student)) return;
     if (out.some(c => c.student.id === ov.studentId && parsePktTimeToMinutes(c.slot.pktTime) === Number(ov.newPktStart))) return;
     out.push({
       student,
@@ -6165,17 +6176,48 @@ function addSubstitutedClassesForDate(classes, teacher, dateIso, depth) {
 // Classes for one teacher on one PKT date (any date, not just this week):
 // the recurring slots for that weekday, with one-day moves applied, plus
 // any classes this teacher covers for someone else that day.
+// The teacher of one class slot (Majid 2026-12-11): a slot with its own
+// teacher belongs to that teacher; otherwise it belongs to the student's
+// assigned teacher. The name is looked up from staff when only an id is
+// stored, so the name check never falls back to the assigned teacher's
+// name for a slot that belongs to someone else.
+function getSlotTeacher(slot, student) {
+  const tid = String((slot && slot.teacherId) || '').trim() || String((student && student.teacherId) || '').trim();
+  let tname = String((slot && slot.teacherName) || '').trim();
+  if (!tname && tid) {
+    const t = ((AppState.teachers || []).concat(AppState.managers || [])).find(x => String(x.id || '').trim().toLowerCase() === tid.toLowerCase());
+    if (t) tname = String(t.name || '').trim();
+  }
+  if (!tname) tname = String((student && student.teacherName) || (student && student.assignedTeacher) || '').trim();
+  return { id: tid, name: tname };
+}
+
+// Does this slot belong to this teacher? Matches by id, then by name,
+// like getTeacherStudents.
+function slotTeacherMatches(teacher, slot, student) {
+  if (!teacher) return false;
+  const st = getSlotTeacher(slot, student);
+  if (st.id && String(teacher.id || '').trim() && String(teacher.id).trim().toLowerCase() === st.id.toLowerCase()) return true;
+  if (st.name && String(teacher.name || '').trim() && String(teacher.name).trim().toLowerCase() === st.name.toLowerCase()) return true;
+  return false;
+}
+
 function getTeacherClassesForDate(teacher, dateIso, depth) {
-  const students = getTeacherStudents(teacher);
   const dayIdx = new Date(dateIso + 'T12:00:00Z').getUTCDay();
   const dayLabel = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dayIdx];
   let classes = [];
-  students.forEach(s => {
+  // Slot-aware (Majid 2026-12-11): a class belongs to the teacher of
+  // THAT slot — the day's teacher when the student has different
+  // teachers, otherwise the student's assigned teacher. A student
+  // shared between two teachers appears on each teacher's day only
+  // for the classes that teacher actually teaches.
+  (AppState.students || []).forEach(s => {
     if (!hasExplicitSchedule(s)) return;
     getStudentScheduleSlots(s).forEach(slot => {
       if ((slot.pktDay || slot.day) === dayLabel) classes.push({ student: s, slot });
     });
   });
+  classes = classes.filter(c => slotTeacherMatches(teacher, c.slot, c.student));
   classes = applyScheduleOverridesToClasses(classes, dateIso, teacher);
   classes = addSubstitutedClassesForDate(classes, teacher, dateIso, depth || 0);
   classes.sort((a, b) => parsePktTimeToMinutes(a.slot.pktTime) - parsePktTimeToMinutes(b.slot.pktTime));
@@ -6190,7 +6232,11 @@ function getMovedAwayEntries(teacher, dateIso) {
     if (ov.originalDate !== dateIso) return;
     const student = (AppState.students || []).find(s => s.id === ov.studentId);
     if (!student) return;
-    if (!getTeacherStudents(teacher).some(s => s.id === ov.studentId)) return;
+    // Slot-aware (Majid 2026-12-11): the class left THIS teacher's day
+    // only when the slot on the original date was theirs.
+    const origDayLabel = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(ov.originalDate + 'T12:00:00Z').getUTCDay()];
+    const hadSlot = (getStudentScheduleSlots(student) || []).some(x => (x.pktDay || x.day) === origDayLabel && parsePktTimeToMinutes(x.pktTime) === Number(ov.originalPktStart) && slotTeacherMatches(teacher, x, student));
+    if (!hadSlot) return;
     out.push({ student, override: ov });
   });
   out.sort((a, b) => Number(a.override.originalPktStart) - Number(b.override.originalPktStart));
@@ -6200,13 +6246,13 @@ function getMovedAwayEntries(teacher, dateIso) {
 // Whole-week classes for one teacher, grouped by day label, for the
 // "This Week" overview under today's schedule.
 function getTeacherWeekClasses(teacher) {
-  const students = getTeacherStudents(teacher);
   const week = { Mon: [], Tue: [], Wed: [], Thu: [], Fri: [], Sat: [], Sun: [] };
-  students.forEach(s => {
+  // Slot-aware (Majid 2026-12-11): same rule as getTeacherClassesForDate.
+  (AppState.students || []).forEach(s => {
     if (!hasExplicitSchedule(s)) return;
     getStudentScheduleSlots(s).forEach(slot => {
       const pktDay = slot.pktDay || slot.day;
-      if (week[pktDay]) week[pktDay].push({ student: s, slot });
+      if (week[pktDay] && slotTeacherMatches(teacher, slot, s)) week[pktDay].push({ student: s, slot });
     });
   });
   const days = getPktWeekDays();
@@ -8294,11 +8340,66 @@ function calculateWeeklyMetrics(weeklySchedule) {
 // MATRIX EDITOR CONTROLLERS (PRESETS & SLOTS)
 // ==========================================
 
+// Per-slot teacher mode for the Edit Student schedule matrix (Majid
+// 2026-12-11): "One teacher" is the old scene — one teacher for the
+// whole student. "Different teachers" shows a teacher dropdown on
+// every class day (main class and extra classes). The mode is derived
+// from the student's data on open: different when any class has a
+// teacher other than the main teacher.
+let EditScheduleDifferentTeachers = false;
+
+function getEditScheduleMainTeacherId() {
+  return document.getElementById('edit-schedule-teacher')?.value || '';
+}
+
+function editScheduleTeacherOptions(selectedId) {
+  const staff = getTeachingStaff();
+  const opts = [`<option value="" ${!selectedId ? 'selected' : ''}>Unassigned</option>`];
+  staff.forEach(t => { opts.push(`<option value="${t.id}" ${String(t.id) === String(selectedId || '') ? 'selected' : ''}>${t.name}</option>`); });
+  return opts.join('');
+}
+
+function updateEditScheduleTeacherModeButtons() {
+  const oneBtn = document.getElementById('edit-schedule-teacher-mode-one');
+  const diffBtn = document.getElementById('edit-schedule-teacher-mode-different');
+  const active = 'px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer bg-[#0E4D45] text-white';
+  const idle = 'px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer text-[#7A8684] hover:text-[#141F1E]';
+  if (oneBtn) oneBtn.className = EditScheduleDifferentTeachers ? idle : active;
+  if (diffBtn) diffBtn.className = EditScheduleDifferentTeachers ? active : idle;
+}
+
+function setEditScheduleTeacherMode(different) {
+  EditScheduleDifferentTeachers = !!different;
+  updateEditScheduleTeacherModeButtons();
+  const currentSched = getMatrixScheduleData('edit-schedule-matrix-container');
+  const tzInput = document.getElementById('edit-schedule-timezone');
+  renderWeeklyMatrixEditor('edit-schedule-matrix-container', currentSched, tzInput ? tzInput.value : '');
+}
+window.setEditScheduleTeacherMode = setEditScheduleTeacherMode;
+
+function deriveEditScheduleTeacherMode(student) {
+  const mainId = String(student.teacherId || '').trim();
+  const mainName = String(student.teacherName || student.assignedTeacher || '').trim();
+  const sched = getStudentWeeklySchedule(student);
+  for (const d of WEEK_DAYS) {
+    const day = sched[d];
+    if (!day || !day.active) continue;
+    const dayTid = String(day.teacherId || '').trim();
+    if (dayTid && dayTid !== mainId && dayTid !== mainName) return true;
+    for (const x of (day.extraSlots || [])) {
+      const xTid = String((x && x.teacherId) || '').trim();
+      if (xTid && xTid !== mainId && xTid !== mainName) return true;
+    }
+  }
+  return false;
+}
+
 function renderWeeklyMatrixEditor(containerId, scheduleData, studentTz) {
   const container = document.getElementById(containerId);
   if (!container) return;
 
   const tz = studentTz || 'GMT+1 (BST)';
+  const mainTeacherId = getEditScheduleMainTeacherId();
 
   container.innerHTML = `
     <!-- Quick Preset Buttons -->
@@ -8353,13 +8454,24 @@ function renderWeeklyMatrixEditor(containerId, scheduleData, studentTz) {
                 <span id="${containerId}-off-${dayKey}" class="text-xs text-[#94A3B8] font-medium pr-2 ${day.active ? 'hidden' : ''}">Off Day</span>
                 <span id="${containerId}-pkt-${dayKey}" class="hidden"></span>
               </div>
+              ${EditScheduleDifferentTeachers ? `
+              <div id="${containerId}-teacher-wrap-${dayKey}" class="w-full max-w-[280px] ${!day.active ? 'hidden' : ''}">
+                <select id="${containerId}-teacher-${dayKey}" class="w-full bg-white border border-[#E8E6DF] rounded-xl px-3 py-1.5 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] cursor-pointer">
+                  ${editScheduleTeacherOptions(day.teacherId || mainTeacherId)}
+                </select>
+              </div>` : ''}
               <!-- Extra classes on this day (a day can hold more than one) -->
               <div id="${containerId}-extras-${dayKey}" class="w-full max-w-[280px] flex flex-col gap-1.5 ${!day.active ? 'hidden' : ''}">
                 ${extras.map(x => `
-                  <div class="relative flex items-center gap-1.5" data-extra-row="${dayKey}">
-                    <input type="text" data-extra-day="${dayKey}" value="${x.time}" placeholder="10:00 AM - 10:45 AM" class="w-full bg-white border border-[#E8E6DF] rounded-xl pl-3 pr-14 py-1.5 text-xs text-[#141F1E] font-medium outline-none transition-all focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]">
-                    <span class="absolute right-8 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-[#F8F6F1] border border-[#ECEAE4] text-[#0E4D45] pointer-events-none select-none">Local</span>
-                    <button type="button" onclick="removeMatrixExtraSlot(this)" title="Remove this class" class="w-6 h-6 shrink-0 rounded-full text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] text-sm leading-none cursor-pointer">&times;</button>
+                  <div class="flex flex-col gap-1.5" data-extra-row="${dayKey}">
+                    <div class="relative flex items-center gap-1.5">
+                      <input type="text" data-extra-day="${dayKey}" value="${x.time}" placeholder="10:00 AM - 10:45 AM" class="w-full bg-white border border-[#E8E6DF] rounded-xl pl-3 pr-3 py-1.5 text-xs text-[#141F1E] font-medium outline-none transition-all focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]">
+                      <button type="button" onclick="removeMatrixExtraSlot(this)" title="Remove this class" class="w-6 h-6 shrink-0 rounded-full text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] text-sm leading-none cursor-pointer">&times;</button>
+                    </div>
+                    ${EditScheduleDifferentTeachers ? `
+                    <select data-extra-teacher-day="${dayKey}" class="w-full bg-white border border-[#E8E6DF] rounded-xl px-3 py-1.5 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] cursor-pointer">
+                      ${editScheduleTeacherOptions(x.teacherId || day.teacherId || mainTeacherId)}
+                    </select>` : ''}
                   </div>`).join('')}
               </div>
               <button type="button" id="${containerId}-add-${dayKey}" onclick="addMatrixExtraSlot('${containerId}', '${dayKey}')" class="${!day.active ? 'hidden' : ''} text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer pr-1">+ Add class</button>
@@ -8377,11 +8489,17 @@ function addMatrixExtraSlot(containerId, dayKey) {
   const wrap = document.getElementById(`${containerId}-extras-${dayKey}`);
   if (!wrap) return;
   wrap.classList.remove('hidden');
+  const teacherSelectHtml = EditScheduleDifferentTeachers ? `
+    <select data-extra-teacher-day="${dayKey}" class="w-full bg-white border border-[#E8E6DF] rounded-xl px-3 py-1.5 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] cursor-pointer">
+      ${editScheduleTeacherOptions(getEditScheduleMainTeacherId())}
+    </select>` : '';
   wrap.insertAdjacentHTML('beforeend', `
-    <div class="relative flex items-center gap-1.5" data-extra-row="${dayKey}">
-      <input type="text" data-extra-day="${dayKey}" value="10:00 AM - 10:45 AM" placeholder="10:00 AM - 10:45 AM" class="w-full bg-white border border-[#E8E6DF] rounded-xl pl-3 pr-14 py-1.5 text-xs text-[#141F1E] font-medium outline-none transition-all focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]">
-      <span class="absolute right-8 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-[#F8F6F1] border border-[#ECEAE4] text-[#0E4D45] pointer-events-none select-none">Local</span>
-      <button type="button" onclick="removeMatrixExtraSlot(this)" title="Remove this class" class="w-6 h-6 shrink-0 rounded-full text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] text-sm leading-none cursor-pointer">&times;</button>
+    <div class="flex flex-col gap-1.5" data-extra-row="${dayKey}">
+      <div class="relative flex items-center gap-1.5">
+        <input type="text" data-extra-day="${dayKey}" value="10:00 AM - 10:45 AM" placeholder="10:00 AM - 10:45 AM" class="w-full bg-white border border-[#E8E6DF] rounded-xl pl-3 pr-3 py-1.5 text-xs text-[#141F1E] font-medium outline-none transition-all focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]">
+        <button type="button" onclick="removeMatrixExtraSlot(this)" title="Remove this class" class="w-6 h-6 shrink-0 rounded-full text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] text-sm leading-none cursor-pointer">&times;</button>
+      </div>
+      ${teacherSelectHtml}
     </div>`);
 }
 
@@ -8405,6 +8523,7 @@ function toggleMatrixDay(containerId, dayKey, tz) {
   const label = row.querySelector('label');
   const extrasWrap = document.getElementById(`${containerId}-extras-${dayKey}`);
   const addBtn = document.getElementById(`${containerId}-add-${dayKey}`);
+  const teacherWrap = document.getElementById(`${containerId}-teacher-wrap-${dayKey}`);
 
   if (isActive) {
     if (!input.value.trim()) {
@@ -8412,6 +8531,7 @@ function toggleMatrixDay(containerId, dayKey, tz) {
     }
     input.classList.remove('hidden');
     if (wrap) wrap.classList.remove('hidden');
+    if (teacherWrap) teacherWrap.classList.remove('hidden');
     if (extrasWrap) extrasWrap.classList.remove('hidden');
     if (addBtn) addBtn.classList.remove('hidden');
     if (offSpan) offSpan.classList.add('hidden');
@@ -8424,6 +8544,7 @@ function toggleMatrixDay(containerId, dayKey, tz) {
   } else {
     input.classList.add('hidden');
     if (wrap) wrap.classList.add('hidden');
+    if (teacherWrap) teacherWrap.classList.add('hidden');
     if (extrasWrap) extrasWrap.classList.add('hidden');
     if (addBtn) addBtn.classList.add('hidden');
     if (offSpan) offSpan.classList.remove('hidden');
@@ -8481,26 +8602,57 @@ function copyFirstDayTimeToAll(containerId, tz) {
   showToastNotification(`✓ Copied time "${sourceTime}" to all active days!`);
 }
 
-function getMatrixScheduleData(containerId) {
+function getMatrixScheduleData(containerId, mainTeacherId) {
   const result = {};
+  const mainId = mainTeacherId || getEditScheduleMainTeacherId();
   WEEK_DAYS.forEach(dayKey => {
     const chk = document.getElementById(`${containerId}-chk-${dayKey}`);
     const input = document.getElementById(`${containerId}-time-${dayKey}`);
     const active = !!(chk && chk.checked);
     const time = active && input ? input.value.trim() : '';
-    result[dayKey] = { active, time, extraSlots: [] };
+    // Per-slot teacher (Majid 2026-12-11): in Different-teachers mode the
+    // day keeps its own teacher; in One-teacher mode every day uses the
+    // main teacher.
+    const sel = document.getElementById(`${containerId}-teacher-${dayKey}`);
+    const dayTeacher = (EditScheduleDifferentTeachers && sel) ? (sel.value || '') : mainId;
+    result[dayKey] = { active, time, teacherId: dayTeacher, extraSlots: [] };
   });
   // Extra classes, collected from the dynamically added rows. A day that
-  // is Off drops its extras (they are hidden with the day).
+  // is Off drops its extras (they are hidden with the day). The teacher
+  // for an extra class comes from the select beside its time input when
+  // one exists (Different-teachers mode); otherwise the main teacher.
+  // Two shapes are handled: row wrappers holding the input + select
+  // (the real DOM), and bare time inputs (an older harness shape).
   const container = document.getElementById(containerId);
-  const extraInputs = container && container.querySelectorAll ? container.querySelectorAll('input[data-extra-day]') : [];
-  extraInputs.forEach(inp => {
-    const dk = inp.getAttribute ? inp.getAttribute('data-extra-day') : (inp.dataset && inp.dataset.extraDay);
-    const v = (inp.value || '').trim();
+  const extraRows = container && container.querySelectorAll ? container.querySelectorAll('[data-extra-row]') : [];
+  let collected = 0;
+  extraRows.forEach(row => {
+    const inp = row.querySelector ? row.querySelector('input[data-extra-day]') : null;
+    const sel = row.querySelector ? row.querySelector('select[data-extra-teacher-day]') : null;
+    const dk = inp ? (inp.getAttribute ? inp.getAttribute('data-extra-day') : (inp.dataset && inp.dataset.extraDay)) : '';
+    const v = inp ? (inp.value || '').trim() : '';
     if (dk && result[dk] && result[dk].active && v) {
-      result[dk].extraSlots.push({ time: v });
+      result[dk].extraSlots.push({ time: v, teacherId: (EditScheduleDifferentTeachers && sel) ? (sel.value || '') : mainId });
+      collected++;
     }
   });
+  if (!collected) {
+    const extraInputs = container && container.querySelectorAll ? container.querySelectorAll('input[data-extra-day]') : [];
+    extraInputs.forEach(inp => {
+      if (inp.querySelector && inp.querySelector('input[data-extra-day]')) return;
+      const dk = inp.getAttribute ? inp.getAttribute('data-extra-day') : (inp.dataset && inp.dataset.extraDay);
+      const v = (inp.value || '').trim();
+      if (dk && result[dk] && result[dk].active && v) {
+        let extraTeacher = mainId;
+        if (EditScheduleDifferentTeachers && inp.closest) {
+          const row = inp.closest('[data-extra-row]');
+          const sel = row && row.querySelector ? row.querySelector('select[data-extra-teacher-day]') : null;
+          if (sel) extraTeacher = sel.value || '';
+        }
+        result[dk].extraSlots.push({ time: v, teacherId: extraTeacher });
+      }
+    });
+  }
   return result;
 }
 
@@ -9385,6 +9537,12 @@ function openEditStudentModal(studentId) {
     }
   }
 
+  // Per-slot teacher mode (Majid 2026-12-11): derived from the student's
+  // data — Different teachers when any class already has a teacher
+  // other than the main teacher.
+  EditScheduleDifferentTeachers = deriveEditScheduleTeacherMode(student);
+  updateEditScheduleTeacherModeButtons();
+
   // Render 7-Day Matrix Editor
   renderWeeklyMatrixEditor('edit-schedule-matrix-container', getStudentWeeklySchedule(student), currentTz);
 
@@ -9429,7 +9587,7 @@ function handleSaveEditSchedule() {
   const currencyCode = document.getElementById('edit-schedule-currency')?.value || student.currencyCode || 'USD';
   const monthlyFee = Number(document.getElementById('edit-schedule-fee')?.value) || student.monthlyFee || 50;
   const familyId = document.getElementById('edit-schedule-family-id')?.value?.trim() || student.familyId;
-  const newWeeklySchedule = getMatrixScheduleData('edit-schedule-matrix-container');
+  const newWeeklySchedule = getMatrixScheduleData('edit-schedule-matrix-container', newTeacherId);
 
   if (!newId) {
     alert('Please enter a valid Student ID / Roll Number.');
@@ -18665,6 +18823,45 @@ function getStudentClassDurationMinutes(student) {
   return (d === 15 || d === 30 || d === 45 || d === 60) ? d : 30;
 }
 
+// Teachers sharing one student, and each one's share of the student's
+// units (Majid 2026-12-11): a student's duration-units are counted once
+// and split equally between the teachers who teach the student —
+// however many days each one teaches. A student with one teacher
+// everywhere gives that teacher the full units.
+function getStudentTeacherShares(student) {
+  const ids = [];
+  (getStudentScheduleSlots(student) || []).forEach(slot => {
+    const st = getSlotTeacher(slot, student);
+    if (st.id && !ids.includes(st.id)) ids.push(st.id);
+  });
+  if (ids.length === 0) {
+    const fallback = String(student.teacherId || '').trim();
+    if (fallback) ids.push(fallback);
+  }
+  const share = ids.length > 0 ? 1 / ids.length : 0;
+  const out = {};
+  ids.forEach(id => { out[id] = share; });
+  return out;
+}
+
+// Units one teacher earns from one student in a payroll month.
+function getStudentUnitsForTeacher(student, teacher, record) {
+  if (!teacher) return 0;
+  const share = (getStudentTeacherShares(student) || {})[String(teacher.id || '').trim()] || 0;
+  if (!share) return 0;
+  return getStudentClassUnits(student) * getStudentUnitFactor(record, student.id) * share;
+}
+
+// Students who earn this teacher units: assigned active students plus
+// students assigned to someone else who take at least one class with
+// this teacher.
+function getTeacherPayrollStudents(teacher) {
+  const myId = String(teacher.id || '').trim();
+  return (AppState.students || []).filter(s =>
+    (s.academicStatus || 'Active') === 'Active' && ((getStudentTeacherShares(s) || {})[myId] || 0) > 0
+  );
+}
+
 function getStudentClassUnits(student) {
   return CLASS_DURATION_UNITS[getStudentClassDurationMinutes(student)] || 1;
 }
@@ -18750,12 +18947,15 @@ function getAdvanceRemaining(req, person) {
 function computeTeacherPayroll(teacher, monthIndex) {
   const settings = getTeacherPayrollSettingsFor(teacher);
   const monthKey = getPayrollMonthKey(monthIndex);
-  const activeStudents = getTeacherActiveStudents(teacher);
+  const activeStudents = getTeacherPayrollStudents(teacher);
   const record = getTeacherPayrollRecord(teacher, monthKey);
   // Manual per-student adjustment (see getStudentUnitFactor): the admin may
   // pay half or none of one student's units when the student came less or
   // not at all. Nothing is deducted automatically from attendance.
-  const units = activeStudents.reduce((sum, s) => sum + getStudentClassUnits(s) * getStudentUnitFactor(record, s.id), 0);
+  // Units are shared when a student has different teachers (Majid
+  // 2026-12-11): the student's duration-units split equally between
+  // the teachers who teach the student.
+  const units = activeStudents.reduce((sum, s) => sum + getStudentUnitsForTeacher(s, teacher, record), 0);
   const extraUnits = Math.max(0, units - settings.basicUnits);
   const extraPay = extraUnits * settings.extraRate;
   const basicExtra = settings.basicSalary + extraPay;
@@ -18907,12 +19107,14 @@ function teacherTypeTagHtml(teacher) {
 function computeManagerPayroll(manager, monthIndex) {
   const settings = getManagerPayrollSettings();
   const monthKey = getPayrollMonthKey(monthIndex);
-  const activeStudents = getTeacherActiveStudents(manager);
+  const activeStudents = getTeacherPayrollStudents(manager);
   const record = getTeacherPayrollRecord(manager, monthKey);
   // Manual per-student adjustment, as in computeTeacherPayroll: the admin
   // may pay half or none of one student's units. Nothing is deducted
   // automatically from attendance.
-  const units = activeStudents.reduce((sum, s) => sum + getStudentClassUnits(s) * getStudentUnitFactor(record, s.id), 0);
+  // Units are shared when a student has different teachers (Majid
+  // 2026-12-11) — see getStudentUnitsForTeacher.
+  const units = activeStudents.reduce((sum, s) => sum + getStudentUnitsForTeacher(s, manager, record), 0);
   // All teaching units are extra (see above) — no basicUnits threshold.
   const extraUnits = units;
   const extraPay = extraUnits * settings.extraRate;
@@ -22390,7 +22592,9 @@ function renderManagerClassesToCover() {
       const key = c.student.id + '|' + c.slot.pktTime;
       if (seen.has(key)) return;
       seen.add(key);
-      const assigned = ((AppState.teachers || []).concat(AppState.managers || [])).find(x => x.id === c.student.teacherId) || t;
+      const slotTeacher = getSlotTeacher(c.slot, c.student);
+      const staffAll = (AppState.teachers || []).concat(AppState.managers || []);
+      const assigned = staffAll.find(x => x.id === slotTeacher.id) || staffAll.find(x => x.id === c.student.teacherId) || t;
       allRows.push({ teacher: assigned, student: c.student, slot: c.slot, start: parsePktTimeToMinutes(c.slot.pktTime) });
     });
   });

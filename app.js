@@ -103,7 +103,7 @@ try {
     }
     db = firebase.firestore();
     if (db.settings) {
-      db.settings({ experimentalAutoDetectLongPolling: true, merge: true });
+      db.settings({ experimentalForceLongPolling: true, merge: true });
     }
     isFirestoreReady = true;
     console.log('[Firestore] Firebase App & Firestore initialized successfully');

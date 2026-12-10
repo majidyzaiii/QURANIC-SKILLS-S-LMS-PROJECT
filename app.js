@@ -586,6 +586,7 @@ function setPreviewStudent(studentId) {
   if (AppState.authRole === 'student') return;
   AppState.previewStudentId = studentId || null;
   savePreviewSession();
+  if (typeof updateRolePillUI === 'function') updateRolePillUI();
   renderApp();
 }
 window.setPreviewStudent = setPreviewStudent;
@@ -12743,6 +12744,11 @@ function setPreviewTeacher(teacherId) {
   if (AppState.authRole === 'teacher') return;
   AppState.previewTeacherId = teacherId || null;
   savePreviewSession();
+  // Refresh the shell too (Majid 2026-12-11): switching teachers via
+  // "Preview as" re-rendered the portal but left the top-bar photo and
+  // the greeting on the previous teacher, because renderApp only
+  // refreshes the shell when the role changes.
+  if (typeof updateRolePillUI === 'function') updateRolePillUI();
   renderApp();
 }
 window.setPreviewTeacher = setPreviewTeacher;
@@ -12773,6 +12779,7 @@ function setPreviewManager(managerId) {
   if (AppState.authRole === 'teacher' || AppState.authRole === 'manager') return;
   AppState.previewManagerId = managerId || null;
   savePreviewSession();
+  if (typeof updateRolePillUI === 'function') updateRolePillUI();
   renderApp();
 }
 window.setPreviewManager = setPreviewManager;

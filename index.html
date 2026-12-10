@@ -40,7 +40,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261210-live-button-fix">
+  <link rel="stylesheet" href="styles.css?v=20261210-hero-date">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -145,26 +145,27 @@
       </div>
 
       <!-- Hero Greeting Row Matching TalentSync -->
-      <div class="pt-4 sm:pt-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
+      <div class="pt-4 sm:pt-5 flex flex-col">
+        <div class="flex flex-row flex-wrap items-center justify-between gap-x-2 sm:gap-x-3 gap-y-2">
+        <div class="min-w-0">
           <span class="text-xs sm:text-[15px] font-medium text-[#A3C2BE] block">Assalam-o-Alaikum,</span>
           <h1 id="hero-user-name" class="text-xl sm:text-[28px] font-bold text-white tracking-tight mt-0.5">Majid</h1>
         </div>
 
         <!-- Right Controls: Interactive Month/Year Selector -->
-        <div class="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+        <div class="flex items-center gap-2.5 w-auto justify-end shrink-0">
           
           <!-- Interactive Calendar / Month & Year Selector Popover Trigger -->
-          <div id="hero-month-stepper" class="relative flex items-center justify-between sm:justify-start bg-[#14534B]/90 border border-[#236058] rounded-full p-0.5 shadow-sm w-full sm:w-auto">
-            <button type="button" onclick="stepAcademicMonth(-1)" class="w-7 h-7 rounded-full flex items-center justify-center text-[#A3C2BE] hover:text-white hover:bg-[#236058] transition-colors cursor-pointer" title="Previous Month">
+          <div id="hero-month-stepper" class="relative flex items-center justify-start bg-[#14534B]/90 border border-[#236058] rounded-full p-0.5 shadow-sm w-auto">
+            <button type="button" onclick="stepAcademicMonth(-1)" class="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-[#A3C2BE] hover:text-white hover:bg-[#236058] transition-colors cursor-pointer" title="Previous Month">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
             </button>
-            <button onclick="toggleMonthYearDropdown(event)" id="hero-date-pill" class="flex items-center gap-2 px-2.5 py-1 text-xs font-semibold text-white hover:text-[#A3C2BE] transition-colors cursor-pointer">
+            <button onclick="toggleMonthYearDropdown(event)" id="hero-date-pill" class="flex items-center gap-2 px-2 sm:px-2.5 py-1 text-xs font-semibold text-white hover:text-[#A3C2BE] transition-colors cursor-pointer">
               <svg class="w-3.5 h-3.5 text-[#A3C2BE]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-              <span id="hero-date-text">November 2026</span>
+              <span id="hero-date-text" class="hidden sm:inline">November 2026</span><span id="hero-date-text-short" class="sm:hidden">Nov 2026</span>
               <svg class="w-3 h-3 text-[#A3C2BE]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 9l-7 7-7-7"></path></svg>
             </button>
-            <button type="button" onclick="stepAcademicMonth(1)" class="w-7 h-7 rounded-full flex items-center justify-center text-[#A3C2BE] hover:text-white hover:bg-[#236058] transition-colors cursor-pointer" title="Next Month">
+            <button type="button" onclick="stepAcademicMonth(1)" class="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-[#A3C2BE] hover:text-white hover:bg-[#236058] transition-colors cursor-pointer" title="Next Month">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
             </button>
 
@@ -222,7 +223,8 @@
 
         </div>
       </div>
-
+        </div>
+        <span id="hero-today-date" class="text-xs text-[#A3C2BE] block mt-1"></span>
     </div>
   </header>
 
@@ -3528,7 +3530,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261210-live-button-fix"></script>
+  <script src="app.js?v=20261210-hero-date"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

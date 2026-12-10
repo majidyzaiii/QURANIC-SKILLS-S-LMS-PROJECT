@@ -5333,6 +5333,18 @@ function updateHeaderDateDisplay() {
     const fullMonth = FULL_MONTHS_LIST[CURRENT_MONTH_INDEX] || MONTHS_LIST[CURRENT_MONTH_INDEX];
     heroText.textContent = `${fullMonth} ${CURRENT_YEAR}`;
   }
+  // Mobile shows the abbreviated month next to the name (Majid 2026-12-10).
+  const heroTextShort = document.getElementById('hero-date-text-short');
+  if (heroTextShort) {
+    const shortMonth = MONTHS_LIST[CURRENT_MONTH_INDEX] || FULL_MONTHS_LIST[CURRENT_MONTH_INDEX];
+    heroTextShort.textContent = `${shortMonth} ${CURRENT_YEAR}`;
+  }
+  // Today's date under the name on every portal (Majid 2026-12-10): the
+  // viewer's own local date, so a teacher in another timezone sees theirs.
+  const todayEl = document.getElementById('hero-today-date');
+  if (todayEl) {
+    todayEl.textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }
 }
 window.updateHeaderDateDisplay = updateHeaderDateDisplay;
 
@@ -12729,6 +12741,8 @@ function updateRolePillUI() {
   if (userNameEl) userNameEl.textContent = displayName;
   if (userRoleEl) userRoleEl.textContent = displayTitle;
   if (heroGreetingEl) heroGreetingEl.textContent = displayHeroName;
+  // Keep the hero date line in step with the greeting (Majid 2026-12-10).
+  if (typeof updateHeaderDateDisplay === 'function') updateHeaderDateDisplay();
 
   // Profile photo: the signed-in teacher/manager's own photo when they set
   // one in My Settings, else the admin profile photo for the admin role,

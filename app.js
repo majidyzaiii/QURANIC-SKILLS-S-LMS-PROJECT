@@ -21922,6 +21922,90 @@ function renderAdminTrialsAndNoticesView() {
 // 9. MODULE 1: MANAGER PORTAL (MASKED PII)
 // ==========================================
 
+// ---------- Today's classes to cover (Manager -> Substitutes tab) ----------
+// One row per class, each row with its own Substitute + Move buttons —
+// one class to one substitute, another class to another (Majid 2026-12-10).
+// The old dispatch panel only listed teachers; its Assign Cover buttons
+// opened the substitute modal with no class attached, so saving only
+// pointed at the teacher schedule — where the per-class buttons never
+// render (they need viewed role admin/manager, the schedule only ever
+// shows the teacher view). This list is the working entry point: the
+// buttons call the same per-class handlers the timeline was meant to
+// use (openClassSubstituteModal / openTimeChangeModal 'move'). The
+// admin reaches this list by switching to the Manager portal — there
+// is no separate admin timetable page to put the buttons on.
+function renderManagerClassesToCover() {
+  const todayIso = getPktTodayIso();
+  const todayLabel = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(todayIso + 'T12:00:00Z'));
+  // Teachers on APPROVED leave today.
+  const onLeaveIds = [...new Set((AppState.leaveRequests || []).filter(r => r && r.status === 'Approved' && r.fromDate <= todayIso && todayIso <= r.toDate).map(r => r.teacherId).filter(Boolean))];
+  const staff = getTeachingStaff();
+  const withClasses = staff.filter(t => getTeacherClassesForDate(t, todayIso).length > 0);
+  // Filter kept in AppState so a re-render keeps the choice.
+  let filter = AppState.coverTeacherFilter || 'leave';
+  if (filter !== 'leave' && filter !== 'all' && !withClasses.some(t => t.id === filter)) filter = 'leave';
+  // All of today's classes, deduped by student + PKT time (a covered
+  // class joins the covering teacher's day too — the row always shows
+  // the ASSIGNED teacher, so it appears once, under the right name).
+  const allRows = [];
+  const seen = new Set();
+  withClasses.forEach(t => {
+    getTeacherClassesForDate(t, todayIso).forEach(c => {
+      const key = c.student.id + '|' + c.slot.pktTime;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const assigned = ((AppState.teachers || []).concat(AppState.managers || [])).find(x => x.id === c.student.teacherId) || t;
+      allRows.push({ teacher: assigned, student: c.student, slot: c.slot, start: parsePktTimeToMinutes(c.slot.pktTime) });
+    });
+  });
+  allRows.sort((a, b) => a.start - b.start || String(a.student.id).localeCompare(String(b.student.id)));
+  let rows = allRows;
+  if (filter === 'leave') rows = allRows.filter(r => onLeaveIds.includes(r.teacher.id));
+  else if (filter !== 'all') rows = allRows.filter(r => r.teacher.id === filter);
+  const onLeaveNames = onLeaveIds.map(id => (staff.find(t => t.id === id) || {}).name || '').filter(Boolean);
+  const filterOptions = [
+    `<option value="leave" ${filter === 'leave' ? 'selected' : ''}>Teachers on leave today${onLeaveNames.length ? ` (${onLeaveNames.length})` : ''}</option>`,
+    `<option value="all" ${filter === 'all' ? 'selected' : ''}>All teachers</option>`,
+    ...withClasses.map(t => `<option value="${t.id}" ${filter === t.id ? 'selected' : ''}>${t.name}</option>`)
+  ].join('');
+  const rowsHtml = rows.length === 0 ? `
+        <div class="py-8 text-center">
+          <p class="text-xs font-bold text-[#141F1E]">${filter === 'leave' ? 'No teacher is on leave today' : 'No classes today'}</p>
+          <p class="text-[11px] text-[#7A8684] mt-0.5">${filter === 'leave' ? 'Pick a teacher above to see their classes for today.' : 'Try another teacher or check back later.'}</p>
+        </div>` : rows.map(r => {
+    const display = getStudentDisplay(r.student, 'manager');
+    const avatar = r.student.avatar || getAvatarUrl(display.displayName);
+    const pktLabel = String(r.slot.pktTime || '').replace(/\s*PKT\s*$/i, '');
+    const mins = railMinutesForDuration(r.slot.duration);
+    const sub = getSubstitutionForClass(r.student.id, todayIso, r.start, r.slot);
+    return `
+          <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-white flex flex-col sm:flex-row sm:items-center gap-3">
+            <div class="flex items-center gap-3 flex-1 min-w-0">
+              <img src="${avatar}" alt="" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';" />
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-[#141F1E] truncate">${display.displayName} &bull; ${pktLabel}</div>
+                <div class="text-[11px] text-[#7A8684] truncate">Teacher: ${r.teacher.name || ''} &bull; ${mins} min</div>
+                ${sub ? `<div class="text-[11px] font-semibold text-[#065F46] mt-0.5">Cover: ${sub.substituteTeacherName}</div>` : ''}
+              </div>
+            </div>
+            <div class="flex gap-1.5 shrink-0">
+              ${sub ? '' : `<button onclick="openClassSubstituteModal('${r.student.id}', '${todayIso}', '${r.slot.pktTime}')" class="px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Substitute</button>`}
+              <button onclick="openTimeChangeModal('${r.student.id}', '${todayIso}', '${r.slot.pktTime}', 'move')" class="px-3.5 py-1.5 text-[11px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">Move</button>
+            </div>
+          </div>`;
+  }).join('');
+  return `
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-2">
+          <div>
+            <h3 class="text-base font-bold text-[#141F1E]">Today's classes to cover</h3>
+            <p class="text-xs text-[#7A8684]">${todayLabel}${onLeaveNames.length ? ` &bull; On leave: ${onLeaveNames.join(', ')}` : ''}</p>
+          </div>
+          <select onchange="AppState.coverTeacherFilter = this.value; renderApp();" class="bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer">${filterOptions}</select>
+        </div>
+        <p class="text-[11px] text-[#7A8684] mb-4">One class, one substitute — pick a different teacher for each class. A covered class can still be moved; the cover follows the move.</p>
+        <div class="space-y-3">${rowsHtml}</div>`;
+}
+
 function renderManagerPortalView() {
   const activeNav = AppState.activeNav || 'manager-radar';
   if (activeNav === 'library') return renderQuranLibraryView();
@@ -22064,43 +22148,9 @@ function renderManagerPortalView() {
         </div>
         ${renderManagerTimeChangeRequests()}
       </div>
-      <!-- Substitute Teachers Panel -->
+      <!-- Today's classes to cover -->
       <div class="ts-card p-6">
-        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-[#ECEAE4]">
-          <div>
-            <h3 class="text-base font-bold text-[#141F1E]">Substitute Teachers</h3>
-            <p class="text-xs text-[#7A8684]">Reassign live or upcoming classes immediately when a teacher is on emergency leave.</p>
-          </div>
-          <button onclick="openSubstituteModal()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-xs font-bold hover:bg-[#14534B] transition-colors shadow-sm flex items-center gap-2">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
-            <span>Launch Substitute Modal</span>
-          </button>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          ${getTeachingStaff().length > 0 ? getTeachingStaff().map(t => `
-            <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-[#F8F6F1]/50 flex items-center justify-between">
-              <div>
-                <h4 class="text-xs font-bold text-[#141F1E]">${t.name}</h4>
-                <p class="text-[11px] text-[#7A8684]">${t.country}</p>
-                <div class="flex items-center gap-2 mt-2">
-                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  <span class="text-[10px] text-[#065F46] font-semibold">Available for On-Demand Cover</span>
-                </div>
-              </div>
-              <button onclick="previewTeacherPortal('${t.id}')" class="px-3 py-1.5 text-xs font-bold rounded-full bg-[#FFFFFF] border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#0E4D45] hover:text-white transition-all shadow-sm">
-                Schedule
-              </button>
-              <button onclick="openSubstituteModal()" class="px-3 py-1.5 text-xs font-bold rounded-full bg-[#FFFFFF] border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#0E4D45] hover:text-white transition-all shadow-sm">
-                Assign Cover
-              </button>
-            </div>
-          `).join('') : `
-            <div class="col-span-full p-6 rounded-2xl border border-[#ECEAE4] bg-[#F8F6F1] text-center text-xs text-[#7A8684]">
-              No certified faculty registered for substitute coverage.
-            </div>
-          `}
-        </div>
+        ${renderManagerClassesToCover()}
       </div>
     `;
   } else if (activeNav === 'manager-students') {
@@ -22188,7 +22238,7 @@ function renderManagerPortalView() {
             <h3 class="text-base font-bold text-[#141F1E]">Live Classes</h3>
             <p class="text-xs text-[#7A8684]">Real-time teacher presence and audio/video connectivity monitor</p>
           </div>
-          <button onclick="openSubstituteModal()" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors">
+          <button onclick="switchRole('manager'); setNavTab('manager-substitute')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">
             Assign Substitute Teacher
           </button>
         </div>

@@ -4227,6 +4227,7 @@ const AppState = {
   studentDirectoryStatusFilter: 'all', // 'all' | 'Active' | 'On Leave' | 'Inactive'
   studentDirectoryCountryFilter: 'all',
   studentDirectorySearchQuery: '',
+  coverStudentSearch: '',
   activeStudentActionMenuId: null,
   activeLedgerActionMenuId: null,
   activeNoticeActionMenuId: null,
@@ -22397,6 +22398,15 @@ function renderManagerClassesToCover() {
   let rows = allRows;
   if (filter === 'leave') rows = allRows.filter(r => onLeaveIds.includes(r.teacher.id));
   else if (filter !== 'all') rows = allRows.filter(r => r.teacher.id === filter);
+  // Student search (Majid 2026-12-11): with many students, find a class
+  // by student name or ID. Combines with the teacher filter.
+  const searchQ = String(AppState.coverStudentSearch || '').trim().toLowerCase();
+  if (searchQ) {
+    rows = rows.filter(r => {
+      const display = getStudentDisplay(r.student, 'manager');
+      return (r.student.id + ' ' + (r.student.firstName || '') + ' ' + (r.student.lastName || '') + ' ' + display.displayName).toLowerCase().includes(searchQ);
+    });
+  }
   const onLeaveNames = onLeaveIds.map(id => (staff.find(t => t.id === id) || {}).name || '').filter(Boolean);
   const filterOptions = [
     `<option value="leave" ${filter === 'leave' ? 'selected' : ''}>Teachers on leave today${onLeaveNames.length ? ` (${onLeaveNames.length})` : ''}</option>`,
@@ -22405,8 +22415,8 @@ function renderManagerClassesToCover() {
   ].join('');
   const rowsHtml = rows.length === 0 ? `
         <div class="py-8 text-center">
-          <p class="text-xs font-bold text-[#141F1E]">${filter === 'leave' ? 'No teacher is on leave today' : 'No classes today'}</p>
-          <p class="text-[11px] text-[#7A8684] mt-0.5">${filter === 'leave' ? 'Pick a teacher above to see their classes for today.' : 'Try another teacher or check back later.'}</p>
+          <p class="text-xs font-bold text-[#141F1E]">${searchQ ? 'No classes match your search' : (filter === 'leave' ? 'No teacher is on leave today' : 'No classes today')}</p>
+          <p class="text-[11px] text-[#7A8684] mt-0.5">${searchQ ? 'Try a different name or student ID.' : (filter === 'leave' ? 'Pick a teacher above to see their classes for today.' : 'Try another teacher or check back later.')}</p>
         </div>` : rows.map(r => {
     const display = getStudentDisplay(r.student, 'manager');
     const avatar = r.student.avatar || getAvatarUrl(display.displayName);
@@ -22435,11 +22445,53 @@ function renderManagerClassesToCover() {
             <h3 class="text-base font-bold text-[#141F1E]">Today's classes to cover</h3>
             <p class="text-xs text-[#7A8684]">${todayLabel}${onLeaveNames.length ? ` &bull; On leave: ${onLeaveNames.join(', ')}` : ''}</p>
           </div>
-          <select onchange="AppState.coverTeacherFilter = this.value; renderApp();" class="bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer">${filterOptions}</select>
+          <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+            <div class="relative flex-1 sm:w-64">
+              <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-[#94A3B8]">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+              </span>
+              <input
+                type="text"
+                id="cover-student-search-input"
+                value="${AppState.coverStudentSearch || ''}"
+                oninput="handleCoverStudentSearch(this.value)"
+                placeholder="Search by student name or ID..."
+                class="w-full pl-9 pr-8 py-2 text-xs rounded-full border border-[#ECEAE4] bg-white text-[#141F1E] placeholder-[#94A3B8] focus:outline-none focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45] transition-all"
+              />
+              ${AppState.coverStudentSearch ? `<button onclick="clearCoverStudentSearch()" class="absolute inset-y-0 right-0 flex items-center pr-3 text-[#94A3B8] hover:text-[#141F1E] cursor-pointer" title="Clear search">✕</button>` : ''}
+            </div>
+            <select onchange="AppState.coverTeacherFilter = this.value; renderApp();" class="bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer">${filterOptions}</select>
+          </div>
         </div>
         <p class="text-[11px] text-[#7A8684] mb-4">One class, one substitute — pick a different teacher for each class. A covered class can still be moved; the cover follows the move.</p>
         <div class="space-y-3">${rowsHtml}</div>`;
 }
+
+// Student search in Today's classes to cover (Majid 2026-12-11):
+// debounced like the Directory search; renderApp() re-renders the list
+// and focus + caret are restored, like the fee ledger search.
+const debouncedCoverStudentSearch = debounce(function(q, cursorPos) {
+  AppState.coverStudentSearch = q;
+  renderApp();
+  const refreshedInput = document.getElementById('cover-student-search-input');
+  if (refreshedInput && cursorPos !== null) {
+    refreshedInput.focus();
+    refreshedInput.setSelectionRange(cursorPos, cursorPos);
+  }
+}, 200);
+function handleCoverStudentSearch(q) {
+  const input = document.getElementById('cover-student-search-input');
+  const cursorPos = input ? input.selectionStart : null;
+  debouncedCoverStudentSearch(q, cursorPos);
+}
+window.handleCoverStudentSearch = handleCoverStudentSearch;
+function clearCoverStudentSearch() {
+  AppState.coverStudentSearch = '';
+  renderApp();
+  const input = document.getElementById('cover-student-search-input');
+  if (input) input.focus();
+}
+window.clearCoverStudentSearch = clearCoverStudentSearch;
 
 function renderManagerPortalView() {
   const activeNav = AppState.activeNav || 'manager-radar';

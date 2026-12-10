@@ -12373,53 +12373,43 @@ function renderProfileDropdownContent() {
   // Teachers, managers and students see only their own portal in the switcher — the other portals are the admin's preview.
   const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager'] : AppState.authRole === 'student' ? ['student'] : ['admin', 'manager', 'teacher', 'parent', 'student'];
 
-  // Clean Spik style (Majid 2026-11-29): flat rows with hairline dividers,
-  // no icon chips, no mint selected background, no badge pills, and NO
-  // description lines — Majid: the per-portal intro text is not needed.
-  // Name + role text only; the selected row is marked by a plain teal
-  // checkmark. Same data, same selectRoleFromDropdown handler.
-  // Rows are labelled with plain portal names (see the header comment).
+  // Avatar menu redesign, Option 1 (Majid 2026-12-10): the active portal
+  // is a dark left bar on a light background — no tick, no badge text.
+  // Portal names only, one per row. Same data, same
+  // selectRoleFromDropdown handler. The dark bar is an inline
+  // box-shadow (not a Tailwind arbitrary class) so it renders exactly
+  // the same on every device.
   const PORTAL_ROW_NAMES = { admin: 'Admin Portal', manager: 'Manager Portal', teacher: 'Teacher Portal', parent: 'Parent Portal', student: 'Student Portal' };
   const itemsHtml = rolesList.map(rKey => {
     const r = PORTAL_ROLES[rKey];
     const isActive = AppState.currentRole === rKey;
     return `
       <button type="button" onclick="selectRoleFromDropdown('${r.id}')"
-        class="w-full text-left px-2 py-2.5 rounded-lg flex items-center justify-between gap-2.5 text-[#141F1E] hover:bg-[#F8F6F1] cursor-pointer">
-        <span class="min-w-0 flex items-baseline gap-1.5">
-          <span class="text-xs font-bold leading-tight">${PORTAL_ROW_NAMES[rKey] || r.name.split(':')[0]}</span>
-          <span class="text-[10px] font-medium text-[#7A8684]">${r.badge}</span>
-        </span>
-        ${isActive ? `<span class="text-sm font-bold text-[#0E4D45] flex-shrink-0">\u2713</span>` : ''}
+        class="w-full text-left px-3.5 py-3 rounded-lg flex items-center gap-2.5 cursor-pointer ${isActive ? 'bg-[#EAF0EE] text-[#0A3D36]' : 'text-[#141F1E] hover:bg-[#F8F6F1]'}"
+        ${isActive ? 'style="box-shadow: inset 3px 0 0 #0A3D36; border-top-left-radius: 0; border-bottom-left-radius: 0;"' : ''}>
+        <span class="text-[15px] leading-tight ${isActive ? 'font-bold' : 'font-medium'}">${PORTAL_ROW_NAMES[rKey] || r.name.split(':')[0]}</span>
       </button>
     `;
   }).join('');
 
   menu.innerHTML = `
-    <!-- Dropdown Header: Current User -->
-    <div class="p-2 pb-2.5 border-b border-[#ECEAE4]">
-      <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-full bg-[#0E4D45] text-white font-bold text-xs flex items-center justify-center flex-shrink-0 overflow-hidden">
+    <!-- Dropdown Header: photo/initials + name only. No title line, no
+         active-portal row — the dark bar on the portal row below says
+         which portal is open (Majid 2026-12-10). -->
+    <div class="px-3.5 pt-3.5 pb-3 border-b border-[#ECEAE4]">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-[#0A3D36] text-white font-bold text-sm flex items-center justify-center flex-shrink-0 overflow-hidden">
           ${current.photoUrl ? `<img src="${current.photoUrl}" alt="" class="w-full h-full rounded-full object-cover">` : current.initials}
         </div>
         <div class="min-w-0">
-          <div class="text-xs font-bold text-[#141F1E] truncate">${current.name}</div>
-          <div class="text-[10.5px] text-[#7A8684] truncate">${current.title}</div>
+          <div class="text-[15px] font-semibold text-[#141F1E] truncate">${current.name}</div>
         </div>
-      </div>
-      <div class="mt-2.5 flex items-center justify-between text-[10px]">
-        <span class="text-[#7A8684]">Active Portal</span>
-        <span class="font-bold text-[#0E4D45]">${current.badge}</span>
       </div>
     </div>
 
-    <!-- Section Title: SWITCH PORTAL VIEW -->
+    <!-- Portal list: plain portal names only. -->
     <div class="mt-2">
-      <div class="text-[9.5px] font-bold text-[#7A8684] uppercase tracking-wider px-2 py-1 flex items-center justify-between">
-        <span>SWITCH PORTAL VIEW</span>
-        <span class="text-[9.5px] font-medium text-[#A3C2BE]">${rolesList.length} portal${rolesList.length === 1 ? '' : 's'}</span>
-      </div>
-      <div class="divide-y divide-[#F1EFEA]">
+      <div>
         ${itemsHtml}
       </div>
     </div>
@@ -12427,19 +12417,19 @@ function renderProfileDropdownContent() {
     <!-- Settings + Activity: the admin gets Academy Settings and the full
          log; everyone else gets only their own My Settings. -->
     <div class="mt-2.5 pt-2 border-t border-[#ECEAE4]">
-      <button type="button" onclick="closeProfileDropdown(); openSettingsModal()" class="w-full flex items-center gap-2.5 px-2 py-2 text-xs font-bold text-[#141F1E] hover:bg-[#F8F6F1] rounded-lg transition-colors cursor-pointer">
+      <button type="button" onclick="closeProfileDropdown(); openSettingsModal()" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-[#141F1E] hover:bg-[#F8F6F1] rounded-lg transition-colors cursor-pointer">
         <svg class="w-4 h-4 shrink-0 text-[#7A8684]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31-2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
         <span>${AppState.authRole === 'admin' ? 'Academy Settings' : 'My Settings'}</span>
       </button>
       ${AppState.authRole === 'admin' ? `
-      <button type="button" onclick="closeProfileDropdown(); openFullActivityLogModal()" class="w-full flex items-center gap-2.5 px-2 py-2 text-xs font-bold text-[#141F1E] hover:bg-[#F8F6F1] rounded-lg transition-colors cursor-pointer">
+      <button type="button" onclick="closeProfileDropdown(); openFullActivityLogModal()" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-[#141F1E] hover:bg-[#F8F6F1] rounded-lg transition-colors cursor-pointer">
         <svg class="w-4 h-4 shrink-0 text-[#7A8684]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
         <span>Activity Log</span>
       </button>` : ''}
     </div>
 
     <!-- Sign Out -->
-    <button type="button" onclick="handleSignOut()" class="mt-1.5 w-full flex items-center gap-2.5 px-2 py-2 text-xs font-bold text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg transition-colors cursor-pointer">
+    <button type="button" onclick="handleSignOut()" class="mt-1.5 w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg transition-colors cursor-pointer">
       <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
       <span>Sign Out</span>
     </button>

@@ -1963,6 +1963,15 @@ function bootPortalAfterAuth() {
     if (!((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager') || (AppState.authRole === 'student' && targetRole !== 'student')) && (bootNav.tab === 'library' || isPreviewRoleRestorable(targetRole))) {
       AppState.currentRole = targetRole;
       AppState.activeNav = bootNav.tab;
+    } else if (bootNav.tab !== 'library') {
+      // The hash is stale (no preview set for that role): fix the URL to
+      // the tab actually on screen, so the address bar never claims a
+      // portal that is not shown (Majid 2026-12-11: after a reload the
+      // URL kept #teacher-schedule while the page showed the Admin
+      // Dashboard).
+      if (window.history && window.history.replaceState) {
+        try { window.history.replaceState(null, '', '#' + AppState.activeNav); } catch (e) {}
+      }
     }
   }
   // Role gate: on a fresh device the teachers/managers lists are still
@@ -12863,13 +12872,39 @@ function switchRole(role) {
     return;
   }
   AppState.currentRole = role;
-  
+
   // Set default nav for each role
   if (role === 'admin') AppState.activeNav = 'dashboard';
   if (role === 'manager') AppState.activeNav = 'manager-radar';
   if (role === 'teacher') AppState.activeNav = 'teacher-schedule';
   if (role === 'student') AppState.activeNav = 'student-portal';
   if (role === 'parent') AppState.activeNav = 'parent-portal';
+
+  // Persist the preview being shown (Majid 2026-12-11): switching to a
+  // preview role from the avatar menu used to leave previewTeacherId /
+  // previewManagerId / previewStudentId unset, so a reload lost the
+  // preview and the page reverted to Admin while the URL still said
+  // #teacher-schedule. The person shown is the one the portal renders
+  // (getCurrentTeacher/Manager/Student fall back to the first record),
+  // so record exactly that person. Switching back to Admin clears the
+  // preview: the admin is no longer previewing anyone.
+  if (AppState.authRole === 'admin') {
+    if (role === 'teacher') {
+      const t = (typeof getCurrentTeacher === 'function') ? getCurrentTeacher() : null;
+      AppState.previewTeacherId = t ? String(t.id) : null;
+    } else if (role === 'manager') {
+      const m = (typeof getCurrentManager === 'function') ? getCurrentManager() : null;
+      AppState.previewManagerId = m ? String(m.id) : null;
+    } else if (role === 'student' || role === 'parent') {
+      const s = (typeof getCurrentStudent === 'function') ? getCurrentStudent() : null;
+      AppState.previewStudentId = s ? String(s.id) : null;
+    } else if (role === 'admin') {
+      AppState.previewTeacherId = null;
+      AppState.previewManagerId = null;
+      AppState.previewStudentId = null;
+    }
+    if (typeof savePreviewSession === 'function') savePreviewSession();
+  }
 
   // Keep the URL on the tab actually on screen, without a new history
   // entry: role switches that do not go through setNavTab (profile
@@ -13047,8 +13082,11 @@ function renderApp() {
   // Role gate: while the first render is waiting on the teachers/managers
   // lists, any render request shows the neutral loading state instead of
   // the portal — otherwise a background refresh could flash the Admin
-  // Dashboard for a teacher before the data arrives.
-  if (AuthState.awaitingRoleData && !isRoleDataSettled()) { renderRoleLoadingState(); return; }
+  // Dashboard for a teacher before the data arrives. The role must be
+  // KNOWN, not merely settled: a listener error settles a collection
+  // without delivering anything, and rendering from empty lists would
+  // guess a portal (Majid 2026-12-10: skeleton, never another portal).
+  if (AuthState.awaitingRoleData && !isRoleDataKnown()) { renderRoleLoadingState(); return; }
   resolveAuthRole(); // Derive the signed-in account's real role (teacher vs admin) before rendering.
   const container = document.getElementById('main-dynamic-content');
   if (!container) return;
@@ -22813,6 +22851,16 @@ function exitPortalPreview() {
   AppState.selectedSiblingId = null;
   AppState.activeNav = 'dashboard';
   AppState.previewingStudentId = null;
+  // Clear the preview itself and the URL (Majid 2026-12-11): exiting
+  // used to leave previewTeacherId set and the URL on #teacher-*, so a
+  // reload reopened the teacher portal instead of the Admin Dashboard.
+  AppState.previewTeacherId = null;
+  AppState.previewManagerId = null;
+  AppState.previewStudentId = null;
+  if (typeof savePreviewSession === 'function') savePreviewSession();
+  if (window.history && window.history.replaceState) {
+    try { window.history.replaceState(null, '', '#dashboard'); } catch (e) {}
+  }
   renderApp();
 }
 

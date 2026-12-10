@@ -12932,10 +12932,10 @@ function renderNavLinks() {
     ];
   } else if (AppState.currentRole === 'manager') {
     links = [
-      { id: 'manager-radar', label: 'Live Classes Radar', shortLabel: 'Radar', icon: 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
-      { id: 'manager-trials', label: 'Trial Pipeline', shortLabel: 'Trials', icon: 'M13 10V3L4 14h7v7l9-11h-7z' },
-      { id: 'manager-substitute', label: 'Substitute Dispatch', shortLabel: 'Substitute', icon: 'M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4' },
-      { id: 'manager-students', label: 'Masked Student Roster', shortLabel: 'Students', icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z' },
+      { id: 'manager-radar', label: 'Live Classes', shortLabel: 'Live', icon: 'M16.33,10.67l5.68-3.12c0.44-0.24,0.99,0.08,0.99,0.58v7.75c0,0.51-0.54,0.83-0.99,0.58l-5.68-3.12 M5,5H13.67A2.67,2.67 0 0 1 16.33,7.67V16.33A2.67,2.67 0 0 1 13.67,19H5A2.67,2.67 0 0 1 2.33,16.33V7.67A2.67,2.67 0 0 1 5,5Z M5.33,9A1,1 0 1,0 7.33,9A1,1 0 1,0 5.33,9Z' },
+      { id: 'manager-trials', label: 'Trials', shortLabel: 'Trials', icon: 'M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z' },
+      { id: 'manager-substitute', label: 'Substitutes', shortLabel: 'Substitutes', icon: 'M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4' },
+      { id: 'manager-students', label: 'Students', shortLabel: 'Students', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283-.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
       { id: 'manager-salary', label: 'My Salary', shortLabel: 'Salary', icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
@@ -12945,7 +12945,7 @@ function renderNavLinks() {
       { id: 'teacher-logger', label: 'Lesson Logger', shortLabel: 'Logger', icon: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z' },
       { id: 'teacher-my-students', label: 'My Students', shortLabel: 'Students', icon: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z' },
       { id: 'teacher-salary', label: 'My Salary', shortLabel: 'Salary', icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
-      { id: 'teacher-leave', label: 'Leave Request', shortLabel: 'Leave', icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
+      { id: 'teacher-leave', label: 'Leave Request', shortLabel: 'Leave', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
   } else if (AppState.currentRole === 'parent') {
@@ -12957,9 +12957,9 @@ function renderNavLinks() {
     ];
   } else if (AppState.currentRole === 'student') {
     links = [
-      { id: 'student-portal', label: 'My Classes', shortLabel: 'Classes', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' },
+      { id: 'student-portal', label: 'My Classes', shortLabel: 'Classes', icon: 'M16.33,10.67l5.68-3.12c0.44-0.24,0.99,0.08,0.99,0.58v7.75c0,0.51-0.54,0.83-0.99,0.58l-5.68-3.12 M5,5H13.67A2.67,2.67 0 0 1 16.33,7.67V16.33A2.67,2.67 0 0 1 13.67,19H5A2.67,2.67 0 0 1 2.33,16.33V7.67A2.67,2.67 0 0 1 5,5Z M5.33,9A1,1 0 1,0 7.33,9A1,1 0 1,0 5.33,9Z' },
       { id: 'student-lessons', label: 'My Lessons', shortLabel: 'Lessons', icon: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z' },
-      { id: 'student-progress', label: 'My Progress', shortLabel: 'Progress', icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z' },
+      { id: 'student-progress', label: 'My Progress', shortLabel: 'Progress', icon: 'M2 20H22 M6 8H2V16H6V8Z M14 3H10V16H14V3Z M22 11H18V16H22V11Z' },
       { id: 'student-timetable', label: 'Timetable', shortLabel: 'Timetable', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
@@ -21700,7 +21700,7 @@ function renderAdminTrialsAndNoticesView() {
                         <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
                       </div>
                       <p class="text-xs font-bold text-[#141F1E]">No pending trial candidates</p>
-                      <p class="text-[11px] text-[#7A8684] mt-0.5">Incoming trial booking assessments will appear in this pipeline.</p>
+                      <p class="text-[11px] text-[#7A8684] mt-0.5">Incoming trial booking assessments will appear here.</p>
                     </div>
                   </td>
                 </tr>
@@ -21948,12 +21948,12 @@ function renderManagerPortalView() {
 
   if (activeNav === 'manager-trials') {
     bodyContent = `
-      <!-- Trial Classes Pipeline Card -->
+      <!-- Trial Classes Card -->
       <div class="bg-white rounded-2xl border border-[#ECEAE4] p-6 shadow-xs">
         <div class="flex items-center justify-between mb-4 pb-3 border-b border-[#ECEAE4]">
           <div>
             <div class="flex items-center gap-2.5">
-              <h3 class="text-base font-bold text-[#141F1E]">Trial Class Admissions Pipeline</h3>
+              <h3 class="text-base font-bold text-[#141F1E]">Trials</h3>
               <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E8EFEE] text-[#0E4D45]">
                 ${TRIAL_PIPELINE.length} Active Trials
               </span>
@@ -21983,7 +21983,7 @@ function renderManagerPortalView() {
                         <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
                       </div>
                       <p class="text-xs font-bold text-[#141F1E]">No pending trial candidates</p>
-                      <p class="text-[11px] text-[#7A8684] mt-0.5">Incoming trial booking assessments will appear in this pipeline.</p>
+                      <p class="text-[11px] text-[#7A8684] mt-0.5">Incoming trial booking assessments will appear here.</p>
                     </div>
                   </td>
                 </tr>
@@ -22064,11 +22064,11 @@ function renderManagerPortalView() {
         </div>
         ${renderManagerTimeChangeRequests()}
       </div>
-      <!-- Substitute Teacher Dispatch Panel -->
+      <!-- Substitute Teachers Panel -->
       <div class="ts-card p-6">
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-[#ECEAE4]">
           <div>
-            <h3 class="text-base font-bold text-[#141F1E]">2-Click Substitute Teacher Dispatch</h3>
+            <h3 class="text-base font-bold text-[#141F1E]">Substitute Teachers</h3>
             <p class="text-xs text-[#7A8684]">Reassign live or upcoming classes immediately when a teacher is on emergency leave.</p>
           </div>
           <button onclick="openSubstituteModal()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-xs font-bold hover:bg-[#14534B] transition-colors shadow-sm flex items-center gap-2">
@@ -22105,11 +22105,11 @@ function renderManagerPortalView() {
     `;
   } else if (activeNav === 'manager-students') {
     bodyContent = `
-      <!-- Masked Student Roster with 1-Click System Reminder -->
+      <!-- Student Roster with 1-Click System Reminder -->
       <div class="ts-card p-6">
         <div class="flex items-center justify-between mb-4">
           <div>
-            <h3 class="text-base font-bold text-[#141F1E]">Assigned Student Roster (Masked PII)</h3>
+            <h3 class="text-base font-bold text-[#141F1E]">Student Roster</h3>
             <p class="text-xs text-[#7A8684]">Dispatch automated reminders without viewing parent phone numbers</p>
           </div>
         </div>
@@ -22181,11 +22181,11 @@ function renderManagerPortalView() {
   } else {
     // Default: manager-radar
     bodyContent = `
-      <!-- Live Classes Radar Card -->
+      <!-- Live Classes Card -->
       <div class="ts-card p-6">
         <div class="flex items-center justify-between mb-4">
           <div>
-            <h3 class="text-base font-bold text-[#141F1E]">Live Classes Radar</h3>
+            <h3 class="text-base font-bold text-[#141F1E]">Live Classes</h3>
             <p class="text-xs text-[#7A8684]">Real-time teacher presence and audio/video connectivity monitor</p>
           </div>
           <button onclick="openSubstituteModal()" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors">

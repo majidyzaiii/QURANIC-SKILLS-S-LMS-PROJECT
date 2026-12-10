@@ -1558,6 +1558,11 @@ function clearLocalDataCaches() {
 }
 
 async function handleSignOut() {
+  // Clear the saved portal view from the URL: the hash restores the last
+  // portal on the next sign-in (Majid 2026-12-10: after signing out, the
+  // old #teacher-salary hash reopened the Teacher Portal instead of the
+  // Admin Dashboard). The sign-in screen itself has no hash.
+  try { if (window.history && window.history.replaceState) window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
   stopSessionHeartbeat();
   clearStudentSwitchContext();
   AppState.currentStudent = null;
@@ -1965,11 +1970,11 @@ function bootPortalAfterAuth() {
   AuthState.awaitingRoleData = false;
   try {
     const cachedT = loadFromStorage('lms_teachers', []);
-    if (Array.isArray(cachedT) && cachedT.length > 0) RoleDataSettled.teachers = true;
+    if (Array.isArray(cachedT) && cachedT.length > 0) { RoleDataSettled.teachers = true; RoleDataDelivered.teachers = true; }
     const cachedM = loadFromStorage('lms_managers', []);
-    if (Array.isArray(cachedM) && cachedM.length > 0) RoleDataSettled.managers = true;
+    if (Array.isArray(cachedM) && cachedM.length > 0) { RoleDataSettled.managers = true; RoleDataDelivered.managers = true; }
     const cachedS = loadFromStorage('lms_students', []);
-    if (Array.isArray(cachedS) && cachedS.length > 0) RoleDataSettled.students = true;
+    if (Array.isArray(cachedS) && cachedS.length > 0) { RoleDataSettled.students = true; RoleDataDelivered.students = true; }
   } catch (e) {}
   if (!isRoleDataSettled()) {
     AuthState.awaitingRoleData = true;
@@ -2799,6 +2804,7 @@ function setupFirestoreRealtimeListeners() {
         liveList.push(item);
       });
       AppState.students = liveList;
+      RoleDataDelivered.students = true;
       markRoleDataSettled('students');
       saveCache('lms_students', liveList);
       try { localStorage.setItem('lms_students', JSON.stringify(liveList)); } catch (e) {}
@@ -2836,6 +2842,7 @@ function setupFirestoreRealtimeListeners() {
         liveList.push(item);
       });
       AppState.teachers = liveList;
+      RoleDataDelivered.teachers = true;
       markRoleDataSettled('teachers');
       saveCache('lms_teachers', liveList);
       try { localStorage.setItem('lms_teachers', JSON.stringify(liveList)); } catch (e) {}
@@ -2867,6 +2874,7 @@ function setupFirestoreRealtimeListeners() {
         liveList.push(item);
       });
       AppState.managers = liveList;
+      RoleDataDelivered.managers = true;
       markRoleDataSettled('managers');
       saveCache('lms_managers', liveList);
       try { localStorage.setItem('lms_managers', JSON.stringify(liveList)); } catch (e) {}
@@ -12494,6 +12502,15 @@ function renderProfileDropdownContent() {
 // app stuck on the loading state.
 let RoleDataSettled = { teachers: false, managers: false, students: false };
 let RoleGateTimer = null;
+// Whether a collection has ever delivered real records on this device
+// (a non-empty live snapshot, or a non-empty local cache at boot).
+// Unlike RoleDataSettled — which also fires on errors and empty
+// snapshots — this stays false while the data simply has not arrived
+// yet, so the UI can tell "still loading" apart from "genuinely
+// empty" and never present a demo persona as a real person (Majid
+// 2026-12-10: after sign-in the shell showed the demo teacher name
+// while the teachers list was still empty).
+let RoleDataDelivered = { teachers: false, managers: false, students: false };
 function isRoleDataSettled() {
   return RoleDataSettled.teachers && RoleDataSettled.managers && RoleDataSettled.students;
 }
@@ -12747,15 +12764,27 @@ function updateRolePillUI() {
   // admin preview — as the teacher/manager being previewed. Never the
   // demo persona ("Ustadh Bilal") for a real person.
   const person = (typeof getShellPerson === 'function') ? getShellPerson() : null;
-  const displayName = person ? person.name : current.name;
+  let displayName = person ? person.name : current.name;
   // Hero greeting uses the full name (Majid 2026-12-10): teachers,
   // managers and students already see their full person.name, but
   // the admin (no person) got only the first word from
   // current.shortName, so the greeting read "Assalam-o-Alaikum,
   // Aamir" instead of "Assalam-o-Alaikum, Aamir Mahmood".
-  const displayHeroName = person ? person.name : current.name;
-  const displayTitle = person ? person.title : current.title;
-  const displayInitials = person ? teacherInitials(person.name) : current.initials;
+  let displayHeroName = person ? person.name : current.name;
+  let displayTitle = person ? person.title : current.title;
+  let displayInitials = person ? teacherInitials(person.name) : current.initials;
+  // Demo personas are stand-ins for the portal switcher only — never a
+  // real person. While the person's record has not arrived yet, say
+  // Loading; once the data is in and there really is no person, show
+  // only the plain role word.
+  if (!person && (AppState.currentRole === 'teacher' || AppState.currentRole === 'manager')) {
+    const roleWord = AppState.currentRole === 'teacher' ? 'Teacher' : 'Manager';
+    const delivered = AppState.currentRole === 'teacher' ? RoleDataDelivered.teachers : RoleDataDelivered.managers;
+    displayName = delivered ? roleWord : 'Loading\u2026';
+    displayHeroName = displayName;
+    displayTitle = delivered ? roleWord : '';
+    displayInitials = delivered ? roleWord.charAt(0) : '';
+  }
 
   const avatarEl = document.getElementById('top-user-avatar');
   const userNameEl = document.getElementById('top-user-name');
@@ -22338,6 +22367,20 @@ function renderTeacherPortalView() {
   if (activeNav === 'library') return renderQuranLibraryView();
 
   if (!currentTeacher) {
+    // Data still on its way (slow connection): show loading, not the
+    // "No Faculty Profiles" empty state — that message is only true
+    // once the teachers data has actually arrived and is still empty.
+    if (!RoleDataDelivered.teachers) {
+      return `
+      <div class="max-w-2xl mx-auto py-16 text-center mb-8 bg-white p-8 rounded-2xl border border-[#ECEAE4] shadow-xs">
+        <div class="w-14 h-14 rounded-full bg-[#E8EFEE] flex items-center justify-center mx-auto mb-3">
+          <span class="sk" style="display:inline-block;width:28px;height:28px;border-radius:9999px"></span>
+        </div>
+        <h3 class="text-base font-bold text-[#141F1E]">Loading teacher profile\u2026</h3>
+        <p class="text-xs text-[#7A8684] mt-1 max-w-sm mx-auto">Teacher data is still loading. This takes a few seconds on a slow connection.</p>
+      </div>
+    `;
+    }
     return `
       <div class="max-w-2xl mx-auto py-16 text-center mb-8 bg-white p-8 rounded-2xl border border-[#ECEAE4] shadow-xs">
         <div class="w-14 h-14 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mx-auto mb-3">

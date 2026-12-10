@@ -8402,21 +8402,6 @@ function renderWeeklyMatrixEditor(containerId, scheduleData, studentTz) {
   const mainTeacherId = getEditScheduleMainTeacherId();
 
   container.innerHTML = `
-    <!-- Quick Preset Buttons -->
-    <div class="flex flex-wrap items-center gap-1.5 mb-2.5">
-      <span class="text-[10px] font-bold uppercase text-[#7A8684] mr-1">Presets:</span>
-      <button type="button" onclick="applySchedulePreset('${containerId}', 'mon-thu', '${tz}')" class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#0E4D45] hover:bg-[#0E4D45] hover:text-white transition-all cursor-pointer">Mon–Thu (4d)</button>
-      <button type="button" onclick="applySchedulePreset('${containerId}', 'mon-wed-fri', '${tz}')" class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#0E4D45] hover:bg-[#0E4D45] hover:text-white transition-all cursor-pointer">Mon, Wed, Fri (3d)</button>
-      <button type="button" onclick="applySchedulePreset('${containerId}', 'weekend', '${tz}')" class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#0E4D45] hover:bg-[#0E4D45] hover:text-white transition-all cursor-pointer">Weekend (Sat–Sun)</button>
-      <button type="button" onclick="applySchedulePreset('${containerId}', 'daily', '${tz}')" class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-white border border-[#E8E6DF] text-[#0E4D45] hover:bg-[#0E4D45] hover:text-white transition-all cursor-pointer">Daily (Mon–Fri)</button>
-      <button type="button" onclick="copyFirstDayTimeToAll('${containerId}', '${tz}')" class="w-7 h-7 rounded-full bg-[#E8EFEE] hover:bg-[#0E4D45] text-[#0E4D45] hover:text-white border border-[#E8E6DF] transition-all flex items-center justify-center cursor-pointer sm:ml-auto shadow-2xs" title="Copy Monday time to all active days">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-        </svg>
-      </button>
-    </div>
-
     <!-- 7 Day Rows Matrix (Minimalist Apple/Stripe Stack) -->
     <div class="divide-y divide-[#F1EFEA]" id="${containerId}-rows">
       ${WEEK_DAYS.map(dayKey => {
@@ -8426,9 +8411,9 @@ function renderWeeklyMatrixEditor(containerId, scheduleData, studentTz) {
         const extras = (day.extraSlots || []).filter(x => x && x.time);
 
         return `
-          <div id="${containerId}-row-${dayKey}" class="py-2 flex items-start justify-between gap-3">
+          <div id="${containerId}-row-${dayKey}" class="py-2 flex flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
             <!-- Day Checkbox & Name -->
-            <div class="flex items-center gap-2.5 w-36 shrink-0 pt-1.5">
+            <div class="flex items-center gap-2.5 w-full sm:w-36 sm:shrink-0 sm:pt-1.5">
               <input type="checkbox" id="${containerId}-chk-${dayKey}" ${day.active ? 'checked' : ''} onchange="toggleMatrixDay('${containerId}', '${dayKey}', '${tz}')" class="w-4 h-4 rounded text-[#0E4D45] focus:ring-[#0E4D45] cursor-pointer accent-[#0E4D45]">
               <label for="${containerId}-chk-${dayKey}" class="font-semibold text-xs ${day.active ? 'text-[#141F1E]' : 'text-[#94A3B8]'} cursor-pointer select-none">
                 ${label.full}
@@ -8436,9 +8421,9 @@ function renderWeeklyMatrixEditor(containerId, scheduleData, studentTz) {
             </div>
 
             <!-- Time Inputs on Right: one per class, with Local-Time Hint / Off Day State -->
-            <div class="flex-1 flex flex-col items-end gap-1.5">
+            <div class="w-full flex flex-col items-stretch gap-1.5 sm:flex-1 sm:items-end">
               <div class="flex items-center justify-end gap-2 w-full">
-                <div id="${containerId}-time-wrap-${dayKey}" class="relative w-full max-w-[280px] flex items-center ${!day.active ? 'hidden' : ''}">
+                <div id="${containerId}-time-wrap-${dayKey}" class="relative w-full sm:max-w-[280px] flex items-center ${!day.active ? 'hidden' : ''}">
                   <input
                     type="text"
                     id="${containerId}-time-${dayKey}"
@@ -8455,13 +8440,13 @@ function renderWeeklyMatrixEditor(containerId, scheduleData, studentTz) {
                 <span id="${containerId}-pkt-${dayKey}" class="hidden"></span>
               </div>
               ${EditScheduleDifferentTeachers ? `
-              <div id="${containerId}-teacher-wrap-${dayKey}" class="w-full max-w-[280px] ${!day.active ? 'hidden' : ''}">
+              <div id="${containerId}-teacher-wrap-${dayKey}" class="w-full sm:max-w-[280px] ${!day.active ? 'hidden' : ''}">
                 <select id="${containerId}-teacher-${dayKey}" class="w-full bg-white border border-[#E8E6DF] rounded-xl px-3 py-1.5 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] cursor-pointer">
                   ${editScheduleTeacherOptions(day.teacherId || mainTeacherId)}
                 </select>
               </div>` : ''}
               <!-- Extra classes on this day (a day can hold more than one) -->
-              <div id="${containerId}-extras-${dayKey}" class="w-full max-w-[280px] flex flex-col gap-1.5 ${!day.active ? 'hidden' : ''}">
+              <div id="${containerId}-extras-${dayKey}" class="w-full sm:max-w-[280px] flex flex-col gap-1.5 ${!day.active ? 'hidden' : ''}">
                 ${extras.map(x => `
                   <div class="flex flex-col gap-1.5" data-extra-row="${dayKey}">
                     <div class="relative flex items-center gap-1.5">
@@ -8559,47 +8544,6 @@ function toggleMatrixDay(containerId, dayKey, tz) {
 
 function updateMatrixRowPkt(containerId, dayKey, tz) {
   // Retained safely for script compatibility; live PKT conversion pill removed per minimalist specification
-}
-
-function applySchedulePreset(containerId, presetType, tz) {
-  let activeDays = [];
-  let defaultTime = '10:00 AM - 10:45 AM';
-
-  if (presetType === 'mon-thu') activeDays = ['mon', 'tue', 'wed', 'thu'];
-  else if (presetType === 'mon-wed-fri') activeDays = ['mon', 'wed', 'fri'];
-  else if (presetType === 'tue-thu-sat') activeDays = ['tue', 'thu', 'sat'];
-  else if (presetType === 'weekend') {
-    activeDays = ['sat', 'sun'];
-    defaultTime = '09:00 AM - 10:00 AM';
-  } else if (presetType === 'daily') activeDays = ['mon', 'tue', 'wed', 'thu', 'fri'];
-
-  WEEK_DAYS.forEach(dayKey => {
-    const chk = document.getElementById(`${containerId}-chk-${dayKey}`);
-    const input = document.getElementById(`${containerId}-time-${dayKey}`);
-    if (chk && input) {
-      const shouldBeActive = activeDays.includes(dayKey);
-      chk.checked = shouldBeActive;
-      if (shouldBeActive && !input.value.trim()) {
-        input.value = defaultTime;
-      }
-      toggleMatrixDay(containerId, dayKey, tz);
-    }
-  });
-}
-
-function copyFirstDayTimeToAll(containerId, tz) {
-  const monInput = document.getElementById(`${containerId}-time-mon`);
-  let sourceTime = monInput && monInput.value.trim() ? monInput.value.trim() : '10:00 AM - 10:45 AM';
-
-  WEEK_DAYS.forEach(dayKey => {
-    const chk = document.getElementById(`${containerId}-chk-${dayKey}`);
-    const input = document.getElementById(`${containerId}-time-${dayKey}`);
-    if (chk && chk.checked && input) {
-      input.value = sourceTime;
-      updateMatrixRowPkt(containerId, dayKey, tz);
-    }
-  });
-  showToastNotification(`✓ Copied time "${sourceTime}" to all active days!`);
 }
 
 function getMatrixScheduleData(containerId, mainTeacherId) {

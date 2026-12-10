@@ -1957,7 +1957,10 @@ function bootPortalAfterAuth() {
   const bootNav = navFromHash();
   if (bootNav) {
     const targetRole = bootNav.role;
-    if (!((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager') || (AppState.authRole === 'student' && targetRole !== 'student'))) {
+    // A stale hash must not reopen a preview that is not set (see
+    // isPreviewRoleRestorable): without a preview, the user lands on
+    // their own portal instead of the first teacher's.
+    if (!((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager') || (AppState.authRole === 'student' && targetRole !== 'student')) && (bootNav.tab === 'library' || isPreviewRoleRestorable(targetRole))) {
       AppState.currentRole = targetRole;
       AppState.activeNav = bootNav.tab;
     }
@@ -1972,10 +1975,13 @@ function bootPortalAfterAuth() {
   try {
     const cachedT = loadFromStorage('lms_teachers', []);
     if (Array.isArray(cachedT) && cachedT.length > 0) { RoleDataSettled.teachers = true; RoleDataDelivered.teachers = true; }
+    if (Array.isArray(cachedT) && cachedT.length > 0) { RoleDataConfirmed.teachers = true; }
     const cachedM = loadFromStorage('lms_managers', []);
     if (Array.isArray(cachedM) && cachedM.length > 0) { RoleDataSettled.managers = true; RoleDataDelivered.managers = true; }
+    if (Array.isArray(cachedM) && cachedM.length > 0) { RoleDataConfirmed.managers = true; }
     const cachedS = loadFromStorage('lms_students', []);
     if (Array.isArray(cachedS) && cachedS.length > 0) { RoleDataSettled.students = true; RoleDataDelivered.students = true; }
+    if (Array.isArray(cachedS) && cachedS.length > 0) { RoleDataConfirmed.students = true; }
   } catch (e) {}
   if (!isRoleDataSettled()) {
     AuthState.awaitingRoleData = true;
@@ -2806,11 +2812,12 @@ function setupFirestoreRealtimeListeners() {
       });
       AppState.students = liveList;
       RoleDataDelivered.students = true;
+      RoleDataConfirmed.students = true;
       markRoleDataSettled('students');
       saveCache('lms_students', liveList);
       try { localStorage.setItem('lms_students', JSON.stringify(liveList)); } catch (e) {}
       reconcileStudentsWithPaymentLedger();
-      renderApp();
+      if (!AuthState.awaitingRoleData || isRoleDataKnown()) renderApp();
       if (typeof updateAttendanceVsPassChartSmoothly === 'function') {
         updateAttendanceVsPassChartSmoothly();
       }
@@ -2820,6 +2827,7 @@ function setupFirestoreRealtimeListeners() {
       // up, or the user is offline — none of those may delete the local
       // records on this device. Keep the local cache exactly as it is.
       console.warn('[Firestore] Students cloud snapshot is empty; keeping local data.');
+      RoleDataConfirmed.students = true;
       markRoleDataSettled('students');
     }
   }, (err) => {
@@ -2844,10 +2852,11 @@ function setupFirestoreRealtimeListeners() {
       });
       AppState.teachers = liveList;
       RoleDataDelivered.teachers = true;
+      RoleDataConfirmed.teachers = true;
       markRoleDataSettled('teachers');
       saveCache('lms_teachers', liveList);
       try { localStorage.setItem('lms_teachers', JSON.stringify(liveList)); } catch (e) {}
-      renderApp();
+      if (!AuthState.awaitingRoleData || isRoleDataKnown()) renderApp();
       // Cloud data replaces local on arrival: repair any wrong country
       // (Basit/Saad saved as Pakistan) in the fresh cloud copy too, and
       // write the correction back to Firestore.
@@ -2855,6 +2864,7 @@ function setupFirestoreRealtimeListeners() {
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
       console.warn('[Firestore] Teachers cloud snapshot is empty; keeping local data.');
+      RoleDataConfirmed.teachers = true;
       markRoleDataSettled('teachers');
     }
   }, (err) => {
@@ -2876,13 +2886,15 @@ function setupFirestoreRealtimeListeners() {
       });
       AppState.managers = liveList;
       RoleDataDelivered.managers = true;
+      RoleDataConfirmed.managers = true;
       markRoleDataSettled('managers');
       saveCache('lms_managers', liveList);
       try { localStorage.setItem('lms_managers', JSON.stringify(liveList)); } catch (e) {}
-      renderApp();
+      if (!AuthState.awaitingRoleData || isRoleDataKnown()) renderApp();
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
       console.warn('[Firestore] Managers cloud snapshot is empty; keeping local data.');
+      RoleDataConfirmed.managers = true;
       markRoleDataSettled('managers');
     }
   }, (err) => {
@@ -5109,6 +5121,22 @@ window.renderNotFoundView = renderNotFoundView;
 // hashchange (Back/forward). The boot list used to cover only the six admin
 // tabs, so a refresh on a teacher/manager/student tab always fell back to
 // the Admin Dashboard — a second list here would drift again.
+// A portal tab from the URL hash may only reopen a role the signed-in
+// user actually lives in, or an admin preview that is really set. A
+// stale hash (e.g. #teacher-salary from an earlier preview, reopened in
+// a fresh tab or incognito) must not drop an admin into the first
+// teacher's portal (Majid 2026-12-10: admin sign-in briefly showed
+// Majid Ur Rehman's portal). Without a preview set, the hash is ignored
+// and the user lands on their own portal.
+function isPreviewRoleRestorable(role) {
+  if (role === AppState.authRole) return true;
+  if (AppState.authRole !== 'admin') return false;
+  if (role === 'teacher') return !!AppState.previewTeacherId;
+  if (role === 'manager') return !!AppState.previewManagerId;
+  if (role === 'student' || role === 'parent') return !!AppState.previewStudentId;
+  return true;
+}
+
 function navFromHash() {
   const raw = (window.location.hash || '').replace('#/', '').replace('#', '').trim();
   const validNavs = [
@@ -5145,6 +5173,14 @@ function handleRouteHash() {
       // as switchRole): never let a back/forward step drop them into Admin.
       if ((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager') || (AppState.authRole === 'student' && targetRole !== 'student')) {
         // Restore the URL to the tab actually on screen; no new history entry.
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, '', '#' + AppState.activeNav);
+        }
+        return;
+      }
+      // Same for a stale hash with no preview set: stay on the portal
+      // actually on screen and fix the URL to match it.
+      if (nav.tab !== 'library' && !isPreviewRoleRestorable(targetRole)) {
         if (window.history && window.history.replaceState) {
           window.history.replaceState(null, '', '#' + AppState.activeNav);
         }
@@ -12512,6 +12548,18 @@ let RoleGateTimer = null;
 // 2026-12-10: after sign-in the shell showed the demo teacher name
 // while the teachers list was still empty).
 let RoleDataDelivered = { teachers: false, managers: false, students: false };
+// Whether a collection has confirmed its state with a clean read (a live
+// snapshot that arrived, a one-time fetch that returned without error, or
+// a non-empty local cache at boot). Unlike RoleDataSettled — which also
+// fires on listener errors — this stays false while the data simply has
+// not arrived yet. The role is known only when every collection is
+// confirmed; until then the app must keep showing the skeleton, never
+// another portal's data (Majid 2026-12-10: while loading on a slow net,
+// show the skeleton, never another portal's data).
+let RoleDataConfirmed = { teachers: false, managers: false, students: false };
+function isRoleDataKnown() {
+  return RoleDataConfirmed.teachers && RoleDataConfirmed.managers && RoleDataConfirmed.students;
+}
 function isRoleDataSettled() {
   return RoleDataSettled.teachers && RoleDataSettled.managers && RoleDataSettled.students;
 }
@@ -12522,10 +12570,27 @@ function markRoleDataSettled(which) {
 function finishRoleGate() {
   if (RoleGateTimer) { clearTimeout(RoleGateTimer); RoleGateTimer = null; }
   if (!AuthState.awaitingRoleData) return;
+  if (!isRoleDataKnown()) {
+    // Role still unknown: keep the skeleton and retry the one-time fetch
+    // instead of guessing a portal from empty lists.
+    scheduleRoleGateRetry();
+    return;
+  }
   AuthState.awaitingRoleData = false;
   if (typeof isPortalUnlocked === 'function' && !isPortalUnlocked()) return;
   renderApp();
   if (typeof updateRolePillUI === 'function') updateRolePillUI();
+}
+let RoleGateRetryTimer = null;
+function scheduleRoleGateRetry() {
+  if (RoleGateRetryTimer) return;
+  RoleGateRetryTimer = setTimeout(function () {
+    RoleGateRetryTimer = null;
+    if (!AuthState.awaitingRoleData) return;
+    if (typeof db !== 'undefined' && db) {
+      fetchRoleDataOnce().catch(function () {});
+    }
+  }, 5000);
 }
 
 // 8s safety timer: if the live listeners have not delivered yet (slow
@@ -12564,6 +12629,7 @@ async function fetchRoleDataOnce() {
   for (const c of cols) {
     try {
       const snap = await db.collection(c.key).get();
+      RoleDataConfirmed[c.state] = true;
       if (!snap.empty) {
         const liveList = [];
         snap.forEach(function (doc) {
@@ -12583,7 +12649,7 @@ async function fetchRoleDataOnce() {
       markRoleDataSettled(c.state);
     }
   }
-  if (deliveredAny) renderApp();
+  if (deliveredAny && (!AuthState.awaitingRoleData || isRoleDataKnown())) renderApp();
   return deliveredAny;
 }
 function renderRoleLoadingState() {

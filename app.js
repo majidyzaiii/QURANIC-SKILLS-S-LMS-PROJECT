@@ -1071,7 +1071,7 @@ function getFamilySwapSuggestions(teacher, dateIso) {
 // (the teacher's schedule, sessions and attendance all follow the
 // confirmed order from then on), and the suggestion is marked done.
 async function confirmFamilySwap(eventId) {
-  if (AppState.authRole !== 'teacher') {
+  if (AppState.authRole !== 'teacher' && AppState.authRole !== 'manager') {
     showToastNotification('Preview - the teacher must confirm the swap themselves.', 'error');
     return false;
   }
@@ -1096,7 +1096,7 @@ async function confirmFamilySwap(eventId) {
 window.confirmFamilySwap = confirmFamilySwap;
 
 async function dismissFamilySwap(eventId) {
-  if (AppState.authRole !== 'teacher') {
+  if (AppState.authRole !== 'teacher' && AppState.authRole !== 'manager') {
     showToastNotification('Preview - the teacher must dismiss the suggestion themselves.', 'error');
     return false;
   }
@@ -1112,7 +1112,7 @@ window.dismissFamilySwap = dismissFamilySwap;
 // The teacher confirms a swap from a schedule row: the pair swaps
 // times for today (same toggle as the suggestion confirm).
 async function handleFamilySwap(studentId, startMinutes, siblingId, siblingStart, dateIso) {
-  if (AppState.authRole !== 'teacher') {
+  if (AppState.authRole !== 'teacher' && AppState.authRole !== 'manager') {
     showToastNotification('Preview - the teacher must change the order themselves.', 'error');
     return false;
   }
@@ -2088,7 +2088,7 @@ function bootPortalAfterAuth() {
     // A stale hash must not reopen a preview that is not set (see
     // isPreviewRoleRestorable): without a preview, the user lands on
     // their own portal instead of the first teacher's.
-    if (!((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager') || (AppState.authRole === 'student' && targetRole !== 'student')) && (bootNav.tab === 'library' || isPreviewRoleRestorable(targetRole))) {
+    if (!((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager' && targetRole !== 'teacher') || (AppState.authRole === 'student' && targetRole !== 'student')) && (bootNav.tab === 'library' || isPreviewRoleRestorable(targetRole))) {
       AppState.currentRole = targetRole;
       AppState.activeNav = bootNav.tab;
     } else if (bootNav.tab !== 'library') {
@@ -5268,6 +5268,9 @@ window.renderNotFoundView = renderNotFoundView;
 // and the user lands on their own portal.
 function isPreviewRoleRestorable(role) {
   if (role === AppState.authRole) return true;
+  // A manager's Teacher Portal is his own portal, not a preview
+  // (Majid 2026-12-12) — a refresh there must reopen it.
+  if (AppState.authRole === 'manager' && role === 'teacher') return true;
   if (AppState.authRole !== 'admin') return false;
   if (role === 'teacher') return !!AppState.previewTeacherId;
   if (role === 'manager') return !!AppState.previewManagerId;
@@ -5309,7 +5312,7 @@ function handleRouteHash() {
       const targetRole = nav.role;
       // A signed-in teacher can only live in the Teacher Portal (same guard
       // as switchRole): never let a back/forward step drop them into Admin.
-      if ((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager') || (AppState.authRole === 'student' && targetRole !== 'student')) {
+      if ((AppState.authRole === 'teacher' && targetRole !== 'teacher') || (AppState.authRole === 'manager' && targetRole !== 'manager' && targetRole !== 'teacher') || (AppState.authRole === 'student' && targetRole !== 'student')) {
         // Restore the URL to the tab actually on screen; no new history entry.
         if (window.history && window.history.replaceState) {
           window.history.replaceState(null, '', '#' + AppState.activeNav);
@@ -6369,7 +6372,7 @@ function startClassSession(studentId, pktTime) {
     return;
   }
   // Admin previewing a teacher's portal must not record a session as them.
-  if (AppState.authRole !== 'teacher') {
+  if (AppState.authRole !== 'teacher' && AppState.authRole !== 'manager') {
     showToastNotification('Preview - sessions are not recorded. The teacher must start the class themselves.');
     joinClassRoom(studentId);
     return;
@@ -6409,7 +6412,7 @@ function endClassSession(studentId, pktTime) {
   const live = getLiveClassSession(studentId, dateIso, scheduledStart);
   if (!live) return;
   // Admin previewing a teacher's portal must not record a session as them.
-  if (AppState.authRole !== 'teacher') {
+  if (AppState.authRole !== 'teacher' && AppState.authRole !== 'manager') {
     showToastNotification('Preview - sessions are not recorded. The teacher must end the class themselves.');
     return;
   }
@@ -6684,7 +6687,7 @@ function renderTeacherScheduleTimeline(teacher) {
   const selLabel = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(selDay.iso + 'T12:00:00Z'));
   // Family order swap suggestions (today only): a sibling joined early
   // or late, and the teacher confirms the swap with one tap.
-  const swapSuggestionsHtml = (isToday && (AppState.authRole === 'teacher' || AppState.authRole === 'admin'))
+  const swapSuggestionsHtml = (isToday && (AppState.authRole === 'teacher' || AppState.authRole === 'manager' || AppState.authRole === 'admin'))
     ? renderFamilySwapSuggestionsHtml(teacher, selDay.iso)
     : '';
 
@@ -6743,7 +6746,7 @@ function renderTeacherScheduleTimeline(teacher) {
     const isSubstitutedAway = !!(sub && !isCovering);
     // One-click attendance: today and past days only, signed-in teacher
     // only (admin preview sees the pill, not the buttons).
-    const canMarkAttendance = AppState.authRole === 'teacher' && selDay.iso <= todayIso && !isSubstitutedAway;
+    const canMarkAttendance = (AppState.authRole === 'teacher' || AppState.authRole === 'manager') && selDay.iso <= todayIso && !isSubstitutedAway;
     const attBtn = (label) => {
       const active = attLog && attLog.status === label;
       const activeCls = label === 'Present' ? 'bg-[#0E4D45] text-white border-[#0E4D45]'
@@ -7128,7 +7131,7 @@ function attendancePillLabel(log) {
 // themselves, the same guard as Start / End Class.
 function markClassAttendance(studentId, dateIso, status) {
   if (!studentId || !dateIso || !['Present', 'Absent', 'Late', 'Leave'].includes(status)) return;
-  if (AppState.authRole !== 'teacher') {
+  if (AppState.authRole !== 'teacher' && AppState.authRole !== 'manager') {
     showToastNotification('Preview - attendance is not recorded. The teacher must mark it themselves.');
     return;
   }
@@ -7598,7 +7601,7 @@ function renderTeacherLeaveTab(teacher) {
 
 function handleSubmitLeaveRequest() {
   // Admin previewing a teacher's portal must not file a request as them.
-  if (AppState.authRole !== 'teacher') {
+  if (AppState.authRole !== 'teacher' && AppState.authRole !== 'manager') {
     showToastNotification('⚠️ Requests cannot be sent from Preview — the teacher must log in themselves.');
     return Promise.resolve(false);
   }
@@ -7628,7 +7631,9 @@ function handleSubmitLeaveRequest() {
     substituteTeacherId: ''
   };
   return dbSaveLeaveRequest(req).then(() => {
-    showToastNotification('✓ Leave request sent — the Manager will respond.');
+    showToastNotification(AppState.authRole === 'manager'
+      ? '✓ Leave request sent — the Admin will respond.'
+      : '✓ Leave request sent — the Manager will respond.');
     renderApp();
     return true;
   });
@@ -7639,6 +7644,12 @@ function handleSubmitLeaveRequest() {
 function handleLeaveRequestDecision(requestId, decision) {
   const req = (AppState.leaveRequests || []).find(r => r.id === requestId);
   if (!req || req.status !== 'Pending') return Promise.resolve(false);
+  // A manager never decides his own leave (Majid 2026-12-12) — his
+  // request waits for the Admin, like a teacher's waits for the Manager.
+  if (AppState.authRole === 'manager' && AppState.currentManager && req.teacherId === AppState.currentManager.id) {
+    showToastNotification('Your own leave request is decided by the Admin.', 'error');
+    return Promise.resolve(false);
+  }
   if (decision === 'Approved') {
     const picked = document.getElementById('leave-sub-' + requestId)?.value || '';
     req.status = 'Approved';
@@ -7673,7 +7684,8 @@ function renderManagerLeaveRequests() {
         </div>
         ${leaveStatusBadge(r.status)}
       </div>
-      ${r.status === 'Pending' ? `
+      ${r.status === 'Pending' && AppState.authRole === 'manager' && AppState.currentManager && r.teacherId === AppState.currentManager.id ? `
+      <p class="text-[11px] text-[#7A8684] mt-2 font-semibold">Your own request — waiting for the Admin's decision.</p>` : r.status === 'Pending' ? `
       <div class="flex flex-wrap items-center gap-2 mt-3">
         <select id="leave-sub-${r.id}" class="text-xs bg-white border border-[#ECEAE4] rounded-full px-3 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer">
           <option value="">Choose a substitute (optional)</option>
@@ -12743,8 +12755,10 @@ function renderProfileDropdownContent() {
     const __adminPhoto = getAdminPhotoUrl();
     if (__adminPhoto) current = { ...current, photoUrl: __adminPhoto };
   }
-  // Teachers, managers and students see only their own portal in the switcher — the other portals are the admin's preview.
-  const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager'] : AppState.authRole === 'student' ? ['student'] : AppState.authRole === 'parent' ? ['parent'] : ['admin', 'manager', 'teacher', 'parent', 'student'];
+  // Teachers and students see only their own portal in the switcher; a
+  // manager sees his two portals (Manager + Teacher, Majid 2026-12-12) —
+  // the other portals are the admin's preview.
+  const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager', 'teacher'] : AppState.authRole === 'student' ? ['student'] : AppState.authRole === 'parent' ? ['parent'] : ['admin', 'manager', 'teacher', 'parent', 'student'];
 
   // Avatar menu redesign, Option 1 (Majid 2026-12-10): the active portal
   // is a dark left bar on a light background — no tick, no badge text.
@@ -12977,7 +12991,11 @@ function resolveAuthRole() {
     AppState.currentManager = manager;
     AppState.currentTeacher = null;
     AppState.currentStudent = null;
-    if (AppState.currentRole !== 'manager') {
+    // A manager wears two hats (Majid 2026-12-12): the Manager Portal for
+    // his duties and the Teacher Portal for his own classes. Never kick
+    // him out of the Teacher Portal on a re-render — only land him in the
+    // Manager Portal when he is in neither of his two portals.
+    if (AppState.currentRole !== 'manager' && AppState.currentRole !== 'teacher') {
       AppState.currentRole = 'manager';
       AppState.activeNav = 'manager-radar';
     }
@@ -13017,6 +13035,11 @@ function resolveAuthRole() {
 // the admin picked (previewTeacherId), falling back to the first teacher.
 function getCurrentTeacher() {
   if (AppState.currentTeacher) return AppState.currentTeacher;
+  // A signed-in manager in the Teacher Portal is his own teacher
+  // (Majid 2026-12-12: Junaid as a teacher and as a manager) — his
+  // schedule, students, salary and leave are his own, never the first
+  // teacher's.
+  if (AppState.authRole === 'manager' && AppState.currentManager) return AppState.currentManager;
   if (AppState.previewTeacherId) {
     const picked = (AppState.teachers || []).find(t => String(t.id) === String(AppState.previewTeacherId));
     if (picked) return picked;
@@ -13031,7 +13054,7 @@ function getCurrentTeacher() {
 // Admin preview: open any teacher's portal (from their payroll card or the
 // "Preview as" picker inside the Teacher Portal). Teachers cannot use this.
 function setPreviewTeacher(teacherId) {
-  if (AppState.authRole === 'teacher') return;
+  if (AppState.authRole === 'teacher' || AppState.authRole === 'manager') return;
   AppState.previewTeacherId = teacherId || null;
   savePreviewSession();
   // Refresh the shell too (Majid 2026-12-11): switching teachers via
@@ -13044,7 +13067,7 @@ function setPreviewTeacher(teacherId) {
 window.setPreviewTeacher = setPreviewTeacher;
 
 function previewTeacherPortal(teacherId) {
-  if (AppState.authRole === 'teacher') return;
+  if (AppState.authRole === 'teacher' || AppState.authRole === 'manager') return;
   AppState.previewTeacherId = teacherId || null;
   savePreviewSession();
   switchRole('teacher');
@@ -13157,9 +13180,11 @@ function switchRole(role) {
     showToastNotification('A teacher account can only view the Teacher Portal.', 'error');
     return;
   }
-  // Managers stay in their own portal too (same rule as teachers).
-  if (AppState.authRole === 'manager' && role !== 'manager') {
-    showToastNotification('A manager account can only view the Manager Portal.', 'error');
+  // Managers wear two hats (Majid 2026-12-12): the Manager Portal for
+  // their duties and the Teacher Portal for their own classes, salary
+  // and leave. Every other portal stays closed to them.
+  if (AppState.authRole === 'manager' && role !== 'manager' && role !== 'teacher') {
+    showToastNotification('A manager account can only view the Manager and Teacher Portals.', 'error');
     return;
   }
   // Students stay in their own portal too — no portal switching, no
@@ -13289,7 +13314,8 @@ function getShellPerson() {
     return { name: AppState.currentTeacher.name, title: 'Teacher', photoUrl: AppState.currentTeacher.avatar || '' };
   }
   if (AppState.authRole === 'manager' && AppState.currentManager) {
-    return { name: AppState.currentManager.name, title: 'Academic Operations Manager', photoUrl: AppState.currentManager.avatar || '' };
+    // Two hats (Majid 2026-12-12): the title follows the portal on screen.
+    return { name: AppState.currentManager.name, title: AppState.currentRole === 'teacher' ? 'Teacher' : 'Academic Operations Manager', photoUrl: AppState.currentManager.avatar || '' };
   }
   if (AppState.currentRole === 'teacher' && typeof getCurrentTeacher === 'function') {
     const t = getCurrentTeacher();
@@ -13470,12 +13496,15 @@ function renderNavLinks() {
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
   } else if (AppState.currentRole === 'manager') {
+    // My Salary sits fourth so it shows in the mobile bottom pill
+    // (Majid 2026-12-12: Junaid could not see the salary option at all —
+    // it was fifth, hidden behind the + button on mobile).
     links = [
       { id: 'manager-radar', label: 'Live Classes', shortLabel: 'Live', icon: 'M16.33,10.67l5.68-3.12c0.44-0.24,0.99,0.08,0.99,0.58v7.75c0,0.51-0.54,0.83-0.99,0.58l-5.68-3.12 M5,5H13.67A2.67,2.67 0 0 1 16.33,7.67V16.33A2.67,2.67 0 0 1 13.67,19H5A2.67,2.67 0 0 1 2.33,16.33V7.67A2.67,2.67 0 0 1 5,5Z M5.33,9A1,1 0 1,0 7.33,9A1,1 0 1,0 5.33,9Z' },
       { id: 'manager-trials', label: 'Trials', shortLabel: 'Trials', icon: 'M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z' },
       { id: 'manager-substitute', label: 'Substitutes', shortLabel: 'Substitutes', icon: 'M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4' },
-      { id: 'manager-students', label: 'Students', shortLabel: 'Students', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283-.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
       { id: 'manager-salary', label: 'My Salary', shortLabel: 'Salary', icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
+      { id: 'manager-students', label: 'Students', shortLabel: 'Students', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283-.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
   } else if (AppState.currentRole === 'teacher') {

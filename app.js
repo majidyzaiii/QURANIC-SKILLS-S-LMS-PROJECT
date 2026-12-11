@@ -13522,6 +13522,9 @@ function renderNavLinks() {
   // 2. Mobile floating pill nav (Wellness No. 4 style): up to 4 quick tabs,
   // only the active tab shows a label (teal capsule), the rest are icons
   // only; a detached teal "+" opens the command palette (quick actions).
+  // Pill is green #157A46 (Majid 2026-12-11: the cream pill was not
+  // visible properly against the cream page, so the bar is green like
+  // his reference, with white icons).
   if (bottomNavContainer) {
     const bottomSlice = links.slice(0, 4);
     // Nav fix (Majid 2026-12-09): the detached "+" opens the command
@@ -13532,7 +13535,7 @@ function renderNavLinks() {
         <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14M5 12h14"></path></svg>
       </button>`;
     bottomNavContainer.innerHTML = `
-      <div class="mobile-bottom-pill flex items-center gap-0.5 rounded-full bg-[#F9F8F5] border border-[#E8E6DF] shadow-[0_8px_24px_rgba(20,31,30,0.12)] px-1.5 py-1.5">
+      <div class="mobile-bottom-pill flex items-center gap-0.5 rounded-full bg-[#157A46] border border-[#0F5C36] shadow-[0_8px_24px_rgba(20,31,30,0.18)] px-1.5 py-1.5">
         ${bottomSlice.map(link => {
           const isActive = AppState.activeNav === link.id;
           const label = link.shortLabel || link.label.split(' ')[0];
@@ -13544,7 +13547,7 @@ function renderNavLinks() {
           </button>`;
           }
           return `
-          <button type="button" onclick="setNavTab('${link.id}')" aria-label="${link.label}" title="${link.label}" class="flex items-center justify-center w-10 h-10 rounded-full text-[#5F6E6B] hover:text-[#0E4D45] transition-all cursor-pointer">
+          <button type="button" onclick="setNavTab('${link.id}')" aria-label="${link.label}" title="${link.label}" class="flex items-center justify-center w-10 h-10 rounded-full text-white/70 hover:text-white transition-all cursor-pointer">
             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="${link.icon}"></path></svg>
           </button>`;
         }).join('')}

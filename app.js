@@ -8692,10 +8692,10 @@ function openViewWeeklyScheduleModal(studentId) {
 
     <!-- Dual Timezone Synchronization Indicator -->
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 py-1">
-      <div class="flex items-center gap-2">
-        <span class="w-2.5 h-2.5 rounded-full bg-[#0E4D45] animate-pulse"></span>
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-[#0E4D45] animate-pulse shrink-0"></span>
         <span class="font-bold text-[#0E4D45]">Dual Timezone Live Bridge:</span>
-        <span class="text-[#334E4B]">Student Local (${student.timezone}) ⇄ Teacher PKT (Pakistan GMT+5)</span>
+        <span class="text-[#334E4B]">Student Local (${student.timezone}) ⇄ Teacher (Pakistan GMT+5)</span>
       </div>
       <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white text-[#0E4D45] border border-[#E8E6DF] shadow-2xs">
         ${tzDiff}
@@ -8752,7 +8752,6 @@ function openViewWeeklyScheduleModal(studentId) {
                 <td class="py-3 px-3" data-label="Pakistan Time">
                   ${daySlots.length ? daySlots.map(s => `
                     <div><span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#E8EFEE] text-[#0E4D45] font-semibold text-[11px] border border-[#E8E6DF] whitespace-nowrap">
-                      <span class="text-[10px] text-[#7A8684]">PKT</span>
                       <span>${convertStudentTimeToPkt(s.time, student.timezone)}</span>
                     </span></div>`).join('') : `<span class="text-[#94A3B8]">—</span>`}
                 </td>

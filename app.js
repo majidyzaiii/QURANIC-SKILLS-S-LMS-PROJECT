@@ -13175,6 +13175,7 @@ function teacherInitials(name) {
 }
 
 function switchRole(role) {
+  const prevRole = AppState.currentRole;
   // Teachers stay in their own portal — role switching is the admin's preview tool.
   if (AppState.authRole === 'teacher' && role !== 'teacher') {
     showToastNotification('A teacher account can only view the Teacher Portal.', 'error');
@@ -13218,11 +13219,27 @@ function switchRole(role) {
   // preview: the admin is no longer previewing anyone.
   if (AppState.authRole === 'admin') {
     if (role === 'teacher') {
-      const t = (typeof getCurrentTeacher === 'function') ? getCurrentTeacher() : null;
-      AppState.previewTeacherId = t ? String(t.id) : null;
+      // Two hats (Majid 2026-12-12): coming from a manager's Manager
+      // Portal, Teacher Portal opens that same manager's classes — not
+      // whichever teacher was previewed before.
+      if (prevRole === 'manager' && AppState.previewManagerId) {
+        AppState.previewTeacherId = String(AppState.previewManagerId);
+      } else {
+        const t = (typeof getCurrentTeacher === 'function') ? getCurrentTeacher() : null;
+        AppState.previewTeacherId = t ? String(t.id) : null;
+      }
     } else if (role === 'manager') {
-      const m = (typeof getCurrentManager === 'function') ? getCurrentManager() : null;
-      AppState.previewManagerId = m ? String(m.id) : null;
+      // And back: coming from a manager's Teacher Portal, Manager
+      // Portal opens that same manager. A regular teacher preview keeps
+      // the manager preview as it was.
+      const previewedIsManager = AppState.previewTeacherId &&
+        (AppState.managers || []).some(m => String(m.id) === String(AppState.previewTeacherId));
+      if (prevRole === 'teacher' && previewedIsManager) {
+        AppState.previewManagerId = String(AppState.previewTeacherId);
+      } else {
+        const m = (typeof getCurrentManager === 'function') ? getCurrentManager() : null;
+        AppState.previewManagerId = m ? String(m.id) : null;
+      }
     } else if (role === 'student' || role === 'parent') {
       const s = (typeof getCurrentStudent === 'function') ? getCurrentStudent() : null;
       AppState.previewStudentId = s ? String(s.id) : null;

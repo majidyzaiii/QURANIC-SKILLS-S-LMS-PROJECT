@@ -13513,13 +13513,28 @@ function renderApp() {
 function navTabPointerDown(event, tabId) {
   if (event.pointerType === 'mouse' && event.button !== 0) return;
   event.preventDefault();
-  window.__lastNavPointerAt = Date.now();
+  // Remember which tab this tap handled, so the click that follows the
+  // same tap is ignored however long the page render blocks the main
+  // thread. A time-based guard expired during heavy renders (Students
+  // on Majid's phone, 2026-12-12) and the queued click rendered the
+  // same page a second time, freezing the phone and eating next taps.
+  window.__navPointerHandled = tabId;
+  setTimeout(() => { if (window.__navPointerHandled === tabId) window.__navPointerHandled = null; }, 2000);
+  setNavTab(tabId);
+}
+function navTabClick(tabId) {
+  if (window.__navPointerHandled === tabId) { window.__navPointerHandled = null; return; }
   setNavTab(tabId);
 }
 function navPlusPointerDown(event) {
   if (event.pointerType === 'mouse' && event.button !== 0) return;
   event.preventDefault();
-  window.__lastNavPointerAt = Date.now();
+  window.__navPointerHandled = '__plus__';
+  setTimeout(() => { if (window.__navPointerHandled === '__plus__') window.__navPointerHandled = null; }, 2000);
+  openCommandPalette();
+}
+function navPlusClick() {
+  if (window.__navPointerHandled === '__plus__') { window.__navPointerHandled = null; return; }
   openCommandPalette();
 }
 
@@ -13626,7 +13641,7 @@ function renderNavLinks() {
     // palette (quick actions), not navigation. A student or parent has
     // no quick actions, so the pill stays and the "+" goes for them.
     const plusBtn = (AppState.currentRole === 'student' || AppState.currentRole === 'parent') ? '' : `
-      <button type="button" onpointerdown="navPlusPointerDown(event)" onclick="if (Date.now() - (window.__lastNavPointerAt || 0) > 400) openCommandPalette()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0 active:scale-95">
+      <button type="button" onpointerdown="navPlusPointerDown(event)" onclick="navPlusClick()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0 active:scale-95">
         <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14M5 12h14"></path></svg>
       </button>`;
     const bottomHtml = `
@@ -13636,13 +13651,13 @@ function renderNavLinks() {
           const label = link.shortLabel || link.label.split(' ')[0];
           if (isActive) {
             return `
-          <button type="button" data-tab="${link.id}" onpointerdown="navTabPointerDown(event, '${link.id}')" onclick="if (Date.now() - (window.__lastNavPointerAt || 0) > 400) setNavTab('${link.id}')" aria-label="${link.label}" class="flex items-center gap-1.5 rounded-full bg-white text-[#0E4D45] px-3.5 h-11 text-xs font-bold whitespace-nowrap transition-all cursor-pointer active:scale-95">
+          <button type="button" data-tab="${link.id}" onpointerdown="navTabPointerDown(event, '${link.id}')" onclick="navTabClick('${link.id}')" aria-label="${link.label}" class="flex items-center gap-1.5 rounded-full bg-white text-[#0E4D45] px-3.5 h-11 text-xs font-bold whitespace-nowrap transition-all cursor-pointer active:scale-95">
             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${link.icon}"></path></svg>
             <span>${label}</span>
           </button>`;
           }
           return `
-          <button type="button" data-tab="${link.id}" onpointerdown="navTabPointerDown(event, '${link.id}')" onclick="if (Date.now() - (window.__lastNavPointerAt || 0) > 400) setNavTab('${link.id}')" aria-label="${link.label}" title="${link.label}" class="flex items-center justify-center w-11 h-11 rounded-full text-white/70 hover:text-white transition-all cursor-pointer active:scale-95 active:bg-white/10">
+          <button type="button" data-tab="${link.id}" onpointerdown="navTabPointerDown(event, '${link.id}')" onclick="navTabClick('${link.id}')" aria-label="${link.label}" title="${link.label}" class="flex items-center justify-center w-11 h-11 rounded-full text-white/70 hover:text-white transition-all cursor-pointer active:scale-95 active:bg-white/10">
             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="${link.icon}"></path></svg>
           </button>`;
         }).join('')}

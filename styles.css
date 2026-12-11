@@ -902,6 +902,19 @@ html, body {
     pointer-events: auto !important;
   }
 
+  /* Bigger invisible tap area for the pill buttons (Majid 2026-12-12:
+     buttons felt stiff). The design does not change; each button's tap
+     zone grows 10px sideways and 6px up/down into the gaps, so a thumb
+     landing just beside a button still counts. */
+  .mobile-bottom-pill button {
+    position: relative;
+  }
+  .mobile-bottom-pill button::after {
+    content: '';
+    position: absolute;
+    inset: -6px -10px;
+  }
+
   /* A modal open means the page beneath is not interactive: hide the
      floating bottom nav while any modal is open, so modal footers
      (Save Settings, Save Changes, Cancel) are never covered by the pill.

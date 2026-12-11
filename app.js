@@ -13488,6 +13488,35 @@ function renderApp() {
   updatePortalChromeVisibility();
 }
 
+// Mobile nav smoothness (Majid 2026-12-12 02:18 PKT: admin mobile
+// buttons not smooth, Payroll hardest, coming back from Payroll very
+// stiff; he wants the current design kept). Three causes, none of them
+// the design at rest:
+// 1. renderApp() rebuilt the nav DOM on every data update, so a finger
+//    already down on a button could lose its click when the node was
+//    replaced before finger-up. The nav HTML is now cached and only
+//    rewritten when it actually changes.
+// 2. Click fires on finger-up; the tab now switches on finger-down
+//    (pointerdown), like a native tab bar, so it feels instant. The
+//    click handler stays for keyboard use and is ignored right after a
+//    pointerdown handled the same tap.
+// 3. The active capsule's width follows its label, so the other
+//    buttons jump to new places on every switch (Students' centre
+//    moves 58px between the Dashboard and Payroll screens). They now
+//    slide to their new places (FLIP, 220ms) so the eye can follow.
+function navTabPointerDown(event, tabId) {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  event.preventDefault();
+  window.__lastNavPointerAt = Date.now();
+  setNavTab(tabId);
+}
+function navPlusPointerDown(event) {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  event.preventDefault();
+  window.__lastNavPointerAt = Date.now();
+  openCommandPalette();
+}
+
 function renderNavLinks() {
   const navContainer = document.getElementById('header-nav-links');
   const bottomNavContainer = document.getElementById('mobile-bottom-nav');
@@ -13551,7 +13580,7 @@ function renderNavLinks() {
   }
   // 1. Desktop Header Horizontal Navigation Pills
   if (navContainer) {
-    navContainer.innerHTML = links.map(link => {
+    const headerHtml = links.map(link => {
       const isActive = AppState.activeNav === link.id;
       const activeClasses = isActive 
         ? 'bg-[#236058] text-white shadow-sm font-semibold' 
@@ -13563,6 +13592,10 @@ function renderNavLinks() {
         </button>
       `;
     }).join('');
+    if (headerHtml !== renderNavLinks._headerHtml) {
+      navContainer.innerHTML = headerHtml;
+      renderNavLinks._headerHtml = headerHtml;
+    }
   }
 
   // 2. Mobile floating pill nav (Wellness No. 4 style): up to 4 quick tabs,
@@ -13587,29 +13620,63 @@ function renderNavLinks() {
     // palette (quick actions), not navigation. A student or parent has
     // no quick actions, so the pill stays and the "+" goes for them.
     const plusBtn = (AppState.currentRole === 'student' || AppState.currentRole === 'parent') ? '' : `
-      <button type="button" onclick="openCommandPalette()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0 active:scale-95">
+      <button type="button" onpointerdown="navPlusPointerDown(event)" onclick="if (Date.now() - (window.__lastNavPointerAt || 0) > 400) openCommandPalette()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0 active:scale-95">
         <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14M5 12h14"></path></svg>
       </button>`;
-    bottomNavContainer.innerHTML = `
+    const bottomHtml = `
       <div class="mobile-bottom-pill flex items-center justify-between flex-1 max-w-[270px] rounded-full bg-[#0E4D45] border border-white/15 shadow-[0_8px_24px_rgba(20,31,30,0.18)] px-1.5 py-1.5">
         ${bottomSlice.map(link => {
           const isActive = AppState.activeNav === link.id;
           const label = link.shortLabel || link.label.split(' ')[0];
           if (isActive) {
             return `
-          <button type="button" onclick="setNavTab('${link.id}')" aria-label="${link.label}" class="flex items-center gap-1.5 rounded-full bg-white text-[#0E4D45] px-3.5 h-11 text-xs font-bold whitespace-nowrap transition-all cursor-pointer active:scale-95">
+          <button type="button" data-tab="${link.id}" onpointerdown="navTabPointerDown(event, '${link.id}')" onclick="if (Date.now() - (window.__lastNavPointerAt || 0) > 400) setNavTab('${link.id}')" aria-label="${link.label}" class="flex items-center gap-1.5 rounded-full bg-white text-[#0E4D45] px-3.5 h-11 text-xs font-bold whitespace-nowrap transition-all cursor-pointer active:scale-95">
             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${link.icon}"></path></svg>
             <span>${label}</span>
           </button>`;
           }
           return `
-          <button type="button" onclick="setNavTab('${link.id}')" aria-label="${link.label}" title="${link.label}" class="flex items-center justify-center w-11 h-11 rounded-full text-white/70 hover:text-white transition-all cursor-pointer active:scale-95 active:bg-white/10">
+          <button type="button" data-tab="${link.id}" onpointerdown="navTabPointerDown(event, '${link.id}')" onclick="if (Date.now() - (window.__lastNavPointerAt || 0) > 400) setNavTab('${link.id}')" aria-label="${link.label}" title="${link.label}" class="flex items-center justify-center w-11 h-11 rounded-full text-white/70 hover:text-white transition-all cursor-pointer active:scale-95 active:bg-white/10">
             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="${link.icon}"></path></svg>
           </button>`;
         }).join('')}
       </div>
       ${plusBtn}
     `;
+    if (bottomHtml !== renderNavLinks._bottomHtml) {
+      // FLIP: remember where each button sits now, write the new nav,
+      // then slide every button from its old place to its new one so
+      // the movement is followed by the eye instead of a jump.
+      const prevCentres = {};
+      if (typeof bottomNavContainer.querySelectorAll === 'function') {
+        bottomNavContainer.querySelectorAll('[data-tab]').forEach(b => {
+          const r = b.getBoundingClientRect();
+          if (r.width > 0) prevCentres[b.getAttribute('data-tab')] = r.left + r.width / 2;
+        });
+      }
+      bottomNavContainer.innerHTML = bottomHtml;
+      renderNavLinks._bottomHtml = bottomHtml;
+      const reduceMotion = typeof window !== 'undefined' && window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduceMotion && typeof bottomNavContainer.querySelectorAll === 'function' &&
+          typeof requestAnimationFrame === 'function') {
+        bottomNavContainer.querySelectorAll('[data-tab]').forEach(b => {
+          const prev = prevCentres[b.getAttribute('data-tab')];
+          if (prev == null) return;
+          const r = b.getBoundingClientRect();
+          if (r.width === 0) return;
+          const dx = prev - (r.left + r.width / 2);
+          if (Math.abs(dx) < 2) return;
+          b.style.transition = 'none';
+          b.style.transform = 'translateX(' + dx + 'px)';
+          requestAnimationFrame(() => {
+            b.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+            b.style.transform = '';
+            setTimeout(() => { b.style.transition = ''; }, 240);
+          });
+        });
+      }
+    }
   }
 }
 

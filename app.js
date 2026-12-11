@@ -5327,6 +5327,12 @@ function handleRouteHash() {
         }
         return;
       }
+      // Tab switches render in setNavTab and then set the hash, which
+      // fires hashchange for the tab already on screen. Rendering it a
+      // second time froze heavy pages on phones (Majid 2026-12-12:
+      // the Students page froze and the next tap did nothing). Skip
+      // the duplicate; back/forward to a different tab still renders.
+      if (nav.tab === AppState.activeNav && targetRole === AppState.currentRole) return;
       AppState.currentRole = targetRole;
       AppState.activeNav = nav.tab;
       updateRolePillUI();

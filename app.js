@@ -13527,29 +13527,37 @@ function renderNavLinks() {
   // added a third tone. Now it is only green and white — the theme's own
   // two colours: green pill, white icons, and the active tab as a white
   // capsule with a green label.
+  // Tap fix (Majid 2026-12-11 23:02 PKT): the Payroll tab did not respond
+  // smoothly and Payroll -> Students taps missed. The pill used to
+  // re-centre on every screen because its width followed the active
+  // label, so every button moved (Students' centre shifted 65px between
+  // the Dashboard and Payroll screens) and inactive targets were only
+  // 40px. The pill is now a fixed width with justify-between, so the
+  // first and last buttons never move, targets are 44px, and every
+  // button shrinks slightly while pressed so the tap is felt at once.
   if (bottomNavContainer) {
     const bottomSlice = links.slice(0, 4);
     // Nav fix (Majid 2026-12-09): the detached "+" opens the command
     // palette (quick actions), not navigation. A student or parent has
     // no quick actions, so the pill stays and the "+" goes for them.
     const plusBtn = (AppState.currentRole === 'student' || AppState.currentRole === 'parent') ? '' : `
-      <button type="button" onclick="openCommandPalette()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0">
+      <button type="button" onclick="openCommandPalette()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0 active:scale-95">
         <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14M5 12h14"></path></svg>
       </button>`;
     bottomNavContainer.innerHTML = `
-      <div class="mobile-bottom-pill flex items-center gap-0.5 rounded-full bg-[#0E4D45] border border-white/15 shadow-[0_8px_24px_rgba(20,31,30,0.18)] px-1.5 py-1.5">
+      <div class="mobile-bottom-pill flex items-center justify-between flex-1 max-w-[270px] rounded-full bg-[#0E4D45] border border-white/15 shadow-[0_8px_24px_rgba(20,31,30,0.18)] px-1.5 py-1.5">
         ${bottomSlice.map(link => {
           const isActive = AppState.activeNav === link.id;
           const label = link.shortLabel || link.label.split(' ')[0];
           if (isActive) {
             return `
-          <button type="button" onclick="setNavTab('${link.id}')" aria-label="${link.label}" class="flex items-center gap-1.5 rounded-full bg-white text-[#0E4D45] px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-all cursor-pointer">
+          <button type="button" onclick="setNavTab('${link.id}')" aria-label="${link.label}" class="flex items-center gap-1.5 rounded-full bg-white text-[#0E4D45] px-3.5 h-11 text-xs font-bold whitespace-nowrap transition-all cursor-pointer active:scale-95">
             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${link.icon}"></path></svg>
             <span>${label}</span>
           </button>`;
           }
           return `
-          <button type="button" onclick="setNavTab('${link.id}')" aria-label="${link.label}" title="${link.label}" class="flex items-center justify-center w-10 h-10 rounded-full text-white/70 hover:text-white transition-all cursor-pointer">
+          <button type="button" onclick="setNavTab('${link.id}')" aria-label="${link.label}" title="${link.label}" class="flex items-center justify-center w-11 h-11 rounded-full text-white/70 hover:text-white transition-all cursor-pointer active:scale-95 active:bg-white/10">
             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="${link.icon}"></path></svg>
           </button>`;
         }).join('')}

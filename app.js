@@ -34,9 +34,30 @@ const _cloudLocalCache = {};
 
 function saveCache(key, data) {
   _cloudLocalCache[key] = data;
-  try {
-    localStorage.setItem(key, JSON.stringify(data));
-  } catch (e) {}
+  // Throttled (Majid 2026-12-12: phone freeze). Every Firestore
+  // snapshot saved its whole collection to localStorage synchronously;
+  // a burst of snapshots meant a burst of big JSON writes blocking
+  // the main thread. Writes now happen at most once per 2 seconds per
+  // key, with the latest data, and are skipped when unchanged.
+  const now = Date.now();
+  const last = saveCache._lastWrite && saveCache._lastWrite[key];
+  const write = () => {
+    try {
+      const json = JSON.stringify(_cloudLocalCache[key]);
+      if (saveCache._lastJson && saveCache._lastJson[key] === json) return;
+      localStorage.setItem(key, json);
+      (saveCache._lastJson = saveCache._lastJson || {})[key] = json;
+      (saveCache._lastWrite = saveCache._lastWrite || {})[key] = Date.now();
+    } catch (e) {}
+  };
+  if (!last || now - last >= 2000) {
+    write();
+  } else if (!(saveCache._pending && saveCache._pending[key])) {
+    (saveCache._pending = saveCache._pending || {})[key] = setTimeout(() => {
+      saveCache._pending[key] = null;
+      write();
+    }, 2000 - (now - last));
+  }
 }
 
 function loadCache(key, defaultData) {
@@ -2305,7 +2326,6 @@ async function dbDeleteStudent(studentId) {
     s.id !== targetId && String(s.id).trim().toLowerCase() !== String(targetId).trim().toLowerCase()
   );
   saveCache('lms_students', AppState.students);
-  try { localStorage.setItem('lms_students', JSON.stringify(AppState.students)); } catch (e) {}
 
   // Cascade delete payments
   for (let i = PAYMENT_LEDGER.length - 1; i >= 0; i--) {
@@ -2327,7 +2347,6 @@ async function dbDeleteStudent(studentId) {
     }
   }
   saveCache('lms_payment_ledger', PAYMENT_LEDGER);
-  try { localStorage.setItem('lms_payment_ledger', JSON.stringify(PAYMENT_LEDGER)); } catch (e) {}
 
   // Cascade delete trials
   if (Array.isArray(TRIAL_PIPELINE)) {
@@ -2338,14 +2357,12 @@ async function dbDeleteStudent(studentId) {
       }
     }
     saveCache('lms_trial_pipeline', TRIAL_PIPELINE);
-    try { localStorage.setItem('lms_trial_pipeline', JSON.stringify(TRIAL_PIPELINE)); } catch (e) {}
   }
 
   // Cascade delete live classes
   if (Array.isArray(AppState.liveClasses)) {
     AppState.liveClasses = AppState.liveClasses.filter(c => c && c.studentId !== targetId);
     saveCache('lms_live_classes', AppState.liveClasses);
-    try { localStorage.setItem('lms_live_classes', JSON.stringify(AppState.liveClasses)); } catch (e) {}
   }
 
   // Cascade delete notifications
@@ -2358,7 +2375,6 @@ async function dbDeleteStudent(studentId) {
       }
     }
     saveCache('lms_notifications', SYSTEM_NOTIFICATIONS);
-    try { localStorage.setItem('lms_notifications', JSON.stringify(SYSTEM_NOTIFICATIONS)); } catch (e) {}
   }
 
   // Decrement teacher activeStudents in AppState.teachers
@@ -2369,7 +2385,6 @@ async function dbDeleteStudent(studentId) {
     if (teacher && teacher.activeStudents > 0) {
       teacher.activeStudents--;
       saveCache('lms_teachers', AppState.teachers);
-      try { localStorage.setItem('lms_teachers', JSON.stringify(AppState.teachers)); } catch (e) {}
     }
   }
 
@@ -2435,7 +2450,6 @@ async function dbDeleteTeacher(teacherId) {
     t.id !== targetId && String(t.id).trim().toLowerCase() !== String(targetId).trim().toLowerCase()
   );
   saveCache('lms_teachers', AppState.teachers);
-  try { localStorage.setItem('lms_teachers', JSON.stringify(AppState.teachers)); } catch (e) {}
 
   // Set assigned students to Unassigned in local state
   (AppState.students || []).forEach(s => {
@@ -2446,13 +2460,11 @@ async function dbDeleteTeacher(teacherId) {
     }
   });
   saveCache('lms_students', AppState.students);
-  try { localStorage.setItem('lms_students', JSON.stringify(AppState.students)); } catch (e) {}
 
   // Delete live classes for this teacher
   if (Array.isArray(AppState.liveClasses)) {
     AppState.liveClasses = AppState.liveClasses.filter(c => c && c.teacherId !== targetId);
     saveCache('lms_live_classes', AppState.liveClasses);
-    try { localStorage.setItem('lms_live_classes', JSON.stringify(AppState.liveClasses)); } catch (e) {}
   }
 
   // Remove teacher notifications
@@ -2465,7 +2477,6 @@ async function dbDeleteTeacher(teacherId) {
       }
     }
     saveCache('lms_notifications', SYSTEM_NOTIFICATIONS);
-    try { localStorage.setItem('lms_notifications', JSON.stringify(SYSTEM_NOTIFICATIONS)); } catch (e) {}
   }
 
   renderApp();
@@ -2530,7 +2541,6 @@ async function dbDeleteManager(managerId) {
     m.id !== targetId && String(m.id).trim().toLowerCase() !== String(targetId).trim().toLowerCase()
   );
   saveCache('lms_managers', AppState.managers);
-  try { localStorage.setItem('lms_managers', JSON.stringify(AppState.managers)); } catch (e) {}
 
   // Set assigned students to Unassigned in local state
   (AppState.students || []).forEach(s => {
@@ -2541,13 +2551,11 @@ async function dbDeleteManager(managerId) {
     }
   });
   saveCache('lms_students', AppState.students);
-  try { localStorage.setItem('lms_students', JSON.stringify(AppState.students)); } catch (e) {}
 
   // Delete live classes for this manager
   if (Array.isArray(AppState.liveClasses)) {
     AppState.liveClasses = AppState.liveClasses.filter(c => c && c.teacherId !== targetId);
     saveCache('lms_live_classes', AppState.liveClasses);
-    try { localStorage.setItem('lms_live_classes', JSON.stringify(AppState.liveClasses)); } catch (e) {}
   }
 
   // Remove manager notifications
@@ -2560,7 +2568,6 @@ async function dbDeleteManager(managerId) {
       }
     }
     saveCache('lms_notifications', SYSTEM_NOTIFICATIONS);
-    try { localStorage.setItem('lms_notifications', JSON.stringify(SYSTEM_NOTIFICATIONS)); } catch (e) {}
   }
 
   renderApp();
@@ -2685,7 +2692,6 @@ async function dbDeleteNotice(noticeId) {
     }
   }
   saveCache('lms_notices', ACADEMY_NOTICES);
-  try { localStorage.setItem('lms_notices', JSON.stringify(ACADEMY_NOTICES)); } catch (e) {}
 
   // Remove notice from notifications
   if (Array.isArray(SYSTEM_NOTIFICATIONS)) {
@@ -2696,7 +2702,6 @@ async function dbDeleteNotice(noticeId) {
       }
     }
     saveCache('lms_notifications', SYSTEM_NOTIFICATIONS);
-    try { localStorage.setItem('lms_notifications', JSON.stringify(SYSTEM_NOTIFICATIONS)); } catch (e) {}
   }
 
   renderApp();
@@ -2925,6 +2930,22 @@ function attendanceLogsCutoffISO() {
   return d.toISOString().split('T')[0];
 }
 
+// Snapshot renders are coalesced (Majid 2026-12-12: Students page
+// froze on his phone). Fifteen listeners can fire in a burst — on a
+// slow connection they reconnect and deliver together — and rendering
+// the whole app fifteen times back to back kept the main thread busy
+// for seconds, eating taps. Listener updates now schedule one render
+// a beat later; further snapshots in the same burst reuse it. The
+// data itself is already in AppState, so nothing is lost.
+let scheduledRenderTimer = null;
+function scheduleRenderApp() {
+  if (scheduledRenderTimer) return;
+  scheduledRenderTimer = setTimeout(() => {
+    scheduledRenderTimer = null;
+    renderApp();
+  }, 120);
+}
+
 function setupFirestoreRealtimeListeners() {
   // Listeners attach only after a verified admin signs in, and only once.
   if (!isPortalUnlocked()) return;
@@ -2952,9 +2973,8 @@ function setupFirestoreRealtimeListeners() {
       RoleDataConfirmed.students = true;
       markRoleDataSettled('students');
       saveCache('lms_students', liveList);
-      try { localStorage.setItem('lms_students', JSON.stringify(liveList)); } catch (e) {}
       reconcileStudentsWithPaymentLedger();
-      if (!AuthState.awaitingRoleData || isRoleDataKnown()) renderApp();
+      if (!AuthState.awaitingRoleData || isRoleDataKnown()) scheduleRenderApp();
       if (typeof updateAttendanceVsPassChartSmoothly === 'function') {
         updateAttendanceVsPassChartSmoothly();
       }
@@ -2992,8 +3012,7 @@ function setupFirestoreRealtimeListeners() {
       RoleDataConfirmed.teachers = true;
       markRoleDataSettled('teachers');
       saveCache('lms_teachers', liveList);
-      try { localStorage.setItem('lms_teachers', JSON.stringify(liveList)); } catch (e) {}
-      if (!AuthState.awaitingRoleData || isRoleDataKnown()) renderApp();
+      if (!AuthState.awaitingRoleData || isRoleDataKnown()) scheduleRenderApp();
       // Cloud data replaces local on arrival: repair any wrong country
       // (Basit/Saad saved as Pakistan) in the fresh cloud copy too, and
       // write the correction back to Firestore.
@@ -3026,8 +3045,7 @@ function setupFirestoreRealtimeListeners() {
       RoleDataConfirmed.managers = true;
       markRoleDataSettled('managers');
       saveCache('lms_managers', liveList);
-      try { localStorage.setItem('lms_managers', JSON.stringify(liveList)); } catch (e) {}
-      if (!AuthState.awaitingRoleData || isRoleDataKnown()) renderApp();
+      if (!AuthState.awaitingRoleData || isRoleDataKnown()) scheduleRenderApp();
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
       console.warn('[Firestore] Managers cloud snapshot is empty; keeping local data.');
@@ -3050,10 +3068,9 @@ function setupFirestoreRealtimeListeners() {
         PAYMENT_LEDGER.push(item);
       });
       saveCache('lms_payment_ledger', PAYMENT_LEDGER);
-      try { localStorage.setItem('lms_payment_ledger', JSON.stringify(PAYMENT_LEDGER)); } catch (e) {}
       reconcileStudentsWithPaymentLedger();
-      if (AppState.activeNav === 'fee-matrix') renderApp();
-      else if (AppState.activeNav === 'dashboard') renderApp();
+      if (AppState.activeNav === 'fee-matrix') scheduleRenderApp();
+      else if (AppState.activeNav === 'dashboard') scheduleRenderApp();
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
       console.warn('[Firestore] Payment ledger cloud snapshot is empty; keeping local data.');
@@ -3073,8 +3090,7 @@ function setupFirestoreRealtimeListeners() {
         ACADEMY_NOTICES.push(item);
       });
       saveCache('lms_notices', ACADEMY_NOTICES);
-      try { localStorage.setItem('lms_notices', JSON.stringify(ACADEMY_NOTICES)); } catch (e) {}
-      if (AppState.activeNav === 'trials-notices') renderApp();
+      if (AppState.activeNav === 'trials-notices') scheduleRenderApp();
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
       console.warn('[Firestore] Notices cloud snapshot is empty; keeping local data.');
@@ -3094,7 +3110,7 @@ function setupFirestoreRealtimeListeners() {
         TRIAL_PIPELINE.push(item);
       });
       saveCache('lms_trial_pipeline', TRIAL_PIPELINE);
-      if (AppState.activeNav === 'trials-notices') renderApp();
+      if (AppState.activeNav === 'trials-notices') scheduleRenderApp();
     }
   }, (err) => {
     console.warn('[Firestore] Trial pipeline listener warning:', err.code, err.message);
@@ -3125,7 +3141,7 @@ function setupFirestoreRealtimeListeners() {
       AppState.classSessions = liveSessions;
       saveCache('lms_class_sessions', liveSessions);
       if (AppState.activeNav === 'teacher-schedule') {
-        renderApp();
+        scheduleRenderApp();
       }
     }
   }, (err) => {
@@ -3141,7 +3157,7 @@ function setupFirestoreRealtimeListeners() {
       AppState.leaveRequests = liveReqs;
       saveCache('lms_leave_requests', liveReqs);
       if (AppState.activeNav === 'teacher-leave' || AppState.activeNav === 'manager-substitute') {
-        renderApp();
+        scheduleRenderApp();
       }
     }
   }, (err) => {
@@ -3157,7 +3173,7 @@ function setupFirestoreRealtimeListeners() {
       AppState.advanceRequests = liveReqs;
       saveCache('lms_advance_requests', liveReqs);
       if (AppState.activeNav === 'teacher-salary' || AppState.activeNav === 'teachers') {
-        renderApp();
+        scheduleRenderApp();
       }
     }
   }, (err) => {
@@ -3173,7 +3189,7 @@ function setupFirestoreRealtimeListeners() {
       AppState.liveClasses = liveList;
       saveCache('lms_live_classes', liveList);
       if (AppState.activeNav === 'dashboard') {
-        renderApp();
+        scheduleRenderApp();
       }
     }
   }, (err) => {
@@ -3189,7 +3205,7 @@ function setupFirestoreRealtimeListeners() {
       AppState.scheduleOverrides = liveList;
       saveCache('lms_schedule_overrides', liveList);
       if (AppState.activeNav === 'teacher-schedule' || AppState.activeNav === 'dashboard') {
-        renderApp();
+        scheduleRenderApp();
       }
     }
   }, (err) => {
@@ -3206,7 +3222,7 @@ function setupFirestoreRealtimeListeners() {
       AppState.studentJoins = liveList;
       saveCache('lms_student_joins', liveList);
       if (AppState.activeNav === 'teacher-schedule') {
-        renderApp();
+        scheduleRenderApp();
       }
     }
   }, (err) => {
@@ -3222,7 +3238,7 @@ function setupFirestoreRealtimeListeners() {
       AppState.timeChangeRequests = liveList;
       saveCache('lms_time_change_requests', liveList);
       if (AppState.activeNav === 'manager-substitute' || AppState.activeNav === 'dashboard') {
-        renderApp();
+        scheduleRenderApp();
       }
     }
   }, (err) => {
@@ -3238,7 +3254,7 @@ function setupFirestoreRealtimeListeners() {
       AppState.substitutions = liveList;
       saveCache('lms_substitutions', liveList);
       if (AppState.activeNav === 'teacher-schedule' || AppState.activeNav === 'dashboard') {
-        renderApp();
+        scheduleRenderApp();
       }
     }
   }, (err) => {
@@ -4391,6 +4407,7 @@ window.renderSkeletonLoader = renderSkeletonLoader;
 function showSharedSkeleton(tabId) {
   const container = document.getElementById('main-dynamic-content');
   if (!container) return;
+  renderApp._lastViewHtml = null;
   if (tabId === 'dashboard') container.innerHTML = renderSkeletonLoader({ type: 'dashboard' });
   else if (tabId === 'teachers') container.innerHTML = renderSkeletonLoader({ type: 'cards', count: 4 });
   else container.innerHTML = renderSkeletonLoader({ type: 'table', count: 5 });
@@ -5343,6 +5360,7 @@ function handleRouteHash() {
       const container = document.getElementById('main-dynamic-content');
       if (container) {
         container.innerHTML = renderNotFoundView(raw);
+        renderApp._lastViewHtml = null;
         renderNavLinks();
       }
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -12958,6 +12976,7 @@ function renderRoleLoadingState() {
   const container = document.getElementById('main-dynamic-content');
   if (container) {
     container.innerHTML = renderSkeletonLoader({ type: 'dashboard' });
+    renderApp._lastViewHtml = null;
   }
   const heroEl = document.getElementById('hero-user-name');
   if (heroEl) heroEl.innerHTML = '<span class="sk" style="display:inline-block;width:160px;height:20px;vertical-align:middle"></span>';
@@ -13447,33 +13466,41 @@ function renderApp() {
   const container = document.getElementById('main-dynamic-content');
   if (!container) return;
 
-  // Render based on active role and nav
+  // Render based on active role and nav. The view HTML is compared
+  // with what is already on screen and the DOM is only rewritten when
+  // it actually changes (Majid 2026-12-12: on his phone the Students
+  // page froze and taps died). Firestore snapshots re-render the app
+  // constantly; rebuilding the same page each time — DOM teardown,
+  // layout, Tailwind class scan — kept the phone's main thread busy
+  // and queued taps behind renders that changed nothing.
+  let viewHtml = null;
+  let isDashboardView = false;
   if (AppState.currentRole === 'admin') {
     if (AppState.activeNav === 'dashboard') {
-      container.innerHTML = renderAdminDashboardView();
-      initAttendanceDotMatrix();
+      viewHtml = renderAdminDashboardView();
+      isDashboardView = true;
     } else if (AppState.activeNav === 'fee-matrix') {
-      container.innerHTML = renderAdminFeeMatrixView();
+      viewHtml = renderAdminFeeMatrixView();
     } else if (AppState.activeNav === 'students') {
-      container.innerHTML = renderAdminStudentsDirectory();
+      viewHtml = renderAdminStudentsDirectory();
     } else if (AppState.activeNav === 'teachers') {
-      container.innerHTML = renderAdminTeacherPayrollView();
+      viewHtml = renderAdminTeacherPayrollView();
     } else if (AppState.activeNav === 'trials-notices') {
-      container.innerHTML = renderAdminTrialsAndNoticesView();
+      viewHtml = renderAdminTrialsAndNoticesView();
     } else if (AppState.activeNav === 'library') {
-      container.innerHTML = renderQuranLibraryView();
+      viewHtml = renderQuranLibraryView();
     } else {
-      container.innerHTML = renderAdminDashboardView();
-      initAttendanceDotMatrix();
+      viewHtml = renderAdminDashboardView();
+      isDashboardView = true;
     }
   } else if (AppState.currentRole === 'manager') {
-    container.innerHTML = renderManagerPortalView();
+    viewHtml = renderManagerPortalView();
   } else if (AppState.currentRole === 'teacher') {
-    container.innerHTML = renderTeacherPortalView();
+    viewHtml = renderTeacherPortalView();
   } else if (AppState.currentRole === 'parent') {
-    container.innerHTML = renderStudentParentPortalView();
+    viewHtml = renderStudentParentPortalView();
   } else if (AppState.currentRole === 'student') {
-    container.innerHTML = renderStudentPortalView();
+    viewHtml = renderStudentPortalView();
   }
 
   // Dashboard animations play once per visit: the KPI count-up +
@@ -13482,9 +13509,13 @@ function renderApp() {
   // fall back to the dashboard, so they count as showing it.)
   const showingDashboard = AppState.currentRole === 'admin' &&
     !['fee-matrix', 'students', 'teachers', 'trials-notices', 'library'].includes(AppState.activeNav);
-  if (showingDashboard) {
-    playDashboardAnimations();
-  } else {
+  if (viewHtml !== null && viewHtml !== renderApp._lastViewHtml) {
+    container.innerHTML = viewHtml;
+    renderApp._lastViewHtml = viewHtml;
+    if (isDashboardView) initAttendanceDotMatrix();
+    if (showingDashboard) playDashboardAnimations();
+  }
+  if (!showingDashboard) {
     dashboardAnimationsPlayed = false;
   }
 

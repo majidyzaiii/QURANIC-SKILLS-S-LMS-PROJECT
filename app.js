@@ -13838,6 +13838,7 @@ const LibraryState = {
   mushafSize: 27,
   playing: false,
   paused: false,
+  playingKey: null, // 'surah:ayah' currently being recited, highlighted in sync
   marks: {},
   openTranslation: {},
   data: null,
@@ -13881,10 +13882,12 @@ function libraryAyahHtml(a) {
   return libraryEscape(a[0]);
 }
 function libraryFontFamily() {
-  return LibraryState.font === 'C' ? "'IndoPak Nastaleeq',serif" : "'Scheherazade New',serif";
+  if (LibraryState.font === 'C') return "'IndoPak Nastaleeq',serif";
+  if (LibraryState.font === 'D') return "'Digital Khatt V2',serif";
+  return "'Scheherazade New',serif";
 }
 function librarySetFont(v) {
-  LibraryState.font = v === 'C' ? 'C' : 'A';
+  LibraryState.font = ['A', 'C', 'D'].includes(v) ? v : 'A';
   renderApp();
 }
 window.librarySetFont = librarySetFont;
@@ -13950,8 +13953,9 @@ function libraryPlayPage() {
   }));
   let idx = 0;
   const next = () => {
-    if (idx >= seen.length) { LibraryState.playing = false; renderApp(); return; }
+    if (idx >= seen.length) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return; }
     const [s, a] = seen[idx].split(':').map(Number);
+    LibraryState.playingKey = seen[idx];
     const globalNumber = LibraryState.data.surahs[s - 1].ayahs[a - 1][3];
     libraryPlayAyah(globalNumber, 1, () => { idx++; next(); });
   };
@@ -14067,6 +14071,7 @@ function libraryStopAudio() {
   libraryPlayQueue = null;
   LibraryState.playing = false;
   LibraryState.paused = false;
+  LibraryState.playingKey = null;
   if (libraryAudio) {
     try { libraryAudio.pause(); } catch (e) {}
     libraryAudio = null;
@@ -14079,7 +14084,7 @@ function libraryPlayAyah(globalNumber, repeatsLeft, onDone) {
   const audio = new Audio('https://cdn.islamic.network/quran/audio/128/' + LibraryState.reciter + '/' + globalNumber + '.mp3');
   libraryAudio = audio;
   audio.onended = () => {
-    if (repeatsLeft <= 1 && !onDone) { LibraryState.playing = false; renderApp(); }
+    if (repeatsLeft <= 1 && !onDone) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); }
     if (repeatsLeft > 1) {
       libraryPlayAyah(globalNumber, repeatsLeft - 1, onDone);
     } else if (onDone) {
@@ -14096,6 +14101,7 @@ window.libraryPlayAyah = libraryPlayAyah;
 
 function libraryListen(i) {
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
+  LibraryState.playingKey = LibraryState.surah + ':' + (i + 1);
   libraryPlayAyah(surah.ayahs[i][3], LibraryState.repeat, null);
 }
 window.libraryListen = libraryListen;
@@ -14104,7 +14110,8 @@ function libraryPlayAll() {
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
   let idx = 0;
   const next = () => {
-    if (idx >= surah.ayahs.length) return;
+    if (idx >= surah.ayahs.length) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return; }
+    LibraryState.playingKey = LibraryState.surah + ':' + (idx + 1);
     const card = document.getElementById('library-ayah-' + idx);
     if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
     libraryPlayAyah(surah.ayahs[idx][3], LibraryState.repeat, () => { idx++; next(); });
@@ -14223,7 +14230,8 @@ function renderQuranLibraryView() {
       if (line.t === 'basmala') {
         return `<div dir="rtl" class="text-center text-[24px] leading-[2] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>`;
       }
-      return `<div dir="rtl" class="text-[#1C2B27]" style="font-family:${libraryFontFamily()};font-size:${LibraryState.mushafSize}px;line-height:2.15;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
+      const isPlayingLine = LibraryState.playingKey && (line.k || []).includes(LibraryState.playingKey);
+      return `<div dir="rtl" class="text-[#1C2B27] rounded-lg px-1 ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:${LibraryState.mushafSize}px;line-height:2.15;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
     }).join('');
     return `
     <div class="p-4 sm:p-6">
@@ -14242,6 +14250,8 @@ function renderQuranLibraryView() {
             <select onchange="librarySetFont(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
+              <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
+            <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
             </select>
           </label>
           <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Tajweed
@@ -14314,7 +14324,7 @@ function renderQuranLibraryView() {
     const actionBtn = (onclick, icon, label, extraCls) => `
       <button type="button" onclick="${onclick}" class="flex-1 flex flex-col items-center gap-1 py-3 px-1 text-[12.5px] font-semibold cursor-pointer active:bg-[#F4F7F5] ${extraCls || 'text-[#5C6B66]'}">${icon}<span>${label}</span></button>`;
     return `
-    <div id="library-ayah-${i}" class="bg-white border border-[#E8E6DF] rounded-[20px] pt-5 overflow-hidden text-center">
+    <div id="library-ayah-${i}" class="${LibraryState.playingKey === surah.n + ':' + (i + 1) ? 'bg-[#FFF8E1] border-2 border-[#E0A81E]' : 'bg-white border border-[#E8E6DF]'} rounded-[20px] pt-5 overflow-hidden text-center transition-colors">
       <span class="inline-block bg-[#E6F2EE] text-[#0E4D45] text-xs font-bold px-3.5 py-1 rounded-full">Ayah ${i + 1}</span>
       <div dir="rtl" class="px-4 py-4 text-[31px] leading-[2.1] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">${words}</div>
       ${trHtml}
@@ -14359,6 +14369,7 @@ function renderQuranLibraryView() {
           <select onchange="librarySetFont(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
             <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
             <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
+            <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
           </select>
         </label>
         <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Tajweed

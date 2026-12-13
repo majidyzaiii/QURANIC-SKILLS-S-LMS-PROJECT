@@ -14194,7 +14194,7 @@ function libraryShare() {
 window.libraryShare = libraryShare;
 function libraryShareButton() {
   if (LibraryState.shareMode) return '';
-  return '<button type="button" onclick="libraryShare()" class="library-share-btn h-10 px-4 rounded-full border text-[13px] font-bold cursor-pointer">Share</button>';
+  return '<button type="button" onclick="libraryShare()" title="Share" aria-label="Share" class="library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8.59 13.51l6.83 3.98m-.01-10.98l-6.82 3.98M21 5a3 3 0 11-6 0 3 3 0 016 0zM9 12a3 3 0 11-6 0 3 3 0 016 0zm12 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg></button>';
 }
 function initLibraryShareMode() {
   const params = new URLSearchParams(location.search);
@@ -14246,7 +14246,7 @@ function libraryTogglePresent() {
 }
 window.libraryTogglePresent = libraryTogglePresent;
 function libraryPresentButton() {
-  return '<button type="button" onclick="libraryTogglePresent()" class="library-share-btn h-10 px-4 rounded-full border text-[13px] font-bold cursor-pointer">' + (LibraryState.presentMode ? 'Exit clean view' : 'Clean view') + '</button>';
+  return '<button type="button" onclick="libraryTogglePresent()" title="' + (LibraryState.presentMode ? 'Exit clean view' : 'Clean view') + '" aria-label="Clean view" class="library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M2.46 12C3.73 7.94 7.52 5 12 5s8.27 2.94 9.54 7c-1.27 4.06-5.06 7-9.54 7s-8.27-2.94-9.54-7z"/></svg></button>';
 }
 
 
@@ -14855,7 +14855,7 @@ function renderQuranLibraryView() {
         return `<div dir="rtl" class="text-center text-[24px] leading-[2] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>`;
       }
       const isPlayingLine = LibraryState.playingKey && (line.k || []).includes(LibraryState.playingKey);
-      return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="text-[#1C2B27] px-1 cursor-pointer border-b border-[#EDE9DF] ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:min(${LibraryState.mushafSize}px,5.6cqw);line-height:1.85;white-space:nowrap;overflow:hidden;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
+      return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="text-[#1C2B27] px-1 cursor-pointer border-b border-[#EDE9DF] ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:min(${LibraryState.mushafSize}px,6.1cqw);line-height:1.85;white-space:nowrap;overflow:hidden;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
     }).join('');
     const pageSurahs = [...new Set(page.flatMap(l => (l.k || []).map(k => Number(k.split(':')[0]))))];
     const firstKey = page.flatMap(l => l.k || [])[0] || '1:1';
@@ -14905,11 +14905,11 @@ function renderQuranLibraryView() {
             <div class="flex items-center gap-2 ml-auto">
               ${libraryShareButton()}
               ${libraryPresentButton()}
-              <button type="button" onclick="libraryTogglePlayerSettings()" class="md:hidden h-10 px-4 rounded-lg border border-white/35 text-white text-[13px] font-semibold cursor-pointer">${LibraryState.playerSettingsOpen ? 'Close' : 'Settings'}</button>
+              <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" aria-label="Settings" class="md:hidden w-10 h-10 rounded-full border border-white/35 text-white cursor-pointer flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.33 4.32a1.85 1.85 0 013.34 0l.35.83a7.5 7.5 0 012.55 1.06l.89-.32a1.85 1.85 0 012.36 2.36l-.32.89a7.5 7.5 0 011.06 2.55l.83.35a1.85 1.85 0 010 3.34l-.83.35a7.5 7.5 0 01-1.06 2.55l.32.89a1.85 1.85 0 01-2.36 2.36l-.89-.32a7.5 7.5 0 01-2.55 1.06l-.35.83a1.85 1.85 0 01-3.34 0l-.35-.83a7.5 7.5 0 01-2.55-1.06l-.89.32a1.85 1.85 0 01-2.36-2.36l.32-.89a7.5 7.5 0 01-1.06-2.55l-.83-.35a1.85 1.85 0 010-3.34l.83-.35a7.5 7.5 0 011.06-2.55l-.32-.89a1.85 1.85 0 012.36-2.36l.89.32a7.5 7.5 0 012.55-1.06l.35-.83z"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/></svg></button>
             </div>
           </div>
         </div>
-        <div class="bg-white border border-[#E8E6DF] rounded-[20px] px-3 sm:px-5 py-5 mt-4" style="container-type:inline-size">
+        <div class="bg-white border border-[#E8E6DF] rounded-[20px] px-2 sm:px-5 py-5 mt-4" style="container-type:inline-size">
           ${linesHtml}
           <div class="text-center text-sm text-[#8A948F] mt-4">Page ${pageNum} of 548</div>
         </div>
@@ -15028,7 +15028,7 @@ function renderQuranLibraryView() {
             <button type="button" onclick="libraryToggleHideWords()" class="player-setting h-10 px-3.5 rounded-lg border border-white/35 text-[13px] font-semibold cursor-pointer ${LibraryState.hideWords ? 'bg-white text-[#0E4D45]' : 'text-white'}">${LibraryState.hideWords ? 'Show words' : 'Hide words'}</button>
             ${libraryShareButton()}
             ${libraryPresentButton()}
-            <button type="button" onclick="libraryTogglePlayerSettings()" class="md:hidden h-10 px-4 rounded-lg border border-white/35 text-white text-[13px] font-semibold cursor-pointer">${LibraryState.playerSettingsOpen ? 'Close' : 'Settings'}</button>
+            <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" aria-label="Settings" class="md:hidden w-10 h-10 rounded-full border border-white/35 text-white cursor-pointer flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.33 4.32a1.85 1.85 0 013.34 0l.35.83a7.5 7.5 0 012.55 1.06l.89-.32a1.85 1.85 0 012.36 2.36l-.32.89a7.5 7.5 0 011.06 2.55l.83.35a1.85 1.85 0 010 3.34l-.83.35a7.5 7.5 0 01-1.06 2.55l.32.89a1.85 1.85 0 01-2.36 2.36l-.89-.32a7.5 7.5 0 01-2.55 1.06l-.35.83a1.85 1.85 0 01-3.34 0l-.35-.83a7.5 7.5 0 01-2.55-1.06l-.89.32a1.85 1.85 0 01-2.36-2.36l.32-.89a7.5 7.5 0 01-1.06-2.55l-.83-.35a1.85 1.85 0 010-3.34l.83-.35a7.5 7.5 0 011.06-2.55l-.32-.89a1.85 1.85 0 012.36-2.36l.89.32a7.5 7.5 0 012.55-1.06l.35-.83z"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/></svg></button>
           </div>
         </div>
       </div>

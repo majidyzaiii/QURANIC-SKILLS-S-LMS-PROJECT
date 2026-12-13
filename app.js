@@ -14224,6 +14224,70 @@ function libraryPresentButton() {
   return '<button type="button" onclick="libraryTogglePresent()" class="library-share-btn h-10 px-4 rounded-full border text-[13px] font-bold cursor-pointer">' + (LibraryState.presentMode ? 'Exit clean view' : 'Clean view') + '</button>';
 }
 
+
+const LIBRARY_KALIMAS = [
+  {
+    n: 1, name: 'Kalima Tayyiba', arName: 'كَلِمَة طَيِّبَة',
+    ar: 'لَا إِلَٰهَ إِلَّا ٱللَّهُ مُحَمَّدٌ رَسُولُ ٱللَّهِ',
+    translit: 'La ilaha illallah, Muhammadur Rasulullah.',
+    en: 'There is no god but Allah, and Muhammad (peace be upon him) is the Messenger of Allah.',
+    ur: 'اللہ کے سوا کوئی معبود نہیں، اور محمد ﷺ اللہ کے رسول ہیں۔',
+    purposeEn: 'This is the foundation of Islam. It declares that worship belongs to Allah alone, and that the Prophet Muhammad (peace be upon him) is His final Messenger, whose way we follow.',
+    purposeUr: 'یہ اسلام کی بنیاد ہے۔ اس کا مطلب ہے کہ عبادت صرف اللہ کی ہے، اور حضرت محمد ﷺ اللہ کے آخری رسول ہیں، جن کے طریقے پر ہم چلتے ہیں۔'
+  },
+  {
+    n: 2, name: 'Kalima Shahadat', arName: 'كَلِمَة شَهَادَة',
+    ar: 'أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا ٱللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ وَأَشْهَدُ أَنَّ مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ',
+    translit: 'Ashhadu an la ilaha illallah, wahdahu la sharika lahu, wa ashhadu anna Muhammadan abduhu wa rasuluh.',
+    en: 'I bear witness that there is no god but Allah, He is One and has no partner, and I bear witness that Muhammad (peace be upon him) is His servant and Messenger.',
+    ur: 'میں گواہی دیتا ہوں کہ اللہ کے سوا کوئی معبود نہیں، وہ ایک ہے، اس کا کوئی شریک نہیں، اور میں گواہی دیتا ہوں کہ محمد ﷺ اس کے بندے اور رسول ہیں۔',
+    purposeEn: 'This is the testimony of faith. A person enters Islam by declaring it with belief in the heart. It also reminds us that the Prophet (peace be upon him) is first Allah\'s servant, then His Messenger.',
+    purposeUr: 'یہ ایمان کی گواہی ہے۔ انسان دل کے یقین کے ساتھ یہ کلمہ پڑھ کر اسلام میں داخل ہوتا ہے۔ یہ یہ بھی یاد دلاتا ہے کہ نبی ﷺ پہلے اللہ کے بندے ہیں، پھر اس کے رسول ہیں۔'
+  },
+  {
+    n: 3, name: 'Kalima Tamjeed', arName: 'كَلِمَة تَمْجِيد',
+    ar: 'سُبْحَانَ ٱللَّهِ وَٱلْحَمْدُ لِلَّهِ وَلَا إِلَٰهَ إِلَّا ٱللَّهُ وَٱللَّهُ أَكْبَرُ وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِٱللَّهِ ٱلْعَلِيِّ ٱلْعَظِيمِ',
+    translit: 'Subhanallahi wal-hamdu lillahi wa la ilaha illallah, wallahu akbar, wa la hawla wa la quwwata illa billahil aliyyil azim.',
+    en: 'Glory be to Allah, and all praise belongs to Allah, and there is no god but Allah, and Allah is the Greatest. There is no power and no strength except with Allah, the Most High, the Most Great.',
+    ur: 'اللہ پاک ہے، اور تمام تعریفیں اللہ کے لیے ہیں، اور اللہ کے سوا کوئی معبود نہیں، اور اللہ سب سے بڑا ہے۔ گناہ سے بچنے کی طاقت اور نیکی کرنے کی قوت صرف اللہ کی مدد سے ہے، جو بلند مرتبہ اور عظمت والا ہے۔',
+    purposeEn: 'This kalima glorifies Allah. It teaches us to praise Him, to remember His greatness, and to depend on Him alone for strength to avoid sin and to do good.',
+    purposeUr: 'یہ کلمہ اللہ کی بڑائی بیان کرتا ہے۔ یہ ہمیں اللہ کی تعریف کرنا، اس کی عظمت یاد رکھنا، اور گناہ سے بچنے اور نیکی کرنے کی طاقت صرف اللہ سے مانگنا سکھاتا ہے۔'
+  },
+  {
+    n: 4, name: 'Kalima Tauheed', arName: 'كَلِمَة تَوْحِيد',
+    ar: 'لَا إِلَٰهَ إِلَّا ٱللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ ٱلْمُلْكُ وَلَهُ ٱلْحَمْدُ، يُحْيِي وَيُمِيتُ، وَهُوَ حَيٌّ لَا يَمُوتُ أَبَدًا أَبَدًا، ذُو ٱلْجَلَالِ وَٱلْإِكْرَامِ، بِيَدِهِ ٱلْخَيْرُ، وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ',
+    translit: 'La ilaha illallah, wahdahu la sharika lahu, lahul mulku wa lahul hamd, yuhyi wa yumit, wa huwa hayyun la yamutu abadan abada, dhul jalali wal ikram, biyadihil khayr, wa huwa ala kulli shay\'in qadir.',
+    en: 'There is no god but Allah, He is One and has no partner. To Him belongs the kingdom and to Him belongs all praise. He gives life and causes death, and He is Ever-Living and never dies. He is the Lord of Majesty and Honour. In His hand is all good, and He has power over everything.',
+    ur: 'اللہ کے سوا کوئی معبود نہیں، وہ ایک ہے، اس کا کوئی شریک نہیں۔ بادشاہی اسی کی ہے اور تعریف اسی کے لیے ہے۔ وہی زندگی دیتا ہے اور موت دیتا ہے، اور وہ ہمیشہ زندہ ہے، کبھی نہیں مرے گا۔ وہ جلال اور عزت والا ہے۔ بھلائی اسی کے ہاتھ میں ہے، اور وہ ہر چیز پر قادر ہے۔',
+    purposeEn: 'This kalima explains Tauheed, the oneness of Allah, in detail: He alone owns everything, gives life and death, never dies, and all good and power are in His hand.',
+    purposeUr: 'یہ کلمہ توحید یعنی اللہ کی وحدانیت کو تفصیل سے بیان کرتا ہے: بادشاہی اسی کی ہے، زندگی اور موت اسی کے اختیار میں ہے، وہ ہمیشہ زندہ ہے، اور ہر بھلائی اور طاقت اسی کے ہاتھ میں ہے۔'
+  },
+  {
+    n: 5, name: 'Kalima Istighfar', arName: 'كَلِمَة اِسْتِغْفَار',
+    ar: 'أَسْتَغْفِرُ ٱللَّهَ رَبِّي مِنْ كُلِّ ذَنْبٍ أَذْنَبْتُهُ عَمَدًا أَوْ خَطَأً سِرًّا أَوْ عَلَانِيَةً وَأَتُوبُ إِلَيْهِ مِنَ ٱلذَّنْبِ ٱلَّذِي أَعْلَمُ وَمِنَ ٱلذَّنْبِ ٱلَّذِي لَا أَعْلَمُ إِنَّكَ أَنْتَ عَلَّامُ ٱلْغُيُوبِ وَسَتَّارُ ٱلْعُيُوبِ وَغَفَّارُ ٱلذُّنُوبِ وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِٱللَّهِ ٱلْعَلِيِّ ٱلْعَظِيمِ',
+    translit: 'Astaghfirullaha rabbi min kulli dhanbin adhnabtuhu amadan aw khata\'an, sirran aw alaniyah, wa atubu ilayhi minadh-dhanbil ladhi a\'lamu wa minadh-dhanbil ladhi la a\'lam, innaka anta allamul ghuyub, wa sattarul uyub, wa ghaffarudh-dhunub, wa la hawla wa la quwwata illa billahil aliyyil azim.',
+    en: 'I seek forgiveness from Allah, my Lord, for every sin I committed, knowingly or by mistake, secretly or openly. And I turn to Him in repentance from the sins I know and the sins I do not know. Surely You are the Knower of the unseen, the Concealer of faults, and the Forgiver of sins. There is no power and no strength except with Allah, the Most High, the Most Great.',
+    ur: 'میں اللہ سے معافی مانگتا ہوں، جو میرا رب ہے، ہر اس گناہ سے جو میں نے جان بوجھ کر یا غلطی سے کیا، چھپ کر یا کھلم کھلا۔ اور میں اس کی طرف توبہ کرتا ہوں ان گناہوں سے جو مجھے معلوم ہیں اور ان سے بھی جو معلوم نہیں۔ بے شک تو غیب کا جاننے والا ہے، عیبوں کو چھپانے والا ہے، اور گناہوں کو معاف کرنے والا ہے۔ گناہ سے بچنے اور نیکی کی طاقت صرف اللہ کی مدد سے ہے، جو بلند مرتبہ اور عظمت والا ہے۔',
+    purposeEn: 'This kalima teaches repentance. It reminds us to ask Allah\'s forgiveness for all our sins, known and unknown, and to return to Him with a sincere heart.',
+    purposeUr: 'یہ کلمہ توبہ سکھاتا ہے۔ یہ ہمیں یاد دلاتا ہے کہ ہم اپنے تمام گناہوں کی، معلوم ہوں یا نامعلوم، اللہ سے معافی مانگیں اور سچے دل سے اس کی طرف لوٹیں۔'
+  },
+  {
+    n: 6, name: 'Kalima Radde Kufr', arName: 'كَلِمَة رَدِّ كُفْر',
+    ar: 'ٱللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنْ أَنْ أُشْرِكَ بِكَ شَيْئًا وَأَنَا أَعْلَمُ بِهِ وَأَسْتَغْفِرُكَ لِمَا لَا أَعْلَمُ بِهِ تُبْتُ عَنْهُ وَتَبَرَّأْتُ مِنَ ٱلْكُفْرِ وَٱلشِّرْكِ وَٱلْكَذِبِ وَٱلْغِيبَةِ وَٱلْبِدْعَةِ وَٱلنَّمِيمَةِ وَٱلْفَوَاحِشِ وَٱلْبُهْتَانِ وَٱلْمَعَاصِي كُلِّهَا وَأَسْلَمْتُ وَأَقُولُ لَا إِلَٰهَ إِلَّا ٱللَّهُ مُحَمَّدٌ رَسُولُ ٱللَّهِ',
+    translit: 'Allahumma inni a\'udhu bika min an ushrika bika shay\'an wa ana a\'lamu bihi, wa astaghfiruka lima la a\'lamu bihi, tubtu anhu wa tabarra\'tu minal kufri wash-shirki wal kadhibi wal ghibati wal bid\'ati wan-namimati wal fawahishi wal buhtani wal ma\'asi kulliha, wa aslamtu wa aqulu la ilaha illallah, Muhammadur Rasulullah.',
+    en: 'O Allah, I seek refuge in You from knowingly associating anything with You, and I seek Your forgiveness for what I do not know. I repent from it and I reject disbelief, associating partners with Allah, lying, backbiting, innovation, tale-bearing, immorality, slander, and all sins. I submit to Islam and I say: there is no god but Allah, and Muhammad (peace be upon him) is the Messenger of Allah.',
+    ur: 'اے اللہ، میں تیری پناہ مانگتا ہوں اس سے کہ میں جان بوجھ کر تیرے ساتھ کسی کو شریک کروں، اور میں تجھ سے معافی مانگتا ہوں اس کی جو مجھے معلوم نہیں۔ میں اس سے توبہ کرتا ہوں اور کفر، شرک، جھوٹ، غیبت، بدعت، چغل خوری، بے حیائی، بہتان اور تمام گناہوں سے بیزاری کا اظہار کرتا ہوں۔ میں اسلام قبول کرتا ہوں اور کہتا ہوں: اللہ کے سوا کوئی معبود نہیں، محمد ﷺ اللہ کے رسول ہیں۔',
+    purposeEn: 'This kalima is a rejection of kufr and sin. It teaches us to seek Allah\'s protection from shirk and every evil habit, and to renew our faith with a clean heart.',
+    purposeUr: 'یہ کلمہ کفر اور گناہ سے بیزاری ہے۔ یہ ہمیں شرک اور ہر بری عادت سے اللہ کی پناہ مانگنا اور صاف دل کے ساتھ ایمان تازہ کرنا سکھاتا ہے۔'
+  }
+];
+function libraryOpenKalimas() {
+  LibraryState.view = 'kalimas';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenKalimas = libraryOpenKalimas;
+
 function libraryEscape(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -14424,6 +14488,12 @@ function renderQuranLibraryView() {
             <div class="text-[13px] text-[#8A948F] mt-1">Ma'arif al-Qur'an, Ibn Kathir and Bayan ul Quran, with information about each surah.</div>
             <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">4 TAFSIRS</div>
           </button>
+          <button type="button" onclick="libraryOpenKalimas()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+            <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">الكلمات الست</div>
+            <div class="text-[16px] font-bold text-[#141F1E] mt-1">The Six Kalimas</div>
+            <div class="text-[13px] text-[#8A948F] mt-1">Each kalima with English and Urdu translation and its purpose.</div>
+            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">6 KALIMAS</div>
+          </button>
         </div>
         ${credit}
       </div>
@@ -14464,6 +14534,51 @@ function renderQuranLibraryView() {
 
 
 
+
+
+  if (LibraryState.view === 'kalimas') {
+    const lang = LibraryState.lang;
+    return `
+    <div class="p-4 sm:p-6">
+      <div class="max-w-3xl mx-auto">
+        <button type="button" onclick="libraryShowHome()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← Library</button>
+        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">The Six Kalimas</h1>
+        <div class="flex items-center gap-3 mt-3">
+          <label class="flex items-center gap-1.5 text-[13px] text-[#5C6B66]">Translation
+            <select onchange="librarySetLang(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+              <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
+              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
+            </select>
+          </label>
+          ${libraryPresentButton()}
+        </div>
+        <div class="mt-4">
+          ${LIBRARY_KALIMAS.map(k => `
+          <div class="py-7 border-b border-[#F0EEE6]">
+            <div class="flex items-baseline justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-bold tracking-[0.14em] text-[#B7791F]">KALIMA ${k.n}</div>
+                <h2 class="text-[19px] font-bold text-[#141F1E] mt-0.5" style="font-family:Georgia,serif">${k.name}</h2>
+              </div>
+              <div dir="rtl" class="text-[24px] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">${k.arName}</div>
+            </div>
+            <div dir="rtl" class="text-right text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${k.ar}</div>
+            <div class="text-[13.5px] italic text-[#7A8684] mt-2">${k.translit}</div>
+            ${lang === 'ur'
+              ? `<div dir="rtl" class="text-right text-[16px] text-[#37473F] mt-3" style="font-family:'Noto Nastaliq Urdu',serif;line-height:2.3">${k.ur}</div>`
+              : `<div class="text-[15px] leading-relaxed text-[#37473F] mt-3">${k.en}</div>`}
+            <div class="bg-[#F4F7F5] border border-[#E8E6DF] rounded-[10px] p-4 mt-4">
+              <div class="text-[11px] font-bold tracking-[0.12em] text-[#0E4D45]">${lang === 'ur' ? 'اس کلمے کا مقصد' : 'PURPOSE OF THIS KALIMA'}</div>
+              ${lang === 'ur'
+                ? `<div dir="rtl" class="text-right text-[15px] text-[#37473F] mt-1.5" style="font-family:'Noto Nastaliq Urdu',serif;line-height:2.3">${k.purposeUr}</div>`
+                : `<div class="text-[14px] leading-relaxed text-[#37473F] mt-1.5">${k.purposeEn}</div>`}
+            </div>
+          </div>`).join('')}
+        </div>
+        <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
+      </div>
+    </div>`;
+  }
 
   if (LibraryState.view === 'tafsir-choose') {
     return `

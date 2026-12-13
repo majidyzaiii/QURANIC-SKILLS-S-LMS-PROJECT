@@ -14393,11 +14393,11 @@ function libraryMark(i, kind) {
 }
 window.libraryMark = libraryMark;
 
-function libraryStopAudio() {
+function libraryStopAudio(keepKey) {
   libraryPlayQueue = null;
   LibraryState.playing = false;
   LibraryState.paused = false;
-  LibraryState.playingKey = null;
+  if (!keepKey) LibraryState.playingKey = null;
   if (libraryAudio) {
     const audio = libraryAudio;
     libraryAudio = null;
@@ -14410,7 +14410,7 @@ function libraryStopAudio() {
 window.libraryStopAudio = libraryStopAudio;
 
 function libraryPlayAyah(globalNumber, repeatsLeft, onDone) {
-  libraryStopAudio();
+  libraryStopAudio(true);
   const audio = new Audio('https://cdn.islamic.network/quran/audio/128/' + LibraryState.reciter + '/' + globalNumber + '.mp3');
   libraryAudio = audio;
   audio.onended = () => {

@@ -13991,19 +13991,27 @@ function libraryPlayPage() {
   next();
 }
 window.libraryPlayPage = libraryPlayPage;
+function libraryMushafWordWrap(html, meta) {
+  const key = 'mushaf:' + meta[0] + ':' + meta[1] + ':' + meta[2];
+  const marked = LibraryState.wordMarks[key];
+  return '<span onclick="libraryToggleWordMark(\'' + key + '\', event)" title="Tap to highlight this word" class="cursor-pointer rounded px-0.5 ' + (marked ? 'bg-[#FFE58A]' : 'hover:bg-[#FFF3C4]') + '">' + html + '</span>';
+}
 function libraryMushafLineHtml(line) {
-  if (LibraryState.font === 'C' && !LibraryState.tajweed) return libraryEscape(line.x);
-  if (LibraryState.font === 'C' && LibraryState.tajweed) {
+  if (LibraryState.font === 'C') {
     const words = line.x.split(' ');
     return words.map((word, i) => {
       const meta = line.w[i];
       if (!meta) return libraryEscape(word);
-      const ayah = LibraryState.data.surahs[meta[0] - 1].ayahs[meta[1] - 1];
-      const tjTokens = (ayah[5] || '').split(' ');
-      const tj = tjTokens[meta[2] - 1] || '';
-      const m = tj.match(/\[([a-z])(?::\d+)?\[/);
-      const color = m ? LIBRARY_TAJWEED_COLORS[m[1]] : null;
-      return color ? '<span style="color:' + color + '">' + libraryEscape(word) + '</span>' : libraryEscape(word);
+      let html = libraryEscape(word);
+      if (LibraryState.tajweed) {
+        const ayah = LibraryState.data.surahs[meta[0] - 1].ayahs[meta[1] - 1];
+        const tjTokens = (ayah[5] || '').split(' ');
+        const tj = tjTokens[meta[2] - 1] || '';
+        const m = tj.match(/\[([a-z])(?::\d+)?\[/);
+        const color = m ? LIBRARY_TAJWEED_COLORS[m[1]] : null;
+        if (color) html = '<span style="color:' + color + '">' + html + '</span>';
+      }
+      return libraryMushafWordWrap(html, meta);
     }).join(' ');
   }
   // App font / Tajweed: map each layout word to the Uthmani or Tajweed token
@@ -14015,7 +14023,8 @@ function libraryMushafLineHtml(line) {
     const tokens = source.split(' ');
     if (pos > tokens.length) return '۝' + a.toLocaleString('ar-EG');
     const token = tokens[pos - 1];
-    return LibraryState.tajweed ? libraryTajweedHtml(token) : libraryEscape(token);
+    const html = LibraryState.tajweed ? libraryTajweedHtml(token) : libraryEscape(token);
+    return libraryMushafWordWrap(html, [s, a, pos]);
   }).join(' ');
 }
 

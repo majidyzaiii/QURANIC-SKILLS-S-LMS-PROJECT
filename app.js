@@ -14356,8 +14356,16 @@ function libraryWordPointerDown(key, event) {
 }
 window.libraryWordPointerDown = libraryWordPointerDown;
 function libraryWordPointerEnter(key, event) {
+  if (event && event.pointerType === 'mouse' && !event.buttons) {
+    // Cursor follow: the word under the mouse is the selected place.
+    document.querySelectorAll('[data-library-word].library-cursor-word').forEach(el => el.classList.remove('library-cursor-word', 'bg-[#FFF3C4]'));
+    const el = document.querySelector('[data-library-word="' + key + '"]');
+    if (el && !LibraryState.wordMarks[key]) el.classList.add('library-cursor-word', 'bg-[#FFF3C4]');
+    const parts = key.split(':');
+    LibraryState.playingKey = parts[0] === 'mushaf' ? parts[1] + ':' + parts[2] : parts[0] + ':' + parts[1];
+    return;
+  }
   if (!libraryDragStart) return;
-  if (event && event.pointerType === 'mouse' && !event.buttons) { libraryDragStart = null; libraryDragKeys = []; return; }
   const order = libraryWordOrder();
   const a = order.indexOf(libraryDragStart);
   const b = order.indexOf(key);
@@ -14388,6 +14396,11 @@ function libraryWordPointerUp(key, event) {
   libraryDragStart = null;
   libraryDragKeys = [];
   renderApp();
+  if (!wasDrag && LibraryState.playing) {
+    // Click while reciting: restart recitation from the clicked place.
+    if (parts[0] === 'mushaf') libraryPlayPage();
+    else libraryPlayFrom(Number(parts[1]) - 1);
+  }
 }
 window.libraryWordPointerUp = libraryWordPointerUp;
 

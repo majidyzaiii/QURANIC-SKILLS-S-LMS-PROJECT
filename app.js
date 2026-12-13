@@ -13811,15 +13811,319 @@ function handleKpiCardClick(type) {
 // (PDF) code was removed at the owner's request on 2026-11-24.
 // ==========================================
 
+// ==========================================
+// LIBRARY — folder home + The Noble Quran folder
+// (Majid 2026-12-13, modelled on the Quran Kids reference he shared:
+// surah cards in reverse order, ayah cards, Listen / Translation /
+// Wrong / Correct, one translation language at a time — English or
+// Urdu, never both. Font: Scheherazade New, his "Font C" choice.)
+// Data: quran-data.json (Uthmani text, Sahih International English,
+// Fateh Muhammad Jalandhry Urdu), fetched once when the folder opens.
+// Audio: per-ayah recitation from the Islamic Network CDN.
+// ==========================================
+const LibraryState = {
+  view: 'home', // 'home' | 'list' | 'surah'
+  surah: null,
+  tab: 'all', // 'all' | 'juz-amma' | 'short'
+  query: '',
+  reciter: 'ar.husary',
+  repeat: 3,
+  lang: 'en', // 'en' | 'ur' — one translation at a time
+  hideWords: false,
+  marks: {},
+  openTranslation: {},
+  data: null,
+  loading: false,
+  loadError: false
+};
+let libraryAudio = null;
+let libraryPlayQueue = null;
+
+const LIBRARY_ICONS = {
+  book: '<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#0E4D45" stroke-width="1.6"><path d="M12 5c-2-1.5-4.5-2-8-2v16c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V3c-3.5 0-6 .5-8 2z"/><path d="M12 5v16"/></svg>',
+  listen: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 4.5v15l13-7.5z" stroke-linejoin="round"/></svg>',
+  globe: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>',
+  wrong: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>',
+  correct: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4.5 12.5l5 5L19.5 7" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+};
+
+function libraryEscape(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function loadQuranData() {
+  if (LibraryState.data || LibraryState.loading) return;
+  LibraryState.loading = true;
+  LibraryState.loadError = false;
+  Promise.all([1, 2, 3, 4, 5, 6].map(n => fetch('quran-data-' + n + '.json').then(r => { if (!r.ok) throw new Error('load failed'); return r.json(); })))
+    .then(parts => { LibraryState.data = { surahs: parts.flatMap(p => p.surahs) }; LibraryState.loading = false; renderApp(); })
+    .catch(() => { LibraryState.loading = false; LibraryState.loadError = true; renderApp(); });
+}
+
+function libraryOpenFolder() {
+  LibraryState.view = 'list';
+  loadQuranData();
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenFolder = libraryOpenFolder;
+
+function libraryShowHome() {
+  libraryStopAudio();
+  LibraryState.view = 'home';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryShowHome = libraryShowHome;
+
+function libraryShowList() {
+  libraryStopAudio();
+  LibraryState.view = 'list';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryShowList = libraryShowList;
+
+function libraryOpenSurah(n) {
+  libraryStopAudio();
+  LibraryState.surah = n;
+  LibraryState.view = 'surah';
+  LibraryState.marks = {};
+  LibraryState.openTranslation = {};
+  LibraryState.hideWords = false;
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenSurah = libraryOpenSurah;
+
+function librarySetTab(tab) {
+  LibraryState.tab = tab;
+  renderApp();
+}
+window.librarySetTab = librarySetTab;
+
+function librarySearch(value) {
+  LibraryState.query = value;
+  const grid = document.getElementById('library-surah-grid');
+  if (grid) grid.innerHTML = renderLibrarySurahCards();
+}
+window.librarySearch = librarySearch;
+
+function librarySetReciter(v) { LibraryState.reciter = v; }
+window.librarySetReciter = librarySetReciter;
+function librarySetRepeat(v) { LibraryState.repeat = Number(v) || 1; }
+window.librarySetRepeat = librarySetRepeat;
+function librarySetLang(v) {
+  LibraryState.lang = v === 'ur' ? 'ur' : 'en';
+  renderApp();
+}
+window.librarySetLang = librarySetLang;
+
+function libraryToggleHideWords() {
+  LibraryState.hideWords = !LibraryState.hideWords;
+  renderApp();
+}
+window.libraryToggleHideWords = libraryToggleHideWords;
+
+function libraryToggleTranslation(i) {
+  LibraryState.openTranslation[i] = !LibraryState.openTranslation[i];
+  renderApp();
+}
+window.libraryToggleTranslation = libraryToggleTranslation;
+
+function libraryMark(i, kind) {
+  LibraryState.marks[i] = LibraryState.marks[i] === kind ? null : kind;
+  renderApp();
+}
+window.libraryMark = libraryMark;
+
+function libraryStopAudio() {
+  libraryPlayQueue = null;
+  if (libraryAudio) {
+    try { libraryAudio.pause(); } catch (e) {}
+    libraryAudio = null;
+  }
+}
+window.libraryStopAudio = libraryStopAudio;
+
+function libraryPlayAyah(globalNumber, repeatsLeft, onDone) {
+  libraryStopAudio();
+  const audio = new Audio('https://cdn.islamic.network/quran/audio/128/' + LibraryState.reciter + '/' + globalNumber + '.mp3');
+  libraryAudio = audio;
+  audio.onended = () => {
+    if (repeatsLeft > 1) {
+      libraryPlayAyah(globalNumber, repeatsLeft - 1, onDone);
+    } else if (onDone) {
+      onDone();
+    }
+  };
+  audio.onerror = () => { if (onDone) onDone(); };
+  audio.play().catch(() => {});
+}
+window.libraryPlayAyah = libraryPlayAyah;
+
+function libraryListen(i) {
+  const surah = LibraryState.data.surahs[LibraryState.surah - 1];
+  libraryPlayAyah(surah.ayahs[i][3], LibraryState.repeat, null);
+}
+window.libraryListen = libraryListen;
+
+function libraryPlayAll() {
+  const surah = LibraryState.data.surahs[LibraryState.surah - 1];
+  let idx = 0;
+  const next = () => {
+    if (idx >= surah.ayahs.length) return;
+    const card = document.getElementById('library-ayah-' + idx);
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    libraryPlayAyah(surah.ayahs[idx][3], LibraryState.repeat, () => { idx++; next(); });
+  };
+  next();
+}
+window.libraryPlayAll = libraryPlayAll;
+
+function renderLibrarySurahCards() {
+  const data = LibraryState.data;
+  if (!data) return '';
+  let list = data.surahs.slice().reverse();
+  if (LibraryState.tab === 'juz-amma') list = list.filter(s => s.n >= 78);
+  if (LibraryState.tab === 'short') list = list.filter(s => s.ayahs.length <= 10);
+  const q = LibraryState.query.trim().toLowerCase();
+  if (q) list = list.filter(s => s.en.toLowerCase().includes(q) || String(s.n) === q || s.meaning.toLowerCase().includes(q));
+  if (!list.length) return '<p class="text-sm text-[#7A8684] col-span-full text-center py-8">No surah matches your search.</p>';
+  return list.map(s => `
+    <button type="button" onclick="libraryOpenSurah(${s.n})" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-2xl p-4 text-left cursor-pointer transition-colors">
+      <div class="text-[11px] text-[#8A948F]">Surah ${s.n}</div>
+      <div dir="rtl" class="text-right text-[22px] leading-relaxed text-[#0E4D45]" style="font-family:'Scheherazade New',serif">${libraryEscape(s.ar.replace('سُورَةُ ', ''))}</div>
+      <div class="text-sm font-bold text-[#141F1E] mt-1">${libraryEscape(s.en)}</div>
+      <div class="text-xs text-[#8A948F]">${libraryEscape(s.meaning)} · ${s.ayahs.length} ayahs</div>
+    </button>`).join('');
+}
+
 function renderQuranLibraryView() {
+  const credit = '<p class="text-center text-[11px] text-[#8A948F] pt-6 pb-2">Quran text: Uthmani script (Tanzil) · English: Sahih International · Urdu: Fateh Muhammad Jalandhry · Audio: Islamic Network</p>';
+
+  if (LibraryState.view === 'home') {
+    return `
+    <div class="p-4 sm:p-6">
+      <div class="max-w-3xl mx-auto">
+        <h1 class="text-xl font-bold text-[#141F1E]">Library</h1>
+        <p class="text-sm text-[#7A8684] mt-1">Reading and learning folders for students and teachers.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
+          <button type="button" onclick="libraryOpenFolder()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-2xl p-6 text-left cursor-pointer transition-colors">
+            ${LIBRARY_ICONS.book}
+            <div class="text-[17px] font-bold text-[#141F1E] mt-3">The Noble Quran</div>
+            <div class="text-[13px] text-[#8A948F] mt-1">114 surahs · English or Urdu translation · audio</div>
+          </button>
+        </div>
+        <p class="text-sm text-[#8A948F] mt-5">More folders will be added here over time.</p>
+        ${credit}
+      </div>
+    </div>`;
+  }
+
+  if (!LibraryState.data) {
+    loadQuranData();
+    return `
+    <div class="p-4 sm:p-6">
+      <div class="max-w-3xl mx-auto text-center bg-white border border-[#E8E6DF] rounded-2xl px-6 py-14">
+        <h1 class="text-xl font-bold text-[#141F1E]">The Noble Quran</h1>
+        <p class="text-sm text-[#7A8684] mt-3">${LibraryState.loadError ? 'The Quran could not be loaded. Check your internet connection and try again.' : 'Loading the Quran…'}</p>
+        ${LibraryState.loadError ? '<button type="button" onclick="LibraryState.loadError=false;loadQuranData();renderApp()" class="mt-5 px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">Try again</button>' : ''}
+      </div>
+    </div>`;
+  }
+
+  if (LibraryState.view === 'list') {
+    const tabBtn = (id, label) => `<button type="button" onclick="librarySetTab('${id}')" class="px-4 py-2 rounded-full text-sm font-semibold border cursor-pointer ${LibraryState.tab === id ? 'bg-[#0E4D45] text-white border-[#0E4D45]' : 'bg-white text-[#141F1E] border-[#E8E6DF]'}">${label}</button>`;
+    return `
+    <div class="p-4 sm:p-6">
+      <div class="max-w-3xl mx-auto">
+        <button type="button" onclick="libraryShowHome()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← Library</button>
+        <h1 class="text-xl font-bold text-[#141F1E] mt-2">The Noble Quran</h1>
+        <p class="text-sm text-[#7A8684] mt-1">Read, listen and memorise — ayah by ayah.</p>
+        <input type="text" value="${libraryEscape(LibraryState.query)}" oninput="librarySearch(this.value)" placeholder="Search surah by name or number…" class="w-full mt-4 px-4 py-3 border border-[#E8E6DF] rounded-xl text-[15px] bg-white outline-none focus:border-[#0E4D45]">
+        <div class="flex gap-2 mt-3 flex-wrap">
+          ${tabBtn('all', 'All Surahs')}${tabBtn('juz-amma', 'Juz Amma')}${tabBtn('short', 'Short Surahs')}
+        </div>
+        <div id="library-surah-grid" class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mt-4">
+          ${renderLibrarySurahCards()}
+        </div>
+        ${credit}
+      </div>
+    </div>`;
+  }
+
+  // Surah view
+  const surah = LibraryState.data.surahs[LibraryState.surah - 1];
+  const correctCount = Object.values(LibraryState.marks).filter(v => v === 'c').length;
+  const ayahCards = surah.ayahs.map((a, i) => {
+    const words = a[0].split(' ').map(w => `<span class="${LibraryState.hideWords ? 'blur-[7px] select-none' : ''}">${libraryEscape(w)}</span>`).join(' ');
+    const showTr = !!LibraryState.openTranslation[i];
+    const trHtml = !showTr ? '' : (LibraryState.lang === 'ur'
+      ? `<div dir="rtl" class="text-center text-[17px] leading-[2.2] text-[#37473F] px-2 pb-4" style="font-family:'Noto Nastaliq Urdu',serif">${libraryEscape(a[2])}</div>`
+      : `<div class="text-center text-sm text-[#5C6B66] px-2 pb-4">${libraryEscape(a[1])}</div>`);
+    const markCls = kind => LibraryState.marks[i] === kind
+      ? (kind === 'c' ? 'text-[#0E4D45] bg-[#E6F2EE]' : 'text-[#B3261E] bg-[#FBEAEA]')
+      : 'text-[#5C6B66]';
+    const actionBtn = (onclick, icon, label, extraCls) => `
+      <button type="button" onclick="${onclick}" class="flex-1 flex flex-col items-center gap-1 py-3 px-1 text-[12.5px] font-semibold cursor-pointer active:bg-[#F4F7F5] ${extraCls || 'text-[#5C6B66]'}">${icon}<span>${label}</span></button>`;
+    return `
+    <div id="library-ayah-${i}" class="bg-white border border-[#E8E6DF] rounded-[20px] pt-5 overflow-hidden text-center">
+      <span class="inline-block bg-[#E6F2EE] text-[#0E4D45] text-xs font-bold px-3.5 py-1 rounded-full">Ayah ${i + 1}</span>
+      <div dir="rtl" class="px-4 py-4 text-[31px] leading-[2.1] text-[#1C2B27]" style="font-family:'Scheherazade New',serif">${words}</div>
+      ${trHtml}
+      <div class="flex border-t border-[#EEF0EC] divide-x divide-[#EEF0EC]">
+        ${actionBtn(`libraryListen(${i})`, LIBRARY_ICONS.listen, 'Listen')}
+        ${actionBtn(`libraryToggleTranslation(${i})`, LIBRARY_ICONS.globe, 'Translation', showTr ? 'text-[#0E4D45] bg-[#E6F2EE]' : '')}
+        ${actionBtn(`libraryMark(${i},'w')`, LIBRARY_ICONS.wrong, 'Wrong', markCls('w'))}
+        ${actionBtn(`libraryMark(${i},'c')`, LIBRARY_ICONS.correct, 'Correct', markCls('c'))}
+      </div>
+    </div>`;
+  }).join('');
+
   return `
   <div class="p-4 sm:p-6">
-    <div class="max-w-2xl mx-auto text-center bg-white border border-[#E8E6DF] rounded-2xl px-6 py-14">
-      <h1 class="text-xl font-bold text-[#141F1E]">Library</h1>
-      <p class="text-sm text-[#7A8684] mt-3 leading-relaxed">The Library is empty for now. Books and reading material will be added here later.</p>
+    <div class="max-w-3xl mx-auto">
+      <button type="button" onclick="libraryShowList()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← All Surahs</button>
+      <div class="text-center mt-3 mb-4">
+        <div dir="rtl" class="text-[34px] leading-relaxed text-[#0E4D45]" style="font-family:'Scheherazade New',serif">${libraryEscape(surah.ar)}</div>
+        <div class="text-sm text-[#5C6B66]">${libraryEscape(surah.en)} · ${libraryEscape(surah.meaning)} · ${surah.ayahs.length} ayahs · ${libraryEscape(surah.rev)}</div>
+        ${surah.n !== 1 && surah.n !== 9 ? `<div dir="rtl" class="text-[26px] leading-[2] text-[#1C2B27] mt-2" style="font-family:'Scheherazade New',serif">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : ''}
+      </div>
+      <div class="bg-white border border-[#E8E6DF] rounded-2xl p-4 flex flex-wrap gap-4 items-end mb-4">
+        <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Reciter
+          <select onchange="librarySetReciter(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+            <option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Mahmoud Khalil Al-Husary</option>
+            <option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Muhammad Siddiq Al-Minshawi</option>
+            <option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Mishary Rashid Alafasy</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Repeat each ayah
+          <select onchange="librarySetRepeat(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+            ${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Translation
+          <select onchange="librarySetLang(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+            <option value="en" ${LibraryState.lang === 'en' ? 'selected' : ''}>English</option>
+            <option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>Urdu</option>
+          </select>
+        </label>
+        <button type="button" onclick="libraryPlayAll()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">▶ Play</button>
+        <button type="button" onclick="libraryToggleHideWords()" class="px-4 py-2.5 rounded-full border border-[#0E4D45] text-sm font-bold cursor-pointer ${LibraryState.hideWords ? 'bg-[#0E4D45] text-white' : 'text-[#0E4D45] bg-white'}">${LibraryState.hideWords ? 'Show words' : 'Hide words'}</button>
+        <div class="ml-auto text-[15px] font-bold text-[#B7791F]">★ ${correctCount} / ${surah.ayahs.length}</div>
+      </div>
+      <div class="flex flex-col gap-3.5">
+        ${ayahCards}
+      </div>
+      ${credit}
     </div>
   </div>`;
 }
+window.renderQuranLibraryView = renderQuranLibraryView;
+window.LibraryState = LibraryState;
+window.loadQuranData = loadQuranData;
+
 
 // ==========================================
 // 5. ADMIN VIEWS (TALENTSYNC EXACT REPLICA)

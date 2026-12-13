@@ -13880,8 +13880,14 @@ function libraryTajweedHtml(markup) {
 }
 function libraryAyahHtml(a) {
   if (LibraryState.font === 'C') {
-    // IndoPak Nastaleeq text carries its own ayah end marker glyph.
-    return libraryEscape(a[4] || a[0]);
+    if (!LibraryState.tajweed) return libraryEscape(a[4] || a[0]);
+    // Colour each IndoPak word by the tajweed rule of the same word.
+    const tjTokens = (a[5] || '').split(' ');
+    return (a[4] || a[0]).split(' ').map((word, i) => {
+      const m = (tjTokens[i] || '').match(/\[([a-z])(?::\d+)?\[/);
+      const color = m ? LIBRARY_TAJWEED_COLORS[m[1]] : null;
+      return color ? '<span style="color:' + color + '">' + libraryEscape(word) + '</span>' : libraryEscape(word);
+    }).join(' ');
   }
   if (LibraryState.tajweed && a[5]) return libraryTajweedHtml(a[5]);
   return libraryEscape(a[0]);
@@ -13968,7 +13974,20 @@ function libraryPlayPage() {
 }
 window.libraryPlayPage = libraryPlayPage;
 function libraryMushafLineHtml(line) {
-  if (LibraryState.font === 'C') return libraryEscape(line.x);
+  if (LibraryState.font === 'C' && !LibraryState.tajweed) return libraryEscape(line.x);
+  if (LibraryState.font === 'C' && LibraryState.tajweed) {
+    const words = line.x.split(' ');
+    return words.map((word, i) => {
+      const meta = line.w[i];
+      if (!meta) return libraryEscape(word);
+      const ayah = LibraryState.data.surahs[meta[0] - 1].ayahs[meta[1] - 1];
+      const tjTokens = (ayah[5] || '').split(' ');
+      const tj = tjTokens[meta[2] - 1] || '';
+      const m = tj.match(/\[([a-z])(?::\d+)?\[/);
+      const color = m ? LIBRARY_TAJWEED_COLORS[m[1]] : null;
+      return color ? '<span style="color:' + color + '">' + libraryEscape(word) + '</span>' : libraryEscape(word);
+    }).join(' ');
+  }
   // App font / Tajweed: map each layout word to the Uthmani or Tajweed token
   // at the same position in its ayah. The layout word list includes the ayah
   // end marker as the last word of each ayah.
@@ -13984,6 +14003,12 @@ function libraryMushafLineHtml(line) {
 
 
 function libraryPlayFrom(startIdx) {
+  if (!LibraryState.playing) {
+    // Audio is off: tapping only highlights the ayah, it does not start recitation.
+    LibraryState.playingKey = LibraryState.surah + ':' + (startIdx + 1);
+    renderApp();
+    return;
+  }
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
   let idx = startIdx;
   const next = () => {
@@ -13997,6 +14022,11 @@ function libraryPlayFrom(startIdx) {
 }
 window.libraryPlayFrom = libraryPlayFrom;
 function libraryPlayPageFrom(key) {
+  if (!LibraryState.playing) {
+    LibraryState.playingKey = key;
+    renderApp();
+    return;
+  }
   const page = LibraryState.mushafData[LibraryState.mushafPage - 1];
   const seen = [];
   page.forEach(line => (line.k || []).forEach(k => { if (!seen.includes(k)) seen.push(k); }));
@@ -14061,6 +14091,22 @@ function libraryTafsirHtml(html) {
   // Tafsir text comes as simple HTML from Quran.com; keep paragraphs, drop scripts/styles.
   return String(html || '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
 }
+
+
+function libraryJumpToAyah(value) {
+  const n = Number(value);
+  const surah = LibraryState.data.surahs[LibraryState.surah - 1];
+  if (!n || n < 1 || n > surah.ayahs.length) return;
+  LibraryState.playingKey = LibraryState.surah + ':' + n;
+  renderApp();
+  const card = document.getElementById('library-ayah-' + (n - 1));
+  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+window.libraryJumpToAyah = libraryJumpToAyah;
+function libraryScrollTop() {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+window.libraryScrollTop = libraryScrollTop;
 
 function libraryEscape(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -14292,7 +14338,7 @@ function renderQuranLibraryView() {
         <p class="text-sm text-[#7A8684] mt-1">Read, listen and memorise — ayah by ayah.</p>
         <input type="text" value="${libraryEscape(LibraryState.query)}" oninput="librarySearch(this.value)" placeholder="Search surah by name or number…" class="w-full mt-4 px-4 py-3 border border-[#E8E6DF] rounded-xl text-[15px] bg-white outline-none focus:border-[#0E4D45]">
         <div class="flex gap-2 mt-3 flex-wrap">
-          ${tabBtn('all', 'All Surahs')}${tabBtn('juz', 'All Juz')}${tabBtn('short', 'Short Surahs')}
+          ${tabBtn('all', 'All Surahs')}${tabBtn('short', 'Short Surahs')}
         </div>
         <div id="library-surah-grid" class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mt-4">
           ${renderLibrarySurahCards()}
@@ -14544,11 +14590,15 @@ function renderQuranLibraryView() {
         <button type="button" onclick="libraryPlayAll()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">▶ Play</button>
         ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="px-5 py-2.5 rounded-full border border-[#0E4D45] text-[#0E4D45] bg-white text-sm font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>` : ''}
         <button type="button" onclick="libraryToggleHideWords()" class="px-4 py-2.5 rounded-full border border-[#0E4D45] text-sm font-bold cursor-pointer ${LibraryState.hideWords ? 'bg-[#0E4D45] text-white' : 'text-[#0E4D45] bg-white'}">${LibraryState.hideWords ? 'Show words' : 'Hide words'}</button>
+        <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Go to ayah
+          <input type="number" min="1" max="${surah.ayahs.length}" placeholder="1–${surah.ayahs.length}" onchange="libraryJumpToAyah(this.value)" class="w-24 px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+        </label>
         <div class="ml-auto text-[15px] font-bold text-[#B7791F]">★ ${correctCount} / ${surah.ayahs.length}</div>
       </div>
       <div class="flex flex-col gap-3.5">
         ${ayahCards}
       </div>
+      <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
       ${credit}
     </div>
   </div>`;

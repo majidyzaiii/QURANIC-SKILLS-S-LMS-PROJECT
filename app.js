@@ -14349,10 +14349,12 @@ let libraryDragKeys = [];
 function libraryWordOrder() {
   return Array.from(document.querySelectorAll('[data-library-word]')).map(el => el.getAttribute('data-library-word'));
 }
+let libraryDragPoint = null;
 function libraryWordPointerDown(key, event) {
   event.stopPropagation();
   libraryDragStart = key;
   libraryDragKeys = [key];
+  libraryDragPoint = event ? { x: event.clientX, y: event.clientY } : null;
 }
 window.libraryWordPointerDown = libraryWordPointerDown;
 function libraryWordPointerEnter(key, event) {
@@ -14366,6 +14368,10 @@ function libraryWordPointerEnter(key, event) {
     return;
   }
   if (!libraryDragStart) return;
+  if (event && event.pointerType === 'touch' && libraryDragPoint) {
+    const moved = Math.hypot(event.clientX - libraryDragPoint.x, event.clientY - libraryDragPoint.y);
+    if (moved < 28) return;
+  }
   const order = libraryWordOrder();
   const a = order.indexOf(libraryDragStart);
   const b = order.indexOf(key);
@@ -14849,7 +14855,7 @@ function renderQuranLibraryView() {
         return `<div dir="rtl" class="text-center text-[24px] leading-[2] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>`;
       }
       const isPlayingLine = LibraryState.playingKey && (line.k || []).includes(LibraryState.playingKey);
-      return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="text-[#1C2B27] px-1 cursor-pointer border-b border-[#EDE9DF] ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:${LibraryState.mushafSize}px;line-height:1.85;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
+      return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="text-[#1C2B27] px-1 cursor-pointer border-b border-[#EDE9DF] ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:min(${LibraryState.mushafSize}px,5.6cqw);line-height:1.85;white-space:nowrap;overflow:hidden;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
     }).join('');
     const pageSurahs = [...new Set(page.flatMap(l => (l.k || []).map(k => Number(k.split(':')[0]))))];
     const firstKey = page.flatMap(l => l.k || [])[0] || '1:1';
@@ -14903,7 +14909,7 @@ function renderQuranLibraryView() {
             </div>
           </div>
         </div>
-        <div class="bg-white border border-[#E8E6DF] rounded-[20px] px-5 py-5 mt-4">
+        <div class="bg-white border border-[#E8E6DF] rounded-[20px] px-3 sm:px-5 py-5 mt-4" style="container-type:inline-size">
           ${linesHtml}
           <div class="text-center text-sm text-[#8A948F] mt-4">Page ${pageNum} of 548</div>
         </div>

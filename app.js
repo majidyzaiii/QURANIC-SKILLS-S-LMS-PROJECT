@@ -13858,6 +13858,7 @@ const LibraryState = {
   kalimaShowPurpose: {},
   rangeFrom: null,
   rangeTo: null,
+  wordMarks: {},
   playing: false,
   paused: false,
   playingKey: null, // 'surah:ayah' currently being recited, highlighted in sync
@@ -14302,6 +14303,22 @@ function libraryOpenKalimas() {
   window.scrollTo({ top: 0 });
 }
 window.libraryOpenKalimas = libraryOpenKalimas;
+
+
+function libraryToggleWordMark(key, event) {
+  if (event) event.stopPropagation();
+  if (LibraryState.wordMarks[key]) delete LibraryState.wordMarks[key];
+  else LibraryState.wordMarks[key] = true;
+  renderApp();
+}
+window.libraryToggleWordMark = libraryToggleWordMark;
+function libraryWordSpans(html, ayahIndex) {
+  return html.split(' ').map((w, wi) => {
+    const key = LibraryState.surah + ':' + (ayahIndex + 1) + ':' + wi;
+    const marked = LibraryState.wordMarks[key];
+    return '<span onclick="libraryToggleWordMark(\'' + key + '\', event)" title="Tap to highlight this word" class="cursor-pointer rounded px-0.5 ' + (marked ? 'bg-[#FFE58A]' : 'hover:bg-[#FFF3C4]') + '">' + w + '</span>';
+  }).join(' ');
+}
 
 function libraryEscape(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -14827,7 +14844,7 @@ function renderQuranLibraryView() {
   const ayahCards = surah.ayahs.map((a, i) => {
     const words = LibraryState.hideWords
       ? libraryAyahHtml(a).split(' ').map(w => `<span class="blur-[7px] select-none">${w}</span>`).join(' ')
-      : libraryAyahHtml(a);
+      : libraryWordSpans(libraryAyahHtml(a), i);
     const showTr = !!LibraryState.openTranslation[i];
     const trHtml = !showTr ? '' : (LibraryState.lang === 'ur'
       ? `<div dir="rtl" class="text-center text-[17px] leading-[2.2] text-[#37473F] px-2 pb-4" style="font-family:'Noto Nastaliq Urdu',serif">${libraryEscape(a[2])}</div>`

@@ -13833,6 +13833,9 @@ const LibraryState = {
   font: 'A', // 'A' app font (Scheherazade New) | 'C' mushaf font (IndoPak Nastaleeq)
   tajweed: false,
   juz: null,
+  mushafPage: 1,
+  mushafData: null,
+  mushafSize: 27,
   playing: false,
   paused: false,
   marks: {},
@@ -13909,6 +13912,71 @@ function libraryTogglePause() {
   renderApp();
 }
 window.libraryTogglePause = libraryTogglePause;
+
+
+function loadMushafData() {
+  if (LibraryState.mushafData) return;
+  fetch('mushaf-data-1.json')
+    .then(r => { if (!r.ok) throw new Error('load failed'); return r.json(); })
+    .then(d => { LibraryState.mushafData = d.pages; renderApp(); })
+    .catch(() => { LibraryState.loadError = true; renderApp(); });
+}
+window.loadMushafData = loadMushafData;
+function libraryOpenMushaf() {
+  LibraryState.view = 'mushaf';
+  if (LibraryState.font !== 'C') LibraryState.font = 'C';
+  loadQuranData();
+  loadMushafData();
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenMushaf = libraryOpenMushaf;
+function libraryMushafPage(n) {
+  libraryStopAudio();
+  LibraryState.mushafPage = Math.min(548, Math.max(1, Number(n) || 1));
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryMushafPage = libraryMushafPage;
+function libraryMushafSize(delta) {
+  LibraryState.mushafSize = Math.min(40, Math.max(20, LibraryState.mushafSize + delta));
+  renderApp();
+}
+window.libraryMushafSize = libraryMushafSize;
+function libraryPlayPage() {
+  const page = LibraryState.mushafData[LibraryState.mushafPage - 1];
+  const seen = [];
+  page.forEach(line => line.forEach(seg => {
+    const key = seg[0] + ':' + seg[1];
+    if (!seen.includes(key)) seen.push(key);
+  }));
+  let idx = 0;
+  const next = () => {
+    if (idx >= seen.length) { LibraryState.playing = false; renderApp(); return; }
+    const [s, a] = seen[idx].split(':').map(Number);
+    const globalNumber = LibraryState.data.surahs[s - 1].ayahs[a - 1][3];
+    libraryPlayAyah(globalNumber, 1, () => { idx++; next(); });
+  };
+  next();
+}
+window.libraryPlayPage = libraryPlayPage;
+function libraryMushafSegmentHtml(seg) {
+  const [s, a, from, to, hasEnd] = seg;
+  const ayah = LibraryState.data.surahs[s - 1].ayahs[a - 1];
+  let tokens;
+  if (LibraryState.font === 'C') tokens = (ayah[4] || ayah[0]).split(' ');
+  else if (LibraryState.tajweed && ayah[5]) tokens = ayah[5].split(' ');
+  else tokens = ayah[0].split(' ');
+  const marker = LibraryState.font === 'C' && tokens.length && /[\uF500-\uF6FF]/.test(tokens[tokens.length - 1]) ? tokens[tokens.length - 1] : null;
+  const words = marker ? tokens.slice(0, -1) : tokens;
+  let slice = from === 0 ? [] : words.slice(from - 1, to);
+  let html = slice.map(w => (LibraryState.font !== 'C' && LibraryState.tajweed) ? libraryTajweedHtml(w) : libraryEscape(w)).join(' ');
+  if (hasEnd) {
+    if (marker) html += (html ? ' ' : '') + libraryEscape(marker);
+    else if (LibraryState.font !== 'C') html += (html ? ' ' : '') + '۝' + a.toLocaleString('ar-EG');
+  }
+  return html;
+}
 
 function libraryEscape(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -14095,6 +14163,13 @@ function renderQuranLibraryView() {
             <div class="text-[13px] text-[#8A948F] mt-1">114 surahs · English or Urdu translation · audio</div>
           </button>
         </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+          <button type="button" onclick="libraryOpenMushaf()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-2xl p-6 text-left cursor-pointer transition-colors">
+            ${LIBRARY_ICONS.book}
+            <div class="text-[17px] font-bold text-[#141F1E] mt-3">Mushaf (16 Lines)</div>
+            <div class="text-[13px] text-[#8A948F] mt-1">548 pages · for Nazra and Hifz · audio only, no translation</div>
+          </button>
+        </div>
         <p class="text-sm text-[#8A948F] mt-5">More folders will be added here over time.</p>
         ${credit}
       </div>
@@ -14127,6 +14202,79 @@ function renderQuranLibraryView() {
         </div>
         <div id="library-surah-grid" class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mt-4">
           ${renderLibrarySurahCards()}
+        </div>
+        ${credit}
+      </div>
+    </div>`;
+  }
+
+
+  if (LibraryState.view === 'mushaf') {
+    if (!LibraryState.mushafData) {
+      loadMushafData();
+      return `<div class="p-4 sm:p-6"><div class="max-w-3xl mx-auto text-center bg-white border border-[#E8E6DF] rounded-2xl px-6 py-14">
+        <h1 class="text-xl font-bold text-[#141F1E]">Mushaf (16 Lines)</h1>
+        <p class="text-sm text-[#7A8684] mt-3">Loading the mushaf…</p></div></div>`;
+    }
+    const pageNum = LibraryState.mushafPage;
+    const page = LibraryState.mushafData[pageNum - 1];
+    let lastSurah = null;
+    const linesHtml = page.map(line => {
+      let header = '';
+      const firstSeg = line[0];
+      if (firstSeg && firstSeg[1] === 1 && firstSeg[2] <= 1 && lastSurah !== firstSeg[0]) {
+        const s = LibraryState.data.surahs[firstSeg[0] - 1];
+        header = `<div class="text-center bg-[#E6F2EE] border border-[#0E4D45]/30 rounded-xl py-2 my-2">
+          <span dir="rtl" class="text-[24px] text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${libraryEscape(s.ar)}</span>
+          <span class="block text-[11px] text-[#5C6B66]">${libraryEscape(s.en)} · ${s.ayahs.length} ayahs</span></div>` +
+          (s.n !== 1 && s.n !== 9 ? `<div dir="rtl" class="text-center text-[24px] leading-[2] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : '');
+      }
+      if (firstSeg) lastSurah = firstSeg[0];
+      const text = line.map(seg => libraryMushafSegmentHtml(seg)).filter(Boolean).join(' ');
+      return header + `<div dir="rtl" class="text-justify text-[#1C2B27]" style="font-family:${libraryFontFamily()};font-size:${LibraryState.mushafSize}px;line-height:2.15;text-align-last:center">${text}</div>`;
+    }).join('');
+    return `
+    <div class="p-4 sm:p-6">
+      <div class="max-w-3xl mx-auto">
+        <button type="button" onclick="libraryShowHome()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← Library</button>
+        <h1 class="text-xl font-bold text-[#141F1E] mt-2">Mushaf (16 Lines)</h1>
+        <div class="bg-white border border-[#E8E6DF] rounded-2xl p-4 flex flex-wrap gap-4 items-end mt-4">
+          <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Reciter
+            <select onchange="librarySetReciter(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+              <option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Mahmoud Khalil Al-Husary</option>
+              <option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Muhammad Siddiq Al-Minshawi</option>
+              <option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Mishary Rashid Alafasy</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Font
+            <select onchange="librarySetFont(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
+              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Tajweed
+            <select onchange="librarySetTajweed(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+              <option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option>
+              <option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On (colours)</option>
+            </select>
+          </label>
+          <button type="button" onclick="libraryPlayPage()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">▶ Listen to page</button>
+          ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="px-5 py-2.5 rounded-full border border-[#0E4D45] text-[#0E4D45] bg-white text-sm font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>` : ''}
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="libraryMushafSize(-2)" class="w-10 h-10 rounded-full border border-[#E8E6DF] bg-white font-bold cursor-pointer">A−</button>
+            <button type="button" onclick="libraryMushafSize(2)" class="w-10 h-10 rounded-full border border-[#E8E6DF] bg-white font-bold cursor-pointer">A+</button>
+          </div>
+        </div>
+        <div class="bg-white border border-[#E8E6DF] rounded-[20px] px-5 py-5 mt-4">
+          ${linesHtml}
+          <div class="text-center text-sm text-[#8A948F] mt-4">Page ${pageNum} of 548</div>
+        </div>
+        <div class="flex items-center justify-between gap-3 mt-4">
+          <button type="button" onclick="libraryMushafPage(${pageNum + 1})" ${pageNum >= 548 ? 'disabled' : ''} class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer disabled:opacity-40">← Next page</button>
+          <label class="flex items-center gap-2 text-sm text-[#5C6B66]">Go to page
+            <input type="number" min="1" max="548" value="${pageNum}" onchange="libraryMushafPage(this.value)" class="w-20 px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+          </label>
+          <button type="button" onclick="libraryMushafPage(${pageNum - 1})" ${pageNum <= 1 ? 'disabled' : ''} class="px-5 py-2.5 rounded-full border border-[#0E4D45] text-[#0E4D45] bg-white text-sm font-bold cursor-pointer disabled:opacity-40">Previous page →</button>
         </div>
         ${credit}
       </div>

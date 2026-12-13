@@ -13981,6 +13981,9 @@ function libraryPlayPage() {
     if (!seen.includes(key)) seen.push(key);
   }));
   let idx = 0;
+  if (LibraryState.playingKey && seen.includes(LibraryState.playingKey)) {
+    idx = seen.indexOf(LibraryState.playingKey);
+  }
   const next = () => {
     if (idx >= seen.length) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return; }
     const [s, a] = seen[idx].split(':').map(Number);
@@ -14318,6 +14321,9 @@ function libraryToggleWordMark(key, event) {
   if (event) event.stopPropagation();
   if (LibraryState.wordMarks[key]) delete LibraryState.wordMarks[key];
   else LibraryState.wordMarks[key] = true;
+  const parts = key.split(':');
+  if (parts[0] === 'mushaf') LibraryState.playingKey = parts[1] + ':' + parts[2];
+  else LibraryState.playingKey = parts[0] + ':' + parts[1];
   renderApp();
 }
 window.libraryToggleWordMark = libraryToggleWordMark;
@@ -14475,7 +14481,13 @@ function librarySetRange(which, value) {
 window.librarySetRange = librarySetRange;
 function libraryPlayAll() {
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
-  const from = LibraryState.rangeFrom ? LibraryState.rangeFrom - 1 : 0;
+  let selected = null;
+  if (LibraryState.playingKey && LibraryState.playingKey.split(':')[0] === String(LibraryState.surah)) {
+    selected = Number(LibraryState.playingKey.split(':')[1]) - 1;
+  }
+  const markedWords = Object.keys(LibraryState.wordMarks).filter(k => k.split(':')[0] === String(LibraryState.surah));
+  if (markedWords.length) selected = Number(markedWords[markedWords.length - 1].split(':')[1]) - 1;
+  const from = LibraryState.rangeFrom ? LibraryState.rangeFrom - 1 : (selected !== null ? selected : 0);
   const to = LibraryState.rangeTo ? LibraryState.rangeTo - 1 : surah.ayahs.length - 1;
   let idx = from;
   const next = () => {

@@ -14161,7 +14161,7 @@ function libraryShare() {
 window.libraryShare = libraryShare;
 function libraryShareButton() {
   if (LibraryState.shareMode) return '';
-  return '<button type="button" onclick="libraryShare()" class="h-10 px-4 rounded-full border border-white/40 text-white text-[13px] font-bold cursor-pointer">Share</button>';
+  return '<button type="button" onclick="libraryShare()" class="library-share-btn h-10 px-4 rounded-full border text-[13px] font-bold cursor-pointer">Share</button>';
 }
 function initLibraryShareMode() {
   const params = new URLSearchParams(location.search);
@@ -14574,8 +14574,8 @@ function renderQuranLibraryView() {
           </label>
           <button type="button" onclick="libraryPlayPage()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">▶ Listen to page</button>
           ${libraryShareButton()}
-          ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="h-10 px-4 rounded-full border border-white/40 text-white text-[13px] font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>
-        <button type="button" onclick="libraryStopAudio()" class="w-10 h-10 rounded-full border border-white/40 text-white text-[12px] font-bold cursor-pointer flex items-center justify-center" title="Stop">■</button>` : ''}
+          ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="px-5 py-2.5 rounded-full border border-[#0E4D45] text-[#0E4D45] bg-white text-sm font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>
+        <button type="button" onclick="libraryStopAudio()" class="px-5 py-2.5 rounded-full border border-[#B42318] text-[#B42318] bg-white text-sm font-bold cursor-pointer">■ Stop</button>` : ''}
           <div class="flex items-center gap-2">
             <button type="button" onclick="libraryMushafSize(-2)" class="w-10 h-10 rounded-full border border-[#E8E6DF] bg-white font-bold cursor-pointer">A−</button>
             <button type="button" onclick="libraryMushafSize(2)" class="w-10 h-10 rounded-full border border-[#E8E6DF] bg-white font-bold cursor-pointer">A+</button>
@@ -14663,7 +14663,7 @@ function renderQuranLibraryView() {
         <div class="text-sm text-[#5C6B66]">${libraryEscape(surah.en)} · ${libraryEscape(surah.meaning)} · ${surah.ayahs.length} ayahs · ${libraryEscape(surah.rev)}</div>
         ${surah.n !== 1 && surah.n !== 9 ? `<div dir="rtl" class="text-[26px] leading-[2] text-[#1C2B27] mt-2" style="font-family:'Scheherazade New',serif">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : ''}
       </div>
-      <style>@media (max-width:767px){.library-player:not(.settings-open) label{display:none}.library-player:not(.settings-open) .player-extra{display:none}}</style>
+      <style>.library-share-btn{border-color:#0E4D45;color:#0E4D45;background:#fff}.library-player .library-share-btn{border-color:rgba(255,255,255,.4);color:#fff;background:transparent}@media (max-width:767px){.library-player:not(.settings-open) label{display:none}.library-player:not(.settings-open) .player-extra{display:none}}</style>
       <div class="library-player ${LibraryState.playerSettingsOpen ? 'settings-open' : ''} fixed left-0 right-0 bottom-[84px] md:bottom-0 z-50 bg-[#0E4D45] text-white shadow-[0_-4px_24px_rgba(0,0,0,0.18)]"><div class="max-w-5xl mx-auto px-4 py-2.5 flex flex-wrap gap-x-3 gap-y-2 items-center">
         <div class="text-[13px] leading-tight mr-1"><b class="block text-[14px]">${libraryEscape(surah.en)}</b><span class="text-[#A3C2BE] text-[11.5px]">${surah.ayahs.length} ayahs</span></div>
         <label class="flex items-center gap-1.5 text-[12px] text-[#A3C2BE]">Reciter

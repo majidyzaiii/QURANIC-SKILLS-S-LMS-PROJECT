@@ -14819,8 +14819,8 @@ function renderQuranLibraryView() {
     const actionBtn = (onclick, icon, label, extraCls) => `
       <button type="button" onclick="${onclick}" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${extraCls || 'text-[#8A948F]'}">${icon}<span>${label}</span></button>`;
     return `
-    <div id="library-ayah-${i}" class="grid grid-cols-[34px_1fr] gap-3 sm:gap-4 py-6 border-b border-[#F0EEE6] ${LibraryState.playingKey === surah.n + ':' + (i + 1) ? 'bg-[#FFFBEB] -mx-3 px-3 rounded-lg' : ''} transition-colors">
-      <span class="w-[30px] h-[30px] mt-2 border border-[#D9C58A] rounded-full flex items-center justify-center text-xs font-bold text-[#8A6D1F]">${i + 1}</span>
+    <div id="library-ayah-${i}" class="${LibraryState.playingKey === surah.n + ':' + (i + 1) ? 'bg-[#FFFBEB] border-2 border-[#E0A81E]' : 'bg-white border border-[#E8E6DF]'} rounded-[20px] px-5 pt-5 pb-3 shadow-[0_1px_3px_rgba(20,31,30,0.05)] transition-colors">
+      <div class="text-center"><span class="inline-block bg-[#E6F2EE] text-[#0E4D45] text-xs font-bold px-3.5 py-1 rounded-full">Ayah ${i + 1}</span></div>
       <div>
       <div dir="rtl" onclick="libraryPlayFrom(${i})" title="Tap to recite from here" class="text-center text-[32px] leading-[2.05] text-[#1C2B27] cursor-pointer" style="font-family:${libraryFontFamily()}">${words}</div>
       ${trHtml}
@@ -14889,7 +14889,7 @@ function renderQuranLibraryView() {
         <button type="button" onclick="libraryTogglePlayerSettings()" class="md:hidden h-10 px-4 rounded-full border border-white/40 text-white text-[13px] font-bold cursor-pointer">${LibraryState.playerSettingsOpen ? 'Close' : 'Settings'}</button>
         <div class="player-extra ml-auto text-[13px] text-[#A3C2BE]">Correct <b class="text-white">${correctCount} / ${surah.ayahs.length}</b></div>
       </div></div>
-      <div class="pb-28">
+      <div class="pb-28 flex flex-col gap-3.5">
         ${ayahCards}
       </div>
       <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-44 md:bottom-28 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>

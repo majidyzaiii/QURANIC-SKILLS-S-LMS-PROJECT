@@ -13836,6 +13836,11 @@ const LibraryState = {
   mushafPage: 1,
   mushafData: null,
   mushafSize: 27,
+  tafsirId: 168,
+  tafsirSurah: null,
+  tafsirData: null,
+  tafsirInfo: null,
+  tafsirLoading: false,
   playing: false,
   paused: false,
   playingKey: null, // 'surah:ayah' currently being recited, highlighted in sync
@@ -14005,6 +14010,57 @@ function libraryPlayPageFrom(key) {
   next();
 }
 window.libraryPlayPageFrom = libraryPlayPageFrom;
+
+
+const LIBRARY_TAFSIRS = [
+  { id: 168, name: "Ma'arif al-Qur'an (English)", lang: 'en' },
+  { id: 169, name: 'Tafsir Ibn Kathir (English, Abridged)', lang: 'en' },
+  { id: 160, name: 'Tafsir Ibn Kathir (Urdu)', lang: 'ur' },
+  { id: 159, name: 'Bayan ul Quran (Urdu)', lang: 'ur' }
+];
+function libraryOpenTafsir() {
+  LibraryState.view = 'tafsir-list';
+  loadQuranData();
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenTafsir = libraryOpenTafsir;
+function libraryLoadTafsir() {
+  const n = LibraryState.tafsirSurah;
+  LibraryState.tafsirLoading = true;
+  LibraryState.tafsirData = null;
+  LibraryState.tafsirInfo = null;
+  renderApp();
+  Promise.all([
+    fetch('https://api.quran.com/api/v4/tafsirs/' + LibraryState.tafsirId + '/by_chapter/' + n).then(r => r.json()),
+    fetch('https://api.quran.com/api/v4/chapters/' + n + '/info?language=en').then(r => r.json()).catch(() => null)
+  ]).then(([tafsir, info]) => {
+    LibraryState.tafsirData = tafsir.tafsirs || [];
+    LibraryState.tafsirInfo = info && info.chapter_info ? info.chapter_info : null;
+    LibraryState.tafsirLoading = false;
+    renderApp();
+  }).catch(() => {
+    LibraryState.tafsirLoading = false;
+    LibraryState.tafsirData = [];
+    renderApp();
+  });
+}
+function libraryOpenTafsirSurah(n) {
+  LibraryState.tafsirSurah = n;
+  LibraryState.view = 'tafsir';
+  libraryLoadTafsir();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenTafsirSurah = libraryOpenTafsirSurah;
+function librarySetTafsir(id) {
+  LibraryState.tafsirId = Number(id);
+  libraryLoadTafsir();
+}
+window.librarySetTafsir = librarySetTafsir;
+function libraryTafsirHtml(html) {
+  // Tafsir text comes as simple HTML from Quran.com; keep paragraphs, drop scripts/styles.
+  return String(html || '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
+}
 
 function libraryEscape(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -14179,7 +14235,7 @@ function renderLibrarySurahCards() {
 }
 
 function renderQuranLibraryView() {
-  const credit = '<p class="text-center text-[11px] text-[#8A948F] pt-6 pb-2">Quran text: Uthmani script (Tanzil) · English: Sahih International · Urdu: Fateh Muhammad Jalandhry · Audio: Islamic Network</p>';
+  const credit = '<p class="text-center text-[11px] text-[#8A948F] pt-6 pb-2">Quran text: Uthmani script (Tanzil) · English: Mufti Taqi Usmani · Urdu: Fateh Muhammad Jalandhry · Audio: Islamic Network</p>';
 
   if (LibraryState.view === 'home') {
     return `
@@ -14199,6 +14255,13 @@ function renderQuranLibraryView() {
             ${LIBRARY_ICONS.book}
             <div class="text-[17px] font-bold text-[#141F1E] mt-3">Mushaf (16 Lines)</div>
             <div class="text-[13px] text-[#8A948F] mt-1">548 pages · for Nazra and Hifz · audio only, no translation</div>
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+          <button type="button" onclick="libraryOpenTafsir()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-2xl p-6 text-left cursor-pointer transition-colors">
+            ${LIBRARY_ICONS.book}
+            <div class="text-[17px] font-bold text-[#141F1E] mt-3">Tafsir</div>
+            <div class="text-[13px] text-[#8A948F] mt-1">Ma'arif al-Qur'an · Ibn Kathir · Bayan ul Quran · surah information</div>
           </button>
         </div>
         <p class="text-sm text-[#8A948F] mt-5">More folders will be added here over time.</p>
@@ -14239,6 +14302,77 @@ function renderQuranLibraryView() {
     </div>`;
   }
 
+
+
+  if (LibraryState.view === 'tafsir-list') {
+    return `
+    <div class="p-4 sm:p-6">
+      <div class="max-w-3xl mx-auto">
+        <button type="button" onclick="libraryShowHome()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← Library</button>
+        <h1 class="text-xl font-bold text-[#141F1E] mt-2">Tafsir</h1>
+        <p class="text-sm text-[#7A8684] mt-1">Choose a surah to read its tafsir and information.</p>
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mt-4">
+          ${LibraryState.data.surahs.slice().reverse().map(s => `
+          <button type="button" onclick="libraryOpenTafsirSurah(${s.n})" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-2xl p-4 text-left cursor-pointer transition-colors">
+            <div class="text-[11px] text-[#8A948F]">Surah ${s.n}</div>
+            <div dir="rtl" class="text-right text-[22px] leading-relaxed text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${libraryEscape(s.ar.replace('سُورَةُ ', ''))}</div>
+            <div class="text-sm font-bold text-[#141F1E] mt-1">${libraryEscape(s.en)}</div>
+            <div class="text-xs text-[#8A948F]">${libraryEscape(s.meaning)} · ${s.ayahs.length} ayahs</div>
+          </button>`).join('')}
+        </div>
+        ${credit}
+      </div>
+    </div>`;
+  }
+
+  if (LibraryState.view === 'tafsir') {
+    const surah = LibraryState.data.surahs[LibraryState.tafsirSurah - 1];
+    const tafsirMeta = LIBRARY_TAFSIRS.find(t => t.id === LibraryState.tafsirId) || LIBRARY_TAFSIRS[0];
+    const byAyah = {};
+    (LibraryState.tafsirData || []).forEach(t => { byAyah[t.verse_key] = t.text; });
+    const infoHtml = LibraryState.tafsirInfo ? `
+      <div class="bg-[#E6F2EE] border border-[#0E4D45]/20 rounded-2xl p-5 mt-4">
+        <div class="text-sm font-bold text-[#0E4D45]">About this surah</div>
+        <div class="text-sm text-[#37473F] leading-relaxed mt-2">${libraryTafsirHtml(LibraryState.tafsirInfo.text || LibraryState.tafsirInfo.short_text || '')}</div>
+        <div class="text-xs text-[#5C6B66] mt-3">${libraryEscape(surah.rev)} · ${surah.ayahs.length} ayahs</div>
+      </div>` : '';
+    const body = LibraryState.tafsirLoading
+      ? '<p class="text-center text-sm text-[#7A8684] py-10">Loading tafsir…</p>'
+      : surah.ayahs.map((a, i) => `
+      <div class="bg-white border border-[#E8E6DF] rounded-[20px] p-5">
+        <span class="inline-block bg-[#E6F2EE] text-[#0E4D45] text-xs font-bold px-3.5 py-1 rounded-full">Ayah ${i + 1}</span>
+        <div dir="rtl" class="text-center px-2 py-3 text-[28px] leading-[2.1] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">${libraryAyahHtml(a)}</div>
+        <div class="text-sm text-[#5C6B66] text-center pb-3">${libraryEscape(a[1])}</div>
+        ${byAyah[surah.n + ':' + (i + 1)] ? `<div class="${tafsirMeta.lang === 'ur' ? 'text-right' : ''} text-[15px] leading-[1.9] text-[#37473F] border-t border-[#EEF0EC] pt-3" ${tafsirMeta.lang === 'ur' ? 'dir="rtl" style="font-family:\'Noto Nastaliq Urdu\',serif;line-height:2.3"' : ''}>${libraryTafsirHtml(byAyah[surah.n + ':' + (i + 1)])}</div>` : ''}
+      </div>`).join('');
+    return `
+    <div class="p-4 sm:p-6">
+      <div class="max-w-3xl mx-auto">
+        <button type="button" onclick="libraryOpenTafsir()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← All Surahs</button>
+        <div class="text-center mt-3">
+          <div dir="rtl" class="text-[34px] leading-relaxed text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${libraryEscape(surah.ar)}</div>
+          <div class="text-sm text-[#5C6B66]">${libraryEscape(surah.en)} · ${libraryEscape(surah.meaning)} · ${surah.ayahs.length} ayahs · ${libraryEscape(surah.rev)}</div>
+        </div>
+        <div class="bg-white border border-[#E8E6DF] rounded-2xl p-4 flex flex-wrap gap-4 items-end mt-4">
+          <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Tafsir
+            <select onchange="librarySetTafsir(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+              ${LIBRARY_TAFSIRS.map(t => `<option value="${t.id}" ${LibraryState.tafsirId === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}
+            </select>
+          </label>
+          <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Font
+            <select onchange="librarySetFont(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
+              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
+              <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
+            </select>
+          </label>
+        </div>
+        ${infoHtml}
+        <div class="flex flex-col gap-3.5 mt-4">${body}</div>
+        <p class="text-center text-[11px] text-[#8A948F] pt-6 pb-2">Translation: Mufti Taqi Usmani · Tafsir and surah information: Quran.com</p>
+      </div>
+    </div>`;
+  }
 
   if (LibraryState.view === 'mushaf') {
     if (!LibraryState.mushafData) {

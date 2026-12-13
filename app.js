@@ -13997,7 +13997,7 @@ window.libraryPlayPage = libraryPlayPage;
 function libraryMushafWordWrap(html, meta) {
   const key = 'mushaf:' + meta[0] + ':' + meta[1] + ':' + meta[2];
   const marked = LibraryState.wordMarks[key];
-  return '<span onclick="libraryToggleWordMark(\'' + key + '\', event)" title="Tap to highlight this word" class="cursor-pointer rounded px-0.5 ' + (marked ? 'bg-[#FFE58A]' : 'hover:bg-[#FFF3C4]') + '">' + html + '</span>';
+  return '<span data-library-word="' + key + '" onpointerdown="libraryWordPointerDown(\'' + key + '\', event)" onpointerenter="libraryWordPointerEnter(\'' + key + '\')" onpointerup="libraryWordPointerUp(\'' + key + '\', event)" title="Drag to highlight words" class="cursor-pointer rounded px-0.5 select-none ' + (marked ? 'bg-[#FFE58A]' : '') + '">' + html + '</span>';
 }
 function libraryMushafLineHtml(line) {
   if (LibraryState.font === 'C') {
@@ -14331,9 +14331,56 @@ function libraryWordSpans(html, ayahIndex) {
   return html.split(' ').map((w, wi) => {
     const key = LibraryState.surah + ':' + (ayahIndex + 1) + ':' + wi;
     const marked = LibraryState.wordMarks[key];
-    return '<span onclick="libraryToggleWordMark(\'' + key + '\', event)" title="Tap to highlight this word" class="cursor-pointer rounded px-0.5 ' + (marked ? 'bg-[#FFE58A]' : 'hover:bg-[#FFF3C4]') + '">' + w + '</span>';
+    return '<span data-library-word="' + key + '" onpointerdown="libraryWordPointerDown(\'' + key + '\', event)" onpointerenter="libraryWordPointerEnter(\'' + key + '\')" onpointerup="libraryWordPointerUp(\'' + key + '\', event)" title="Drag to highlight words" class="cursor-pointer rounded px-0.5 select-none ' + (marked ? 'bg-[#FFE58A]' : '') + '">' + w + '</span>';
   }).join(' ');
 }
+
+
+let libraryDragStart = null;
+let libraryDragKeys = [];
+function libraryWordOrder() {
+  return Array.from(document.querySelectorAll('[data-library-word]')).map(el => el.getAttribute('data-library-word'));
+}
+function libraryWordPointerDown(key, event) {
+  event.stopPropagation();
+  libraryDragStart = key;
+  libraryDragKeys = [key];
+}
+window.libraryWordPointerDown = libraryWordPointerDown;
+function libraryWordPointerEnter(key) {
+  if (!libraryDragStart) return;
+  const order = libraryWordOrder();
+  const a = order.indexOf(libraryDragStart);
+  const b = order.indexOf(key);
+  if (a < 0 || b < 0) return;
+  libraryDragKeys = order.slice(Math.min(a, b), Math.max(a, b) + 1);
+  document.querySelectorAll('[data-library-word]').forEach(el => {
+    el.classList.toggle('bg-[#FFE58A]', libraryDragKeys.includes(el.getAttribute('data-library-word')) || !!LibraryState.wordMarks[el.getAttribute('data-library-word')]);
+  });
+}
+window.libraryWordPointerEnter = libraryWordPointerEnter;
+function libraryWordPointerUp(key, event) {
+  if (event) event.stopPropagation();
+  if (!libraryDragStart) return;
+  const wasDrag = libraryDragKeys.length > 1;
+  if (wasDrag) {
+    const allMarked = libraryDragKeys.every(k => LibraryState.wordMarks[k]);
+    libraryDragKeys.forEach(k => {
+      if (allMarked) delete LibraryState.wordMarks[k];
+      else LibraryState.wordMarks[k] = true;
+    });
+  } else {
+    if (LibraryState.wordMarks[key]) delete LibraryState.wordMarks[key];
+    else LibraryState.wordMarks[key] = true;
+  }
+  const parts = key.split(':');
+  if (parts[0] === 'mushaf') LibraryState.playingKey = parts[1] + ':' + parts[2];
+  else LibraryState.playingKey = parts[0] + ':' + parts[1];
+  libraryDragStart = null;
+  libraryDragKeys = [];
+  renderApp();
+}
+window.libraryWordPointerUp = libraryWordPointerUp;
 
 function libraryEscape(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

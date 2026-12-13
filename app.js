@@ -13856,6 +13856,8 @@ const LibraryState = {
   presentMode: false,
   kalimaShowTr: {},
   kalimaShowPurpose: {},
+  rangeFrom: null,
+  rangeTo: null,
   playing: false,
   paused: false,
   playingKey: null, // 'surah:ayah' currently being recited, highlighted in sync
@@ -14434,11 +14436,24 @@ function libraryListen(i) {
 }
 window.libraryListen = libraryListen;
 
+function librarySetRange(which, value) {
+  const surah = LibraryState.data.surahs[LibraryState.surah - 1];
+  const n = Number(value);
+  if (which === 'from') LibraryState.rangeFrom = n >= 1 && n <= surah.ayahs.length ? n : null;
+  else LibraryState.rangeTo = n >= 1 && n <= surah.ayahs.length ? n : null;
+  if (LibraryState.rangeFrom && LibraryState.rangeTo && LibraryState.rangeTo < LibraryState.rangeFrom) {
+    LibraryState.rangeTo = LibraryState.rangeFrom;
+  }
+  renderApp();
+}
+window.librarySetRange = librarySetRange;
 function libraryPlayAll() {
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
-  let idx = 0;
+  const from = LibraryState.rangeFrom ? LibraryState.rangeFrom - 1 : 0;
+  const to = LibraryState.rangeTo ? LibraryState.rangeTo - 1 : surah.ayahs.length - 1;
+  let idx = from;
   const next = () => {
-    if (idx >= surah.ayahs.length) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return; }
+    if (idx > to) { LibraryState.playing = false; LibraryState.paused = false; LibraryState.playingKey = null; renderApp(); return; }
     LibraryState.playingKey = LibraryState.surah + ':' + (idx + 1);
     const card = document.getElementById('library-ayah-' + idx);
     if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -14876,7 +14891,11 @@ function renderQuranLibraryView() {
             <option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Tajweed off</option>
             <option value="on" ${LibraryState.tajweed ? 'selected' : ''}>Tajweed on</option>
           </select>
-          <input type="number" min="1" max="${surah.ayahs.length}" placeholder="Ayah 1–${surah.ayahs.length}" title="Go to ayah" onchange="libraryJumpToAyah(this.value)" class="player-setting w-[104px] h-10 px-2.5 border border-white/25 rounded-lg text-[13px] bg-[#14534B] text-white placeholder:text-[#A3C2BE]">
+          <span class="player-setting flex items-center gap-1.5 text-[12.5px] text-[#A3C2BE]">Ayah
+            <input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeFrom || ''}" placeholder="1" title="From ayah" onchange="librarySetRange('from', this.value)" class="w-[58px] h-10 px-2 border border-white/25 rounded-lg text-[13px] bg-[#14534B] text-white placeholder:text-[#A3C2BE]">
+            to
+            <input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeTo || ''}" placeholder="${surah.ayahs.length}" title="To ayah" onchange="librarySetRange('to', this.value)" class="w-[58px] h-10 px-2 border border-white/25 rounded-lg text-[13px] bg-[#14534B] text-white placeholder:text-[#A3C2BE]">
+          </span>
           <div class="flex items-center gap-2 ml-auto">
             <button type="button" onclick="libraryToggleHideWords()" class="player-setting h-10 px-3.5 rounded-lg border border-white/35 text-[13px] font-semibold cursor-pointer ${LibraryState.hideWords ? 'bg-white text-[#0E4D45]' : 'text-white'}">${LibraryState.hideWords ? 'Show words' : 'Hide words'}</button>
             ${libraryShareButton()}

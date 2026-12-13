@@ -13852,7 +13852,7 @@ const LibraryState = {
   juz: null,
   mushafPage: 1,
   mushafData: null,
-  mushafSize: 27,
+  mushafSize: 34,
   tafsirId: 168,
   tafsirSurah: null,
   tafsirData: null,
@@ -13978,7 +13978,7 @@ function libraryMushafPage(n) {
 }
 window.libraryMushafPage = libraryMushafPage;
 function libraryMushafSize(delta) {
-  LibraryState.mushafSize = Math.min(40, Math.max(20, LibraryState.mushafSize + delta));
+  LibraryState.mushafSize = Math.min(52, Math.max(20, LibraryState.mushafSize + delta));
   renderApp();
 }
 window.libraryMushafSize = libraryMushafSize;
@@ -14864,7 +14864,7 @@ function renderQuranLibraryView() {
     const surahNames = pageSurahs.map(n => LibraryState.data.surahs[n - 1].en).join(' · ');
     return `
     <div class="p-4 sm:p-6 bg-white min-h-screen">
-      <div class="max-w-3xl mx-auto pb-28">
+      <div class="max-w-5xl mx-auto pb-28">
         <button type="button" onclick="libraryShowHome()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← Library</button>
         <div class="flex flex-wrap items-baseline justify-between gap-2 mt-2">
           <h1 class="text-xl font-bold text-[#141F1E]">Mushaf (16 Lines)</h1>

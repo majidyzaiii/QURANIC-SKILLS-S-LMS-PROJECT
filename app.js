@@ -14397,9 +14397,13 @@ function libraryStopAudio() {
   LibraryState.paused = false;
   LibraryState.playingKey = null;
   if (libraryAudio) {
-    try { libraryAudio.pause(); } catch (e) {}
+    const audio = libraryAudio;
     libraryAudio = null;
+    audio.onended = null;
+    audio.onerror = null;
+    try { audio.pause(); } catch (e) {}
   }
+  renderApp();
 }
 window.libraryStopAudio = libraryStopAudio;
 
@@ -14844,7 +14848,7 @@ function renderQuranLibraryView() {
         <div class="text-sm text-[#5C6B66]">${libraryEscape(surah.en)} · ${libraryEscape(surah.meaning)} · ${surah.ayahs.length} ayahs · ${libraryEscape(surah.rev)}</div>
         ${surah.n !== 1 && surah.n !== 9 ? `<div dir="rtl" class="text-[26px] leading-[2] text-[#1C2B27] mt-2" style="font-family:'Scheherazade New',serif">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : ''}
       </div>
-      <style>.library-share-btn{border-color:#0E4D45;color:#0E4D45;background:#fff}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}@media (max-width:767px){.library-player:not(.settings-open) .player-setting{display:none}}</style>
+      <style>.library-share-btn{border-color:#0E4D45;color:#0E4D45;background:#fff}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}@media (max-width:767px){.library-player:not(.settings-open) .player-setting{display:none}}</style>
       <div class="library-player ${LibraryState.playerSettingsOpen ? 'settings-open' : ''} fixed left-0 right-0 bottom-[84px] md:bottom-0 z-50 bg-[#0E4D45] text-white shadow-[0_-4px_24px_rgba(0,0,0,0.18)]">
         <div class="max-w-6xl mx-auto px-4 py-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-2">
           <button type="button" onclick="libraryPlayAll()" class="w-11 h-11 shrink-0 rounded-full bg-white text-[#0E4D45] text-[15px] font-bold cursor-pointer flex items-center justify-center" title="Play">▶</button>

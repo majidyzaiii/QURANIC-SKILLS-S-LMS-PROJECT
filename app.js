@@ -14822,7 +14822,7 @@ function renderQuranLibraryView() {
     <div id="library-ayah-${i}" class="grid grid-cols-[34px_1fr] gap-3 sm:gap-4 py-6 border-b border-[#F0EEE6] ${LibraryState.playingKey === surah.n + ':' + (i + 1) ? 'bg-[#FFFBEB] -mx-3 px-3 rounded-lg' : ''} transition-colors">
       <span class="w-[30px] h-[30px] mt-2 border border-[#D9C58A] rounded-full flex items-center justify-center text-xs font-bold text-[#8A6D1F]">${i + 1}</span>
       <div>
-      <div dir="rtl" onclick="libraryPlayFrom(${i})" title="Tap to recite from here" class="text-right text-[32px] leading-[2.05] text-[#1C2B27] cursor-pointer" style="font-family:${libraryFontFamily()}">${words}</div>
+      <div dir="rtl" onclick="libraryPlayFrom(${i})" title="Tap to recite from here" class="text-center text-[32px] leading-[2.05] text-[#1C2B27] cursor-pointer" style="font-family:${libraryFontFamily()}">${words}</div>
       ${trHtml}
       <div class="flex flex-wrap gap-x-5 gap-y-1 mt-2">
         ${actionBtn(`libraryListen(${i})`, LIBRARY_ICONS.listen, 'Listen')}
@@ -14835,7 +14835,7 @@ function renderQuranLibraryView() {
   }).join('');
 
   return `
-  <div class="p-4 sm:p-6">
+  <div class="p-4 sm:p-6 bg-white min-h-screen">
     <div class="max-w-3xl mx-auto">
       <button type="button" onclick="libraryShowList()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← All Surahs</button>
       <div class="text-center mt-4 mb-2">

@@ -13916,9 +13916,8 @@ window.libraryTogglePause = libraryTogglePause;
 
 function loadMushafData() {
   if (LibraryState.mushafData) return;
-  fetch('mushaf-data-1.json')
-    .then(r => { if (!r.ok) throw new Error('load failed'); return r.json(); })
-    .then(d => { LibraryState.mushafData = d.pages; renderApp(); })
+  Promise.all([1, 2, 3, 4, 5, 6].map(n => fetch('mushaf-data-' + n + '.json').then(r => { if (!r.ok) throw new Error('load failed'); return r.json(); })))
+    .then(parts => { LibraryState.mushafData = parts.flatMap(p => p.pages); renderApp(); })
     .catch(() => { LibraryState.loadError = true; renderApp(); });
 }
 window.loadMushafData = loadMushafData;
@@ -13946,8 +13945,7 @@ window.libraryMushafSize = libraryMushafSize;
 function libraryPlayPage() {
   const page = LibraryState.mushafData[LibraryState.mushafPage - 1];
   const seen = [];
-  page.forEach(line => line.forEach(seg => {
-    const key = seg[0] + ':' + seg[1];
+  page.forEach(line => (line.k || []).forEach(key => {
     if (!seen.includes(key)) seen.push(key);
   }));
   let idx = 0;
@@ -13960,22 +13958,19 @@ function libraryPlayPage() {
   next();
 }
 window.libraryPlayPage = libraryPlayPage;
-function libraryMushafSegmentHtml(seg) {
-  const [s, a, from, to, hasEnd] = seg;
-  const ayah = LibraryState.data.surahs[s - 1].ayahs[a - 1];
-  let tokens;
-  if (LibraryState.font === 'C') tokens = (ayah[4] || ayah[0]).split(' ');
-  else if (LibraryState.tajweed && ayah[5]) tokens = ayah[5].split(' ');
-  else tokens = ayah[0].split(' ');
-  const marker = LibraryState.font === 'C' && tokens.length && /[\uF500-\uF6FF]/.test(tokens[tokens.length - 1]) ? tokens[tokens.length - 1] : null;
-  const words = marker ? tokens.slice(0, -1) : tokens;
-  let slice = from === 0 ? [] : words.slice(from - 1, to);
-  let html = slice.map(w => (LibraryState.font !== 'C' && LibraryState.tajweed) ? libraryTajweedHtml(w) : libraryEscape(w)).join(' ');
-  if (hasEnd) {
-    if (marker) html += (html ? ' ' : '') + libraryEscape(marker);
-    else if (LibraryState.font !== 'C') html += (html ? ' ' : '') + '۝' + a.toLocaleString('ar-EG');
-  }
-  return html;
+function libraryMushafLineHtml(line) {
+  if (LibraryState.font === 'C') return libraryEscape(line.x);
+  // App font / Tajweed: map each layout word to the Uthmani or Tajweed token
+  // at the same position in its ayah. The layout word list includes the ayah
+  // end marker as the last word of each ayah.
+  return line.w.map(([s, a, pos]) => {
+    const ayah = LibraryState.data.surahs[s - 1].ayahs[a - 1];
+    const source = (LibraryState.tajweed && ayah[5]) ? ayah[5] : ayah[0];
+    const tokens = source.split(' ');
+    if (pos > tokens.length) return '۝' + a.toLocaleString('ar-EG');
+    const token = tokens[pos - 1];
+    return LibraryState.tajweed ? libraryTajweedHtml(token) : libraryEscape(token);
+  }).join(' ');
 }
 
 function libraryEscape(s) {
@@ -14218,20 +14213,17 @@ function renderQuranLibraryView() {
     }
     const pageNum = LibraryState.mushafPage;
     const page = LibraryState.mushafData[pageNum - 1];
-    let lastSurah = null;
     const linesHtml = page.map(line => {
-      let header = '';
-      const firstSeg = line[0];
-      if (firstSeg && firstSeg[1] === 1 && firstSeg[2] <= 1 && lastSurah !== firstSeg[0]) {
-        const s = LibraryState.data.surahs[firstSeg[0] - 1];
-        header = `<div class="text-center bg-[#E6F2EE] border border-[#0E4D45]/30 rounded-xl py-2 my-2">
+      if (line.t === 'surah') {
+        const s = LibraryState.data.surahs[line.s - 1];
+        return `<div class="text-center bg-[#E6F2EE] border border-[#0E4D45]/30 rounded-xl py-2 my-2">
           <span dir="rtl" class="text-[24px] text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${libraryEscape(s.ar)}</span>
-          <span class="block text-[11px] text-[#5C6B66]">${libraryEscape(s.en)} · ${s.ayahs.length} ayahs</span></div>` +
-          (s.n !== 1 && s.n !== 9 ? `<div dir="rtl" class="text-center text-[24px] leading-[2] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : '');
+          <span class="block text-[11px] text-[#5C6B66]">${libraryEscape(s.en)} · ${s.ayahs.length} ayahs</span></div>`;
       }
-      if (firstSeg) lastSurah = firstSeg[0];
-      const text = line.map(seg => libraryMushafSegmentHtml(seg)).filter(Boolean).join(' ');
-      return header + `<div dir="rtl" class="text-justify text-[#1C2B27]" style="font-family:${libraryFontFamily()};font-size:${LibraryState.mushafSize}px;line-height:2.15;text-align-last:center">${text}</div>`;
+      if (line.t === 'basmala') {
+        return `<div dir="rtl" class="text-center text-[24px] leading-[2] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>`;
+      }
+      return `<div dir="rtl" class="text-[#1C2B27]" style="font-family:${libraryFontFamily()};font-size:${LibraryState.mushafSize}px;line-height:2.15;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
     }).join('');
     return `
     <div class="p-4 sm:p-6">

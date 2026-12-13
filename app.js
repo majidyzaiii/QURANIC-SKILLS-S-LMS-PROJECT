@@ -13452,6 +13452,15 @@ function playDashboardAnimations() {
 }
 
 function renderApp() {
+  if (typeof LibraryState !== 'undefined' && LibraryState.shareMode) {
+    const shareContainer = document.getElementById('main-dynamic-content');
+    if (shareContainer) {
+      shareContainer.innerHTML =
+        '<div class="text-center pt-6 pb-1"><div class="text-lg font-bold text-[#0E4D45]">Quranic Skills</div>' +
+        '<div class="text-xs text-[#8A948F]">Library</div></div>' + renderQuranLibraryView();
+    }
+    return;
+  }
   // Login gate: never render the portal for a signed-out / unverified admin.
   if (!isPortalUnlocked()) return;
   // Role gate: while the first render is waiting on the teachers/managers
@@ -13842,6 +13851,7 @@ const LibraryState = {
   tafsirInfo: null,
   tafsirLoading: false,
   tafsirInfoOpen: false,
+  shareMode: false,
   playing: false,
   paused: false,
   playingKey: null, // 'surah:ayah' currently being recited, highlighted in sync
@@ -14121,6 +14131,67 @@ function libraryScrollTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 window.libraryScrollTop = libraryScrollTop;
+
+
+function libraryShareLink() {
+  const base = location.origin + location.pathname;
+  if (LibraryState.view === 'surah') return base + '?share=quran&surah=' + LibraryState.surah;
+  if (LibraryState.view === 'mushaf') return base + '?share=mushaf&page=' + LibraryState.mushafPage;
+  if (LibraryState.view === 'tafsir') return base + '?share=tafsir&surah=' + LibraryState.tafsirSurah + '&tafsir=' + LibraryState.tafsirId;
+  return base + '?share=library';
+}
+function libraryShare() {
+  const link = libraryShareLink();
+  if (navigator.share) {
+    navigator.share({ title: 'Quranic Skills Library', url: link }).catch(() => {});
+  } else if (navigator.clipboard) {
+    navigator.clipboard.writeText(link).then(() => {
+      if (typeof showToast === 'function') showToast('Share link copied. Send it to your student.', 'success');
+    }).catch(() => window.prompt('Copy this share link:', link));
+  } else {
+    window.prompt('Copy this share link:', link);
+  }
+}
+window.libraryShare = libraryShare;
+function libraryShareButton() {
+  if (LibraryState.shareMode) return '';
+  return '<button type="button" onclick="libraryShare()" class="px-5 py-2.5 rounded-full border border-[#0E4D45] text-[#0E4D45] bg-white text-sm font-bold cursor-pointer">Share</button>';
+}
+function initLibraryShareMode() {
+  const params = new URLSearchParams(location.search);
+  const share = params.get('share');
+  if (!share) return false;
+  LibraryState.shareMode = true;
+  document.body.classList.add('library-share-mode');
+  document.body.classList.remove('auth-locked');
+  const style = document.createElement('style');
+  style.textContent = 'body.library-share-mode header, body.library-share-mode #mobile-bottom-nav, body.library-share-mode #auth-screen-root { display: none !important; } body.library-share-mode { background: #F9F8F5; }';
+  document.head.appendChild(style);
+  if (share === 'quran' && params.get('surah')) {
+    LibraryState.view = 'surah';
+    LibraryState.surah = Math.min(114, Math.max(1, Number(params.get('surah')) || 1));
+  } else if (share === 'mushaf') {
+    LibraryState.view = 'mushaf';
+    LibraryState.font = 'C';
+    LibraryState.mushafPage = Math.min(548, Math.max(1, Number(params.get('page')) || 1));
+    loadMushafData();
+  } else if (share === 'tafsir' && params.get('surah')) {
+    LibraryState.view = 'tafsir';
+    LibraryState.tafsirSurah = Math.min(114, Math.max(1, Number(params.get('surah')) || 1));
+    if (params.get('tafsir')) LibraryState.tafsirId = Number(params.get('tafsir'));
+    loadQuranData();
+    // tafsir loads once Quran data is ready; poll briefly
+    const wait = setInterval(() => {
+      if (LibraryState.data) { clearInterval(wait); libraryLoadTafsir(); }
+    }, 300);
+  } else {
+    LibraryState.view = 'home';
+  }
+  loadQuranData();
+  renderApp();
+  return true;
+}
+window.initLibraryShareMode = initLibraryShareMode;
 
 function libraryEscape(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -14434,6 +14505,7 @@ function renderQuranLibraryView() {
           <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Go to ayah
             <input type="number" min="1" max="${surah.ayahs.length}" placeholder="1–${surah.ayahs.length}" onchange="libraryJumpToTafsirAyah(this.value)" class="w-24 px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
           </label>
+          ${libraryShareButton()}
         </div>
         ${infoHtml}
         <div class="flex flex-col gap-3.5 mt-4">${body}</div>
@@ -14493,6 +14565,7 @@ function renderQuranLibraryView() {
             </select>
           </label>
           <button type="button" onclick="libraryPlayPage()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">▶ Listen to page</button>
+          ${libraryShareButton()}
           ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="px-5 py-2.5 rounded-full border border-[#0E4D45] text-[#0E4D45] bg-white text-sm font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>` : ''}
           <div class="flex items-center gap-2">
             <button type="button" onclick="libraryMushafSize(-2)" class="w-10 h-10 rounded-full border border-[#E8E6DF] bg-white font-bold cursor-pointer">A−</button>
@@ -14612,6 +14685,7 @@ function renderQuranLibraryView() {
         </label>
         <button type="button" onclick="libraryPlayAll()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">▶ Play</button>
         ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="px-5 py-2.5 rounded-full border border-[#0E4D45] text-[#0E4D45] bg-white text-sm font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>` : ''}
+        ${libraryShareButton()}
         <button type="button" onclick="libraryToggleHideWords()" class="px-4 py-2.5 rounded-full border border-[#0E4D45] text-sm font-bold cursor-pointer ${LibraryState.hideWords ? 'bg-[#0E4D45] text-white' : 'text-[#0E4D45] bg-white'}">${LibraryState.hideWords ? 'Show words' : 'Hide words'}</button>
         <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Go to ayah
           <input type="number" min="1" max="${surah.ayahs.length}" placeholder="1–${surah.ayahs.length}" onchange="libraryJumpToAyah(this.value)" class="w-24 px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
@@ -27656,6 +27730,7 @@ window.checkAndSeedInitialAcademyData = checkAndSeedInitialAcademyData;
 // Initial Boot — the login gate runs first; the portal boots only after a verified admin signs in.
 // (The boot steps live in bootPortalAfterAuth() in section 0B.)
 document.addEventListener('DOMContentLoaded', () => {
+  if (initLibraryShareMode()) return;
   initAuthGate();
   initModalNavObserver();
 });

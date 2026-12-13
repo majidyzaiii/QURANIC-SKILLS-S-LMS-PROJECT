@@ -14555,6 +14555,7 @@ function renderQuranLibraryView() {
         <div class="mt-4">
           ${LIBRARY_KALIMAS.map(k => `
           <div class="py-7 border-b border-[#F0EEE6]">
+            <div class="text-center pb-4"><img src="assets/logo-full.png" alt="Quranic Skills" class="h-12 mx-auto object-contain"></div>
             <div class="flex items-baseline justify-between gap-3">
               <div>
                 <div class="text-[11px] font-bold tracking-[0.14em] text-[#B7791F]">KALIMA ${k.n}</div>

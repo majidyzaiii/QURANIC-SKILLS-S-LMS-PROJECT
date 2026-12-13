@@ -14849,7 +14849,7 @@ function renderQuranLibraryView() {
         return `<div dir="rtl" class="text-center text-[24px] leading-[2] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>`;
       }
       const isPlayingLine = LibraryState.playingKey && (line.k || []).includes(LibraryState.playingKey);
-      return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="text-[#1C2B27] rounded-lg px-1 cursor-pointer ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:${LibraryState.mushafSize}px;line-height:2.15;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
+      return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="text-[#1C2B27] px-1 cursor-pointer border-b border-[#EDE9DF] ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:${LibraryState.mushafSize}px;line-height:2.15;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
     }).join('');
     const pageSurahs = [...new Set(page.flatMap(l => (l.k || []).map(k => Number(k.split(':')[0]))))];
     const firstKey = page.flatMap(l => l.k || [])[0] || '1:1';

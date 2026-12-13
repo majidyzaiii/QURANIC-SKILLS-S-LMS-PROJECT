@@ -4909,7 +4909,9 @@ function openCommandPalette() {
   const input = document.getElementById('command-palette-input');
   if (input) {
     input.value = '';
-    setTimeout(() => input.focus(), 50);
+    if (!window.matchMedia || !window.matchMedia('(pointer: coarse)').matches) {
+      setTimeout(() => input.focus(), 50);
+    }
   }
   AppState.commandPaletteSelectedIndex = 0;
   renderCommandPaletteResults('');
@@ -13676,7 +13678,10 @@ function renderNavLinks() {
   // first and last buttons never move, targets are 44px, and every
   // button shrinks slightly while pressed so the tap is felt at once.
   if (bottomNavContainer) {
-    const bottomSlice = links.slice(0, 4);
+    const libraryLink = links.find(l => l.id === 'library');
+    const bottomSlice = links.length > 4 && libraryLink
+      ? [...links.filter(l => l.id !== 'library').slice(0, 3), libraryLink]
+      : links.slice(0, 4);
     // Nav fix (Majid 2026-12-09): the detached "+" opens the command
     // palette (quick actions), not navigation. A student or parent has
     // no quick actions, so the pill stays and the "+" goes for them.
@@ -13777,9 +13782,12 @@ function setNavTab(tabId) {
   // navigating keep their exact behaviour; the hashchange listener then
   // re-renders the same tab idempotently.
   AppState.activeNav = tabId;
-  renderApp();
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  renderNavLinks();
   window.location.hash = tabId;
+  requestAnimationFrame(() => {
+    renderApp();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
 }
 
 function handleKpiCardClick(type) {

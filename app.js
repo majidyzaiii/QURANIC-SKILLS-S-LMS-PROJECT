@@ -13928,12 +13928,12 @@ function libraryOpenJuz(n) {
 window.libraryOpenJuz = libraryOpenJuz;
 function libraryTogglePause() {
   if (!libraryAudio) return;
-  if (libraryAudio.paused) {
-    libraryAudio.play().catch(() => {});
+  if (LibraryState.paused) {
     LibraryState.paused = false;
+    libraryAudio.play().catch(() => {});
   } else {
-    libraryAudio.pause();
     LibraryState.paused = true;
+    libraryAudio.pause();
   }
   renderApp();
 }
@@ -14594,10 +14594,11 @@ function renderQuranLibraryView() {
               <option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On (colours)</option>
             </select>
           </label>
-          <button type="button" onclick="libraryPlayPage()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">▶ Listen to page</button>
+          ${LibraryState.playing
+            ? `<button type="button" onclick="libraryStopAudio()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">■ Stop listening</button>`
+            : `<button type="button" onclick="libraryPlayPage()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">▶ Listen to page</button>`}
           ${libraryShareButton()}
-          ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="px-5 py-2.5 rounded-full border border-[#0E4D45] text-[#0E4D45] bg-white text-sm font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>
-        <button type="button" onclick="libraryStopAudio()" class="px-5 py-2.5 rounded-full border border-[#B42318] text-[#B42318] bg-white text-sm font-bold cursor-pointer">■ Stop</button>` : ''}
+          ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="px-5 py-2.5 rounded-full border border-[#0E4D45] text-[#0E4D45] bg-white text-sm font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>` : ''}
           <div class="flex items-center gap-2">
             <button type="button" onclick="libraryMushafSize(-2)" class="w-10 h-10 rounded-full border border-[#E8E6DF] bg-white font-bold cursor-pointer">A−</button>
             <button type="button" onclick="libraryMushafSize(2)" class="w-10 h-10 rounded-full border border-[#E8E6DF] bg-white font-bold cursor-pointer">A+</button>

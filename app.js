@@ -13977,6 +13977,35 @@ function libraryMushafLineHtml(line) {
   }).join(' ');
 }
 
+
+function libraryPlayFrom(startIdx) {
+  const surah = LibraryState.data.surahs[LibraryState.surah - 1];
+  let idx = startIdx;
+  const next = () => {
+    if (idx >= surah.ayahs.length) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return; }
+    LibraryState.playingKey = LibraryState.surah + ':' + (idx + 1);
+    const card = document.getElementById('library-ayah-' + idx);
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    libraryPlayAyah(surah.ayahs[idx][3], LibraryState.repeat, () => { idx++; next(); });
+  };
+  next();
+}
+window.libraryPlayFrom = libraryPlayFrom;
+function libraryPlayPageFrom(key) {
+  const page = LibraryState.mushafData[LibraryState.mushafPage - 1];
+  const seen = [];
+  page.forEach(line => (line.k || []).forEach(k => { if (!seen.includes(k)) seen.push(k); }));
+  let idx = Math.max(0, seen.indexOf(key));
+  const next = () => {
+    if (idx >= seen.length) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return; }
+    const [s, a] = seen[idx].split(':').map(Number);
+    LibraryState.playingKey = seen[idx];
+    libraryPlayAyah(LibraryState.data.surahs[s - 1].ayahs[a - 1][3], 1, () => { idx++; next(); });
+  };
+  next();
+}
+window.libraryPlayPageFrom = libraryPlayPageFrom;
+
 function libraryEscape(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -14231,7 +14260,7 @@ function renderQuranLibraryView() {
         return `<div dir="rtl" class="text-center text-[24px] leading-[2] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>`;
       }
       const isPlayingLine = LibraryState.playingKey && (line.k || []).includes(LibraryState.playingKey);
-      return `<div dir="rtl" class="text-[#1C2B27] rounded-lg px-1 ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:${LibraryState.mushafSize}px;line-height:2.15;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
+      return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="text-[#1C2B27] rounded-lg px-1 cursor-pointer ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:${LibraryState.mushafSize}px;line-height:2.15;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
     }).join('');
     return `
     <div class="p-4 sm:p-6">
@@ -14326,7 +14355,7 @@ function renderQuranLibraryView() {
     return `
     <div id="library-ayah-${i}" class="${LibraryState.playingKey === surah.n + ':' + (i + 1) ? 'bg-[#FFF8E1] border-2 border-[#E0A81E]' : 'bg-white border border-[#E8E6DF]'} rounded-[20px] pt-5 overflow-hidden text-center transition-colors">
       <span class="inline-block bg-[#E6F2EE] text-[#0E4D45] text-xs font-bold px-3.5 py-1 rounded-full">Ayah ${i + 1}</span>
-      <div dir="rtl" class="px-4 py-4 text-[31px] leading-[2.1] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">${words}</div>
+      <div dir="rtl" onclick="libraryPlayFrom(${i})" title="Tap to recite from here" class="px-4 py-4 text-[31px] leading-[2.1] text-[#1C2B27] cursor-pointer" style="font-family:${libraryFontFamily()}">${words}</div>
       ${trHtml}
       <div class="flex border-t border-[#EEF0EC] divide-x divide-[#EEF0EC]">
         ${actionBtn(`libraryListen(${i})`, LIBRARY_ICONS.listen, 'Listen')}

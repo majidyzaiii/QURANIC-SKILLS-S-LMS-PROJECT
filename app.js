@@ -14829,41 +14829,56 @@ function renderQuranLibraryView() {
       const isPlayingLine = LibraryState.playingKey && (line.k || []).includes(LibraryState.playingKey);
       return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="text-[#1C2B27] rounded-lg px-1 cursor-pointer ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:${LibraryState.mushafSize}px;line-height:2.15;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
     }).join('');
+    const pageSurahs = [...new Set(page.flatMap(l => (l.k || []).map(k => Number(k.split(':')[0]))))];
+    const firstKey = page.flatMap(l => l.k || [])[0] || '1:1';
+    const [fs, fa] = firstKey.split(':').map(Number);
+    let juzNum = 1;
+    LIBRARY_JUZ.forEach((mapping, ji) => {
+      Object.entries(mapping).forEach(([n, range]) => {
+        const [r1, r2] = range.split('-').map(Number);
+        if (Number(n) === fs && fa >= r1 && fa <= (r2 || r1)) juzNum = ji + 1;
+      });
+    });
+    const surahNames = pageSurahs.map(n => LibraryState.data.surahs[n - 1].en).join(' · ');
     return `
-    <div class="p-4 sm:p-6">
-      <div class="max-w-3xl mx-auto">
+    <div class="p-4 sm:p-6 bg-white min-h-screen">
+      <div class="max-w-3xl mx-auto pb-28">
         <button type="button" onclick="libraryShowHome()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← Library</button>
-        <h1 class="text-xl font-bold text-[#141F1E] mt-2">Mushaf (16 Lines)</h1>
-        <div class="bg-white border border-[#E8E6DF] rounded-2xl p-4 flex flex-wrap gap-4 items-end mt-4">
-          <label class="flex items-center gap-1.5 text-[12px] text-[#A3C2BE]">Reciter
-            <select onchange="librarySetReciter(this.value)" class="px-2 py-1.5 border border-white/30 rounded-md text-[13px] bg-[#14534B] text-white">
-              <option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Mahmoud Khalil Al-Husary</option>
-              <option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Muhammad Siddiq Al-Minshawi</option>
-              <option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Mishary Rashid Alafasy</option>
+        <div class="flex flex-wrap items-baseline justify-between gap-2 mt-2">
+          <h1 class="text-xl font-bold text-[#141F1E]">Mushaf (16 Lines)</h1>
+          <div class="text-sm text-[#5C6B66]"><b class="text-[#0E4D45]">Juz ${juzNum}</b> · ${libraryEscape(surahNames)} · Page ${pageNum} of 548</div>
+        </div>
+        <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}@media (max-width:767px){.library-player:not(.settings-open) .player-setting{display:none}}</style>
+        <div class="library-player ${LibraryState.playerSettingsOpen ? 'settings-open' : ''} fixed left-0 right-0 bottom-[84px] md:bottom-0 z-50 bg-[#0E4D45] text-white shadow-[0_-4px_24px_rgba(0,0,0,0.18)]">
+          <div class="max-w-6xl mx-auto px-4 py-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+            ${LibraryState.playing
+              ? `<button type="button" onclick="libraryStopAudio()" class="w-11 h-11 shrink-0 rounded-full bg-white text-[#0E4D45] text-[12px] font-bold cursor-pointer flex items-center justify-center" title="Stop">■</button>
+                 <button type="button" onclick="libraryTogglePause()" class="h-10 px-4 rounded-full border border-white/35 text-white text-[13px] font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>`
+              : `<button type="button" onclick="libraryPlayPage()" class="w-11 h-11 shrink-0 rounded-full bg-white text-[#0E4D45] text-[15px] font-bold cursor-pointer flex items-center justify-center" title="Listen to page">▶</button>`}
+            <div class="text-[13px] leading-tight mr-1"><b class="block text-[14px]">Juz ${juzNum} · ${libraryEscape(surahNames)}</b><span class="text-[#A3C2BE] text-[11.5px]">Page ${pageNum} of 548</span></div>
+            <select title="Reciter" onchange="librarySetReciter(this.value)" class="player-setting h-10 px-2.5 border border-white/25 rounded-lg text-[13px] bg-[#14534B] text-white cursor-pointer">
+              <option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option>
+              <option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option>
+              <option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option>
             </select>
-          </label>
-          <label class="flex items-center gap-1.5 text-[12px] text-[#A3C2BE]">Font
-            <select onchange="librarySetFont(this.value)" class="px-2 py-1.5 border border-white/30 rounded-md text-[13px] bg-[#14534B] text-white">
+            <select title="Font" onchange="librarySetFont(this.value)" class="player-setting h-10 px-2.5 border border-white/25 rounded-lg text-[13px] bg-[#14534B] text-white cursor-pointer">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
-            <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
             </select>
-          </label>
-          <label class="flex items-center gap-1.5 text-[12px] text-[#A3C2BE]">Tajweed
-            <select onchange="librarySetTajweed(this.value)" class="px-2 py-1.5 border border-white/30 rounded-md text-[13px] bg-[#14534B] text-white">
-              <option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option>
-              <option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On (colours)</option>
+            <select title="Tajweed" onchange="librarySetTajweed(this.value)" class="player-setting h-10 px-2.5 border border-white/25 rounded-lg text-[13px] bg-[#14534B] text-white cursor-pointer">
+              <option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Tajweed off</option>
+              <option value="on" ${LibraryState.tajweed ? 'selected' : ''}>Tajweed on</option>
             </select>
-          </label>
-          ${LibraryState.playing
-            ? `<button type="button" onclick="libraryStopAudio()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">■ Stop listening</button>`
-            : `<button type="button" onclick="libraryPlayPage()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">▶ Listen to page</button>`}
-          ${libraryShareButton()}
-          ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="px-5 py-2.5 rounded-full border border-[#0E4D45] text-[#0E4D45] bg-white text-sm font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>` : ''}
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="libraryMushafSize(-2)" class="w-10 h-10 rounded-full border border-[#E8E6DF] bg-white font-bold cursor-pointer">A−</button>
-            <button type="button" onclick="libraryMushafSize(2)" class="w-10 h-10 rounded-full border border-[#E8E6DF] bg-white font-bold cursor-pointer">A+</button>
+            <span class="player-setting flex items-center gap-1.5">
+              <button type="button" onclick="libraryMushafSize(-2)" class="w-10 h-10 rounded-lg border border-white/35 text-white font-bold cursor-pointer" title="Smaller text">A−</button>
+              <button type="button" onclick="libraryMushafSize(2)" class="w-10 h-10 rounded-lg border border-white/35 text-white font-bold cursor-pointer" title="Bigger text">A+</button>
+            </span>
+            <div class="flex items-center gap-2 ml-auto">
+              ${libraryShareButton()}
+              ${libraryPresentButton()}
+              <button type="button" onclick="libraryTogglePlayerSettings()" class="md:hidden h-10 px-4 rounded-lg border border-white/35 text-white text-[13px] font-semibold cursor-pointer">${LibraryState.playerSettingsOpen ? 'Close' : 'Settings'}</button>
+            </div>
           </div>
         </div>
         <div class="bg-white border border-[#E8E6DF] rounded-[20px] px-5 py-5 mt-4">

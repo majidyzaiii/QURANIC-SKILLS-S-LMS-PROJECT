@@ -14869,7 +14869,7 @@ function renderQuranLibraryView() {
     });
     const surahNames = pageSurahs.map(n => LibraryState.data.surahs[n - 1].en).join(' · ');
     return `
-    <div class="p-4 sm:p-6 bg-white min-h-screen">
+    <div class="px-1 py-3 sm:p-6 bg-white min-h-screen">
       <div class="max-w-5xl mx-auto pb-28">
         <button type="button" onclick="libraryShowHome()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← Library</button>
         <div class="flex flex-wrap items-baseline justify-between gap-2 mt-2">
@@ -14909,7 +14909,7 @@ function renderQuranLibraryView() {
             </div>
           </div>
         </div>
-        <div class="bg-white border border-[#E8E6DF] rounded-[20px] px-2 sm:px-5 py-5 mt-4" style="container-type:inline-size">
+        <div class="bg-white border border-[#E8E6DF] rounded-[12px] px-1 sm:px-5 py-4 mt-3" style="container-type:inline-size">
           ${linesHtml}
           <div class="text-center text-sm text-[#8A948F] mt-4">Page ${pageNum} of 548</div>
         </div>

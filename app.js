@@ -14061,7 +14061,7 @@ const LIBRARY_TAFSIRS = [
   { id: 159, name: 'Bayan ul Quran (Urdu)', lang: 'ur' }
 ];
 function libraryOpenTafsir() {
-  LibraryState.view = 'tafsir-list';
+  LibraryState.view = 'tafsir-choose';
   loadQuranData();
   renderApp();
   window.scrollTo({ top: 0 });
@@ -14107,6 +14107,13 @@ function libraryJumpToTafsirAyah(value) {
   if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 window.libraryJumpToTafsirAyah = libraryJumpToTafsirAyah;
+function libraryChooseTafsir(id) {
+  LibraryState.tafsirId = Number(id);
+  LibraryState.view = 'tafsir-list';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryChooseTafsir = libraryChooseTafsir;
 function librarySetTafsir(id) {
   LibraryState.tafsirId = Number(id);
   libraryLoadTafsir();
@@ -14377,26 +14384,22 @@ function renderQuranLibraryView() {
   if (LibraryState.view === 'home') {
     return `
     <div class="p-4 sm:p-6">
-      <div class="max-w-3xl mx-auto">
+      <div class="max-w-5xl mx-auto">
         <h1 class="text-[28px] font-bold text-[#141F1E]" style="font-family:Georgia,serif">Read, listen, and learn</h1>
         <p class="text-sm text-[#7A8684] mt-1">The Noble Quran with translation and recitation, the 16-line mushaf for Nazra and Hifz, and tafsir in English and Urdu.</p>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-5">
           <button type="button" onclick="libraryOpenFolder()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">القرآن الكريم</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">The Noble Quran</div>
             <div class="text-[13px] text-[#8A948F] mt-1">Every surah with Mufti Taqi Usmani's translation, recitation, repeat and tajweed colours.</div>
             <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">114 SURAHS</div>
           </button>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
           <button type="button" onclick="libraryOpenMushaf()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">المصحف</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">Mushaf (16 Lines)</div>
             <div class="text-[13px] text-[#8A948F] mt-1">The exact Taj Company layout, page by page, for Nazra and Hifz practice.</div>
             <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">548 PAGES</div>
           </button>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
           <button type="button" onclick="libraryOpenTafsir()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">التفسير</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">Tafsir</div>
@@ -14443,13 +14446,32 @@ function renderQuranLibraryView() {
 
 
 
-  if (LibraryState.view === 'tafsir-list') {
+
+  if (LibraryState.view === 'tafsir-choose') {
     return `
     <div class="p-4 sm:p-6">
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← Library</button>
-        <h1 class="text-xl font-bold text-[#141F1E] mt-2">Tafsir</h1>
-        <p class="text-sm text-[#7A8684] mt-1">Choose a surah to read its tafsir and information.</p>
+        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">Tafsir</h1>
+        <p class="text-sm text-[#7A8684] mt-1">Choose a tafsir to read.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
+          ${LIBRARY_TAFSIRS.map(t => `
+          <button type="button" onclick="libraryChooseTafsir(${t.id})" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+            <div class="text-[16px] font-bold text-[#141F1E]">${t.name}</div>
+            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">${t.lang === 'ur' ? 'URDU' : 'ENGLISH'}</div>
+          </button>`).join('')}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (LibraryState.view === 'tafsir-list') {
+    return `
+    <div class="p-4 sm:p-6">
+      <div class="max-w-3xl mx-auto">
+        <button type="button" onclick="libraryOpenTafsir()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← All Tafsirs</button>
+        <h1 class="text-[24px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">${(LIBRARY_TAFSIRS.find(t => t.id === LibraryState.tafsirId) || LIBRARY_TAFSIRS[0]).name}</h1>
+        <p class="text-sm text-[#7A8684] mt-1">Choose a surah to read.</p>
         <div class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mt-4">
           ${LibraryState.data.surahs.slice().reverse().map(s => `
           <button type="button" onclick="libraryOpenTafsirSurah(${s.n})" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-2xl p-4 text-left cursor-pointer transition-colors">

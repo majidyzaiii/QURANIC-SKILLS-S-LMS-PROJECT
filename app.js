@@ -13830,6 +13830,11 @@ const LibraryState = {
   repeat: 3,
   lang: 'en', // 'en' | 'ur' — one translation at a time
   hideWords: false,
+  font: 'A', // 'A' app font (Scheherazade New) | 'C' mushaf font (IndoPak Nastaleeq)
+  tajweed: false,
+  juz: null,
+  playing: false,
+  paused: false,
   marks: {},
   openTranslation: {},
   data: null,
@@ -13847,6 +13852,64 @@ const LIBRARY_ICONS = {
   correct: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4.5 12.5l5 5L19.5 7" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 };
 
+
+const LIBRARY_JUZ = [{"1": "1-7", "2": "1-141"}, {"2": "142-252"}, {"2": "253-286", "3": "1-92"}, {"3": "93-200", "4": "1-23"}, {"4": "24-147"}, {"4": "148-176", "5": "1-81"}, {"5": "82-120", "6": "1-110"}, {"6": "111-165", "7": "1-87"}, {"7": "88-206", "8": "1-40"}, {"8": "41-75", "9": "1-92"}, {"9": "93-129", "10": "1-109", "11": "1-5"}, {"11": "6-123", "12": "1-52"}, {"12": "53-111", "13": "1-43", "14": "1-52"}, {"15": "1-99", "16": "1-128"}, {"17": "1-111", "18": "1-74"}, {"18": "75-110", "19": "1-98", "20": "1-135"}, {"21": "1-112", "22": "1-78"}, {"23": "1-118", "24": "1-64", "25": "1-20"}, {"25": "21-77", "26": "1-227", "27": "1-55"}, {"27": "56-93", "28": "1-88", "29": "1-45"}, {"29": "46-69", "30": "1-60", "31": "1-34", "32": "1-30", "33": "1-30"}, {"33": "31-73", "34": "1-54", "35": "1-45", "36": "1-27"}, {"36": "28-83", "37": "1-182", "38": "1-88", "39": "1-31"}, {"39": "32-75", "40": "1-85", "41": "1-46"}, {"41": "47-54", "42": "1-53", "43": "1-89", "44": "1-59", "45": "1-37"}, {"46": "1-35", "47": "1-38", "48": "1-29", "49": "1-18", "50": "1-45", "51": "1-30"}, {"51": "31-60", "52": "1-49", "53": "1-62", "54": "1-55", "55": "1-78", "56": "1-96", "57": "1-29"}, {"58": "1-22", "59": "1-24", "60": "1-13", "61": "1-14", "62": "1-11", "63": "1-11", "64": "1-18", "65": "1-12", "66": "1-12"}, {"67": "1-30", "68": "1-52", "69": "1-52", "70": "1-44", "71": "1-28", "72": "1-28", "73": "1-20", "74": "1-56", "75": "1-40", "76": "1-31", "77": "1-50"}, {"78": "1-40", "79": "1-46", "80": "1-42", "81": "1-29", "82": "1-19", "83": "1-36", "84": "1-25", "85": "1-22", "86": "1-17", "87": "1-19", "88": "1-26", "89": "1-30", "90": "1-20", "91": "1-15", "92": "1-21", "93": "1-11", "94": "1-8", "95": "1-8", "96": "1-19", "97": "1-5", "98": "1-8", "99": "1-8", "100": "1-11", "101": "1-11", "102": "1-8", "103": "1-3", "104": "1-9", "105": "1-5", "106": "1-4", "107": "1-7", "108": "1-3", "109": "1-6", "110": "1-3", "111": "1-5", "112": "1-4", "113": "1-5", "114": "1-6"}];
+
+// Tajweed rule colours for the quran-tajweed markup ([x[letters] spans).
+const LIBRARY_TAJWEED_COLORS = {
+  h: '#AAAAAA', s: '#AAAAAA', l: '#AAAAAA', // hamzat wasl / silent / lam shamsiyya
+  g: '#169200', // ghunnah
+  n: '#5374E0', p: '#4050FF', m: '#000EBC', o: '#2144C1', // madd
+  q: '#DD0008', // qalqalah
+  c: '#9400A8', f: '#9400A8', // ikhfa
+  w: '#26BFFD', i: '#26BFFD', a: '#26BFFD', u: '#26BFFD', // idgham / iqlab
+  d: '#A1A1A1', b: '#A1A1A1'
+};
+function libraryTajweedHtml(markup) {
+  return libraryEscape(markup).replace(/\[([a-z])(?::\d+)?\[([^\]]*)\]/g, (m, rule, letters) =>
+    '<span style="color:' + (LIBRARY_TAJWEED_COLORS[rule] || '#1C2B27') + '">' + letters + '</span>');
+}
+function libraryAyahHtml(a) {
+  if (LibraryState.font === 'C') {
+    // IndoPak Nastaleeq text carries its own ayah end marker glyph.
+    return libraryEscape(a[4] || a[0]);
+  }
+  if (LibraryState.tajweed && a[5]) return libraryTajweedHtml(a[5]);
+  return libraryEscape(a[0]);
+}
+function libraryFontFamily() {
+  return LibraryState.font === 'C' ? "'IndoPak Nastaleeq',serif" : "'Scheherazade New',serif";
+}
+function librarySetFont(v) {
+  LibraryState.font = v === 'C' ? 'C' : 'A';
+  renderApp();
+}
+window.librarySetFont = librarySetFont;
+function librarySetTajweed(v) {
+  LibraryState.tajweed = v === 'on';
+  renderApp();
+}
+window.librarySetTajweed = librarySetTajweed;
+function libraryOpenJuz(n) {
+  LibraryState.juz = n;
+  LibraryState.view = 'juz';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenJuz = libraryOpenJuz;
+function libraryTogglePause() {
+  if (!libraryAudio) return;
+  if (libraryAudio.paused) {
+    libraryAudio.play().catch(() => {});
+    LibraryState.paused = false;
+  } else {
+    libraryAudio.pause();
+    LibraryState.paused = true;
+  }
+  renderApp();
+}
+window.libraryTogglePause = libraryTogglePause;
+
 function libraryEscape(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -13855,7 +13918,7 @@ function loadQuranData() {
   if (LibraryState.data || LibraryState.loading) return;
   LibraryState.loading = true;
   LibraryState.loadError = false;
-  Promise.all([1, 2, 3, 4, 5, 6].map(n => fetch('quran-data-' + n + '.json').then(r => { if (!r.ok) throw new Error('load failed'); return r.json(); })))
+  Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => fetch('quran-data-' + n + '.json').then(r => { if (!r.ok) throw new Error('load failed'); return r.json(); })))
     .then(parts => { LibraryState.data = { surahs: parts.flatMap(p => p.surahs) }; LibraryState.loading = false; renderApp(); })
     .catch(() => { LibraryState.loading = false; LibraryState.loadError = true; renderApp(); });
 }
@@ -13939,6 +14002,8 @@ window.libraryMark = libraryMark;
 
 function libraryStopAudio() {
   libraryPlayQueue = null;
+  LibraryState.playing = false;
+  LibraryState.paused = false;
   if (libraryAudio) {
     try { libraryAudio.pause(); } catch (e) {}
     libraryAudio = null;
@@ -13951,6 +14016,7 @@ function libraryPlayAyah(globalNumber, repeatsLeft, onDone) {
   const audio = new Audio('https://cdn.islamic.network/quran/audio/128/' + LibraryState.reciter + '/' + globalNumber + '.mp3');
   libraryAudio = audio;
   audio.onended = () => {
+    if (repeatsLeft <= 1 && !onDone) { LibraryState.playing = false; renderApp(); }
     if (repeatsLeft > 1) {
       libraryPlayAyah(globalNumber, repeatsLeft - 1, onDone);
     } else if (onDone) {
@@ -13958,7 +14024,10 @@ function libraryPlayAyah(globalNumber, repeatsLeft, onDone) {
     }
   };
   audio.onerror = () => { if (onDone) onDone(); };
+  LibraryState.playing = true;
+  LibraryState.paused = false;
   audio.play().catch(() => {});
+  renderApp();
 }
 window.libraryPlayAyah = libraryPlayAyah;
 
@@ -13985,7 +14054,18 @@ function renderLibrarySurahCards() {
   const data = LibraryState.data;
   if (!data) return '';
   let list = data.surahs.slice().reverse();
-  if (LibraryState.tab === 'juz-amma') list = list.filter(s => s.n >= 78);
+  if (LibraryState.tab === 'juz') {
+    return LIBRARY_JUZ.map((mapping, i) => {
+      const first = Object.keys(mapping)[0];
+      const firstSurah = data.surahs[Number(first) - 1];
+      return `
+    <button type="button" onclick="libraryOpenJuz(${i + 1})" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-2xl p-4 text-left cursor-pointer transition-colors">
+      <div class="text-[11px] text-[#8A948F]">Juz ${i + 1}</div>
+      <div class="text-sm font-bold text-[#141F1E] mt-1">Starts at ${libraryEscape(firstSurah.en)}</div>
+      <div class="text-xs text-[#8A948F]">${Object.keys(mapping).length} surah${Object.keys(mapping).length > 1 ? 's' : ''}</div>
+    </button>`;
+    }).join('');
+  }
   if (LibraryState.tab === 'short') list = list.filter(s => s.ayahs.length <= 10);
   const q = LibraryState.query.trim().toLowerCase();
   if (q) list = list.filter(s => s.en.toLowerCase().includes(q) || String(s.n) === q || s.meaning.toLowerCase().includes(q));
@@ -14043,7 +14123,7 @@ function renderQuranLibraryView() {
         <p class="text-sm text-[#7A8684] mt-1">Read, listen and memorise — ayah by ayah.</p>
         <input type="text" value="${libraryEscape(LibraryState.query)}" oninput="librarySearch(this.value)" placeholder="Search surah by name or number…" class="w-full mt-4 px-4 py-3 border border-[#E8E6DF] rounded-xl text-[15px] bg-white outline-none focus:border-[#0E4D45]">
         <div class="flex gap-2 mt-3 flex-wrap">
-          ${tabBtn('all', 'All Surahs')}${tabBtn('juz-amma', 'Juz Amma')}${tabBtn('short', 'Short Surahs')}
+          ${tabBtn('all', 'All Surahs')}${tabBtn('juz', 'All Juz')}${tabBtn('short', 'Short Surahs')}
         </div>
         <div id="library-surah-grid" class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mt-4">
           ${renderLibrarySurahCards()}
@@ -14053,11 +14133,37 @@ function renderQuranLibraryView() {
     </div>`;
   }
 
+  if (LibraryState.view === 'juz') {
+    const mapping = LIBRARY_JUZ[LibraryState.juz - 1];
+    const rows = Object.entries(mapping).map(([n, range]) => {
+      const s = LibraryState.data.surahs[Number(n) - 1];
+      return `
+      <button type="button" onclick="libraryOpenSurah(${s.n})" class="w-full bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-2xl p-4 text-left cursor-pointer transition-colors flex items-center justify-between gap-3">
+        <span>
+          <span class="block text-sm font-bold text-[#141F1E]">${s.n}. ${libraryEscape(s.en)}</span>
+          <span class="block text-xs text-[#8A948F]">Ayahs ${libraryEscape(range)}</span>
+        </span>
+        <span dir="rtl" class="text-[22px] text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${libraryEscape(s.ar.replace('سُورَةُ ', ''))}</span>
+      </button>`;
+    }).join('');
+    return `
+    <div class="p-4 sm:p-6">
+      <div class="max-w-3xl mx-auto">
+        <button type="button" onclick="libraryShowList()" class="text-sm font-bold text-[#0E4D45] cursor-pointer">← All Juz</button>
+        <h1 class="text-xl font-bold text-[#141F1E] mt-2">Juz ${LibraryState.juz}</h1>
+        <div class="flex flex-col gap-2.5 mt-4">${rows}</div>
+        ${credit}
+      </div>
+    </div>`;
+  }
+
   // Surah view
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
   const correctCount = Object.values(LibraryState.marks).filter(v => v === 'c').length;
   const ayahCards = surah.ayahs.map((a, i) => {
-    const words = a[0].split(' ').map(w => `<span class="${LibraryState.hideWords ? 'blur-[7px] select-none' : ''}">${libraryEscape(w)}</span>`).join(' ');
+    const words = LibraryState.hideWords
+      ? libraryAyahHtml(a).split(' ').map(w => `<span class="blur-[7px] select-none">${w}</span>`).join(' ')
+      : libraryAyahHtml(a);
     const showTr = !!LibraryState.openTranslation[i];
     const trHtml = !showTr ? '' : (LibraryState.lang === 'ur'
       ? `<div dir="rtl" class="text-center text-[17px] leading-[2.2] text-[#37473F] px-2 pb-4" style="font-family:'Noto Nastaliq Urdu',serif">${libraryEscape(a[2])}</div>`
@@ -14070,7 +14176,7 @@ function renderQuranLibraryView() {
     return `
     <div id="library-ayah-${i}" class="bg-white border border-[#E8E6DF] rounded-[20px] pt-5 overflow-hidden text-center">
       <span class="inline-block bg-[#E6F2EE] text-[#0E4D45] text-xs font-bold px-3.5 py-1 rounded-full">Ayah ${i + 1}</span>
-      <div dir="rtl" class="px-4 py-4 text-[31px] leading-[2.1] text-[#1C2B27]" style="font-family:'Scheherazade New',serif">${words}</div>
+      <div dir="rtl" class="px-4 py-4 text-[31px] leading-[2.1] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">${words}</div>
       ${trHtml}
       <div class="flex border-t border-[#EEF0EC] divide-x divide-[#EEF0EC]">
         ${actionBtn(`libraryListen(${i})`, LIBRARY_ICONS.listen, 'Listen')}
@@ -14109,7 +14215,20 @@ function renderQuranLibraryView() {
             <option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>Urdu</option>
           </select>
         </label>
+        <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Font
+          <select onchange="librarySetFont(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+            <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
+            <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-[13px] text-[#5C6B66]">Tajweed
+          <select onchange="librarySetTajweed(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+            <option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option>
+            <option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On (colours)</option>
+          </select>
+        </label>
         <button type="button" onclick="libraryPlayAll()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">▶ Play</button>
+        ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="px-5 py-2.5 rounded-full border border-[#0E4D45] text-[#0E4D45] bg-white text-sm font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>` : ''}
         <button type="button" onclick="libraryToggleHideWords()" class="px-4 py-2.5 rounded-full border border-[#0E4D45] text-sm font-bold cursor-pointer ${LibraryState.hideWords ? 'bg-[#0E4D45] text-white' : 'text-[#0E4D45] bg-white'}">${LibraryState.hideWords ? 'Show words' : 'Hide words'}</button>
         <div class="ml-auto text-[15px] font-bold text-[#B7791F]">★ ${correctCount} / ${surah.ayahs.length}</div>
       </div>

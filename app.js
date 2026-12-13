@@ -14005,7 +14005,7 @@ window.libraryPlayPage = libraryPlayPage;
 function libraryMushafWordWrap(html, meta) {
   const key = 'mushaf:' + meta[0] + ':' + meta[1] + ':' + meta[2];
   const marked = LibraryState.wordMarks[key];
-  return '<span data-library-word="' + key + '" onpointerdown="libraryWordPointerDown(\'' + key + '\', event)" onpointerenter="libraryWordPointerEnter(\'' + key + '\')" onpointerup="libraryWordPointerUp(\'' + key + '\', event)" title="Drag to highlight words" class="cursor-pointer rounded px-0.5 select-none ' + (marked ? 'bg-[#FFE58A]' : '') + '">' + html + '</span>';
+  return '<span data-library-word="' + key + '" onpointerdown="libraryWordPointerDown(\'' + key + '\', event)" onpointerenter="libraryWordPointerEnter(\'' + key + '\', event)" onpointerup="libraryWordPointerUp(\'' + key + '\', event)" title="Drag to highlight words" class="cursor-pointer rounded px-0.5 select-none ' + (marked ? 'bg-[#FFE58A]' : '') + '">' + html + '</span>';
 }
 function libraryMushafLineHtml(line) {
   if (LibraryState.font === 'C') {
@@ -14339,7 +14339,7 @@ function libraryWordSpans(html, ayahIndex) {
   return html.split(' ').map((w, wi) => {
     const key = LibraryState.surah + ':' + (ayahIndex + 1) + ':' + wi;
     const marked = LibraryState.wordMarks[key];
-    return '<span data-library-word="' + key + '" onpointerdown="libraryWordPointerDown(\'' + key + '\', event)" onpointerenter="libraryWordPointerEnter(\'' + key + '\')" onpointerup="libraryWordPointerUp(\'' + key + '\', event)" title="Drag to highlight words" class="cursor-pointer rounded px-0.5 select-none ' + (marked ? 'bg-[#FFE58A]' : '') + '">' + w + '</span>';
+    return '<span data-library-word="' + key + '" onpointerdown="libraryWordPointerDown(\'' + key + '\', event)" onpointerenter="libraryWordPointerEnter(\'' + key + '\', event)" onpointerup="libraryWordPointerUp(\'' + key + '\', event)" title="Drag to highlight words" class="cursor-pointer rounded px-0.5 select-none ' + (marked ? 'bg-[#FFE58A]' : '') + '">' + w + '</span>';
   }).join(' ');
 }
 
@@ -14355,8 +14355,9 @@ function libraryWordPointerDown(key, event) {
   libraryDragKeys = [key];
 }
 window.libraryWordPointerDown = libraryWordPointerDown;
-function libraryWordPointerEnter(key) {
+function libraryWordPointerEnter(key, event) {
   if (!libraryDragStart) return;
+  if (event && event.pointerType === 'mouse' && !event.buttons) { libraryDragStart = null; libraryDragKeys = []; return; }
   const order = libraryWordOrder();
   const a = order.indexOf(libraryDragStart);
   const b = order.indexOf(key);
@@ -14946,7 +14947,7 @@ function renderQuranLibraryView() {
     const actionBtn = (onclick, icon, label, extraCls) => `
       <button type="button" onclick="${onclick}" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${extraCls || 'text-[#8A948F]'}">${icon}<span>${label}</span></button>`;
     return `
-    <div id="library-ayah-${i}" class="${LibraryState.playingKey === surah.n + ':' + (i + 1) ? 'bg-[#FFFBEB] border-2 border-[#E0A81E]' : 'bg-white border border-[#E8E6DF]'} rounded-[20px] px-5 pt-5 pb-3 shadow-[0_1px_3px_rgba(20,31,30,0.05)] transition-colors">
+    <div id="library-ayah-${i}" class="${LibraryState.playingKey === surah.n + ':' + (i + 1) ? 'bg-[#FFFBEB] border-2 border-[#E0A81E]' : (LibraryState.rangeFrom && LibraryState.rangeTo && (i + 1) >= LibraryState.rangeFrom && (i + 1) <= LibraryState.rangeTo ? 'bg-[#FFF8E1] border border-[#E0A81E]' : 'bg-white border border-[#E8E6DF]')} rounded-[20px] px-5 pt-5 pb-3 shadow-[0_1px_3px_rgba(20,31,30,0.05)] transition-colors">
       <div class="text-center"><span class="inline-block bg-[#E6F2EE] text-[#0E4D45] text-xs font-bold px-3.5 py-1 rounded-full">Ayah ${i + 1}</span></div>
       <div>
       <div dir="rtl" onclick="libraryPlayFrom(${i})" title="Tap to recite from here" class="text-center text-[32px] leading-[2.05] text-[#1C2B27] cursor-pointer" style="font-family:${libraryFontFamily()}">${words}</div>

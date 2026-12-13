@@ -13853,6 +13853,7 @@ const LibraryState = {
   tafsirInfoOpen: false,
   shareMode: false,
   playerSettingsOpen: false,
+  presentMode: false,
   playing: false,
   paused: false,
   playingKey: null, // 'surah:ayah' currently being recited, highlighted in sync
@@ -14206,6 +14207,23 @@ function initLibraryShareMode() {
 }
 window.initLibraryShareMode = initLibraryShareMode;
 
+
+function libraryTogglePresent() {
+  LibraryState.presentMode = !LibraryState.presentMode;
+  document.body.classList.toggle('library-present-mode', LibraryState.presentMode);
+  if (LibraryState.presentMode && !document.getElementById('library-present-style')) {
+    const style = document.createElement('style');
+    style.id = 'library-present-style';
+    style.textContent = 'body.library-present-mode header, body.library-present-mode #mobile-bottom-nav, body.library-present-mode footer { display: none !important; }';
+    document.head.appendChild(style);
+  }
+  renderApp();
+}
+window.libraryTogglePresent = libraryTogglePresent;
+function libraryPresentButton() {
+  return '<button type="button" onclick="libraryTogglePresent()" class="library-share-btn h-10 px-4 rounded-full border text-[13px] font-bold cursor-pointer">' + (LibraryState.presentMode ? 'Exit clean view' : 'Clean view') + '</button>';
+}
+
 function libraryEscape(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -14535,7 +14553,7 @@ function renderQuranLibraryView() {
           <label class="flex items-center gap-1.5 text-[12px] text-[#A3C2BE]">Go to ayah
             <input type="number" min="1" max="${surah.ayahs.length}" placeholder="1–${surah.ayahs.length}" onchange="libraryJumpToTafsirAyah(this.value)" class="w-[72px] px-2 py-1.5 border border-white/30 rounded-md text-[13px] bg-[#14534B] text-white placeholder:text-[#A3C2BE]">
           </label>
-          ${libraryShareButton()}
+          ${libraryShareButton()}${libraryPresentButton()}
         </div>
         ${infoHtml}
         <div class="flex flex-col gap-3.5 mt-4">${body}</div>
@@ -14723,7 +14741,7 @@ function renderQuranLibraryView() {
         <button type="button" onclick="libraryPlayAll()" class="w-10 h-10 rounded-full bg-white text-[#0E4D45] text-sm font-bold cursor-pointer flex items-center justify-center" title="Play">▶</button>
         ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="h-10 px-4 rounded-full border border-white/40 text-white text-[13px] font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>
         <button type="button" onclick="libraryStopAudio()" class="w-10 h-10 rounded-full border border-white/40 text-white text-[12px] font-bold cursor-pointer flex items-center justify-center" title="Stop">■</button>` : ''}
-        ${libraryShareButton()}
+        ${libraryShareButton()}${libraryPresentButton()}
         <button type="button" onclick="libraryToggleHideWords()" class="h-10 px-4 rounded-full border border-white/40 text-[13px] font-bold cursor-pointer ${LibraryState.hideWords ? 'bg-white text-[#0E4D45]' : 'text-white'}">${LibraryState.hideWords ? 'Show words' : 'Hide words'}</button>
         <label class="flex items-center gap-1.5 text-[12px] text-[#A3C2BE]">Go to ayah
           <input type="number" min="1" max="${surah.ayahs.length}" placeholder="1–${surah.ayahs.length}" onchange="libraryJumpToAyah(this.value)" class="w-[72px] px-2 py-1.5 border border-white/30 rounded-md text-[13px] bg-[#14534B] text-white placeholder:text-[#A3C2BE]">

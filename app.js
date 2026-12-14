@@ -14911,7 +14911,7 @@ function renderQuranLibraryView() {
         return `<div dir="rtl" class="text-center text-[24px] leading-[2] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>`;
       }
       const isPlayingLine = LibraryState.playingKey && (line.k || []).includes(LibraryState.playingKey);
-      return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="library-mushaf-line text-[#1C2B27] px-1 cursor-pointer border-b border-[#EDE9DF] ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:min(${LibraryState.mushafSize}px,5.35cqw);line-height:1.85;white-space:nowrap;overflow:hidden;font-weight:600;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
+      return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="library-mushaf-line text-[#1C2B27] px-1 cursor-pointer border-b border-[#EDE9DF] ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:min(${LibraryState.mushafSize}px,5.35cqw);line-height:1.85;white-space:nowrap;overflow:hidden;font-weight:500;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
     }).join('');
     const pageSurahs = [...new Set(page.flatMap(l => (l.k || []).map(k => Number(k.split(':')[0]))))];
     const firstKey = page.flatMap(l => l.k || [])[0] || '1:1';
@@ -14948,6 +14948,13 @@ function renderQuranLibraryView() {
         <div class="bg-white border border-[#E8E6DF] rounded-[12px] px-1 sm:px-5 py-4 mt-3" style="container-type:inline-size">
           ${linesHtml}
           <div class="text-center text-sm text-[#8A948F] mt-4">Page ${pageNum} of 548</div>
+        </div>
+        <div class="flex items-center justify-between gap-3 mt-4 mb-24">
+          <button type="button" onclick="libraryMushafPage(${pageNum + 1})" ${pageNum >= 548 ? 'disabled' : ''} title="Next page" class="w-11 h-11 rounded-full bg-[#0E4D45] text-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 5l-7 7 7 7"/></svg></button>
+          <label class="flex items-center gap-2 text-sm text-[#5C6B66]">Go to page
+            <input type="number" min="1" max="548" value="${pageNum}" onchange="libraryMushafPage(this.value)" class="w-20 px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+          </label>
+          <button type="button" onclick="libraryMushafPage(${pageNum - 1})" ${pageNum <= 1 ? 'disabled' : ''} title="Previous page" class="w-11 h-11 rounded-full border border-[#E8E6DF] text-[#141F1E] bg-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"/></svg></button>
         </div>
         ${credit}
       </div>

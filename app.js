@@ -14953,6 +14953,8 @@ function renderQuranLibraryView() {
               <button type="button" onclick="libraryMushafSize(2)" class="w-10 h-10 rounded-lg border border-[#E8E6DF] text-[#141F1E] font-bold cursor-pointer" title="Bigger text">A+</button>
             </span>
             <div class="flex items-center gap-2 ml-auto">
+              <button type="button" onclick="libraryMushafPage(LibraryState.mushafPage - 1)" title="Previous page" class="w-10 h-10 rounded-full border border-[#E8E6DF] cursor-pointer flex items-center justify-center text-lg">→</button>
+              <button type="button" onclick="libraryMushafPage(LibraryState.mushafPage + 1)" title="Next page" class="w-10 h-10 rounded-full border border-[#E8E6DF] cursor-pointer flex items-center justify-center text-lg">←</button>
               ${libraryPenButton()}
               <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" aria-label="Settings" class="md:hidden w-10 h-10 rounded-full border border-[#E8E6DF] text-[#141F1E] cursor-pointer flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.33 4.32a1.85 1.85 0 013.34 0l.35.83a7.5 7.5 0 012.55 1.06l.89-.32a1.85 1.85 0 012.36 2.36l-.32.89a7.5 7.5 0 011.06 2.55l.83.35a1.85 1.85 0 010 3.34l-.83.35a7.5 7.5 0 01-1.06 2.55l.32.89a1.85 1.85 0 01-2.36 2.36l-.89-.32a7.5 7.5 0 01-2.55 1.06l-.35.83a1.85 1.85 0 01-3.34 0l-.35-.83a7.5 7.5 0 01-2.55-1.06l-.89.32a1.85 1.85 0 01-2.36-2.36l.32-.89a7.5 7.5 0 01-1.06-2.55l-.83-.35a1.85 1.85 0 010-3.34l.83-.35a7.5 7.5 0 011.06-2.55l-.32-.89a1.85 1.85 0 012.36-2.36l.89.32a7.5 7.5 0 012.55-1.06l.35-.83z"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/></svg></button>
             </div>
@@ -14961,13 +14963,6 @@ function renderQuranLibraryView() {
         <div class="bg-white border border-[#E8E6DF] rounded-[12px] px-1 sm:px-5 py-4 mt-3" style="container-type:inline-size">
           ${linesHtml}
           <div class="text-center text-sm text-[#8A948F] mt-4">Page ${pageNum} of 548</div>
-        </div>
-        <div class="flex items-center justify-between gap-3 mt-4">
-          <button type="button" onclick="libraryMushafPage(${pageNum + 1})" ${pageNum >= 548 ? 'disabled' : ''} title="Next page" class="w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold cursor-pointer disabled:opacity-40 flex items-center justify-center">←</button>
-          <label class="flex items-center gap-2 text-sm text-[#5C6B66]">Go to page
-            <input type="number" min="1" max="548" value="${pageNum}" onchange="libraryMushafPage(this.value)" class="w-20 px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
-          </label>
-          <button type="button" onclick="libraryMushafPage(${pageNum - 1})" ${pageNum <= 1 ? 'disabled' : ''} title="Previous page" class="w-11 h-11 rounded-full border border-[#E8E6DF] text-[#141F1E] bg-white text-lg font-bold cursor-pointer disabled:opacity-40 flex items-center justify-center">→</button>
         </div>
         ${credit}
       </div>

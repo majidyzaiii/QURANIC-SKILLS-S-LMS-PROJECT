@@ -14193,6 +14193,50 @@ function libraryShare() {
   }
 }
 window.libraryShare = libraryShare;
+
+let libraryPenOn = false, libraryPenColor = '#D32F2F', libraryPenErase = false, libraryPenDrawing = false;
+function libraryTogglePen() {
+  libraryPenOn = !libraryPenOn;
+  let c = document.getElementById('library-pen-canvas');
+  let bar = document.getElementById('library-pen-bar');
+  if (libraryPenOn && !c) {
+    c = document.createElement('canvas');
+    c.id = 'library-pen-canvas';
+    c.style.cssText = 'position:fixed;inset:0;z-index:60;touch-action:none;cursor:crosshair';
+    c.width = innerWidth; c.height = innerHeight;
+    document.body.appendChild(c);
+    const ctx = c.getContext('2d'); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    let last = null;
+    c.addEventListener('pointerdown', e => { libraryPenDrawing = true; last = [e.clientX, e.clientY]; });
+    c.addEventListener('pointermove', e => {
+      if (!libraryPenDrawing || !last) return;
+      ctx.globalCompositeOperation = libraryPenErase ? 'destination-out' : 'source-over';
+      ctx.strokeStyle = libraryPenColor; ctx.lineWidth = libraryPenErase ? 22 : 3;
+      ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(e.clientX, e.clientY); ctx.stroke();
+      last = [e.clientX, e.clientY];
+    });
+    ['pointerup','pointercancel'].forEach(ev => c.addEventListener(ev, () => { libraryPenDrawing = false; last = null; }));
+    bar = document.createElement('div');
+    bar.id = 'library-pen-bar';
+    bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:170px;z-index:61;background:#fff;border:1px solid #E8E6DF;border-radius:999px;box-shadow:0 8px 30px rgba(20,31,30,.16);display:flex;gap:6px;padding:8px';
+    bar.innerHTML = '<button onclick="libraryPenSet(\'#D32F2F\')" title="Red" style="width:34px;height:34px;border-radius:50%;border:2px solid #fff;background:#D32F2F;cursor:pointer"></button>'
+      + '<button onclick="libraryPenSet(\'#2E7D32\')" title="Green" style="width:34px;height:34px;border-radius:50%;border:2px solid #fff;background:#2E7D32;cursor:pointer"></button>'
+      + '<button onclick="libraryPenSet(\'erase\')" title="Eraser" style="width:34px;height:34px;border-radius:50%;border:1px solid #E8E6DF;background:#fff;cursor:pointer">⌫</button>'
+      + '<button onclick="libraryPenClear()" title="Clear all" style="width:34px;height:34px;border-radius:50%;border:1px solid #E8E6DF;background:#fff;cursor:pointer">✕</button>'
+      + '<button onclick="libraryTogglePen()" title="Close pen" style="width:34px;height:34px;border-radius:50%;border:0;background:#0E4D45;color:#fff;cursor:pointer">✓</button>';
+    document.body.appendChild(bar);
+  }
+  if (c) c.style.display = libraryPenOn ? '' : 'none';
+  if (bar) bar.style.display = libraryPenOn ? 'flex' : 'none';
+}
+window.libraryTogglePen = libraryTogglePen;
+function libraryPenSet(v) { if (v === 'erase') libraryPenErase = true; else { libraryPenErase = false; libraryPenColor = v; } }
+window.libraryPenSet = libraryPenSet;
+function libraryPenClear() { const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); }
+window.libraryPenClear = libraryPenClear;
+function libraryPenButton() {
+  return '<button type="button" onclick="libraryTogglePen()" title="Pen" aria-label="Pen" class="library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
+}
 function libraryShareButton() {
   if (LibraryState.shareMode) return '';
   return '<button type="button" onclick="libraryShare()" title="Share" aria-label="Share" class="library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8.59 13.51l6.83 3.98m-.01-10.98l-6.82 3.98M21 5a3 3 0 11-6 0 3 3 0 016 0zM9 12a3 3 0 11-6 0 3 3 0 016 0zm12 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg></button>';
@@ -14907,7 +14951,7 @@ function renderQuranLibraryView() {
               <button type="button" onclick="libraryMushafSize(2)" class="w-10 h-10 rounded-lg border border-[#E8E6DF] text-[#141F1E] font-bold cursor-pointer" title="Bigger text">A+</button>
             </span>
             <div class="flex items-center gap-2 ml-auto">
-              ${libraryShareButton()}
+              ${libraryPenButton()}${libraryShareButton()}
               ${libraryPresentButton()}
               <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" aria-label="Settings" class="md:hidden w-10 h-10 rounded-full border border-[#E8E6DF] text-[#141F1E] cursor-pointer flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.33 4.32a1.85 1.85 0 013.34 0l.35.83a7.5 7.5 0 012.55 1.06l.89-.32a1.85 1.85 0 012.36 2.36l-.32.89a7.5 7.5 0 011.06 2.55l.83.35a1.85 1.85 0 010 3.34l-.83.35a7.5 7.5 0 01-1.06 2.55l.32.89a1.85 1.85 0 01-2.36 2.36l-.89-.32a7.5 7.5 0 01-2.55 1.06l-.35.83a1.85 1.85 0 01-3.34 0l-.35-.83a7.5 7.5 0 01-2.55-1.06l-.89.32a1.85 1.85 0 01-2.36-2.36l.32-.89a7.5 7.5 0 01-1.06-2.55l-.83-.35a1.85 1.85 0 010-3.34l.83-.35a7.5 7.5 0 011.06-2.55l-.32-.89a1.85 1.85 0 012.36-2.36l.89.32a7.5 7.5 0 012.55-1.06l.35-.83z"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/></svg></button>
             </div>

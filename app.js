@@ -14926,7 +14926,7 @@ function renderQuranLibraryView() {
           <h1 class="text-xl font-bold text-[#141F1E]">Mushaf (16 Lines)</h1>
           <div class="text-sm text-[#5C6B66]"><b class="text-[#0E4D45]">Juz ${juzNum}</b> · ${libraryEscape(surahNames)} · Page ${pageNum} of 548</div>
         </div>
-        <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}@media (max-width:767px){.library-player:not(.settings-open) .player-setting{display:none}}</style>
+        <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player:not(.settings-open) .player-setting{display:none}</style>
         <div class="library-player ${LibraryState.playerSettingsOpen ? 'settings-open' : ''} fixed left-1/2 -translate-x-[calc(50%+33px)] bottom-4 w-[270px] h-14 z-50 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)]">
           <div class="max-w-6xl mx-auto px-3 py-2 flex flex-nowrap items-center gap-x-2 gap-y-2 overflow-x-auto">
             ${LibraryState.playing
@@ -15035,7 +15035,7 @@ function renderQuranLibraryView() {
         <div class="text-sm text-[#5C6B66]">${libraryEscape(surah.en)} · ${libraryEscape(surah.meaning)} · ${surah.ayahs.length} ayahs · ${libraryEscape(surah.rev)}</div>
         ${surah.n !== 1 && surah.n !== 9 ? `<div dir="rtl" class="text-[26px] leading-[2] text-[#1C2B27] mt-2" style="font-family:'Scheherazade New',serif">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : ''}
       </div>
-      <style>.library-share-btn{border-color:#0E4D45;color:#0E4D45;background:#fff}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}@media (max-width:767px){.library-player:not(.settings-open) .player-setting{display:none}}</style>
+      <style>.library-share-btn{border-color:#0E4D45;color:#0E4D45;background:#fff}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player:not(.settings-open) .player-setting{display:none}</style>
       <div class="library-player ${LibraryState.playerSettingsOpen ? 'settings-open' : ''} fixed left-1/2 -translate-x-[calc(50%+33px)] bottom-4 w-[270px] h-14 z-50 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)]">
         <div class="max-w-6xl mx-auto px-3 py-2 flex flex-nowrap items-center gap-x-2 gap-y-2 overflow-x-auto">
           <button type="button" onclick="libraryPlayAll()" class="w-11 h-11 shrink-0 rounded-full bg-white text-[#0E4D45] text-[15px] font-bold cursor-pointer flex items-center justify-center" title="Play">▶</button>

@@ -13532,6 +13532,7 @@ function renderApp() {
   }
 
   // Update Top Navigation Bar active links
+  document.body.classList.toggle('library-full', AppState.activeNav === 'library');
   renderNavLinks();
   updateHeaderDateDisplay();
   updatePortalChromeVisibility();
@@ -14284,7 +14285,7 @@ function libraryTogglePresent() {
   if (LibraryState.presentMode && !document.getElementById('library-present-style')) {
     const style = document.createElement('style');
     style.id = 'library-present-style';
-    style.textContent = 'body.library-present-mode header, body.library-present-mode #mobile-bottom-nav, body.library-present-mode footer { display: none !important; }';
+    style.textContent = 'body.library-present-mode header, body.library-present-mode #mobile-bottom-nav, body.library-present-mode footer, body.library-full header, body.library-full #mobile-bottom-nav, body.library-full footer { display: none !important; }';
     document.head.appendChild(style);
   }
   renderApp();
@@ -14903,7 +14904,7 @@ function renderQuranLibraryView() {
         return `<div dir="rtl" class="text-center text-[24px] leading-[2] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>`;
       }
       const isPlayingLine = LibraryState.playingKey && (line.k || []).includes(LibraryState.playingKey);
-      return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="library-mushaf-line text-[#1C2B27] px-1 cursor-pointer border-b border-[#EDE9DF] ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:min(${LibraryState.mushafSize}px,5.35cqw);line-height:1.85;white-space:nowrap;overflow:hidden;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
+      return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="library-mushaf-line text-[#1C2B27] px-1 cursor-pointer border-b border-[#EDE9DF] ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:min(${LibraryState.mushafSize}px,5.35cqw);line-height:1.85;white-space:nowrap;overflow:hidden;font-weight:600;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
     }).join('');
     const pageSurahs = [...new Set(page.flatMap(l => (l.k || []).map(k => Number(k.split(':')[0]))))];
     const firstKey = page.flatMap(l => l.k || [])[0] || '1:1';

@@ -14230,6 +14230,11 @@ function libraryTogglePen() {
       + ico('libraryPenClear()', 'Clear all', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6')
       + '<button onclick="libraryTogglePen()" title="Done" style="height:34px;padding:0 14px;border-radius:999px;border:0;background:#0E4D45;color:#fff;font-weight:700;cursor:pointer"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2.2" d="M6 6l12 12M18 6L6 18"/></svg></button>';
     document.body.appendChild(bar);
+    let drag = null;
+    bar.style.cursor = 'move'; bar.style.touchAction = 'none';
+    bar.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; drag = { x: e.clientX - bar.offsetLeft, y: e.clientY - bar.offsetTop }; });
+    bar.addEventListener('pointermove', e => { if (!drag) return; bar.style.left = Math.max(4, Math.min(innerWidth - bar.offsetWidth - 4, e.clientX - drag.x)) + 'px'; bar.style.top = Math.max(4, Math.min(innerHeight - bar.offsetHeight - 4, e.clientY - drag.y)) + 'px'; bar.style.bottom = 'auto'; bar.style.transform = 'none'; });
+    bar.addEventListener('pointerup', () => { drag = null; });
   }
   if (c) c.style.display = libraryPenOn ? '' : 'none';
   if (bar) bar.style.display = libraryPenOn ? 'flex' : 'none';

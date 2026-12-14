@@ -14934,7 +14934,7 @@ function renderQuranLibraryView() {
               ? `<button type="button" onclick="libraryStopAudio()" class="w-11 h-11 shrink-0 rounded-full bg-white text-[#0E4D45] text-[12px] font-bold cursor-pointer flex items-center justify-center" title="Stop">■</button>
                  <button type="button" onclick="libraryTogglePause()" class="h-10 px-4 rounded-full border border-[#E8E6DF] text-[#141F1E] text-[13px] font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>`
               : `<button type="button" onclick="libraryPlayPage()" class="w-11 h-11 shrink-0 rounded-full bg-white text-[#0E4D45] text-[15px] font-bold cursor-pointer flex items-center justify-center" title="Listen to page">▶</button>`}
-            <div class="text-[13px] leading-tight mr-1"><b class="block text-[14px]">Juz ${juzNum} · ${libraryEscape(surahNames)}</b><span class="text-white/70 text-[11.5px]">Page ${pageNum} of 548</span></div>
+            <div class="text-[13px] leading-tight mr-1 min-w-0 flex-1"><b class="block text-[13px] whitespace-nowrap overflow-hidden text-ellipsis">Juz ${juzNum} · ${libraryEscape(surahNames)}</b><span class="text-white/70 text-[11.5px]">Page ${pageNum} of 548</span></div>
             <select title="Reciter" onchange="librarySetReciter(this.value)" class="player-setting h-10 px-2.5 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E] cursor-pointer">
               <option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option>
               <option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option>
@@ -14956,7 +14956,7 @@ function renderQuranLibraryView() {
             <div class="flex items-center gap-2 ml-auto">
               
               ${libraryPenButton()}
-              <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" aria-label="Settings" class="md:hidden w-10 h-10 rounded-full border border-[#E8E6DF] text-[#141F1E] cursor-pointer flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.33 4.32a1.85 1.85 0 013.34 0l.35.83a7.5 7.5 0 012.55 1.06l.89-.32a1.85 1.85 0 012.36 2.36l-.32.89a7.5 7.5 0 011.06 2.55l.83.35a1.85 1.85 0 010 3.34l-.83.35a7.5 7.5 0 01-1.06 2.55l.32.89a1.85 1.85 0 01-2.36 2.36l-.89-.32a7.5 7.5 0 01-2.55 1.06l-.35.83a1.85 1.85 0 01-3.34 0l-.35-.83a7.5 7.5 0 01-2.55-1.06l-.89.32a1.85 1.85 0 01-2.36-2.36l.32-.89a7.5 7.5 0 01-1.06-2.55l-.83-.35a1.85 1.85 0 010-3.34l.83-.35a7.5 7.5 0 011.06-2.55l-.32-.89a1.85 1.85 0 012.36-2.36l.89.32a7.5 7.5 0 012.55-1.06l.35-.83z"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/></svg></button>
+              <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-xl font-bold cursor-pointer flex items-center justify-center">+</button>
             </div>
           </div>
         </div>
@@ -15041,7 +15041,7 @@ function renderQuranLibraryView() {
           <button type="button" onclick="libraryPlayAll()" class="w-11 h-11 shrink-0 rounded-full bg-white text-[#0E4D45] text-[15px] font-bold cursor-pointer flex items-center justify-center" title="Play">▶</button>
           ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="h-10 px-4 rounded-full border border-[#E8E6DF] text-[#141F1E] text-[13px] font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>
           <button type="button" onclick="libraryStopAudio()" class="w-10 h-10 rounded-full border border-white/35 text-white text-[11px] font-bold cursor-pointer flex items-center justify-center" title="Stop">■</button>` : ''}
-          <div class="text-[13px] leading-tight mr-1"><b class="block text-[14px]">${libraryEscape(surah.en)}</b><span class="text-white/70 text-[11.5px]">${surah.ayahs.length} ayahs · Correct ${correctCount}/${surah.ayahs.length}</span></div>
+          <div class="text-[13px] leading-tight mr-1 min-w-0 flex-1"><b class="block text-[14px]">${libraryEscape(surah.en)}</b><span class="text-white/70 text-[11.5px]">${surah.ayahs.length} ayahs · Correct ${correctCount}/${surah.ayahs.length}</span></div>
           <select title="Reciter" onchange="librarySetReciter(this.value)" class="player-setting h-10 px-2.5 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E] cursor-pointer">
             <option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option>
             <option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option>
@@ -15071,7 +15071,7 @@ function renderQuranLibraryView() {
           <div class="flex items-center gap-2 ml-auto">
             <button type="button" onclick="libraryToggleHideWords()" class="player-setting h-10 px-3.5 rounded-lg border border-white/35 text-[13px] font-semibold cursor-pointer ${LibraryState.hideWords ? 'bg-white text-[#0E4D45]' : 'text-white'}">${LibraryState.hideWords ? 'Show words' : 'Hide words'}</button>
             
-            <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" aria-label="Settings" class="md:hidden w-10 h-10 rounded-full border border-[#E8E6DF] text-[#141F1E] cursor-pointer flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.33 4.32a1.85 1.85 0 013.34 0l.35.83a7.5 7.5 0 012.55 1.06l.89-.32a1.85 1.85 0 012.36 2.36l-.32.89a7.5 7.5 0 011.06 2.55l.83.35a1.85 1.85 0 010 3.34l-.83.35a7.5 7.5 0 01-1.06 2.55l.32.89a1.85 1.85 0 01-2.36 2.36l-.89-.32a7.5 7.5 0 01-2.55 1.06l-.35.83a1.85 1.85 0 01-3.34 0l-.35-.83a7.5 7.5 0 01-2.55-1.06l-.89.32a1.85 1.85 0 01-2.36-2.36l.32-.89a7.5 7.5 0 01-1.06-2.55l-.83-.35a1.85 1.85 0 010-3.34l.83-.35a7.5 7.5 0 011.06-2.55l-.32-.89a1.85 1.85 0 012.36-2.36l.89.32a7.5 7.5 0 012.55-1.06l.35-.83z"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/></svg></button>
+            <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-xl font-bold cursor-pointer flex items-center justify-center">+</button>
           </div>
         </div>
       </div>

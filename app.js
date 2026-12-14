@@ -14370,6 +14370,7 @@ function libraryWordPointerDown(key, event) {
   libraryDragStart = key;
   libraryDragKeys = [key];
   libraryDragPoint = event ? { x: event.clientX, y: event.clientY } : null;
+  LibraryState.wordMarks = {};
 }
 window.libraryWordPointerDown = libraryWordPointerDown;
 function libraryWordPointerEnter(key, event) {
@@ -14377,7 +14378,7 @@ function libraryWordPointerEnter(key, event) {
     // Cursor follow: the word under the mouse is the selected place.
     document.querySelectorAll('[data-library-word].library-cursor-word').forEach(el => el.classList.remove('library-cursor-word', 'bg-[#FFF3C4]'));
     const el = document.querySelector('[data-library-word="' + key + '"]');
-    if (el && !LibraryState.wordMarks[key]) el.classList.add('library-cursor-word', 'bg-[#FFF3C4]');
+    // no hover selection
     const parts = key.split(':');
     LibraryState.playingKey = parts[0] === 'mushaf' ? parts[1] + ':' + parts[2] : parts[0] + ':' + parts[1];
     return;
@@ -14400,25 +14401,13 @@ window.libraryWordPointerEnter = libraryWordPointerEnter;
 function libraryWordPointerUp(key, event) {
   if (event) event.stopPropagation();
   if (!libraryDragStart) return;
-  const wasDrag = libraryDragKeys.length > 1;
-  if (wasDrag) {
-    const allMarked = libraryDragKeys.every(k => LibraryState.wordMarks[k]);
-    libraryDragKeys.forEach(k => {
-      if (allMarked) delete LibraryState.wordMarks[k];
-      else LibraryState.wordMarks[k] = true;
-    });
-  } else {
-    if (LibraryState.wordMarks[key]) delete LibraryState.wordMarks[key];
-    else LibraryState.wordMarks[key] = true;
-  }
   const parts = key.split(':');
   if (parts[0] === 'mushaf') LibraryState.playingKey = parts[1] + ':' + parts[2];
   else LibraryState.playingKey = parts[0] + ':' + parts[1];
   libraryDragStart = null;
   libraryDragKeys = [];
   renderApp();
-  if (!wasDrag && LibraryState.playing) {
-    // Click while reciting: restart recitation from the clicked place.
+  if (LibraryState.playing) {
     if (parts[0] === 'mushaf') libraryPlayPage();
     else libraryPlayFrom(Number(parts[1]) - 1);
   }

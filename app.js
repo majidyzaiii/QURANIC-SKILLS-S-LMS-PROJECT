@@ -14228,7 +14228,7 @@ function libraryTogglePen() {
       + ico('libraryPenSize(-1)', 'Thinner', 'M5 12h14') + '<span id="library-pen-size-dot" title="Pen size" style="width:34px;height:34px;display:flex;align-items:center;justify-content:center"><span style="display:block;width:6px;height:6px;border-radius:50%;background:#141F1E"></span></span>' + ico('libraryPenSize(1)', 'Thicker', 'M12 5v14M5 12h14')
       + ico("libraryPenSet('erase')", 'Eraser', 'M16 3l5 5L10 19H5v-5L16 3zM7 21h13')
       + ico('libraryPenClear()', 'Clear all', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6')
-      + '<button onclick="libraryTogglePen()" title="Done" style="height:34px;padding:0 14px;border-radius:999px;border:0;background:#0E4D45;color:#fff;font-weight:700;cursor:pointer">Done</button>';
+      + '<button onclick="libraryTogglePen()" title="Done" style="height:34px;padding:0 14px;border-radius:999px;border:0;background:#0E4D45;color:#fff;font-weight:700;cursor:pointer"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2.2" d="M6 6l12 12M18 6L6 18"/></svg></button>';
     document.body.appendChild(bar);
   }
   if (c) c.style.display = libraryPenOn ? '' : 'none';
@@ -16432,7 +16432,7 @@ function renderLiveClassMonitoringMarkup() {
             </div>
 
             <div class="mt-4 pt-3 border-t border-[#ECEAE4] flex items-center justify-end">
-              <button type="button" onclick="closeLiveClassFilterPopover(event)" class="px-3.5 py-1.5 rounded-lg bg-[#0E4D45] hover:bg-[#14534B] text-white text-xs font-semibold cursor-pointer">Done</button>
+              <button type="button" onclick="closeLiveClassFilterPopover(event)" class="px-3.5 py-1.5 rounded-lg bg-[#0E4D45] hover:bg-[#14534B] text-white text-xs font-semibold cursor-pointer"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2.2" d="M6 6l12 12M18 6L6 18"/></svg></button>
             </div>
           </div>
         </div>

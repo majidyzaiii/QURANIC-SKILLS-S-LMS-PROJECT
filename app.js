@@ -14007,7 +14007,7 @@ window.libraryPlayPage = libraryPlayPage;
 function libraryMushafWordWrap(html, meta) {
   const key = 'mushaf:' + meta[0] + ':' + meta[1] + ':' + meta[2];
   const marked = LibraryState.wordMarks[key];
-  return '<span data-library-word="' + key + '" onpointerdown="libraryWordPointerDown(\'' + key + '\', event)" onpointerenter="libraryWordPointerEnter(\'' + key + '\', event)" onpointerup="libraryWordPointerUp(\'' + key + '\', event)" title="Drag to highlight words" class="cursor-pointer rounded px-0.5 select-none ' + (marked ? 'bg-[#FFE58A]' : '') + '">' + html + '</span>';
+  return '<span data-library-word="' + key + '" onpointerdown="libraryWordPointerDown(\'' + key + '\', event)" onpointerenter="libraryWordPointerEnter(\'' + key + '\', event)" onpointerup="libraryWordPointerUp(\'' + key + '\', event)" title="Drag to highlight words" class="cursor-pointer rounded px-0.5 select-none">' + html + '</span>';
 }
 function libraryMushafLineHtml(line) {
   if (LibraryState.font === 'C') {
@@ -14385,7 +14385,7 @@ function libraryWordSpans(html, ayahIndex) {
   return html.split(' ').map((w, wi) => {
     const key = LibraryState.surah + ':' + (ayahIndex + 1) + ':' + wi;
     const marked = LibraryState.wordMarks[key];
-    return '<span data-library-word="' + key + '" onpointerdown="libraryWordPointerDown(\'' + key + '\', event)" onpointerenter="libraryWordPointerEnter(\'' + key + '\', event)" onpointerup="libraryWordPointerUp(\'' + key + '\', event)" title="Drag to highlight words" class="cursor-pointer rounded px-0.5 select-none ' + (marked ? 'bg-[#FFE58A]' : '') + '">' + w + '</span>';
+    return '<span data-library-word="' + key + '" onpointerdown="libraryWordPointerDown(\'' + key + '\', event)" onpointerenter="libraryWordPointerEnter(\'' + key + '\', event)" onpointerup="libraryWordPointerUp(\'' + key + '\', event)" title="Drag to highlight words" class="cursor-pointer rounded px-0.5 select-none">' + w + '</span>';
   }).join(' ');
 }
 
@@ -14415,7 +14415,7 @@ function libraryWordPointerDown(key, event) {
   libraryDragStart = key;
   libraryDragKeys = [key];
   libraryDragPoint = event ? { x: event.clientX, y: event.clientY } : null;
-  LibraryState.wordMarks = {};
+  
 }
 window.libraryWordPointerDown = libraryWordPointerDown;
 function libraryWordPointerEnter(key, event) {

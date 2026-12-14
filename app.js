@@ -14225,7 +14225,7 @@ function libraryTogglePen() {
     const dot = (c, t) => '<button onclick="libraryPenSet(\'' + c + '\')" title="' + t + '" style="width:30px;height:30px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #E8E6DF;background:' + c + ';cursor:pointer"></button>';
     const ico = (fn, t, path) => '<button onclick="' + fn + '" title="' + t + '" style="width:34px;height:34px;border-radius:50%;border:1px solid #E8E6DF;background:#fff;color:#141F1E;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="' + path + '"/></svg></button>';
     bar.innerHTML = dot('#D32F2F', 'Red') + dot('#2E7D32', 'Green') + dot('#1565C0', 'Blue') + dot('#F9A825', 'Yellow') + dot('#141F1E', 'Black')
-      + ico('libraryPenSize(-1)', 'Thinner', 'M5 12h14') + ico('libraryPenSize(1)', 'Thicker', 'M12 5v14M5 12h14')
+      + ico('libraryPenSize(-1)', 'Thinner', 'M5 12h14') + '<span id="library-pen-size-dot" title="Pen size" style="width:34px;height:34px;display:flex;align-items:center;justify-content:center"><span style="display:block;width:6px;height:6px;border-radius:50%;background:#141F1E"></span></span>' + ico('libraryPenSize(1)', 'Thicker', 'M12 5v14M5 12h14')
       + ico("libraryPenSet('erase')", 'Eraser', 'M16 3l5 5L10 19H5v-5L16 3zM7 21h13')
       + ico('libraryPenClear()', 'Clear all', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6')
       + '<button onclick="libraryTogglePen()" title="Done" style="height:34px;padding:0 14px;border-radius:999px;border:0;background:#0E4D45;color:#fff;font-weight:700;cursor:pointer">Done</button>';
@@ -14237,7 +14237,7 @@ function libraryTogglePen() {
 window.libraryTogglePen = libraryTogglePen;
 function libraryPenSet(v) { if (v === 'erase') libraryPenErase = true; else { libraryPenErase = false; libraryPenColor = v; } }
 window.libraryPenSet = libraryPenSet;
-function libraryPenSize(d) { libraryPenWidth = Math.max(1, Math.min(10, libraryPenWidth + d)); }
+function libraryPenSize(d) { libraryPenWidth = Math.max(1, Math.min(10, libraryPenWidth + d)); const el = document.querySelector('#library-pen-size-dot span'); if (el) { const s = 2 + libraryPenWidth * 2; el.style.width = s + 'px'; el.style.height = s + 'px'; } }
 window.libraryPenSize = libraryPenSize;
 function libraryPenClear() { const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); }
 window.libraryPenClear = libraryPenClear;
@@ -14910,7 +14910,7 @@ function renderQuranLibraryView() {
       if (line.t === 'basmala') {
         return `<div dir="rtl" class="text-center text-[24px] leading-[2] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>`;
       }
-      const isPlayingLine = LibraryState.playingKey && (line.k || []).includes(LibraryState.playingKey);
+      const isPlayingLine = LibraryState.playing && LibraryState.playingKey && (line.k || []).includes(LibraryState.playingKey);
       return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="library-mushaf-line text-[#1C2B27] px-1 cursor-pointer border-b border-[#EDE9DF] ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:min(${LibraryState.mushafSize}px,5.35cqw);line-height:1.85;white-space:nowrap;overflow:hidden;font-weight:500;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
     }).join('');
     const pageSurahs = [...new Set(page.flatMap(l => (l.k || []).map(k => Number(k.split(':')[0]))))];

@@ -14663,6 +14663,7 @@ function renderQuranLibraryView() {
     return `
     <div class="p-4 sm:p-6">
       <div class="max-w-5xl mx-auto">
+        <button type="button" onclick="setNavTab('dashboard')" class="text-[#0E4D45] font-bold text-sm cursor-pointer mb-3">← Back</button>
         <h1 class="text-[28px] font-bold text-[#141F1E]" style="font-family:Georgia,serif">Read, listen, and learn</h1>
         <p class="text-sm text-[#7A8684] mt-1">The Noble Quran with translation and recitation, the 16-line mushaf for Nazra and Hifz, and tafsir in English and Urdu.</p>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-5">

@@ -14408,8 +14408,8 @@ function libraryFitMushaf() {
   if (!lines.length) return;
   let widest = 0, box = 0;
   lines.forEach(l => { widest = Math.max(widest, l.scrollWidth); box = Math.max(box, l.clientWidth); });
-  if (!widest || !box || widest <= box) return;
-  const scale = (box / widest) * 0.97;
+  if (!widest || !box) return;
+  const scale = Math.min(0.94, (box / widest) * 0.94);
   lines.forEach(l => {
     const size = parseFloat(getComputedStyle(l).fontSize);
     l.style.fontSize = Math.floor(size * scale * 10) / 10 + 'px';

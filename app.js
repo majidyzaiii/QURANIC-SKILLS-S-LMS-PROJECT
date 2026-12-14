@@ -14218,12 +14218,12 @@ function libraryTogglePen() {
     ['pointerup','pointercancel'].forEach(ev => c.addEventListener(ev, () => { libraryPenDrawing = false; last = null; }));
     bar = document.createElement('div');
     bar.id = 'library-pen-bar';
-    bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:170px;z-index:61;background:#fff;border:1px solid #E8E6DF;border-radius:999px;box-shadow:0 8px 30px rgba(20,31,30,.16);display:flex;gap:6px;padding:8px';
+    bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:158px;z-index:61;background:#fff;border:1px solid #E8E6DF;border-radius:999px;box-shadow:0 8px 30px rgba(20,31,30,.16);display:flex;gap:6px;padding:8px';
     bar.innerHTML = '<button onclick="libraryPenSet(\'#D32F2F\')" title="Red" style="width:34px;height:34px;border-radius:50%;border:2px solid #fff;background:#D32F2F;cursor:pointer"></button>'
       + '<button onclick="libraryPenSet(\'#2E7D32\')" title="Green" style="width:34px;height:34px;border-radius:50%;border:2px solid #fff;background:#2E7D32;cursor:pointer"></button>'
       + '<button onclick="libraryPenSet(\'erase\')" title="Eraser" style="width:34px;height:34px;border-radius:50%;border:1px solid #E8E6DF;background:#fff;cursor:pointer">⌫</button>'
-      + '<button onclick="libraryPenClear()" title="Clear all" style="width:34px;height:34px;border-radius:50%;border:1px solid #E8E6DF;background:#fff;cursor:pointer">✕</button>'
-      + '<button onclick="libraryTogglePen()" title="Close pen" style="width:34px;height:34px;border-radius:50%;border:0;background:#0E4D45;color:#fff;cursor:pointer">✓</button>';
+      + '<button onclick="libraryPenClear()" title="Clear all" style="width:34px;height:34px;border-radius:50%;border:1px solid #E8E6DF;background:#fff;cursor:pointer">🗑</button>'
+      + '<button onclick="libraryTogglePen()" title="Done" style="height:34px;padding:0 14px;border-radius:999px;border:0;background:#0E4D45;color:#fff;font-weight:700;cursor:pointer">Done</button>';
     document.body.appendChild(bar);
   }
   if (c) c.style.display = libraryPenOn ? '' : 'none';
@@ -14402,7 +14402,7 @@ function libraryFitMushaf() {
   let widest = 0, box = 0;
   lines.forEach(l => { widest = Math.max(widest, l.scrollWidth); box = Math.max(box, l.clientWidth); });
   if (!widest || !box || widest <= box) return;
-  const scale = box / widest;
+  const scale = (box / widest) * 0.97;
   lines.forEach(l => {
     const size = parseFloat(getComputedStyle(l).fontSize);
     l.style.fontSize = Math.floor(size * scale * 10) / 10 + 'px';
@@ -14926,7 +14926,7 @@ function renderQuranLibraryView() {
         </div>
         <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}@media (max-width:767px){.library-player:not(.settings-open) .player-setting{display:none}}</style>
         <div class="library-player ${LibraryState.playerSettingsOpen ? 'settings-open' : ''} fixed left-3 right-3 bottom-[92px] md:left-auto md:right-6 md:bottom-6 md:w-[560px] z-50 bg-white/95 backdrop-blur text-[#141F1E] border border-[#E8E6DF] rounded-full shadow-[0_8px_30px_rgba(20,31,30,0.16)]">
-          <div class="max-w-6xl mx-auto px-4 py-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+          <div class="max-w-6xl mx-auto px-3 py-2 flex flex-nowrap items-center gap-x-2 gap-y-2 overflow-x-auto">
             ${LibraryState.playing
               ? `<button type="button" onclick="libraryStopAudio()" class="w-11 h-11 shrink-0 rounded-full bg-[#0E4D45] text-white text-[12px] font-bold cursor-pointer flex items-center justify-center" title="Stop">■</button>
                  <button type="button" onclick="libraryTogglePause()" class="h-10 px-4 rounded-full border border-[#E8E6DF] text-[#141F1E] text-[13px] font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>`
@@ -15041,7 +15041,7 @@ function renderQuranLibraryView() {
       </div>
       <style>.library-share-btn{border-color:#0E4D45;color:#0E4D45;background:#fff}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}@media (max-width:767px){.library-player:not(.settings-open) .player-setting{display:none}}</style>
       <div class="library-player ${LibraryState.playerSettingsOpen ? 'settings-open' : ''} fixed left-3 right-3 bottom-[92px] md:left-auto md:right-6 md:bottom-6 md:w-[560px] z-50 bg-white/95 backdrop-blur text-[#141F1E] border border-[#E8E6DF] rounded-full shadow-[0_8px_30px_rgba(20,31,30,0.16)]">
-        <div class="max-w-6xl mx-auto px-4 py-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <div class="max-w-6xl mx-auto px-3 py-2 flex flex-nowrap items-center gap-x-2 gap-y-2 overflow-x-auto">
           <button type="button" onclick="libraryPlayAll()" class="w-11 h-11 shrink-0 rounded-full bg-[#0E4D45] text-white text-[15px] font-bold cursor-pointer flex items-center justify-center" title="Play">▶</button>
           ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="h-10 px-4 rounded-full border border-[#E8E6DF] text-[#141F1E] text-[13px] font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>
           <button type="button" onclick="libraryStopAudio()" class="w-10 h-10 rounded-full border border-white/35 text-white text-[11px] font-bold cursor-pointer flex items-center justify-center" title="Stop">■</button>` : ''}

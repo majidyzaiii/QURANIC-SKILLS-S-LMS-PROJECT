@@ -14197,7 +14197,7 @@ function libraryShare() {
 }
 window.libraryShare = libraryShare;
 
-let libraryPenOn = false, libraryPenColor = '#D32F2F', libraryPenErase = false, libraryPenDrawing = false;
+let libraryPenOn = false, libraryPenColor = '#D32F2F', libraryPenErase = false, libraryPenDrawing = false, libraryPenWidth = 3;
 function libraryTogglePen() {
   libraryPenOn = !libraryPenOn;
   let c = document.getElementById('library-pen-canvas');
@@ -14214,7 +14214,7 @@ function libraryTogglePen() {
     c.addEventListener('pointermove', e => {
       if (!libraryPenDrawing || !last) return;
       ctx.globalCompositeOperation = libraryPenErase ? 'destination-out' : 'source-over';
-      ctx.strokeStyle = libraryPenColor; ctx.lineWidth = libraryPenErase ? 22 : 3;
+      ctx.strokeStyle = libraryPenColor; ctx.lineWidth = libraryPenErase ? 22 : libraryPenWidth;
       ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(e.clientX, e.clientY); ctx.stroke();
       last = [e.clientX, e.clientY];
     });
@@ -14222,10 +14222,12 @@ function libraryTogglePen() {
     bar = document.createElement('div');
     bar.id = 'library-pen-bar';
     bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:158px;z-index:61;background:#fff;border:1px solid #E8E6DF;border-radius:999px;box-shadow:0 8px 30px rgba(20,31,30,.16);display:flex;gap:6px;padding:8px';
-    bar.innerHTML = '<button onclick="libraryPenSet(\'#D32F2F\')" title="Red" style="width:34px;height:34px;border-radius:50%;border:2px solid #fff;background:#D32F2F;cursor:pointer"></button>'
-      + '<button onclick="libraryPenSet(\'#2E7D32\')" title="Green" style="width:34px;height:34px;border-radius:50%;border:2px solid #fff;background:#2E7D32;cursor:pointer"></button>'
-      + '<button onclick="libraryPenSet(\'erase\')" title="Eraser" style="width:34px;height:34px;border-radius:50%;border:1px solid #E8E6DF;background:#fff;cursor:pointer">⌫</button>'
-      + '<button onclick="libraryPenClear()" title="Clear all" style="width:34px;height:34px;border-radius:50%;border:1px solid #E8E6DF;background:#fff;cursor:pointer">🗑</button>'
+    const dot = (c, t) => '<button onclick="libraryPenSet(\'' + c + '\')" title="' + t + '" style="width:30px;height:30px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #E8E6DF;background:' + c + ';cursor:pointer"></button>';
+    const ico = (fn, t, path) => '<button onclick="' + fn + '" title="' + t + '" style="width:34px;height:34px;border-radius:50%;border:1px solid #E8E6DF;background:#fff;color:#141F1E;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="' + path + '"/></svg></button>';
+    bar.innerHTML = dot('#D32F2F', 'Red') + dot('#2E7D32', 'Green') + dot('#1565C0', 'Blue') + dot('#F9A825', 'Yellow') + dot('#141F1E', 'Black')
+      + ico('libraryPenSize(-1)', 'Thinner', 'M5 12h14') + ico('libraryPenSize(1)', 'Thicker', 'M12 5v14M5 12h14')
+      + ico("libraryPenSet('erase')", 'Eraser', 'M16 3l5 5L10 19H5v-5L16 3zM7 21h13')
+      + ico('libraryPenClear()', 'Clear all', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6')
       + '<button onclick="libraryTogglePen()" title="Done" style="height:34px;padding:0 14px;border-radius:999px;border:0;background:#0E4D45;color:#fff;font-weight:700;cursor:pointer">Done</button>';
     document.body.appendChild(bar);
   }
@@ -14235,6 +14237,8 @@ function libraryTogglePen() {
 window.libraryTogglePen = libraryTogglePen;
 function libraryPenSet(v) { if (v === 'erase') libraryPenErase = true; else { libraryPenErase = false; libraryPenColor = v; } }
 window.libraryPenSet = libraryPenSet;
+function libraryPenSize(d) { libraryPenWidth = Math.max(1, Math.min(10, libraryPenWidth + d)); }
+window.libraryPenSize = libraryPenSize;
 function libraryPenClear() { const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); }
 window.libraryPenClear = libraryPenClear;
 function libraryPenButton() {

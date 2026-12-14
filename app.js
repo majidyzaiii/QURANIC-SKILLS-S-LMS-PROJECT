@@ -13772,6 +13772,7 @@ function updatePortalChromeVisibility() {
 // history entry: the phone's Back button steps back through tabs instead
 // of leaving the LMS. The hashchange listener renders the tab.
 function setNavTab(tabId) {
+  if (tabId === 'library' && typeof LibraryState !== 'undefined') LibraryState.view = 'home';
   const currentHash = (window.location.hash || '').replace('#/', '').replace('#', '').trim();
   if (currentHash === tabId) {
     // Already on this tab (e.g. tapped the active pill): no duplicate
@@ -14927,7 +14928,7 @@ function renderQuranLibraryView() {
           <div class="text-sm text-[#5C6B66]"><b class="text-[#0E4D45]">Juz ${juzNum}</b> · ${libraryEscape(surahNames)} · Page ${pageNum} of 548</div>
         </div>
         <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player:not(.settings-open) .player-setting{display:none}</style>
-        <div class="library-player ${LibraryState.playerSettingsOpen ? 'settings-open' : ''} fixed left-1/2 -translate-x-[calc(50%+33px)] bottom-4 w-[270px] h-14 z-50 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)]">
+        <div class="library-player ${LibraryState.playerSettingsOpen ? 'settings-open' : ''} fixed left-1/2 -translate-x-[calc(50%+33px)] bottom-4 w-[270px] h-14 max-h-14 overflow-hidden z-50 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)]">
           <div class="max-w-6xl mx-auto px-3 py-2 flex flex-nowrap items-center gap-x-2 gap-y-2 overflow-x-auto">
             ${LibraryState.playing
               ? `<button type="button" onclick="libraryStopAudio()" class="w-11 h-11 shrink-0 rounded-full bg-white text-[#0E4D45] text-[12px] font-bold cursor-pointer flex items-center justify-center" title="Stop">■</button>
@@ -14953,8 +14954,7 @@ function renderQuranLibraryView() {
               <button type="button" onclick="libraryMushafSize(2)" class="w-10 h-10 rounded-lg border border-[#E8E6DF] text-[#141F1E] font-bold cursor-pointer" title="Bigger text">A+</button>
             </span>
             <div class="flex items-center gap-2 ml-auto">
-              <button type="button" onclick="libraryMushafPage(LibraryState.mushafPage - 1)" title="Previous page" class="w-10 h-10 rounded-full border border-white/25 text-white cursor-pointer flex items-center justify-center text-lg">→</button>
-              <button type="button" onclick="libraryMushafPage(LibraryState.mushafPage + 1)" title="Next page" class="w-10 h-10 rounded-full border border-white/25 text-white cursor-pointer flex items-center justify-center text-lg">←</button>
+              
               ${libraryPenButton()}
               <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" aria-label="Settings" class="md:hidden w-10 h-10 rounded-full border border-[#E8E6DF] text-[#141F1E] cursor-pointer flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.33 4.32a1.85 1.85 0 013.34 0l.35.83a7.5 7.5 0 012.55 1.06l.89-.32a1.85 1.85 0 012.36 2.36l-.32.89a7.5 7.5 0 011.06 2.55l.83.35a1.85 1.85 0 010 3.34l-.83.35a7.5 7.5 0 01-1.06 2.55l.32.89a1.85 1.85 0 01-2.36 2.36l-.89-.32a7.5 7.5 0 01-2.55 1.06l-.35.83a1.85 1.85 0 01-3.34 0l-.35-.83a7.5 7.5 0 01-2.55-1.06l-.89.32a1.85 1.85 0 01-2.36-2.36l.32-.89a7.5 7.5 0 01-1.06-2.55l-.83-.35a1.85 1.85 0 010-3.34l.83-.35a7.5 7.5 0 011.06-2.55l-.32-.89a1.85 1.85 0 012.36-2.36l.89.32a7.5 7.5 0 012.55-1.06l.35-.83z"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/></svg></button>
             </div>
@@ -15036,7 +15036,7 @@ function renderQuranLibraryView() {
         ${surah.n !== 1 && surah.n !== 9 ? `<div dir="rtl" class="text-[26px] leading-[2] text-[#1C2B27] mt-2" style="font-family:'Scheherazade New',serif">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : ''}
       </div>
       <style>.library-share-btn{border-color:#0E4D45;color:#0E4D45;background:#fff}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player:not(.settings-open) .player-setting{display:none}</style>
-      <div class="library-player ${LibraryState.playerSettingsOpen ? 'settings-open' : ''} fixed left-1/2 -translate-x-[calc(50%+33px)] bottom-4 w-[270px] h-14 z-50 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)]">
+      <div class="library-player ${LibraryState.playerSettingsOpen ? 'settings-open' : ''} fixed left-1/2 -translate-x-[calc(50%+33px)] bottom-4 w-[270px] h-14 max-h-14 overflow-hidden z-50 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)]">
         <div class="max-w-6xl mx-auto px-3 py-2 flex flex-nowrap items-center gap-x-2 gap-y-2 overflow-x-auto">
           <button type="button" onclick="libraryPlayAll()" class="w-11 h-11 shrink-0 rounded-full bg-white text-[#0E4D45] text-[15px] font-bold cursor-pointer flex items-center justify-center" title="Play">▶</button>
           ${LibraryState.playing ? `<button type="button" onclick="libraryTogglePause()" class="h-10 px-4 rounded-full border border-[#E8E6DF] text-[#141F1E] text-[13px] font-bold cursor-pointer">${LibraryState.paused ? '▶ Resume' : '❚❚ Pause'}</button>

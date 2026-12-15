@@ -5354,6 +5354,7 @@ function handleRouteHash() {
       if (nav.tab === AppState.activeNav && targetRole === AppState.currentRole) return;
       AppState.currentRole = targetRole;
       AppState.activeNav = nav.tab;
+      if (nav.tab === 'library' && typeof LibraryState !== 'undefined') LibraryState.view = 'home';
       updateRolePillUI();
       renderApp();
       window.scrollTo({ top: 0, behavior: 'instant' });

@@ -13521,12 +13521,6 @@ function renderApp() {
   // fall back to the dashboard, so they count as showing it.)
   const showingDashboard = AppState.currentRole === 'admin' &&
     !['fee-matrix', 'students', 'teachers', 'trials-notices', 'library'].includes(AppState.activeNav);
-  // Mobile back button on every page except dashboard/home and Library
-  // (Library pages carry their own). Desktop unchanged via sm:hidden.
-  if (viewHtml !== null && !showingDashboard &&
-      !['dashboard', 'library', 'teacher-schedule', 'manager-live', 'parent-dashboard', 'student-dashboard'].includes(AppState.activeNav)) {
-    viewHtml = '<div class="sm:hidden px-4 pt-3"><button type="button" onclick="lmsGoBack()" aria-label="Back" class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[10px] border border-[#E8E6DF] bg-white text-sm font-bold text-[#0E4D45] cursor-pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Back</button></div>' + viewHtml;
-  }
   if (viewHtml !== null && viewHtml !== renderApp._lastViewHtml) {
     container.innerHTML = viewHtml;
     renderApp._lastViewHtml = viewHtml;
@@ -13779,7 +13773,9 @@ function updatePortalChromeVisibility() {
 // Every tab switch writes the URL hash, so each switch is a browser
 // history entry: the phone's Back button steps back through tabs instead
 // of leaving the LMS. The hashchange listener renders the tab.
+window.__navStack = window.__navStack || [];
 function setNavTab(tabId) {
+  if (!window.__navBack && AppState.activeNav && AppState.activeNav !== tabId) { window.__navStack.push(AppState.activeNav); if (window.__navStack.length > 30) window.__navStack.shift(); }
   if (tabId === 'library' && typeof LibraryState !== 'undefined') LibraryState.view = 'home';
   const currentHash = (window.location.hash || '').replace('#/', '').replace('#', '').trim();
   if (currentHash === tabId) {
@@ -14736,7 +14732,7 @@ function renderQuranLibraryView() {
     return `
     <div class="p-4 sm:p-6">
       <div class="max-w-5xl mx-auto">
-        <button type="button" onclick="setNavTab('dashboard')" class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[10px] border border-[#E8E6DF] bg-white text-sm font-bold text-[#0E4D45] cursor-pointer mb-3"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Back</button>
+        <button type="button" onclick="setNavTab('dashboard')" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center mb-3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E]" style="font-family:Georgia,serif">Read, listen, and learn</h1>
         <p class="text-sm text-[#7A8684] mt-1">The Noble Quran with translation and recitation, the 16-line mushaf for Nazra and Hifz, and tafsir in English and Urdu.</p>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-5">
@@ -14781,7 +14777,7 @@ function renderQuranLibraryView() {
     return `
     <div class="p-4 sm:p-6 bg-white min-h-screen">
       <div class="max-w-3xl mx-auto">
-        <button type="button" onclick="libraryShowHome()" class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[10px] border border-[#E8E6DF] bg-white text-sm font-bold text-[#0E4D45] cursor-pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Library</button>
+        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">Forty Hadith</h1>
         <p class="text-sm text-[#7A8684] mt-1">Forty short hadith — words whose letters are few, but whose meanings are very vast.</p>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3">
@@ -14845,7 +14841,7 @@ function renderQuranLibraryView() {
     return `
     <div class="p-4 sm:p-6">
       <div class="max-w-3xl mx-auto">
-        <button type="button" onclick="libraryShowHome()" class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[10px] border border-[#E8E6DF] bg-white text-sm font-bold text-[#0E4D45] cursor-pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Library</button>
+        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-xl font-bold text-[#141F1E] mt-2">The Noble Quran</h1>
         <p class="text-sm text-[#7A8684] mt-1">Read, listen and memorise — ayah by ayah.</p>
         <input type="text" value="${libraryEscape(LibraryState.query)}" oninput="librarySearch(this.value)" placeholder="Search surah by name or number…" class="w-full mt-4 px-4 py-3 border border-[#E8E6DF] rounded-xl text-[15px] bg-white outline-none focus:border-[#0E4D45]">
@@ -14869,7 +14865,7 @@ function renderQuranLibraryView() {
     return `
     <div class="p-4 sm:p-6 bg-white min-h-screen">
       <div class="max-w-3xl mx-auto">
-        <button type="button" onclick="libraryShowHome()" class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[10px] border border-[#E8E6DF] bg-white text-sm font-bold text-[#0E4D45] cursor-pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Library</button>
+        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">The Six Kalimas</h1>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3">
           <label class="flex items-center gap-1.5 text-[13px] text-[#5C6B66]">Translation
@@ -14920,7 +14916,7 @@ function renderQuranLibraryView() {
     return `
     <div class="p-4 sm:p-6">
       <div class="max-w-3xl mx-auto">
-        <button type="button" onclick="libraryShowHome()" class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[10px] border border-[#E8E6DF] bg-white text-sm font-bold text-[#0E4D45] cursor-pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Library</button>
+        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">Tafsir</h1>
         <p class="text-sm text-[#7A8684] mt-1">Choose a tafsir to read.</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
@@ -14938,7 +14934,7 @@ function renderQuranLibraryView() {
     return `
     <div class="p-4 sm:p-6">
       <div class="max-w-3xl mx-auto">
-        <button type="button" onclick="libraryOpenTafsir()" class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[10px] border border-[#E8E6DF] bg-white text-sm font-bold text-[#0E4D45] cursor-pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>All Tafsirs</button>
+        <button type="button" onclick="libraryOpenTafsir()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[24px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">${(LIBRARY_TAFSIRS.find(t => t.id === LibraryState.tafsirId) || LIBRARY_TAFSIRS[0]).name}</h1>
         <p class="text-sm text-[#7A8684] mt-1">Choose a surah to read.</p>
         <div class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mt-4">
@@ -14983,7 +14979,7 @@ function renderQuranLibraryView() {
     return `
     <div class="p-4 sm:p-6">
       <div class="max-w-3xl mx-auto">
-        <button type="button" onclick="libraryOpenTafsir()" class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[10px] border border-[#E8E6DF] bg-white text-sm font-bold text-[#0E4D45] cursor-pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>All Surahs</button>
+        <button type="button" onclick="libraryOpenTafsir()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="text-center mt-3">
           <div dir="rtl" class="text-[34px] leading-relaxed text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${libraryEscape(surah.ar)}</div>
           <div class="text-sm text-[#5C6B66]">${libraryEscape(surah.en)} · ${libraryEscape(surah.meaning)} · ${surah.ayahs.length} ayahs · ${libraryEscape(surah.rev)}</div>
@@ -15050,7 +15046,7 @@ function renderQuranLibraryView() {
     return `
     <div class="px-1 py-3 sm:p-6 bg-white min-h-screen">
       <div class="max-w-5xl mx-auto pb-28">
-        <button type="button" onclick="libraryShowHome()" class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[10px] border border-[#E8E6DF] bg-white text-sm font-bold text-[#0E4D45] cursor-pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Library</button>
+        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="flex flex-wrap items-baseline justify-between gap-2 mt-2">
           <h1 class="text-xl font-bold text-[#141F1E]">Mushaf (16 Lines)</h1>
           <div class="text-sm text-[#5C6B66]"><b class="text-[#0E4D45]">Juz ${juzNum}</b> · ${libraryEscape(surahNames)} · Page ${pageNum} of 548</div>
@@ -15100,7 +15096,7 @@ function renderQuranLibraryView() {
     return `
     <div class="p-4 sm:p-6">
       <div class="max-w-3xl mx-auto">
-        <button type="button" onclick="libraryShowList()" class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[10px] border border-[#E8E6DF] bg-white text-sm font-bold text-[#0E4D45] cursor-pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>All Juz</button>
+        <button type="button" onclick="libraryShowList()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-xl font-bold text-[#141F1E] mt-2">Juz ${LibraryState.juz}</h1>
         <div class="flex flex-col gap-2.5 mt-4">${rows}</div>
         ${credit}
@@ -15143,7 +15139,7 @@ function renderQuranLibraryView() {
   return `
   <div class="p-4 sm:p-6 bg-white min-h-screen">
     <div class="max-w-3xl mx-auto">
-      <button type="button" onclick="libraryShowList()" class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[10px] border border-[#E8E6DF] bg-white text-sm font-bold text-[#0E4D45] cursor-pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>All Surahs</button>
+      <button type="button" onclick="libraryShowList()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="text-center mt-4 mb-2">
         <div class="text-[11px] font-bold tracking-[0.14em] text-[#B7791F]">SURAH ${surah.n}</div>
         <div dir="rtl" class="text-[42px] leading-[1.7] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">${libraryEscape(surah.ar)}</div>
@@ -28216,13 +28212,9 @@ document.addEventListener('touchend', e => {
   if (Math.abs(dx) < 70 || dy > 60) return;
   if (AppState.activeNav === 'library') {
     const v = LibraryState.view;
-    if (v === 'home') setNavTab('dashboard');
+    if (v === 'home') { /* one step only: never exit the LMS */ }
     else if (v === 'surah' || v === 'juz') libraryShowList();
     else if (v === 'tafsir') libraryOpenTafsir();
     else libraryShowHome();
-  } else if (window.history.length > 1) window.history.back();
+  } else { const prev = (window.__navStack || []).pop(); if (prev && prev !== AppState.activeNav) { window.__navBack = true; setNavTab(prev); window.__navBack = false; } }
 }, { passive: true });
-function lmsGoBack() {
-  if (window.history.length > 1) window.history.back();
-  else setNavTab('dashboard');
-}

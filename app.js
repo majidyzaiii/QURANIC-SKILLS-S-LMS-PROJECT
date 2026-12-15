@@ -14793,16 +14793,18 @@ function renderQuranLibraryView() {
             </select>
           </label>
         </div>
+        <style>.lib-card{position:relative;text-align:center;box-shadow:0 4px 20px rgba(20,31,30,.05)}.lib-card:before{content:"";position:absolute;inset:8px;border:1px solid #EFE7D3;border-radius:12px;pointer-events:none}.lib-corner{position:absolute;width:18px;height:18px;border-color:#C9A227;border-style:solid;pointer-events:none}.lib-tl{top:8px;left:8px;border-width:2px 0 0 2px;border-top-left-radius:12px}.lib-tr{top:8px;right:8px;border-width:2px 2px 0 0;border-top-right-radius:12px}.lib-bl{bottom:8px;left:8px;border-width:0 0 2px 2px;border-bottom-left-radius:12px}.lib-br{bottom:8px;right:8px;border-width:0 2px 2px 0;border-bottom-right-radius:12px}.lib-rule{display:flex;align-items:center;gap:10px;justify-content:center;margin:10px auto 4px;max-width:220px}.lib-rule:before,.lib-rule:after{content:"";height:1px;flex:1;background:#E3D5AE}.lib-diamond{width:7px;height:7px;background:#C9A227;transform:rotate(45deg)}</style>
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_HADITH.map(h => `
-          <div class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
+          <div class="lib-card bg-white border border-[#E8E6DF] rounded-2xl p-6 sm:p-8">
+            <span class="lib-corner lib-tl"></span><span class="lib-corner lib-tr"></span><span class="lib-corner lib-bl"></span><span class="lib-corner lib-br"></span>
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
-            <div>
-              <div class="text-[11px] font-bold tracking-[0.14em] text-[#B7791F]">HADITH ${h[0]}</div>
-              <h2 class="text-[19px] font-bold text-[#141F1E] mt-0.5" style="font-family:Georgia,serif">${h[1]}</h2>
-            </div>
+            <div class="text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">HADITH ${h[0]}</div>
+            <div class="lib-rule"><span class="lib-diamond"></span></div>
+            <h2 class="text-[24px] font-bold text-[#141F1E] mt-1" style="font-family:Georgia,serif">${h[1]}</h2>
+            <div dir="rtl" class="text-[26px] leading-[1.8] text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${h[2].split(' ').slice(0, 3).join(' ')}</div>
             <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${h[2]}</div>
-            <div class="flex flex-wrap gap-x-5 gap-y-1 mt-3 border-t border-[#F0EEE6] pt-3">
+            <div class="flex flex-wrap justify-center gap-x-5 gap-y-1 mt-4 border-t border-[#F0EEE6] pt-3">
               <button type="button" onclick="libraryToggleHadithTr(${h[0]})" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${LibraryState.hadithShowTr[h[0]] ? 'text-[#0E4D45]' : 'text-[#8A948F]'}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
               <button type="button" onclick="libraryToggleHadithExplain(${h[0]})" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${LibraryState.hadithShowExplain[h[0]] ? 'text-[#0E4D45]' : 'text-[#8A948F]'}"><span>Explanation</span></button>
             </div>
@@ -14883,20 +14885,19 @@ function renderQuranLibraryView() {
           </label>
           
         </div>
+        <style>.lib-card{position:relative;text-align:center;box-shadow:0 4px 20px rgba(20,31,30,.05)}.lib-card:before{content:"";position:absolute;inset:8px;border:1px solid #EFE7D3;border-radius:12px;pointer-events:none}.lib-corner{position:absolute;width:18px;height:18px;border-color:#C9A227;border-style:solid;pointer-events:none}.lib-tl{top:8px;left:8px;border-width:2px 0 0 2px;border-top-left-radius:12px}.lib-tr{top:8px;right:8px;border-width:2px 2px 0 0;border-top-right-radius:12px}.lib-bl{bottom:8px;left:8px;border-width:0 0 2px 2px;border-bottom-left-radius:12px}.lib-br{bottom:8px;right:8px;border-width:0 2px 2px 0;border-bottom-right-radius:12px}.lib-rule{display:flex;align-items:center;gap:10px;justify-content:center;margin:10px auto 4px;max-width:220px}.lib-rule:before,.lib-rule:after{content:"";height:1px;flex:1;background:#E3D5AE}.lib-diamond{width:7px;height:7px;background:#C9A227;transform:rotate(45deg)}</style>
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_KALIMAS.map(k => `
-          <div class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
+          <div class="lib-card bg-white border border-[#E8E6DF] rounded-2xl p-6 sm:p-8">
+            <span class="lib-corner lib-tl"></span><span class="lib-corner lib-tr"></span><span class="lib-corner lib-bl"></span><span class="lib-corner lib-br"></span>
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
-            <div class="flex items-baseline justify-between gap-3">
-              <div>
-                <div class="text-[11px] font-bold tracking-[0.14em] text-[#B7791F]">KALIMA ${k.n}</div>
-                <h2 class="text-[19px] font-bold text-[#141F1E] mt-0.5" style="font-family:Georgia,serif">${k.name}</h2>
-              </div>
-              <div dir="rtl" class="text-[24px] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">${k.arName}</div>
-            </div>
-            <div dir="rtl" class="text-right text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${k.ar}</div>
-            <div class="text-[13.5px] italic text-[#7A8684] mt-2">${k.translit}</div>
-            <div class="flex flex-wrap gap-x-5 gap-y-1 mt-3 border-t border-[#F0EEE6] pt-3">
+            <div class="text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">KALIMA ${k.n}</div>
+            <div class="lib-rule"><span class="lib-diamond"></span></div>
+            <h2 class="text-[24px] font-bold text-[#141F1E] mt-1" style="font-family:Georgia,serif">${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][k.n - 1]} ${k.name}</h2>
+            <div dir="rtl" class="text-[26px] leading-[1.8] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">${k.arName}</div>
+            <div dir="rtl" class="text-center text-[32px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${k.ar}</div>
+            <div class="text-[13.5px] italic text-[#7A8684] mt-2 text-center">${k.translit}</div>
+            <div class="flex flex-wrap justify-center gap-x-5 gap-y-1 mt-4 border-t border-[#F0EEE6] pt-3">
               <button type="button" onclick="libraryToggleKalimaTr(${k.n})" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${LibraryState.kalimaShowTr[k.n] ? 'text-[#0E4D45]' : 'text-[#8A948F]'}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
               <button type="button" onclick="libraryToggleKalimaPurpose(${k.n})" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${LibraryState.kalimaShowPurpose[k.n] ? 'text-[#0E4D45]' : 'text-[#8A948F]'}"><span>Purpose of this kalima</span></button>
             </div>

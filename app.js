@@ -13565,7 +13565,7 @@ function navTabPointerDown(event, tabId) {
   // on Majid's phone, 2026-12-12) and the queued click rendered the
   // same page a second time, freezing the phone and eating next taps.
   window.__navPointerHandled = tabId;
-  if (tabId === 'library') LibraryState.view = 'home';
+  if (tabId === 'library') { LibraryState.view = 'home'; window.__libraryNavAt = Date.now(); }
   setTimeout(() => { if (window.__navPointerHandled === tabId) window.__navPointerHandled = null; }, 2000);
   setNavTab(tabId);
 }
@@ -14095,6 +14095,7 @@ const LIBRARY_TAFSIRS = [
   { id: 159, name: 'Bayan ul Quran (Urdu)', lang: 'ur' }
 ];
 function libraryOpenTafsir() {
+  if (Date.now() - (window.__libraryNavAt || 0) < 700) return;
   LibraryState.view = 'tafsir-choose';
   loadQuranData();
   renderApp();

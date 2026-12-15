@@ -14060,7 +14060,8 @@ function libraryPlayFrom(startIdx) {
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
   let idx = startIdx;
   const next = () => {
-    if (idx >= surah.ayahs.length) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return; }
+    const endIdx = LibraryState.rangeTo ? LibraryState.rangeTo - 1 : surah.ayahs.length - 1;
+    if (idx > endIdx) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return; }
     LibraryState.playingKey = LibraryState.surah + ':' + (idx + 1);
     const card = document.getElementById('library-ayah-' + idx);
     if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -14657,9 +14658,8 @@ function libraryPlayAyah(globalNumber, repeatsLeft, onDone) {
 window.libraryPlayAyah = libraryPlayAyah;
 
 function libraryListen(i) {
-  const surah = LibraryState.data.surahs[LibraryState.surah - 1];
-  LibraryState.playingKey = LibraryState.surah + ':' + (i + 1);
-  libraryPlayAyah(surah.ayahs[i][3], LibraryState.repeat, null);
+  LibraryState.playing = true;
+  libraryPlayFrom(i);
 }
 window.libraryListen = libraryListen;
 

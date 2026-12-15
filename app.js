@@ -14797,12 +14797,11 @@ function renderQuranLibraryView() {
           ${LIBRARY_HADITH.map(h => `
           <div class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
-            <div>
-              <div class="text-[11px] font-bold tracking-[0.14em] text-[#B7791F]">HADITH ${h[0]}</div>
-              <h2 class="text-[19px] font-bold text-[#141F1E] mt-0.5" style="font-family:Georgia,serif">${h[1]}</h2>
-            </div>
+            <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">HADITH ${h[0]}</div>
+            <h2 class="text-center text-[24px] font-bold text-[#141F1E] mt-1" style="font-family:Georgia,serif">${h[1]}</h2>
+            <div dir="rtl" class="text-center text-[26px] leading-[1.8] text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${h[2].split(' ').slice(0, 3).join(' ')}</div>
             <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${h[2]}</div>
-            <div class="flex flex-wrap gap-x-5 gap-y-1 mt-3 border-t border-[#F0EEE6] pt-3">
+            <div class="flex flex-wrap justify-center gap-x-5 gap-y-1 mt-4 border-t border-[#F0EEE6] pt-3">
               <button type="button" onclick="libraryToggleHadithTr(${h[0]})" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${LibraryState.hadithShowTr[h[0]] ? 'text-[#0E4D45]' : 'text-[#8A948F]'}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
               <button type="button" onclick="libraryToggleHadithExplain(${h[0]})" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${LibraryState.hadithShowExplain[h[0]] ? 'text-[#0E4D45]' : 'text-[#8A948F]'}"><span>Explanation</span></button>
             </div>
@@ -14887,16 +14886,12 @@ function renderQuranLibraryView() {
           ${LIBRARY_KALIMAS.map(k => `
           <div class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
-            <div class="flex items-baseline justify-between gap-3">
-              <div>
-                <div class="text-[11px] font-bold tracking-[0.14em] text-[#B7791F]">KALIMA ${k.n}</div>
-                <h2 class="text-[19px] font-bold text-[#141F1E] mt-0.5" style="font-family:Georgia,serif">${k.name}</h2>
-              </div>
-              <div dir="rtl" class="text-[24px] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">${k.arName}</div>
-            </div>
-            <div dir="rtl" class="text-right text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${k.ar}</div>
-            <div class="text-[13.5px] italic text-[#7A8684] mt-2">${k.translit}</div>
-            <div class="flex flex-wrap gap-x-5 gap-y-1 mt-3 border-t border-[#F0EEE6] pt-3">
+            <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">KALIMA ${k.n}</div>
+            <h2 class="text-center text-[24px] font-bold text-[#141F1E] mt-1" style="font-family:Georgia,serif">${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][k.n - 1]} ${k.name}</h2>
+            <div dir="rtl" class="text-center text-[26px] leading-[1.8] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">${k.arName}</div>
+            <div dir="rtl" class="text-center text-[32px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${k.ar}</div>
+            <div class="text-center text-[13.5px] italic text-[#7A8684] mt-2">${k.translit}</div>
+            <div class="flex flex-wrap justify-center gap-x-5 gap-y-1 mt-4 border-t border-[#F0EEE6] pt-3">
               <button type="button" onclick="libraryToggleKalimaTr(${k.n})" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${LibraryState.kalimaShowTr[k.n] ? 'text-[#0E4D45]' : 'text-[#8A948F]'}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
               <button type="button" onclick="libraryToggleKalimaPurpose(${k.n})" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${LibraryState.kalimaShowPurpose[k.n] ? 'text-[#0E4D45]' : 'text-[#8A948F]'}"><span>Purpose of this kalima</span></button>
             </div>

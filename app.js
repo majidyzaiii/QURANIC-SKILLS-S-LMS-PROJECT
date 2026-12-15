@@ -14799,7 +14799,6 @@ function renderQuranLibraryView() {
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">HADITH ${h[0]}</div>
             <h2 class="text-center text-[24px] font-bold text-[#141F1E] mt-1" style="font-family:Georgia,serif">${h[1]}</h2>
-            <div dir="rtl" class="text-center text-[26px] leading-[1.8] text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${h[2].split(' ').slice(0, 3).join(' ')}</div>
             <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${h[2]}</div>
             <div class="flex flex-wrap justify-center gap-x-5 gap-y-1 mt-4 border-t border-[#F0EEE6] pt-3">
               <button type="button" onclick="libraryToggleHadithTr(${h[0]})" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${LibraryState.hadithShowTr[h[0]] ? 'text-[#0E4D45]' : 'text-[#8A948F]'}">${LIBRARY_ICONS.globe}<span>Translation</span></button>

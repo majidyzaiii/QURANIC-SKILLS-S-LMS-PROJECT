@@ -14445,14 +14445,7 @@ function libraryWordPointerEnter(key, event) {
     const moved = Math.hypot(event.clientX - libraryDragPoint.x, event.clientY - libraryDragPoint.y);
     if (moved < 28) return;
   }
-  const order = libraryWordOrder();
-  const a = order.indexOf(libraryDragStart);
-  const b = order.indexOf(key);
-  if (a < 0 || b < 0) return;
-  libraryDragKeys = order.slice(Math.min(a, b), Math.max(a, b) + 1);
-  document.querySelectorAll('[data-library-word]').forEach(el => {
-    el.classList.toggle('bg-[#FFE58A]', libraryDragKeys.includes(el.getAttribute('data-library-word')) || !!LibraryState.wordMarks[el.getAttribute('data-library-word')]);
-  });
+  return; // No drag selection: only tilawat audio highlights.
 }
 window.libraryWordPointerEnter = libraryWordPointerEnter;
 function libraryWordPointerUp(key, event) {

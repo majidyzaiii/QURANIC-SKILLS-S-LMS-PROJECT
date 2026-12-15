@@ -13565,6 +13565,7 @@ function navTabPointerDown(event, tabId) {
   // on Majid's phone, 2026-12-12) and the queued click rendered the
   // same page a second time, freezing the phone and eating next taps.
   window.__navPointerHandled = tabId;
+  if (tabId === 'library') LibraryState.view = 'home';
   setTimeout(() => { if (window.__navPointerHandled === tabId) window.__navPointerHandled = null; }, 2000);
   setNavTab(tabId);
 }

@@ -14213,7 +14213,7 @@ function libraryTogglePen() {
   if (libraryPenOn && !c) {
     c = document.createElement('canvas');
     c.id = 'library-pen-canvas';
-    c.style.cssText = 'position:fixed;inset:0;z-index:60;touch-action:none;cursor:crosshair';
+    c.style.cssText = 'position:fixed;inset:0;z-index:200;touch-action:none;cursor:crosshair';
     c.width = innerWidth; c.height = innerHeight;
     document.body.appendChild(c);
     const ctx = c.getContext('2d'); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -14229,7 +14229,7 @@ function libraryTogglePen() {
     ['pointerup','pointercancel'].forEach(ev => c.addEventListener(ev, () => { libraryPenDrawing = false; last = null; }));
     bar = document.createElement('div');
     bar.id = 'library-pen-bar';
-    bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:158px;z-index:61;max-width:calc(100vw - 16px);flex-wrap:nowrap;background:#fff;border:1px solid #E8E6DF;border-radius:999px;box-shadow:0 8px 30px rgba(20,31,30,.16);display:flex;gap:6px;padding:8px';
+    bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:158px;z-index:201;max-width:calc(100vw - 16px);flex-wrap:nowrap;background:#fff;border:1px solid #E8E6DF;border-radius:999px;box-shadow:0 8px 30px rgba(20,31,30,.16);display:flex;gap:6px;padding:8px';
     const dot = (c, t) => '<button onclick="libraryPenSet(\'' + c + '\')" title="' + t + '" style="width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #E8E6DF;background:' + c + ';cursor:pointer"></button>';
     const ico = (fn, t, path) => '<button onclick="' + fn + '" title="' + t + '" style="width:30px;height:30px;border-radius:50%;border:1px solid #E8E6DF;background:#fff;color:#141F1E;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="' + path + '"/></svg></button>';
     bar.innerHTML = dot('#D32F2F', 'Red') + dot('#2E7D32', 'Green') + dot('#1565C0', 'Blue') + dot('#F9A825', 'Yellow') + dot('#141F1E', 'Black')

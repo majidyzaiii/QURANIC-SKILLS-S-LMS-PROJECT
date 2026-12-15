@@ -28199,3 +28199,20 @@ document.addEventListener('DOMContentLoaded', () => {
   initAuthGate();
   initModalNavObserver();
 });
+// Edge swipe back: swipe right from left edge goes back one level.
+let __edgeX = null, __edgeY = null;
+document.addEventListener('touchstart', e => { const t = e.touches[0]; __edgeX = t.clientX < 28 ? t.clientX : null; __edgeY = t.clientY; }, { passive: true });
+document.addEventListener('touchend', e => {
+  if (__edgeX === null) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - __edgeX, dy = Math.abs(t.clientY - __edgeY);
+  __edgeX = null;
+  if (dx < 70 || dy > 60) return;
+  if (AppState.activeNav === 'library') {
+    const v = LibraryState.view;
+    if (v === 'home') setNavTab('dashboard');
+    else if (v === 'surah' || v === 'juz') libraryShowList();
+    else if (v === 'tafsir') libraryOpenTafsir();
+    else libraryShowHome();
+  } else if (window.history.length > 1) window.history.back();
+}, { passive: true });

@@ -13521,6 +13521,12 @@ function renderApp() {
   // fall back to the dashboard, so they count as showing it.)
   const showingDashboard = AppState.currentRole === 'admin' &&
     !['fee-matrix', 'students', 'teachers', 'trials-notices', 'library'].includes(AppState.activeNav);
+  // Mobile back button on every page except dashboard/home and Library
+  // (Library pages carry their own). Desktop unchanged via sm:hidden.
+  if (viewHtml !== null && !showingDashboard &&
+      !['dashboard', 'library', 'teacher-schedule', 'manager-live', 'parent-dashboard', 'student-dashboard'].includes(AppState.activeNav)) {
+    viewHtml = '<div class="sm:hidden px-4 pt-3"><button type="button" onclick="lmsGoBack()" aria-label="Back" class="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[10px] border border-[#E8E6DF] bg-white text-sm font-bold text-[#0E4D45] cursor-pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Back</button></div>' + viewHtml;
+  }
   if (viewHtml !== null && viewHtml !== renderApp._lastViewHtml) {
     container.innerHTML = viewHtml;
     renderApp._lastViewHtml = viewHtml;
@@ -28216,3 +28222,7 @@ document.addEventListener('touchend', e => {
     else libraryShowHome();
   } else if (window.history.length > 1) window.history.back();
 }, { passive: true });
+function lmsGoBack() {
+  if (window.history.length > 1) window.history.back();
+  else setNavTab('dashboard');
+}

@@ -7002,7 +7002,6 @@ function renderTeacherSalaryTab(teacher) {
               </span>
             </div>
             ${h.note ? `<p class="text-[11px] text-[#7A8684] mt-1">${escapePayrollText(h.note)}</p>` : ''}
-            ${LIBRARY_CARD_STRIP}
           </div>`).join('')}
         </div>
       </div>`}
@@ -7096,7 +7095,6 @@ function renderManagerSalaryTab(manager) {
               </span>
             </div>
             ${h.note ? `<p class="text-[11px] text-[#7A8684] mt-1">${escapePayrollText(h.note)}</p>` : ''}
-            ${LIBRARY_CARD_STRIP}
           </div>`).join('')}
         </div>
       </div>`}
@@ -7621,7 +7619,6 @@ function renderTeacherLeaveTab(teacher) {
               ${r.status === 'Approved' && r.substituteTeacherId ? `<p class="text-[11px] text-[#065F46] font-semibold mt-0.5">Substitute: ${leaveSubstituteName(r)}</p>` : ''}
             </div>
             ${leaveStatusBadge(r.status)}
-            ${LIBRARY_CARD_STRIP}
           </div>`).join('')}
         </div>`}
       </div>
@@ -7915,7 +7912,6 @@ function renderAdvanceRequestCard(person) {
               </div>
               ${advanceStatusBadge(r.status)}
             </div>
-            ${LIBRARY_CARD_STRIP}
           </div>`).join('')}
         </div>`}
       </div>
@@ -8500,7 +8496,6 @@ function renderWeeklyMatrixEditor(containerId, scheduleData, studentTz) {
                     <select data-extra-teacher-day="${dayKey}" class="w-full bg-white border border-[#E8E6DF] rounded-xl px-3 py-1.5 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] cursor-pointer">
                       ${editScheduleTeacherOptions(x.teacherId || day.teacherId || mainTeacherId)}
                     </select>` : ''}
-                    ${LIBRARY_CARD_STRIP}
           </div>`).join('')}
               </div>
               <button type="button" id="${containerId}-add-${dayKey}" onclick="addMatrixExtraSlot('${containerId}', '${dayKey}')" class="${!day.active ? 'hidden' : ''} text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer pr-1">+ Add class</button>

@@ -14392,7 +14392,7 @@ function libraryEditorRender() {
       + LIBRARY_EDITOR_COLORS.map(c => '<button type="button" onclick="libraryPenSet(\'' + c + '\')" title="' + c + '" style="width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 ' + (libraryPenColor === c ? '2px #0E4D45' : '1px #DDD') + ';background:' + c + ';cursor:pointer;padding:0"></button>').join('')
       + '<label title="Any colour" style="width:22px;height:22px;border-radius:50%;background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:2px solid #fff;box-shadow:0 0 0 1px #DDD;cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value, true)" onchange="libraryPenSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
       + '</div><div style="display:flex;align-items:center;gap:7px;margin-top:9px"><span style="font-size:11px;color:#5B6B64">Light</span><input type="range" min="10" max="100" value="' + Math.round(libraryEditorOpacity * 100) + '" oninput="libraryEditorSetOpacity(this.value)" title="Colour darkness" style="flex:1;accent-color:#0E4D45;height:4px;cursor:pointer"><span style="font-size:11px;color:#5B6B64">Dark</span><span id="library-editor-opacity-val" style="font-size:11px;color:#33413C;min-width:30px;text-align:right">' + Math.round(libraryEditorOpacity * 100) + '%</span></div>'
-      + '<button type="button" onclick="libraryEditorClosePanel()" style="margin-top:9px;width:100%;padding:6px;border:none;border-radius:9px;background:#0E4D45;color:#fff;font-weight:600;cursor:pointer;font-size:13px">Done</button>';
+      + '';
   }
   const shapeFly = document.getElementById('library-editor-shape-flyout');
   if (shapeFly) {

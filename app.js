@@ -14831,6 +14831,7 @@ function renderQuranLibraryView() {
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">Daily Duas</h1>
         <p class="text-sm text-[#7A8684] mt-1">Masnoon duas for eating, sleeping, wudu, home, mosque and every part of the day.</p>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3">
+          ${librarySearchBar('dua', LibraryState.duaQuery)}
           <label class="flex items-center gap-1.5 text-[13px] text-[#5C6B66]">Translation
             <select onchange="librarySetLang(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
@@ -14845,7 +14846,6 @@ function renderQuranLibraryView() {
             </select>
           </label>
         </div>
-        ${librarySearchBar('dua', LibraryState.duaQuery)}
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_DUAS.map(d => `
           <div data-library-card="dua" data-bg="1" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[2])}" style="${libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2]]) ? '' : 'display:none;'}background:url(${LIBRARY_CARD_BG}) center/cover no-repeat #fff" class="border border-[#E2E2E2] rounded-2xl p-5 sm:p-7 shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
@@ -14886,6 +14886,7 @@ function renderQuranLibraryView() {
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">Forty Hadith</h1>
         <p class="text-sm text-[#7A8684] mt-1">Forty short hadith — words whose letters are few, but whose meanings are very vast.</p>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3">
+          ${librarySearchBar('hadith', LibraryState.hadithQuery)}
           <label class="flex items-center gap-1.5 text-[13px] text-[#5C6B66]">Translation
             <select onchange="librarySetLang(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
@@ -14900,7 +14901,6 @@ function renderQuranLibraryView() {
             </select>
           </label>
         </div>
-        ${librarySearchBar('hadith', LibraryState.hadithQuery)}
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_HADITH.map(h => `
           <div data-library-card="hadith" data-bg="1" data-num="${h[0]}" data-name="${libraryEscape(h[1].toLowerCase())}" data-arname="${libraryEscape(h[2])}" style="${libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2]]) ? '' : 'display:none;'}background:url(${LIBRARY_CARD_BG}) center/cover no-repeat #fff" class="border border-[#E2E2E2] rounded-2xl p-5 sm:p-7 shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
@@ -14976,6 +14976,7 @@ function renderQuranLibraryView() {
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">The Six Kalimas</h1>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3">
+          ${librarySearchBar('kalima', LibraryState.kalimaQuery)}
           <label class="flex items-center gap-1.5 text-[13px] text-[#5C6B66]">Translation
             <select onchange="librarySetLang(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
@@ -14991,7 +14992,6 @@ function renderQuranLibraryView() {
           </label>
           
         </div>
-        ${librarySearchBar('kalima', LibraryState.kalimaQuery)}
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_KALIMAS.map(k => `
           <div data-library-card="kalima" data-bg="1" data-num="${k.n}" data-name="${libraryEscape((['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name).toLowerCase())}" data-arname="${libraryEscape(k.arName)}" style="${libraryCardMatches(LibraryState.kalimaQuery, k.n, [k.name, k.arName]) ? '' : 'display:none;'}background:url(${LIBRARY_CARD_BG}) center/cover no-repeat #fff" class="border border-[#E2E2E2] rounded-2xl p-5 sm:p-7 shadow-[0_8px_28px_rgba(20,31,30,0.10)]">

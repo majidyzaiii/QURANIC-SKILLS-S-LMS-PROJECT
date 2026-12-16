@@ -14218,7 +14218,102 @@ function libraryShare() {
 }
 window.libraryShare = libraryShare;
 
-let libraryPenOn = false, libraryPenColor = '#D32F2F', libraryPenErase = false, libraryPenDrawing = false, libraryPenWidth = 3;
+let libraryPenOn = false, libraryPenColor = '#D32F2F', libraryPenErase = false, libraryPenDrawing = false, libraryPenWidth = 3.5;
+let libraryEditorTool = 'pen', libraryEditorShape = 'circle', libraryEditorBrush = 1;
+const LIBRARY_BRUSH_ICON = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAEuElEQVR42u2aS0gyURTHJ6lIoRSt7IEUWFLQLixcFGpQkFRIQUgIQURPila2iFoIPaRokQTRohYualGLnkTRC1tEuigSJS1MwzLIMRNz0nG+hSBSPsbyMcL3X+qdc/8/vXPuPWcmBUEQIJmFA5JcSQ+QmrzWXS7X6elpsgJcXV2Njo7SaDQASTbZ7XaxWJyVlVVcXKzX65MMQKFQsNlsAABSU1O3trYQBEkaAI/Hs7i4mJOT411CIpHI+3lyABgMho6ODt8NwOVyPz4+kgZgf3+/vLzc576oqEij0fi+xTSAw+GYmJjA4/E+9wQCYWdnx38MdgF0Oh2Px/uWPaenp78NwyjA7u5uSUnJN/cCgeDr6wvrABAEicVi/2XjVWVlpdls/jkeWwB6vZ7P5//cd/Pz85VKZcBLMARwcnLin218wuPxm5ubwa7CCoBUKiWRSAGPPTMzMyEuTDwACIJ9fX3BDm1dXV1utxu7AGq12nu2CSgOhwOCYOgIiQTY3t4uLi4O5p7BYGi12rBBEgPg8XhmZ2cJBEIw9xQK5fz8HE2oBAC8v7/39vaGKFYyMjLW1tZQRos3wMPDQ319fehqSyKRoA8YV4CLi4uAmd5f/f39MAxjEUAmk/nKkWBqbm622+0RhY0HAAzDYrE4LS0ttHsmk/n8/Bxp8JgDfHx89PT0hO0y0Ol0lUr1i/ixBTCZTE1NTWHd5+bmyuXy300RQwCtVstiscK6z8zM9PYXsAWgUCjCJhwAANLT01dWVv4yUUwAzs7OaDQamgbb1NTUH+eKPsDBwUFeXh4a9yMjIx6PB1sAe3t7FAoFjfvOzk6n0/n3GaMJcHR0FHar8qq1tdXXmcIKwPX1dWFhIRr3DQ0NFoslWvNGB8DhcHA4HDTuuVxuwOZCggGkUika97W1tSaTKbp3XRQAHh4e0CTNmpqap6enqCe9KAAMDw+Hdc/hcKL+20cNQC6Xl5WVhXDf2Nj48vISoy0/YgCn0wmCoMVi8W9TqtXqioqKgO6FQqHVao3diSsCAI1GMzY2xmKxqFQqmUxms9kXFxe+b5VKJZVK9bdOJpMnJychCIrpgRcVAAzD8/Pz3/wBAJCdnb2xseEbtry87P2cRCJ1d3ff3NzEoVoC0KyZgYGBYOubRCIdHh56R0IQ1NTUJBQK42MdLYBIJAqdYUpLS41Go3dwpBVtzAHW19dTU8M/DB8cHExUew8IXRDS6XQ0WyyRSPxdRft3hXrZY2Fh4f7+Hg2AzWbT6XSJeekgGJler/+ZdkK0Mn23AVb+AZlMZjabUQJUVVUVFBRg6H2ht7e31dVV9FF4PB4Oh8PQEpJIJOgjUKnUx8dHDGUhrVYb0XoYGhpCEifg574b8EFniKba3d0dhgDGx8cjWoFzc3NIQgV8qwzD9pD91dbW9vn5iQkAGIZnZmYicl9XV/f6+ookWgAEQbe3t+3t7RGtHIFAgAX3CIIAx8fH1dXV6K0zGIylpSWXy4VgQykQBIEgeHl5KZfLFQqFSqWy2WzeMsq/h0wkEplMZktLC5/PR9l+i49S/I263W6r1WowGIxGo8VigSAIh8ORSKTCwkI6nZ6bm5uw7RYlwP93p/8DRK5/WK2zA7UgBtgAAAAASUVORK5CYII=';
+const LIBRARY_BRUSHES = [{ w: 2, a: 1, label: 'Fine' }, { w: 3.5, a: 1, label: 'Pen' }, { w: 6, a: 1, label: 'Brush' }, { w: 14, a: 0.35, label: 'Marker' }];
+const LIBRARY_EDITOR_COLORS = ['#111111', '#D32F2F', '#E67E22', '#F1C40F', '#2E7D32', '#16A085', '#1565C0', '#6C3483', '#C2185B', '#795548', '#7F8C8D', '#FFFFFF'];
+let libraryUndoStack = [], libraryRedoStack = [];
+function libraryEditorSnapshot() {
+  const c = document.getElementById('library-pen-canvas'); if (!c) return;
+  libraryUndoStack.push(c.toDataURL()); if (libraryUndoStack.length > 30) libraryUndoStack.shift();
+  libraryRedoStack = [];
+}
+function libraryEditorRestore(url) {
+  const c = document.getElementById('library-pen-canvas'); if (!c) return;
+  const ctx = c.getContext('2d'); const img = new Image();
+  img.onload = () => { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0); };
+  img.src = url;
+}
+function libraryEditorUndo() {
+  const c = document.getElementById('library-pen-canvas'); if (!c || !libraryUndoStack.length) return;
+  libraryRedoStack.push(c.toDataURL()); libraryEditorRestore(libraryUndoStack.pop());
+}
+window.libraryEditorUndo = libraryEditorUndo;
+function libraryEditorRedo() {
+  const c = document.getElementById('library-pen-canvas'); if (!c || !libraryRedoStack.length) return;
+  libraryUndoStack.push(c.toDataURL()); libraryEditorRestore(libraryRedoStack.pop());
+}
+window.libraryEditorRedo = libraryEditorRedo;
+function libraryEditorIcon(path) {
+  return '<svg width="21" height="21" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="' + path + '"/></svg>';
+}
+function libraryEditorRender() {
+  const bar = document.getElementById('library-pen-bar'); if (!bar) return;
+  const toolBtn = (tool, label, inner) => '<button type="button" onclick="libraryEditorSetTool(\'' + tool + '\')" title="' + label + '" aria-label="' + label + '" style="width:42px;height:42px;border:none;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (libraryEditorTool === tool ? '#0E4D45' : 'transparent') + ';color:' + (libraryEditorTool === tool ? '#fff' : '#33413C') + '">' + inner + '</button>';
+  bar.innerHTML =
+    toolBtn('pen', 'Brush', '<img src="' + LIBRARY_BRUSH_ICON + '" alt="" style="width:24px;height:24px;object-fit:contain;' + (libraryEditorTool === 'pen' ? 'filter:invert(1)' : '') + '">')
+    + toolBtn('eraser', 'Eraser', libraryEditorIcon('M6 15l8.5-9.5a2 2 0 012.8 0l1.2 1.2a2 2 0 010 2.8L13 15M6 15l-2 4h13'))
+    + toolBtn('pointer', 'Pointer', libraryEditorIcon('M6 3l13 9-7 1.5L9 21 6 3z'))
+    + toolBtn('text', 'Text', libraryEditorIcon('M5 6V4h14v2M12 4v16M9 20h6'))
+    + toolBtn('shape', 'Shapes', libraryEditorIcon('M12 4a8 8 0 108 8 8 8 0 00-8-8z'))
+    + toolBtn('spotlight', 'Spotlight', libraryEditorIcon('M13 3L5 14h6l-2 7 9-12h-6l1-6z'))
+    + '<div style="width:28px;border-top:1px solid #ECE9E2;margin:5px 0"></div>'
+    + '<button type="button" onclick="libraryEditorUndo()" title="Undo" style="width:42px;height:42px;border:none;border-radius:50%;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M9 7L5 11l4 4M5 11h9a5 5 0 015 5v1') + '</button>'
+    + '<button type="button" onclick="libraryEditorRedo()" title="Redo" style="width:42px;height:42px;border:none;border-radius:50%;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M15 7l4 4-4 4M19 11h-9a5 5 0 00-5 5v1') + '</button>'
+    + '<button type="button" onclick="libraryPenClear()" title="Clear all" style="width:42px;height:42px;border:none;border-radius:50%;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M5 7h14M10 7V5a1 1 0 011-1h2a1 1 0 011 1v2M7 7l1 12a1 1 0 001 1h6a1 1 0 001-1l1-12') + '</button>'
+    + '<button type="button" onclick="libraryTogglePen()" title="Close" style="width:42px;height:42px;border:none;border-radius:50%;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M7 7l10 10M17 7L7 17') + '</button>';
+  const penFly = document.getElementById('library-editor-pen-flyout');
+  if (penFly) {
+    penFly.style.display = (libraryPenOn && libraryEditorTool === 'pen') ? 'block' : 'none';
+    penFly.innerHTML = '<div style="display:flex;gap:14px;margin-bottom:12px">'
+      + LIBRARY_BRUSHES.map((b, i) => '<button type="button" onclick="libraryEditorSetBrush(' + i + ')" title="' + b.label + '" style="border:none;background:' + (libraryEditorBrush === i ? '#E8F0EC' : 'transparent') + ';border-radius:12px;padding:6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px"><img src="' + LIBRARY_BRUSH_ICON + '" alt="" style="width:30px;height:30px;object-fit:contain"><span style="display:block;width:' + (3 + i * 3) + 'px;height:' + (3 + i * 3) + 'px;border-radius:50%;background:#33413C"></span></button>').join('')
+      + '</div><div style="display:grid;grid-template-columns:repeat(5,26px);gap:10px">'
+      + LIBRARY_EDITOR_COLORS.map(c => '<button type="button" onclick="libraryPenSet(\'' + c + '\')" title="' + c + '" style="width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 ' + (libraryPenColor === c ? '2px #0E4D45' : '1px #DDD') + ';background:' + c + ';cursor:pointer;padding:0"></button>').join('')
+      + '<label title="Any colour" style="width:26px;height:26px;border-radius:50%;background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:2px solid #fff;box-shadow:0 0 0 1px #DDD;cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
+      + '</div>';
+  }
+  const shapeFly = document.getElementById('library-editor-shape-flyout');
+  if (shapeFly) {
+    shapeFly.style.display = (libraryPenOn && libraryEditorTool === 'shape') ? 'grid' : 'none';
+    const shapes = [['circle', 'Circle', 'M12 4a8 8 0 108 8 8 8 0 00-8-8z'], ['square', 'Square', 'M5 5h14v14H5z'], ['triangle', 'Triangle', 'M12 5l8 14H4z'], ['diamond', 'Diamond', 'M12 4l8 8-8 8-8-8z'], ['rounded', 'Rounded', 'M5 6h14a0 0 0 010 0v12H5zM5 6a3 3 0 013-3h8a3 3 0 013 3v12a3 3 0 01-3 3H8a3 3 0 01-3-3z'], ['arrow', 'Arrow', 'M5 19L19 5M10 5h9v9'], ['rect', 'Rectangle', 'M4 8h16v8H4z'], ['block', 'Block arrow', 'M4 9h11V5l6 7-6 7v-4H4z']];
+    shapeFly.innerHTML = shapes.map(s => '<button type="button" onclick="libraryEditorSetShape(\'' + s[0] + '\')" title="' + s[1] + '" style="width:40px;height:40px;border:none;border-radius:12px;background:' + (libraryEditorShape === s[0] ? '#E8F0EC' : 'transparent') + ';color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon(s[2]) + '</button>').join('');
+  }
+  const c = document.getElementById('library-pen-canvas');
+  if (c) c.style.pointerEvents = libraryEditorTool === 'pointer' ? 'none' : '';
+  const spot = document.getElementById('library-editor-spotlight');
+  if (spot) spot.style.display = (libraryPenOn && libraryEditorTool === 'spotlight') ? 'block' : 'none';
+}
+function libraryEditorSetTool(t) { libraryEditorTool = t; libraryPenErase = t === 'eraser'; libraryEditorRender(); }
+window.libraryEditorSetTool = libraryEditorSetTool;
+function libraryEditorSetBrush(i) { libraryEditorBrush = i; libraryPenWidth = LIBRARY_BRUSHES[i].w; libraryEditorRender(); }
+window.libraryEditorSetBrush = libraryEditorSetBrush;
+function libraryEditorSetShape(s) { libraryEditorShape = s; libraryEditorRender(); }
+window.libraryEditorSetShape = libraryEditorSetShape;
+function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.strokeStyle = libraryPenColor; ctx.lineWidth = Math.max(2, libraryPenWidth);
+  const w = x1 - x0, h = y1 - y0;
+  ctx.beginPath();
+  if (libraryEditorShape === 'circle') ctx.ellipse((x0 + x1) / 2, (y0 + y1) / 2, Math.abs(w) / 2, Math.abs(h) / 2, 0, 0, Math.PI * 2);
+  else if (libraryEditorShape === 'square') { const s = Math.max(Math.abs(w), Math.abs(h)); ctx.rect(x0, y0, Math.sign(w || 1) * s, Math.sign(h || 1) * s); }
+  else if (libraryEditorShape === 'triangle') { ctx.moveTo((x0 + x1) / 2, y0); ctx.lineTo(x1, y1); ctx.lineTo(x0, y1); ctx.closePath(); }
+  else if (libraryEditorShape === 'diamond') { ctx.moveTo((x0 + x1) / 2, y0); ctx.lineTo(x1, (y0 + y1) / 2); ctx.lineTo((x0 + x1) / 2, y1); ctx.lineTo(x0, (y0 + y1) / 2); ctx.closePath(); }
+  else if (libraryEditorShape === 'rounded') ctx.roundRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(w), Math.abs(h), 14);
+  else if (libraryEditorShape === 'rect') ctx.rect(x0, y0, w, h);
+  else if (libraryEditorShape === 'arrow') {
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    const a = Math.atan2(y1 - y0, x1 - x0);
+    ctx.moveTo(x1, y1); ctx.lineTo(x1 - 16 * Math.cos(a - 0.45), y1 - 16 * Math.sin(a - 0.45));
+    ctx.moveTo(x1, y1); ctx.lineTo(x1 - 16 * Math.cos(a + 0.45), y1 - 16 * Math.sin(a + 0.45));
+  } else if (libraryEditorShape === 'block') {
+    const dir = w >= 0 ? 1 : -1, head = Math.min(Math.abs(w) * 0.4, 40);
+    ctx.moveTo(x0, y0 + h * 0.3); ctx.lineTo(x1 - dir * head, y0 + h * 0.3); ctx.lineTo(x1 - dir * head, y0);
+    ctx.lineTo(x1, (y0 + y1) / 2); ctx.lineTo(x1 - dir * head, y1); ctx.lineTo(x1 - dir * head, y0 + h * 0.7);
+    ctx.lineTo(x0, y0 + h * 0.7); ctx.closePath();
+  }
+  ctx.stroke();
+}
 function libraryTogglePen() {
   libraryPenOn = !libraryPenOn;
   let c = document.getElementById('library-pen-canvas');
@@ -14230,49 +14325,72 @@ function libraryTogglePen() {
     c.width = innerWidth; c.height = innerHeight;
     document.body.appendChild(c);
     const ctx = c.getContext('2d'); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    let last = null;
-    c.addEventListener('pointerdown', e => { libraryPenDrawing = true; last = [e.clientX, e.clientY]; });
+    let last = null, start = null, before = null;
+    c.addEventListener('pointerdown', e => {
+      if (libraryEditorTool === 'pointer' || libraryEditorTool === 'spotlight') return;
+      if (libraryEditorTool === 'text') {
+        const t = prompt('Write text:'); if (!t) return;
+        libraryEditorSnapshot();
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+        ctx.fillStyle = libraryPenColor; ctx.font = 'bold 24px Georgia, serif';
+        ctx.fillText(t, e.clientX, e.clientY);
+        return;
+      }
+      libraryEditorSnapshot();
+      libraryPenDrawing = true; last = [e.clientX, e.clientY]; start = [e.clientX, e.clientY];
+      before = c.toDataURL();
+      if (libraryEditorTool === 'pen') {
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = LIBRARY_BRUSHES[libraryEditorBrush].a;
+        ctx.fillStyle = libraryPenColor; ctx.beginPath(); ctx.arc(e.clientX, e.clientY, libraryPenWidth / 2, 0, Math.PI * 2); ctx.fill();
+      }
+    });
     c.addEventListener('pointermove', e => {
       if (!libraryPenDrawing || !last) return;
-      ctx.globalCompositeOperation = libraryPenErase ? 'destination-out' : 'source-over';
-      ctx.strokeStyle = libraryPenColor; ctx.lineWidth = libraryPenErase ? 22 : libraryPenWidth;
+      if (libraryEditorTool === 'shape') {
+        const img = new Image();
+        img.onload = () => { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0); libraryEditorDrawShape(ctx, start[0], start[1], e.clientX, e.clientY); };
+        img.src = before;
+        return;
+      }
+      ctx.globalCompositeOperation = libraryEditorTool === 'eraser' ? 'destination-out' : 'source-over';
+      ctx.globalAlpha = libraryEditorTool === 'pen' ? LIBRARY_BRUSHES[libraryEditorBrush].a : 1;
+      ctx.strokeStyle = libraryPenColor; ctx.lineWidth = libraryEditorTool === 'eraser' ? 26 : libraryPenWidth;
       ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(e.clientX, e.clientY); ctx.stroke();
       last = [e.clientX, e.clientY];
     });
-    ['pointerup','pointercancel'].forEach(ev => c.addEventListener(ev, () => { libraryPenDrawing = false; last = null; }));
+    ['pointerup', 'pointercancel'].forEach(ev => c.addEventListener(ev, () => { libraryPenDrawing = false; last = null; start = null; }));
     c.addEventListener('wheel', e => { const a = document.getElementById('mushaf-page-area'); if (a) { a.scrollTop += e.deltaY; a.scrollLeft += e.deltaX; } else { window.scrollBy(e.deltaX, e.deltaY); } }, { passive: true });
+    const spot = document.createElement('div');
+    spot.id = 'library-editor-spotlight';
+    spot.style.cssText = 'position:fixed;inset:0;z-index:199;pointer-events:none;display:none;background:radial-gradient(circle 110px at 50% 50%, transparent 0 100px, rgba(0,0,0,.55) 115px)';
+    document.body.appendChild(spot);
+    document.addEventListener('pointermove', e => {
+      if (!libraryPenOn || libraryEditorTool !== 'spotlight') return;
+      spot.style.background = 'radial-gradient(circle 110px at ' + e.clientX + 'px ' + e.clientY + 'px, transparent 0 100px, rgba(0,0,0,.55) 115px)';
+    });
     bar = document.createElement('div');
     bar.id = 'library-pen-bar';
-    bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:158px;z-index:201;max-width:calc(100vw - 16px);flex-wrap:nowrap;background:#fff;border:1px solid #E8E6DF;border-radius:999px;box-shadow:0 8px 30px rgba(20,31,30,.16);display:flex;gap:6px;padding:8px';
-    const dot = (c, t) => '<button onclick="libraryPenSet(\'' + c + '\')" title="' + t + '" style="width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #E8E6DF;background:' + c + ';cursor:pointer"></button>';
-    const ico = (fn, t, path) => '<button onclick="' + fn + '" title="' + t + '" style="width:30px;height:30px;border-radius:50%;border:1px solid #E8E6DF;background:#fff;color:#141F1E;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="' + path + '"/></svg></button>';
-    bar.innerHTML = dot('#D32F2F', 'Red') + dot('#2E7D32', 'Green') + dot('#1565C0', 'Blue') + dot('#F9A825', 'Yellow') + dot('#141F1E', 'Black')
-      + ico('libraryPenSize(-1)', 'Thinner', 'M5 12h14') + '<span id="library-pen-size-dot" title="Pen size" style="width:34px;height:34px;display:flex;align-items:center;justify-content:center"><span style="display:block;width:6px;height:6px;border-radius:50%;background:#141F1E"></span></span>' + ico('libraryPenSize(1)', 'Thicker', 'M12 5v14M5 12h14')
-      + ico("libraryPenSet('erase')", 'Eraser', 'M16 3l5 5L10 19H5v-5L16 3zM7 21h13')
-      + ico('libraryPenClear()', 'Clear all', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6')
-      + '<button onclick="libraryTogglePen()" title="Done" style="height:34px;padding:0 14px;border-radius:999px;border:0;background:#0E4D45;color:#fff;font-weight:700;cursor:pointer"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2.2" d="M6 6l12 12M18 6L6 18"/></svg></button>';
+    bar.style.cssText = 'position:fixed;left:10px;top:50%;transform:translateY(-50%);z-index:203;max-height:calc(100dvh - 24px);overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:28px;box-shadow:0 10px 30px rgba(14,77,69,.16);display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 7px';
     document.body.appendChild(bar);
-    let drag = null;
-    bar.style.cursor = 'move'; bar.style.touchAction = 'none';
-    bar.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; drag = { x: e.clientX - bar.offsetLeft, y: e.clientY - bar.offsetTop }; });
-    bar.addEventListener('pointermove', e => { if (!drag) return; bar.dataset.moved = '1'; bar.style.left = Math.max(4, Math.min(innerWidth - bar.offsetWidth - 4, e.clientX - drag.x)) + 'px'; bar.style.top = Math.max(4, Math.min(innerHeight - bar.offsetHeight - 4, e.clientY - drag.y)) + 'px'; bar.style.bottom = 'auto'; bar.style.transform = 'none'; });
-    bar.addEventListener('pointerup', () => { drag = null; });
+    const penFly = document.createElement('div');
+    penFly.id = 'library-editor-pen-flyout';
+    penFly.style.cssText = 'position:fixed;left:72px;top:14%;z-index:203;background:#fff;border:1px solid #E8E6DF;border-radius:20px;padding:14px;box-shadow:0 10px 30px rgba(14,77,69,.14);max-width:calc(100vw - 88px)';
+    document.body.appendChild(penFly);
+    const shapeFly = document.createElement('div');
+    shapeFly.id = 'library-editor-shape-flyout';
+    shapeFly.style.cssText = 'position:fixed;left:72px;top:46%;z-index:203;background:#fff;border:1px solid #E8E6DF;border-radius:20px;padding:12px;box-shadow:0 10px 30px rgba(14,77,69,.14);display:none;grid-template-columns:repeat(4,40px);gap:6px;max-width:calc(100vw - 88px)';
+    document.body.appendChild(shapeFly);
   }
   if (c) c.style.display = libraryPenOn ? '' : 'none';
-  if (bar) {
-    bar.style.display = libraryPenOn ? 'flex' : 'none';
-    if (libraryPenOn && !bar.dataset.moved) {
-      if (document.getElementById('mushaf-page-area')) { bar.style.left = '16px'; bar.style.bottom = '132px'; bar.style.top = 'auto'; bar.style.transform = 'none'; }
-      else { bar.style.left = '50%'; bar.style.bottom = '158px'; bar.style.top = 'auto'; bar.style.transform = 'translateX(-50%)'; }
-    }
-  }
+  if (bar) bar.style.display = libraryPenOn ? 'flex' : 'none';
+  libraryEditorRender();
 }
 window.libraryTogglePen = libraryTogglePen;
-function libraryPenSet(v) { if (v === 'erase') libraryPenErase = true; else { libraryPenErase = false; libraryPenColor = v; } }
+function libraryPenSet(v) { libraryPenColor = v; libraryEditorRender(); }
 window.libraryPenSet = libraryPenSet;
-function libraryPenSize(d) { libraryPenWidth = Math.max(1, Math.min(10, libraryPenWidth + d)); const el = document.querySelector('#library-pen-size-dot span'); if (el) { const s = 2 + libraryPenWidth * 2; el.style.width = s + 'px'; el.style.height = s + 'px'; } }
+function libraryPenSize(d) { libraryPenWidth = Math.max(1, Math.min(16, libraryPenWidth + d)); }
 window.libraryPenSize = libraryPenSize;
-function libraryPenClear() { const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); }
+function libraryPenClear() { libraryEditorSnapshot(); const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); }
 window.libraryPenClear = libraryPenClear;
 function libraryPenButton(mushaf) {
   return '<button type="button" onclick="libraryTogglePen()" title="Pen" aria-label="Pen" class="' + (mushaf ? 'rounded-full cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"' + (mushaf ? ' style="position:fixed;left:16px;bottom:76px;width:48px;height:48px;border:none;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:202"' : '') + '"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
@@ -28475,7 +28593,7 @@ document.addEventListener('DOMContentLoaded', () => {
 let __edgeX = null, __edgeY = null;
 document.addEventListener('touchstart', e => { const t = e.touches[0]; __edgeX = (t.clientX < 28 || t.clientX > window.innerWidth - 28) ? t.clientX : null; __edgeY = t.clientY; }, { passive: true });
 document.addEventListener('touchend', e => {
-  if (__edgeX === null || (typeof libraryPenOn !== 'undefined' && libraryPenOn)) return;
+  if (__edgeX === null || (typeof libraryPenOn !== 'undefined' && libraryPenOn && libraryEditorTool !== 'pointer')) return;
   const t = e.changedTouches[0];
   const dx = t.clientX - __edgeX, dy = Math.abs(t.clientY - __edgeY);
   __edgeX = null;
@@ -28493,7 +28611,7 @@ document.addEventListener('touchend', e => {
 let __mushafSwipeX = null, __mushafSwipeY = null;
 document.addEventListener('touchstart', e => {
   __mushafSwipeX = null; __mushafSwipeY = null;
-  if (typeof libraryPenOn !== 'undefined' && libraryPenOn) return;
+  if (typeof libraryPenOn !== 'undefined' && libraryPenOn && libraryEditorTool !== 'pointer') return;
   if (typeof LibraryState === 'undefined' || LibraryState.view !== 'mushaf') return;
   if (e.touches.length !== 1 || !e.target.closest || !e.target.closest('#mushaf-page-area')) return;
   const t = e.touches[0];
@@ -28514,7 +28632,7 @@ document.addEventListener('touchend', e => {
 let __mushafDragX = null, __mushafDragY = null;
 document.addEventListener('pointerdown', e => {
   __mushafDragX = null; __mushafDragY = null;
-  if (typeof libraryPenOn !== 'undefined' && libraryPenOn) return;
+  if (typeof libraryPenOn !== 'undefined' && libraryPenOn && libraryEditorTool !== 'pointer') return;
   if (e.pointerType !== 'mouse' || e.button !== 0) return;
   if (typeof LibraryState === 'undefined' || LibraryState.view !== 'mushaf') return;
   if (!e.target.closest || !e.target.closest('#mushaf-page-area')) return;

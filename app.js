@@ -15300,27 +15300,20 @@ function renderQuranLibraryView() {
     const imgUrl = 'https://archive.org/download/16-line-quran-with-large-font-size/page/n' + pageNum + '_w720.jpg';
     if (pageNum < 549) { const pre = new Image(); pre.src = 'https://archive.org/download/16-line-quran-with-large-font-size/page/n' + (pageNum + 1) + '_w720.jpg'; }
     return `
-    <div class="px-1 py-3 sm:p-6 bg-white min-h-screen">
-      <div class="max-w-3xl mx-auto pb-10">
-        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div class="flex flex-wrap items-baseline justify-between gap-2 mt-2">
-          <h1 class="text-xl font-bold text-[#141F1E]">Mushaf (16 Lines)</h1>
-          <div class="text-sm text-[#5C6B66]">Page ${pageNum} of 549</div>
-        </div>
-        <div class="relative mt-3 bg-white border border-[#E8E6DF] rounded-[12px] overflow-hidden" style="min-height:60vh">
-          <div id="mushaf-simple-loading" class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ${pageNum}…</div>
-          <img src="${imgUrl}" alt="Mushaf page ${pageNum}" class="relative block w-full h-auto"
-            onload="document.getElementById('mushaf-simple-loading').style.display='none'"
-            onerror="document.getElementById('mushaf-simple-loading').innerHTML='Page could not load. <button type=button onclick=\'renderApp()\' class=\'underline font-bold text-[#0E4D45] cursor-pointer\'>Retry</button>';this.style.display='none'">
-        </div>
-        <div class="text-center text-sm text-[#8A948F] mt-3">Page ${pageNum} of 549</div>
-        <div class="flex items-center justify-between gap-3 mt-4">
-          <button type="button" onclick="libraryMushafPage(${pageNum + 1})" ${pageNum >= 549 ? 'disabled' : ''} title="Next page" aria-label="Next page" class="h-11 px-4 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer disabled:opacity-40 flex items-center gap-1"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 5l-7 7 7 7"/></svg>Next</button>
-          <label class="flex items-center gap-2 text-sm text-[#5C6B66]">Go to page
-            <input type="number" min="1" max="549" value="${pageNum}" onchange="libraryMushafPage(this.value)" class="w-20 px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
-          </label>
-          <button type="button" onclick="libraryMushafPage(${pageNum - 1})" ${pageNum <= 1 ? 'disabled' : ''} title="Previous page" aria-label="Previous page" class="h-11 px-4 rounded-full border border-[#E8E6DF] text-[#141F1E] bg-white text-sm font-bold cursor-pointer disabled:opacity-40 flex items-center gap-1">Previous<svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"/></svg></button>
-        </div>
+    <div class="bg-white flex flex-col" style="height:100dvh;width:100vw;margin-left:calc(50% - 50vw)">
+      <div class="flex items-center px-2" style="height:44px;flex:none">
+        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-9 h-9 rounded-[10px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      </div>
+      <div class="relative flex-1" style="min-height:0">
+        <div id="mushaf-simple-loading" class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ${pageNum}…</div>
+        <img src="${imgUrl}" alt="Mushaf page ${pageNum}" class="relative block" style="width:100%;height:100%;object-fit:contain"
+          onload="document.getElementById('mushaf-simple-loading').style.display='none'"
+          onerror="document.getElementById('mushaf-simple-loading').innerHTML='Page could not load. <button type=button onclick=\'renderApp()\' class=\'underline font-bold text-[#0E4D45] cursor-pointer\'>Retry</button>';this.style.display='none'">
+      </div>
+      <div class="flex items-center justify-between px-3" style="height:52px;flex:none">
+        <button type="button" onclick="libraryMushafPage(${pageNum + 1})" ${pageNum >= 549 ? 'disabled' : ''} title="Next page" aria-label="Next page" class="w-10 h-10 rounded-full bg-[#0E4D45] text-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 5l-7 7 7 7"/></svg></button>
+        <input type="number" min="1" max="549" value="${pageNum}" onchange="libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" class="w-16 px-2 py-1.5 border border-[#E8E6DF] rounded-lg text-sm text-center bg-white">
+        <button type="button" onclick="libraryMushafPage(${pageNum - 1})" ${pageNum <= 1 ? 'disabled' : ''} title="Previous page" aria-label="Previous page" class="w-10 h-10 rounded-full border border-[#E8E6DF] text-[#141F1E] bg-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"/></svg></button>
       </div>
     </div>`;
   }

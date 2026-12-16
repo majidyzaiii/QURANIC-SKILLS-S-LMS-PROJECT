@@ -13994,9 +13994,11 @@ function libraryOpenMushaf() {
 }
 window.libraryOpenMushaf = libraryOpenMushaf;
 function libraryMushafPage(n) {
+  if (typeof libraryEditorBeforePage === 'function') libraryEditorBeforePage();
   libraryStopAudio();
   LibraryState.mushafPage = Math.min(549, Math.max(1, Number(n) || 1));
   renderApp();
+  if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage();
   window.scrollTo({ top: 0 });
 }
 window.libraryMushafPage = libraryMushafPage;
@@ -14224,6 +14226,46 @@ const LIBRARY_BRUSH_ICON = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAA
 const LIBRARY_BRUSHES = [{ w: 2, a: 1, label: 'Fine' }, { w: 3.5, a: 1, label: 'Pen' }, { w: 6, a: 1, label: 'Brush' }, { w: 14, a: 0.35, label: 'Marker' }];
 const LIBRARY_EDITOR_COLORS = ['#111111', '#D32F2F', '#E67E22', '#F1C40F', '#2E7D32', '#16A085', '#1565C0', '#6C3483', '#C2185B', '#795548', '#7F8C8D', '#FFFFFF'];
 let libraryUndoStack = [], libraryRedoStack = [];
+
+let libraryEditorCurrentKey = null;
+function libraryEditorKey() {
+  if (LibraryState.view === 'mushaf') return 'qs-editor-mushaf-' + LibraryState.mushafPage;
+  if (LibraryState.view === 'surah' && LibraryState.surah) return 'qs-editor-surah-' + LibraryState.surah;
+  return 'qs-editor-' + LibraryState.view;
+}
+function libraryEditorSave() {
+  const c = document.getElementById('library-pen-canvas'); if (!c) return;
+  const key = libraryEditorCurrentKey || libraryEditorKey();
+  try { localStorage.setItem(key, c.toDataURL('image/png')); } catch (e) { /* storage full: keep marks on screen */ }
+}
+function libraryEditorLoad() {
+  const c = document.getElementById('library-pen-canvas'); if (!c) return;
+  if (libraryEditorCurrentKey && libraryEditorCurrentKey !== libraryEditorKey()) libraryEditorSave();
+  libraryEditorCurrentKey = libraryEditorKey();
+  const ctx = c.getContext('2d');
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.clearRect(0, 0, c.width, c.height);
+  libraryUndoStack = []; libraryRedoStack = [];
+  let saved = null;
+  try { saved = localStorage.getItem(libraryEditorCurrentKey); } catch (e) {}
+  if (saved) {
+    const img = new Image();
+    img.onload = () => { ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height); };
+    img.src = saved;
+  }
+  c.style.display = '';
+  c.style.pointerEvents = libraryPenOn ? (libraryEditorTool === 'pointer' ? 'none' : '') : 'none';
+}
+function libraryEditorBeforePage() { if (document.getElementById('library-pen-canvas')) libraryEditorSave(); }
+function libraryEditorAfterPage() {
+  let saved = null;
+  try { saved = localStorage.getItem(libraryEditorKey()); } catch (e) {}
+  if (!document.getElementById('library-pen-canvas')) {
+    if (!saved) { libraryEditorCurrentKey = libraryEditorKey(); return; }
+    libraryTogglePen(); libraryTogglePen();
+  }
+  libraryEditorLoad();
+}
 function libraryEditorSnapshot() {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
   libraryUndoStack.push(c.toDataURL()); if (libraryUndoStack.length > 30) libraryUndoStack.shift();
@@ -14232,7 +14274,7 @@ function libraryEditorSnapshot() {
 function libraryEditorRestore(url) {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
   const ctx = c.getContext('2d'); const img = new Image();
-  img.onload = () => { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0); };
+  img.onload = () => { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0); libraryEditorSave(); };
   img.src = url;
 }
 function libraryEditorUndo() {
@@ -14345,6 +14387,7 @@ function libraryTogglePen() {
         ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
         ctx.fillStyle = libraryPenColor; ctx.font = 'bold 24px Georgia, serif';
         ctx.fillText(t, e.clientX, e.clientY);
+        libraryEditorSave();
         return;
       }
       libraryEditorSnapshot();
@@ -14369,7 +14412,7 @@ function libraryTogglePen() {
       ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(e.clientX, e.clientY); ctx.stroke();
       last = [e.clientX, e.clientY];
     });
-    ['pointerup', 'pointercancel'].forEach(ev => c.addEventListener(ev, () => { libraryPenDrawing = false; last = null; start = null; }));
+    ['pointerup', 'pointercancel'].forEach(ev => c.addEventListener(ev, () => { if (libraryPenDrawing) libraryEditorSave(); libraryPenDrawing = false; last = null; start = null; }));
     c.addEventListener('wheel', e => { const a = document.getElementById('mushaf-page-area'); if (a) { a.scrollTop += e.deltaY; a.scrollLeft += e.deltaX; } else { window.scrollBy(e.deltaX, e.deltaY); } }, { passive: true });
     document.addEventListener('pointerdown', e => {
       if (!libraryPenOn || !libraryEditorPanel) return;
@@ -14399,7 +14442,9 @@ function libraryTogglePen() {
     shapeFly.style.cssText = 'position:fixed;left:72px;top:46%;z-index:203;background:#fff;border:1px solid #E8E6DF;border-radius:20px;padding:12px;box-shadow:0 10px 30px rgba(14,77,69,.14);display:none;grid-template-columns:repeat(4,40px);gap:6px;max-width:calc(100vw - 88px)';
     document.body.appendChild(shapeFly);
   }
-  if (c) c.style.display = libraryPenOn ? '' : 'none';
+  if (libraryPenOn) libraryEditorLoad();
+  else libraryEditorSave();
+  if (c) { c.style.display = ''; c.style.pointerEvents = libraryPenOn ? (libraryEditorTool === 'pointer' ? 'none' : '') : 'none'; }
   if (bar) bar.style.display = libraryPenOn ? 'flex' : 'none';
   libraryEditorRender();
 }
@@ -14410,7 +14455,7 @@ function libraryEditorClosePanel() { libraryEditorPanel = null; libraryEditorRen
 window.libraryEditorClosePanel = libraryEditorClosePanel;
 function libraryPenSize(d) { libraryPenWidth = Math.max(1, Math.min(16, libraryPenWidth + d)); }
 window.libraryPenSize = libraryPenSize;
-function libraryPenClear() { libraryEditorSnapshot(); const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); }
+function libraryPenClear() { libraryEditorSnapshot(); const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); try { localStorage.removeItem(libraryEditorCurrentKey || libraryEditorKey()); } catch (e) {} }
 window.libraryPenClear = libraryPenClear;
 function libraryPenButton(mushaf) {
   return '<button type="button" onclick="libraryTogglePen()" title="Pen" aria-label="Pen" class="' + (mushaf ? 'rounded-full cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"' + (mushaf ? ' style="position:fixed;left:16px;bottom:76px;width:48px;height:48px;border:none;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:202"' : '') + '"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
@@ -14767,6 +14812,7 @@ function libraryShowList() {
 window.libraryShowList = libraryShowList;
 
 function libraryOpenSurah(n) {
+  if (typeof libraryEditorBeforePage === 'function') libraryEditorBeforePage();
   libraryStopAudio();
   LibraryState.surah = n;
   LibraryState.view = 'surah';
@@ -14774,6 +14820,7 @@ function libraryOpenSurah(n) {
   LibraryState.openTranslation = {};
   LibraryState.hideWords = false;
   renderApp();
+  if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage();
   window.scrollTo({ top: 0 });
 }
 window.libraryOpenSurah = libraryOpenSurah;

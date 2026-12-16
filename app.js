@@ -14325,7 +14325,7 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
 }
 function libraryTogglePen() {
   libraryPenOn = !libraryPenOn;
-  libraryEditorPanel = libraryPenOn && (libraryEditorTool === 'pen' || libraryEditorTool === 'shape') ? libraryEditorTool : null;
+  libraryEditorPanel = null;
   let c = document.getElementById('library-pen-canvas');
   let bar = document.getElementById('library-pen-bar');
   if (libraryPenOn && !c) {

@@ -13877,6 +13877,9 @@ const LibraryState = {
   duaShowTr: {},
   duaShowWhen: {},
   duaShowPic: {},
+  kalimaQuery: '',
+  hadithQuery: '',
+  duaQuery: '',
   rangeFrom: null,
   rangeTo: null,
   wordMarks: {},
@@ -14608,6 +14611,29 @@ function librarySearch(value) {
 }
 window.librarySearch = librarySearch;
 
+function libraryCardMatches(query, num, names) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  const numPart = q.replace(/^(dua|hadith|kalima)\s*#?\s*/, '');
+  if (/^\d+$/.test(numPart)) return String(num) === numPart;
+  return names.some(n => String(n || '').toLowerCase().includes(q));
+}
+function libraryCardSearch(view, value) {
+  LibraryState[view + 'Query'] = value;
+  let shown = 0;
+  document.querySelectorAll('[data-library-card="' + view + '"]').forEach(card => {
+    const ok = libraryCardMatches(value, card.dataset.num, [card.dataset.name, card.dataset.arname]);
+    card.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  });
+  const empty = document.getElementById('library-' + view + '-empty');
+  if (empty) empty.style.display = shown ? 'none' : '';
+}
+window.libraryCardSearch = libraryCardSearch;
+function librarySearchBar(view, value) {
+  return '<input type="text" value="' + libraryEscape(value) + '" oninput="libraryCardSearch(\'' + view + '\', this.value)" placeholder="Search by number or name" class="w-full mt-4 px-4 py-3 border border-[#E8E6DF] rounded-xl text-[15px] bg-white outline-none focus:border-[#0E4D45]">';
+}
+
 function librarySetReciter(v) { LibraryState.reciter = v; }
 window.librarySetReciter = librarySetReciter;
 function librarySetRepeat(v) { LibraryState.repeat = Number(v) || 1; }
@@ -14817,9 +14843,10 @@ function renderQuranLibraryView() {
             </select>
           </label>
         </div>
+        ${librarySearchBar('dua', LibraryState.duaQuery)}
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_DUAS.map(d => `
-          <div class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
+          <div data-library-card="dua" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[2])}" style="${libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2]]) ? '' : 'display:none'}" class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">DUA ${d[0]}</div>
             <h2 class="text-center text-[24px] font-bold text-[#141F1E] mt-1" style="font-family:Georgia,serif">${d[1]}</h2>
@@ -14840,6 +14867,7 @@ function renderQuranLibraryView() {
                 : `<div class="text-[14px] leading-relaxed text-[#37473F] mt-1.5">${d[5]}</div>`}
             </div>` : ''}
           </div>`).join('')}
+          <div id="library-dua-empty" style="${LIBRARY_DUAS.some(d => libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
         <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
       </div>
@@ -14869,9 +14897,10 @@ function renderQuranLibraryView() {
             </select>
           </label>
         </div>
+        ${librarySearchBar('hadith', LibraryState.hadithQuery)}
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_HADITH.map(h => `
-          <div class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
+          <div data-library-card="hadith" data-num="${h[0]}" data-name="${libraryEscape(h[1].toLowerCase())}" data-arname="${libraryEscape(h[2])}" style="${libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2]]) ? '' : 'display:none'}" class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">HADITH ${h[0]}</div>
             <h2 class="text-center text-[24px] font-bold text-[#141F1E] mt-1" style="font-family:Georgia,serif">${h[1]}</h2>
@@ -14892,6 +14921,7 @@ function renderQuranLibraryView() {
                 : `<div class="text-[14px] leading-relaxed text-[#37473F] mt-1.5">${h[6]}</div>`}
             </div>` : ''}
           </div>`).join('')}
+          <div id="library-hadith-empty" style="${LIBRARY_HADITH.some(h => libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
         <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
       </div>
@@ -14957,9 +14987,10 @@ function renderQuranLibraryView() {
           </label>
           
         </div>
+        ${librarySearchBar('kalima', LibraryState.kalimaQuery)}
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_KALIMAS.map(k => `
-          <div class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
+          <div data-library-card="kalima" data-num="${k.n}" data-name="${libraryEscape((['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name).toLowerCase())}" data-arname="${libraryEscape(k.arName)}" style="${libraryCardMatches(LibraryState.kalimaQuery, k.n, [k.name, k.arName]) ? '' : 'display:none'}" class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">KALIMA ${k.n}</div>
             <h2 class="text-center text-[24px] font-bold text-[#141F1E] mt-1" style="font-family:Georgia,serif">${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][k.n - 1]} ${k.name}</h2>
@@ -14980,6 +15011,7 @@ function renderQuranLibraryView() {
                 : `<div class="text-[14px] leading-relaxed text-[#37473F] mt-1.5">${k.purposeEn}</div>`}
             </div>` : ''}
           </div>`).join('')}
+          <div id="library-kalima-empty" style="${LIBRARY_KALIMAS.some(k => libraryCardMatches(LibraryState.kalimaQuery, k.n, [k.name, k.arName])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
         <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
       </div>

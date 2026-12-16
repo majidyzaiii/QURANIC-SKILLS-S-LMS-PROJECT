@@ -14270,8 +14270,8 @@ function libraryEditorRender() {
       + LIBRARY_BRUSHES.map((b, i) => '<button type="button" onclick="libraryEditorSetBrush(' + i + ')" title="' + b.label + '" style="border:none;background:' + (libraryEditorBrush === i ? '#E8F0EC' : 'transparent') + ';border-radius:12px;padding:6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px"><img src="' + LIBRARY_BRUSH_ICON + '" alt="" style="width:30px;height:30px;object-fit:contain"><span style="display:block;width:' + (3 + i * 3) + 'px;height:' + (3 + i * 3) + 'px;border-radius:50%;background:#33413C"></span></button>').join('')
       + '</div><div style="display:grid;grid-template-columns:repeat(5,26px);gap:10px">'
       + LIBRARY_EDITOR_COLORS.map(c => '<button type="button" onclick="libraryPenSet(\'' + c + '\')" title="' + c + '" style="width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 ' + (libraryPenColor === c ? '2px #0E4D45' : '1px #DDD') + ';background:' + c + ';cursor:pointer;padding:0"></button>').join('')
-      + '<label title="Any colour" style="width:26px;height:26px;border-radius:50%;background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:2px solid #fff;box-shadow:0 0 0 1px #DDD;cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value, true)" onchange="libraryPenSet(this.value)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
-      + '</div>';
+      + '<label title="Any colour" style="width:26px;height:26px;border-radius:50%;background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:2px solid #fff;box-shadow:0 0 0 1px #DDD;cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value, true)" onchange="libraryPenSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
+      + '</div><button type="button" onclick="libraryEditorClosePanel()" style="margin-top:12px;width:100%;padding:8px;border:none;border-radius:10px;background:#0E4D45;color:#fff;font-weight:600;cursor:pointer">Done</button>';
   }
   const shapeFly = document.getElementById('library-editor-shape-flyout');
   if (shapeFly) {
@@ -14406,6 +14406,8 @@ function libraryTogglePen() {
 window.libraryTogglePen = libraryTogglePen;
 function libraryPenSet(v, keepOpen) { libraryPenColor = v; if (!keepOpen) { libraryEditorPanel = null; libraryEditorRender(); } }
 window.libraryPenSet = libraryPenSet;
+function libraryEditorClosePanel() { libraryEditorPanel = null; libraryEditorRender(); }
+window.libraryEditorClosePanel = libraryEditorClosePanel;
 function libraryPenSize(d) { libraryPenWidth = Math.max(1, Math.min(16, libraryPenWidth + d)); }
 window.libraryPenSize = libraryPenSize;
 function libraryPenClear() { libraryEditorSnapshot(); const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); }

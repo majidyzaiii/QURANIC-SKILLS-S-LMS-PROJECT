@@ -14267,8 +14267,8 @@ function libraryPenSize(d) { libraryPenWidth = Math.max(1, Math.min(10, libraryP
 window.libraryPenSize = libraryPenSize;
 function libraryPenClear() { const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); }
 window.libraryPenClear = libraryPenClear;
-function libraryPenButton() {
-  return '<button type="button" onclick="libraryTogglePen()" title="Pen" aria-label="Pen" class="library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
+function libraryPenButton(mushaf) {
+  return '<button type="button" onclick="libraryTogglePen()" title="Pen" aria-label="Pen" class="' + (mushaf ? 'w-10 h-10 rounded-full border border-[#0E4D45] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
 }
 function libraryShareButton() {
   if (LibraryState.shareMode) return '';
@@ -15292,7 +15292,7 @@ function renderQuranLibraryView() {
   }
 
   if (LibraryState.view === 'mushaf') {
-    // Simple printed Mushaf: scanned page image only. No player, pen or
+    // Simple printed Mushaf: scanned page image only. No player or
     // reciter/font settings (Majid, 2026-12-17). Page images: Taj 16-line
     // print scan hosted on archive.org (item 16-line-quran-with-large-font-size).
     // Printed page = mushaf-data page + 1. Page 1 is our own cover, not the
@@ -15338,6 +15338,7 @@ function renderQuranLibraryView() {
         <button type="button" onclick="libraryMushafPage(${pageNum + 1})" ${pageNum >= 549 ? 'disabled' : ''} title="Next page" aria-label="Next page" class="w-10 h-10 rounded-full bg-[#0E4D45] text-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 5l-7 7 7 7"/></svg></button>
         <input type="number" min="1" max="549" value="${pageNum}" onchange="libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" class="w-16 px-2 py-1.5 border border-[#E8E6DF] rounded-lg text-sm text-center bg-white">
         <button type="button" onclick="libraryMushafPage(${pageNum - 1})" ${pageNum <= 1 ? 'disabled' : ''} title="Previous page" aria-label="Previous page" class="w-10 h-10 rounded-full border border-[#E8E6DF] text-[#141F1E] bg-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"/></svg></button>
+        ${libraryPenButton(true)}
       </div>
     </div>`;
   }
@@ -28485,6 +28486,7 @@ document.addEventListener('touchend', e => {
 let __mushafSwipeX = null, __mushafSwipeY = null;
 document.addEventListener('touchstart', e => {
   __mushafSwipeX = null; __mushafSwipeY = null;
+  if (typeof libraryPenOn !== 'undefined' && libraryPenOn) return;
   if (typeof LibraryState === 'undefined' || LibraryState.view !== 'mushaf') return;
   if (e.touches.length !== 1 || !e.target.closest || !e.target.closest('#mushaf-page-area')) return;
   const t = e.touches[0];
@@ -28505,6 +28507,7 @@ document.addEventListener('touchend', e => {
 let __mushafDragX = null, __mushafDragY = null;
 document.addEventListener('pointerdown', e => {
   __mushafDragX = null; __mushafDragY = null;
+  if (typeof libraryPenOn !== 'undefined' && libraryPenOn) return;
   if (e.pointerType !== 'mouse' || e.button !== 0) return;
   if (typeof LibraryState === 'undefined' || LibraryState.view !== 'mushaf') return;
   if (!e.target.closest || !e.target.closest('#mushaf-page-area')) return;

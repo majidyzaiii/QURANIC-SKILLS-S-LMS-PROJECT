@@ -14634,8 +14634,14 @@ function libraryCardSearch(view, value) {
   if (empty) empty.style.display = shown ? 'none' : '';
 }
 window.libraryCardSearch = libraryCardSearch;
+function libraryHadithSourceUr(src) {
+  const names = [['Ibn Majah','ابن ماجہ'],['Abu Dawud','ابو داؤد'],['Bukhari','بخاری'],['Muslim','مسلم'],['Tirmidhi','ترمذی'],["Nasa'i",'نسائی'],['Ahmad','احمد'],['Malik','مالک'],['Darimi','دارمی'],['Bayhaqi','بیہقی'],['Tabarani','طبرانی'],['Hakim','حاکم'],['Mishkat','مشکوٰۃ'],['Targhib','ترغیب']];
+  let out = String(src || '');
+  names.forEach(([en, ur]) => { out = out.split(en).join(ur); });
+  return out.replace(/\band\b/g, 'و').replace(/,/g, '،');
+}
 function librarySearchBar(view, value) {
-  return '<input type="text" value="' + libraryEscape(value) + '" oninput="libraryCardSearch(\'' + view + '\', this.value)" placeholder="Search by number or name" class="w-full mt-4 px-4 py-3 border border-[#E8E6DF] rounded-xl text-[15px] bg-white outline-none focus:border-[#0E4D45]">';
+  return '<input type="text" value="' + libraryEscape(value) + '" oninput="libraryCardSearch(\'' + view + '\', this.value)" placeholder="Search by number or name" class="flex-1 min-w-0 px-3 sm:px-4 py-2 border border-[#E8E6DF] rounded-xl text-[13px] sm:text-[15px] bg-white outline-none focus:border-[#0E4D45]">';
 }
 
 function librarySetReciter(v) { LibraryState.reciter = v; }
@@ -14832,16 +14838,16 @@ function renderQuranLibraryView() {
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">Daily Duas</h1>
         <p class="text-sm text-[#7A8684] mt-1">Masnoon duas for eating, sleeping, wudu, home, mosque and every part of the day.</p>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3">
+        <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('dua', LibraryState.duaQuery)}
-          <label class="flex items-center gap-1.5 text-[13px] text-[#5C6B66]">Translation
-            <select onchange="librarySetLang(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
           </label>
-          <label class="flex items-center gap-1.5 text-[13px] text-[#5C6B66]">Font
-            <select onchange="librarySetFont(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[104px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -14887,16 +14893,16 @@ function renderQuranLibraryView() {
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">Forty Hadith</h1>
         <p class="text-sm text-[#7A8684] mt-1">Forty short hadith — words whose letters are few, but whose meanings are very vast.</p>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3">
+        <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('hadith', LibraryState.hadithQuery)}
-          <label class="flex items-center gap-1.5 text-[13px] text-[#5C6B66]">Translation
-            <select onchange="librarySetLang(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
           </label>
-          <label class="flex items-center gap-1.5 text-[13px] text-[#5C6B66]">Font
-            <select onchange="librarySetFont(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[104px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -14916,7 +14922,7 @@ function renderQuranLibraryView() {
             </div>
             ${LibraryState.hadithShowTr[h[0]] ? (lang === 'ur'
               ? `<div dir="rtl" class="text-right text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${h[4]}</div>
-              <div dir="rtl" class="text-right text-[12.5px] text-[#8A948F] mt-1" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.2">ماخذ: ${h[5]}</div>`
+              <div dir="rtl" class="text-right text-[12.5px] text-[#8A948F] mt-1" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.2">ماخذ: ${libraryHadithSourceUr(h[5])}</div>`
               : `<div class="text-[15px] leading-relaxed text-[#37473F] mt-3">${h[3]}</div>
               <div class="text-[12.5px] text-[#8A948F] mt-1">Source: ${h[5]}</div>`) : ''}
             ${LibraryState.hadithShowExplain[h[0]] ? `<div class="bg-[#F4F7F5] border border-[#E8E6DF] rounded-[10px] p-4 mt-4">
@@ -14977,16 +14983,16 @@ function renderQuranLibraryView() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">The Six Kalimas</h1>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3">
+        <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('kalima', LibraryState.kalimaQuery)}
-          <label class="flex items-center gap-1.5 text-[13px] text-[#5C6B66]">Translation
-            <select onchange="librarySetLang(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
           </label>
-          <label class="flex items-center gap-1.5 text-[13px] text-[#5C6B66]">Font
-            <select onchange="librarySetFont(this.value)" class="px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[104px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>

@@ -14849,7 +14849,7 @@ function renderQuranLibraryView() {
           <div data-library-card="dua" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[2])}" style="${libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2]]) ? '' : 'display:none'}" class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">DUA ${d[0]}</div>
-            <h2 class="text-center text-[24px] font-bold text-[#141F1E] mt-1" style="font-family:Georgia,serif">${d[1]}</h2>
+            <div class="text-center mt-2"><span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif">${d[1]}</span></div>
             <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${d[2]}</div>
             ${LibraryState.duaShowPic[d[0]] && d[7] ? `<img src="${d[7]}" alt="${d[1]}" loading="lazy" onerror="this.style.display='none'" class="w-[260px] h-[260px] max-w-full object-cover rounded-full mx-auto mt-4 border-4 border-[#F3EEDF]">` : ''}
             <div class="flex flex-wrap justify-center gap-x-5 gap-y-1 mt-4 border-t border-[#F0EEE6] pt-3">
@@ -14903,7 +14903,7 @@ function renderQuranLibraryView() {
           <div data-library-card="hadith" data-num="${h[0]}" data-name="${libraryEscape(h[1].toLowerCase())}" data-arname="${libraryEscape(h[2])}" style="${libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2]]) ? '' : 'display:none'}" class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">HADITH ${h[0]}</div>
-            <h2 class="text-center text-[24px] font-bold text-[#141F1E] mt-1" style="font-family:Georgia,serif">${h[1]}</h2>
+            <div class="text-center mt-2"><span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif">${h[1]}</span></div>
             <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${h[2]}</div>
             <div class="flex flex-wrap justify-center gap-x-5 gap-y-1 mt-4 border-t border-[#F0EEE6] pt-3">
               <button type="button" onclick="libraryToggleHadithTr(${h[0]})" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${LibraryState.hadithShowTr[h[0]] ? 'text-[#0E4D45]' : 'text-[#8A948F]'}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
@@ -14993,7 +14993,7 @@ function renderQuranLibraryView() {
           <div data-library-card="kalima" data-num="${k.n}" data-name="${libraryEscape((['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name).toLowerCase())}" data-arname="${libraryEscape(k.arName)}" style="${libraryCardMatches(LibraryState.kalimaQuery, k.n, [k.name, k.arName]) ? '' : 'display:none'}" class="bg-white border border-[#E8E6DF] rounded-2xl p-5 sm:p-7 shadow-[0_1px_3px_rgba(20,31,30,0.05)]">
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">KALIMA ${k.n}</div>
-            <h2 class="text-center text-[24px] font-bold text-[#141F1E] mt-1" style="font-family:Georgia,serif">${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][k.n - 1]} ${k.name}</h2>
+            <div class="text-center mt-2"><span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif">${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][k.n - 1]} ${k.name}</span></div>
             <div dir="rtl" class="text-center text-[26px] leading-[1.8] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">${k.arName}</div>
             <div dir="rtl" class="text-center text-[32px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${k.ar}</div>
             <div class="text-center text-[13.5px] italic text-[#7A8684] mt-2">${k.translit}</div>

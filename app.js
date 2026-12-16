@@ -15295,22 +15295,46 @@ function renderQuranLibraryView() {
     // Simple printed Mushaf: scanned page image only. No player, pen or
     // reciter/font settings (Majid, 2026-12-17). Page images: Taj 16-line
     // print scan hosted on archive.org (item 16-line-quran-with-large-font-size).
+    // Printed page = mushaf-data page + 1. Page 1 is our own cover, not the
+    // publisher cover (Majid, 2026-12-17).
     const pageNum = Math.min(549, Math.max(1, Number(LibraryState.mushafPage) || 1));
     LibraryState.mushafPage = pageNum;
     const imgUrl = 'https://archive.org/download/16-line-quran-with-large-font-size/page/n' + pageNum + '_w720.jpg';
-    if (pageNum < 549) { const pre = new Image(); pre.src = 'https://archive.org/download/16-line-quran-with-large-font-size/page/n' + (pageNum + 1) + '_w720.jpg'; }
+    if (pageNum >= 1 && pageNum < 549) { const pre = new Image(); pre.src = 'https://archive.org/download/16-line-quran-with-large-font-size/page/n' + (pageNum + 1) + '_w720.jpg'; }
+    const JUZ_START = [2,21,39,57,75,93,110,129,147,165,182,201,219,236,255,273,291,309,327,344,363,381,399,417,435,453,471,489,509,529];
+    const JUZ_NAMES = ['Alif Lam Mim','Sayaqul','Tilka ar-Rusul','Lan Tanalu','Wal Muhsanat','La Yuhibbullah','Wa Iza Samiu','Wa Lau Annana','Qal al-Mala','Wa Aalamu','Yaatazirun','Wa Ma Min Daabbah','Wa Ma Ubarri','Rubama','Subhanallazi','Qal Alam','Iqtaraba','Qad Aflaha','Wa Qalallazina','Amman Khalaqa','Utlu Ma Uhiya','Wa Man Yaqnut','Wa Maliya','Faman Azlam','Ilayhi Yuraddu','Ha Mim','Qal Fama Khatbukum','Qad Sami Allah','Tabarakallazi','Amma'];
+    const SURAH_RUNS = [[2,1],[3,2],[47,3],[71,4],[98,5],[117,6],[137,7],[161,8],[170,9],[189,10],[201,11],[214,12],[226,13],[232,14],[237,15],[242,16],[255,17],[266,18],[276,19],[283,20],[291,21],[300,22],[309,23],[317,24],[326,25],[332,26],[341,27],[348,28],[359,29],[366,30],[372,31],[375,32],[378,33],[387,34],[393,35],[398,36],[403,37],[410,38],[414,39],[422,40],[431,41],[436,42],[442,43],[448,44],[450,45],[453,46],[458,47],[461,48],[465,49],[468,50],[470,51],[473,52],[475,53],[477,54],[480,55],[482,56],[486,57],[489,58],[493,59],[496,60],[499,61],[501,62],[502,63],[504,64],[506,65],[508,66],[509,67],[512,68],[514,69],[516,70],[518,71],[520,72],[522,73],[523,74],[525,75],[526,76],[528,77],[529,78],[531,79],[532,80],[533,81],[534,82],[535,83],[536,84],[537,85],[538,87],[539,88],[540,89],[541,90],[542,92],[543,95],[544,97],[545,99],[546,101],[547,105],[548,109],[549,113]];
+    const SURAH_NAMES = ['Al-Fatihah','Al-Baqarah','Aal-e-Imran','An-Nisa','Al-Maidah','Al-Anam','Al-Araf','Al-Anfal','At-Taubah','Yunus','Hud','Yusuf','Ar-Rad','Ibrahim','Al-Hijr','An-Nahl','Al-Isra','Al-Kahf','Maryam','Ta-Ha','Al-Anbiya','Al-Hajj','Al-Muminun','An-Nur','Al-Furqan','Ash-Shuara','An-Naml','Al-Qasas','Al-Ankabut','Ar-Rum','Luqman','As-Sajdah','Al-Ahzab','Saba','Fatir','Ya-Sin','As-Saffat','Sad','Az-Zumar','Ghafir','Fussilat','Ash-Shura','Az-Zukhruf','Ad-Dukhan','Al-Jasiyah','Al-Ahqaf','Muhammad','Al-Fath','Al-Hujurat','Qaf','Az-Zariyat','At-Tur','An-Najm','Al-Qamar','Ar-Rahman','Al-Waqiah','Al-Hadid','Al-Mujadila','Al-Hashr','Al-Mumtahanah','As-Saff','Al-Jumuah','Al-Munafiqun','At-Taghabun','At-Talaq','At-Tahrim','Al-Mulk','Al-Qalam','Al-Haqqah','Al-Maarij','Nuh','Al-Jinn','Al-Muzzammil','Al-Muddassir','Al-Qiyamah','Al-Insan','Al-Mursalat','An-Naba','An-Naziat','Abasa','At-Takwir','Al-Infitar','Al-Mutaffifin','Al-Inshiqaq','Al-Buruj','At-Tariq','Al-Ala','Al-Ghashiyah','Al-Fajr','Al-Balad','Ash-Shams','Al-Lail','Ad-Duha','Ash-Sharh','At-Tin','Al-Alaq','Al-Qadr','Al-Bayyinah','Az-Zalzalah','Al-Adiyat','Al-Qariah','At-Takasur','Al-Asr','Al-Humazah','Al-Fil','Quraish','Al-Maun','Al-Kausar','Al-Kafirun','An-Nasr','Al-Masad','Al-Ikhlas','Al-Falaq','An-Nas'];
+    let juzNum = 1;
+    JUZ_START.forEach((p, i) => { if (pageNum >= p) juzNum = i + 1; });
+    let surahNum = 1;
+    SURAH_RUNS.forEach(([p, n]) => { if (pageNum >= p) surahNum = n; });
+    const headerText = pageNum === 1 ? 'Mushaf (16 Lines)' : 'Juz ' + juzNum + ' · ' + JUZ_NAMES[juzNum - 1] + ' · Surah ' + SURAH_NAMES[surahNum - 1];
+    const coverHtml = `
+        <div class="flex flex-col items-center justify-center text-center px-6" style="min-height:calc(100dvh - 112px);width:100vw;background:linear-gradient(180deg,#F9F8F5,#fff)">
+          <img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" style="width:min(78vw,340px)" class="object-contain">
+          <div class="mt-6 text-[#0E4D45] font-bold" style="font-family:Georgia,serif;font-size:22px">The Noble Quran</div>
+          <div class="mt-1 text-sm text-[#7A8684]">16 Lines Mushaf</div>
+          <div class="mt-10 flex flex-col items-center gap-2 text-[15px] font-semibold text-[#141F1E]">
+            <span class="flex items-center gap-2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0E4D45" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>www.quranicskills.com</span>
+            <span class="flex items-center gap-2"><svg width="18" height="18" viewBox="0 0 24 24" fill="#0E4D45"><path d="M17.5 14.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.48-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.14-.13.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.38-.02-.53-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.5 0 1.47 1.07 2.9 1.22 3.1.15.2 2.11 3.22 5.1 4.51.71.31 1.27.49 1.7.63.72.23 1.37.2 1.88.12.58-.09 1.76-.72 2.01-1.42.25-.7.25-1.29.17-1.42-.07-.13-.27-.2-.57-.35M12.04 21.79h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.88 9.9-9.88a9.82 9.82 0 0 1 6.99 2.9 9.82 9.82 0 0 1 2.9 7c0 5.45-4.45 9.87-9.9 9.87m8.42-18.3A11.82 11.82 0 0 0 12.05 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.9 11.9 0 0 0 5.68 1.45h.01c6.55 0 11.89-5.34 11.89-11.9 0-3.18-1.24-6.16-3.48-8.41"/></svg>+44 7438 622542</span>
+          </div>
+        </div>`;
+    const pageHtml = pageNum === 1 ? coverHtml : `
+        <div id="mushaf-simple-loading" class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ${pageNum}…</div>
+        <img src="${imgUrl}" alt="Mushaf page ${pageNum}" class="relative block" style="width:min(112vw,860px);max-width:none;margin:-4% 0"
+          onload="document.getElementById('mushaf-simple-loading').style.display='none'"
+          onerror="document.getElementById('mushaf-simple-loading').innerHTML='Page could not load. <button type=button onclick=\\'renderApp()\\' class=\\'underline font-bold text-[#0E4D45] cursor-pointer\\'>Retry</button>';this.style.display='none'">`;
     return `
     <div class="bg-white flex flex-col" style="height:100dvh;width:100vw;margin-left:calc(50% - 50vw)">
-      <div class="flex items-center px-2" style="height:44px;flex:none">
-        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-9 h-9 rounded-[10px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div class="flex items-center gap-2.5 px-2.5" style="flex:none;padding-top:6px;padding-bottom:6px">
+        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-9 h-9 rounded-[10px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="text-[15px] text-[#333] truncate"><b>${headerText.split(' · ')[0]}${pageNum === 1 ? '' : ' · ' + headerText.split(' · ')[1]}</b>${pageNum === 1 ? '' : ' &nbsp;·&nbsp; ' + headerText.split(' · ')[2]}</div>
       </div>
-      <div id="mushaf-page-area" class="relative flex-1" style="min-height:0;touch-action:pan-y">
-        <div id="mushaf-simple-loading" class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ${pageNum}…</div>
-        <img src="${imgUrl}" alt="Mushaf page ${pageNum}" class="relative block" style="width:100%;height:100%;object-fit:contain"
-          onload="document.getElementById('mushaf-simple-loading').style.display='none'"
-          onerror="document.getElementById('mushaf-simple-loading').innerHTML='Page could not load. <button type=button onclick=\'renderApp()\' class=\'underline font-bold text-[#0E4D45] cursor-pointer\'>Retry</button>';this.style.display='none'">
+      <div id="mushaf-page-area" class="relative" style="touch-action:pan-y;overflow:hidden;display:flex;justify-content:center;flex:none">
+        ${pageHtml}
       </div>
-      <div class="flex items-center justify-between px-3" style="height:52px;flex:none">
+      <div class="flex items-center justify-center gap-[18px]" style="flex:none;padding:8px">
         <button type="button" onclick="libraryMushafPage(${pageNum + 1})" ${pageNum >= 549 ? 'disabled' : ''} title="Next page" aria-label="Next page" class="w-10 h-10 rounded-full bg-[#0E4D45] text-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 5l-7 7 7 7"/></svg></button>
         <input type="number" min="1" max="549" value="${pageNum}" onchange="libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" class="w-16 px-2 py-1.5 border border-[#E8E6DF] rounded-lg text-sm text-center bg-white">
         <button type="button" onclick="libraryMushafPage(${pageNum - 1})" ${pageNum <= 1 ? 'disabled' : ''} title="Previous page" aria-label="Previous page" class="w-10 h-10 rounded-full border border-[#E8E6DF] text-[#141F1E] bg-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"/></svg></button>

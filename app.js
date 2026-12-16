@@ -28311,7 +28311,7 @@ document.addEventListener('DOMContentLoaded', () => {
 let __edgeX = null, __edgeY = null;
 document.addEventListener('touchstart', e => { const t = e.touches[0]; __edgeX = (t.clientX < 28 || t.clientX > window.innerWidth - 28) ? t.clientX : null; __edgeY = t.clientY; }, { passive: true });
 document.addEventListener('touchend', e => {
-  if (__edgeX === null) return;
+  if (__edgeX === null || (typeof libraryPenOn !== 'undefined' && libraryPenOn)) return;
   const t = e.changedTouches[0];
   const dx = t.clientX - __edgeX, dy = Math.abs(t.clientY - __edgeY);
   __edgeX = null;

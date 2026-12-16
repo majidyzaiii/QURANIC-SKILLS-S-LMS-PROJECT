@@ -15002,7 +15002,7 @@ function renderQuranLibraryView() {
         </div>
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_KALIMAS.map(k => `
-          <div data-library-card="kalima" data-bg="1" data-num="${k.n}" data-name="${libraryEscape((['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name).toLowerCase())}" data-arname="${libraryEscape(k.arName)}" style="${libraryCardMatches(LibraryState.kalimaQuery, k.n, [k.name, k.arName]) ? '' : 'display:none;'}background:url(${LIBRARY_CARD_BG}) center/cover no-repeat #fff" class="border-[1.5px] border-[#B9D2C6] rounded-2xl p-5 sm:p-7 shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
+          <div data-library-card="kalima" data-bg="1" data-num="${k.n}" data-name="${libraryEscape((['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name).toLowerCase())}" data-arname="${libraryEscape(k.arName)}" style="${libraryCardMatches(LibraryState.kalimaQuery, k.n, [(['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name), k.arName]) ? '' : 'display:none;'}background:url(${LIBRARY_CARD_BG}) center/cover no-repeat #fff" class="border-[1.5px] border-[#B9D2C6] rounded-2xl p-5 sm:p-7 shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">KALIMA ${k.n}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2">${k.arName}</span>` : `<span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif">${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][k.n - 1]} ${k.name}</span>`}</div>
@@ -15024,7 +15024,7 @@ function renderQuranLibraryView() {
             </div>` : ''}
             ${LIBRARY_CARD_STRIP}
           </div>`).join('')}
-          <div id="library-kalima-empty" style="${LIBRARY_KALIMAS.some(k => libraryCardMatches(LibraryState.kalimaQuery, k.n, [k.name, k.arName])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
+          <div id="library-kalima-empty" style="${LIBRARY_KALIMAS.some(k => libraryCardMatches(LibraryState.kalimaQuery, k.n, [(['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name), k.arName])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
         <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
       </div>

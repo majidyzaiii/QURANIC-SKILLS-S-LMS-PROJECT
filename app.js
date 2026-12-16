@@ -15304,7 +15304,7 @@ function renderQuranLibraryView() {
       <div class="flex items-center px-2" style="height:44px;flex:none">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-9 h-9 rounded-[10px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       </div>
-      <div class="relative flex-1" style="min-height:0">
+      <div id="mushaf-page-area" class="relative flex-1" style="min-height:0;touch-action:pan-y">
         <div id="mushaf-simple-loading" class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ${pageNum}…</div>
         <img src="${imgUrl}" alt="Mushaf page ${pageNum}" class="relative block" style="width:100%;height:100%;object-fit:contain"
           onload="document.getElementById('mushaf-simple-loading').style.display='none'"
@@ -28455,4 +28455,24 @@ document.addEventListener('touchend', e => {
     else if (v === 'tafsir') libraryOpenTafsir();
     else libraryShowHome();
   } else { const prev = (window.__navStack || []).pop(); if (prev && prev !== AppState.activeNav) { window.__navBack = true; setNavTab(prev); window.__navBack = false; } }
+}, { passive: true });
+// Mushaf swipe page turn: swipe right = next page, swipe left = previous
+// page (RTL book direction). Edge starts stay reserved for back gesture.
+let __mushafSwipeX = null, __mushafSwipeY = null;
+document.addEventListener('touchstart', e => {
+  __mushafSwipeX = null; __mushafSwipeY = null;
+  if (typeof LibraryState === 'undefined' || LibraryState.view !== 'mushaf') return;
+  if (e.touches.length !== 1 || !e.target.closest || !e.target.closest('#mushaf-page-area')) return;
+  const t = e.touches[0];
+  if (t.clientX < 28 || t.clientX > window.innerWidth - 28) return;
+  __mushafSwipeX = t.clientX; __mushafSwipeY = t.clientY;
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  if (__mushafSwipeX === null) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - __mushafSwipeX, dy = Math.abs(t.clientY - __mushafSwipeY);
+  __mushafSwipeX = null; __mushafSwipeY = null;
+  if (typeof LibraryState === 'undefined' || LibraryState.view !== 'mushaf') return;
+  if (Math.abs(dx) <= 60 || dy > 60) return;
+  libraryMushafPage(LibraryState.mushafPage + (dx > 0 ? 1 : -1));
 }, { passive: true });

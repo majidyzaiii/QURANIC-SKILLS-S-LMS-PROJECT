@@ -14240,6 +14240,7 @@ function libraryTogglePen() {
       last = [e.clientX, e.clientY];
     });
     ['pointerup','pointercancel'].forEach(ev => c.addEventListener(ev, () => { libraryPenDrawing = false; last = null; }));
+    c.addEventListener('wheel', e => { const a = document.getElementById('mushaf-page-area'); if (a) { a.scrollTop += e.deltaY; a.scrollLeft += e.deltaX; } else { window.scrollBy(e.deltaX, e.deltaY); } }, { passive: true });
     bar = document.createElement('div');
     bar.id = 'library-pen-bar';
     bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:158px;z-index:201;max-width:calc(100vw - 16px);flex-wrap:nowrap;background:#fff;border:1px solid #E8E6DF;border-radius:999px;box-shadow:0 8px 30px rgba(20,31,30,.16);display:flex;gap:6px;padding:8px';
@@ -14254,11 +14255,17 @@ function libraryTogglePen() {
     let drag = null;
     bar.style.cursor = 'move'; bar.style.touchAction = 'none';
     bar.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; drag = { x: e.clientX - bar.offsetLeft, y: e.clientY - bar.offsetTop }; });
-    bar.addEventListener('pointermove', e => { if (!drag) return; bar.style.left = Math.max(4, Math.min(innerWidth - bar.offsetWidth - 4, e.clientX - drag.x)) + 'px'; bar.style.top = Math.max(4, Math.min(innerHeight - bar.offsetHeight - 4, e.clientY - drag.y)) + 'px'; bar.style.bottom = 'auto'; bar.style.transform = 'none'; });
+    bar.addEventListener('pointermove', e => { if (!drag) return; bar.dataset.moved = '1'; bar.style.left = Math.max(4, Math.min(innerWidth - bar.offsetWidth - 4, e.clientX - drag.x)) + 'px'; bar.style.top = Math.max(4, Math.min(innerHeight - bar.offsetHeight - 4, e.clientY - drag.y)) + 'px'; bar.style.bottom = 'auto'; bar.style.transform = 'none'; });
     bar.addEventListener('pointerup', () => { drag = null; });
   }
   if (c) c.style.display = libraryPenOn ? '' : 'none';
-  if (bar) bar.style.display = libraryPenOn ? 'flex' : 'none';
+  if (bar) {
+    bar.style.display = libraryPenOn ? 'flex' : 'none';
+    if (libraryPenOn && !bar.dataset.moved) {
+      if (document.getElementById('mushaf-page-area')) { bar.style.left = '16px'; bar.style.bottom = '132px'; bar.style.top = 'auto'; bar.style.transform = 'none'; }
+      else { bar.style.left = '50%'; bar.style.bottom = '158px'; bar.style.top = 'auto'; bar.style.transform = 'translateX(-50%)'; }
+    }
+  }
 }
 window.libraryTogglePen = libraryTogglePen;
 function libraryPenSet(v) { if (v === 'erase') libraryPenErase = true; else { libraryPenErase = false; libraryPenColor = v; } }
@@ -14268,7 +14275,7 @@ window.libraryPenSize = libraryPenSize;
 function libraryPenClear() { const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); }
 window.libraryPenClear = libraryPenClear;
 function libraryPenButton(mushaf) {
-  return '<button type="button" onclick="libraryTogglePen()" title="Pen" aria-label="Pen" class="' + (mushaf ? 'w-10 h-10 rounded-full border border-[#0E4D45] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
+  return '<button type="button" onclick="libraryTogglePen()" title="Pen" aria-label="Pen" class="' + (mushaf ? 'rounded-full cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"' + (mushaf ? ' style="position:fixed;left:16px;bottom:76px;width:48px;height:48px;border:none;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:202"' : '') + '"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
 }
 function libraryShareButton() {
   if (LibraryState.shareMode) return '';
@@ -15311,7 +15318,7 @@ function renderQuranLibraryView() {
     SURAH_RUNS.forEach(([p, n]) => { if (pageNum >= p) surahNum = n; });
     const headerText = pageNum === 1 ? 'Mushaf (16 Lines)' : 'Juz ' + juzNum + ' · ' + JUZ_NAMES[juzNum - 1] + ' · Surah ' + SURAH_NAMES[surahNum - 1];
     const coverHtml = `
-        <div class="flex flex-col items-center justify-center text-center px-6" style="min-height:calc(100dvh - 112px);width:100vw;background:linear-gradient(180deg,#F9F8F5,#fff)">
+        <div class="flex flex-col items-center justify-center text-center px-6" style="min-height:100%;width:100%;background:linear-gradient(180deg,#F9F8F5,#fff)">
           <img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" style="width:min(78vw,340px)" class="object-contain">
           <div class="mt-6 text-[#0E4D45] font-bold" style="font-family:Georgia,serif;font-size:22px">The Noble Quran</div>
           <div class="mt-1 text-sm text-[#7A8684]">16 Lines Mushaf</div>
@@ -15322,7 +15329,7 @@ function renderQuranLibraryView() {
         </div>`;
     const pageHtml = pageNum === 1 ? coverHtml : `
         <div id="mushaf-simple-loading" class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ${pageNum}…</div>
-        <img src="${imgUrl}" alt="Mushaf page ${pageNum}" draggable="false" class="relative block" style="width:min(112vw,860px);max-width:none;margin:-4% 0;user-select:none;-webkit-user-drag:none"
+        <img src="${imgUrl}" alt="Mushaf page ${pageNum}" draggable="false" class="relative block" style="width:auto;height:auto;max-width:min(112vw,860px);max-height:100%;object-fit:contain;margin:0 auto;user-select:none;-webkit-user-drag:none"
           onload="document.getElementById('mushaf-simple-loading').style.display='none'"
           onerror="document.getElementById('mushaf-simple-loading').innerHTML='Page could not load. <button type=button onclick=\\'renderApp()\\' class=\\'underline font-bold text-[#0E4D45] cursor-pointer\\'>Retry</button>';this.style.display='none'">`;
     return `
@@ -15331,15 +15338,15 @@ function renderQuranLibraryView() {
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="absolute left-2.5 w-9 h-9 rounded-[10px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="w-full text-center text-[15px] text-[#333] truncate px-12"><b>${headerText.split(' · ')[0]}${pageNum === 1 ? '' : ' · ' + headerText.split(' · ')[1]}</b>${pageNum === 1 ? '' : ' &nbsp;·&nbsp; ' + headerText.split(' · ')[2]} &nbsp;·&nbsp; Page ${pageNum}</div>
       </div>
-      <div id="mushaf-page-area" class="relative" style="touch-action:pan-y;overflow:hidden;display:flex;justify-content:center;flex:none;user-select:none;cursor:grab">
+      <div id="mushaf-page-area" class="relative" style="touch-action:pan-y;overflow:auto;display:flex;justify-content:center;align-items:flex-start;flex:1;min-height:0;width:100%;user-select:none;cursor:grab">
         ${pageHtml}
       </div>
       <div class="flex items-center justify-center gap-[18px]" style="flex:none;padding:8px">
         <button type="button" onclick="libraryMushafPage(${pageNum + 1})" ${pageNum >= 549 ? 'disabled' : ''} title="Next page" aria-label="Next page" class="w-10 h-10 rounded-full bg-[#0E4D45] text-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 5l-7 7 7 7"/></svg></button>
         <input type="number" min="1" max="549" value="${pageNum}" onchange="libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" class="w-16 px-2 py-1.5 border border-[#E8E6DF] rounded-lg text-sm text-center bg-white">
         <button type="button" onclick="libraryMushafPage(${pageNum - 1})" ${pageNum <= 1 ? 'disabled' : ''} title="Previous page" aria-label="Previous page" class="w-10 h-10 rounded-full border border-[#E8E6DF] text-[#141F1E] bg-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"/></svg></button>
-        ${libraryPenButton(true)}
       </div>
+      ${libraryPenButton(true)}
     </div>`;
   }
 

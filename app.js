@@ -14848,7 +14848,7 @@ function renderQuranLibraryView() {
         </div>
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_DUAS.map(d => `
-          <div data-library-card="dua" data-bg="1" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[2])}" style="${libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2]]) ? '' : 'display:none;'}background:url(${LIBRARY_CARD_BG}) center/cover no-repeat #fff" class="border border-[#E2E2E2] rounded-2xl p-5 sm:p-7 shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
+          <div data-library-card="dua" data-bg="1" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[2])}" style="${libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2]]) ? '' : 'display:none;'}background:url(${LIBRARY_CARD_BG}) center/cover no-repeat #fff" class="border-[1.5px] border-[#B9D2C6] rounded-2xl p-5 sm:p-7 shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">DUA ${d[0]}</div>
             <div class="text-center mt-2"><span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif">${d[1]}</span></div>
@@ -14903,7 +14903,7 @@ function renderQuranLibraryView() {
         </div>
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_HADITH.map(h => `
-          <div data-library-card="hadith" data-bg="1" data-num="${h[0]}" data-name="${libraryEscape(h[1].toLowerCase())}" data-arname="${libraryEscape(h[2])}" style="${libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2]]) ? '' : 'display:none;'}background:url(${LIBRARY_CARD_BG}) center/cover no-repeat #fff" class="border border-[#E2E2E2] rounded-2xl p-5 sm:p-7 shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
+          <div data-library-card="hadith" data-bg="1" data-num="${h[0]}" data-name="${libraryEscape(h[1].toLowerCase())}" data-arname="${libraryEscape(h[2])}" style="${libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2]]) ? '' : 'display:none;'}background:url(${LIBRARY_CARD_BG}) center/cover no-repeat #fff" class="border-[1.5px] border-[#B9D2C6] rounded-2xl p-5 sm:p-7 shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">HADITH ${h[0]}</div>
             <div class="text-center mt-2"><span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif">${h[1]}</span></div>
@@ -14994,7 +14994,7 @@ function renderQuranLibraryView() {
         </div>
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_KALIMAS.map(k => `
-          <div data-library-card="kalima" data-bg="1" data-num="${k.n}" data-name="${libraryEscape((['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name).toLowerCase())}" data-arname="${libraryEscape(k.arName)}" style="${libraryCardMatches(LibraryState.kalimaQuery, k.n, [k.name, k.arName]) ? '' : 'display:none;'}background:url(${LIBRARY_CARD_BG}) center/cover no-repeat #fff" class="border border-[#E2E2E2] rounded-2xl p-5 sm:p-7 shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
+          <div data-library-card="kalima" data-bg="1" data-num="${k.n}" data-name="${libraryEscape((['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name).toLowerCase())}" data-arname="${libraryEscape(k.arName)}" style="${libraryCardMatches(LibraryState.kalimaQuery, k.n, [k.name, k.arName]) ? '' : 'display:none;'}background:url(${LIBRARY_CARD_BG}) center/cover no-repeat #fff" class="border-[1.5px] border-[#B9D2C6] rounded-2xl p-5 sm:p-7 shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
             <div class="text-center pb-4"><img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#B7791F]">KALIMA ${k.n}</div>
             <div class="text-center mt-2"><span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif">${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][k.n - 1]} ${k.name}</span></div>

@@ -15327,9 +15327,9 @@ function renderQuranLibraryView() {
           onerror="document.getElementById('mushaf-simple-loading').innerHTML='Page could not load. <button type=button onclick=\\'renderApp()\\' class=\\'underline font-bold text-[#0E4D45] cursor-pointer\\'>Retry</button>';this.style.display='none'">`;
     return `
     <div class="bg-white flex flex-col" style="height:100dvh;width:100vw;margin-left:calc(50% - 50vw)">
-      <div class="flex items-center gap-2.5 px-2.5" style="flex:none;padding-top:6px;padding-bottom:6px">
-        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-9 h-9 rounded-[10px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div class="text-[15px] text-[#333] truncate"><b>${headerText.split(' · ')[0]}${pageNum === 1 ? '' : ' · ' + headerText.split(' · ')[1]}</b>${pageNum === 1 ? '' : ' &nbsp;·&nbsp; ' + headerText.split(' · ')[2]}</div>
+      <div class="relative flex items-center px-2.5" style="flex:none;padding-top:6px;padding-bottom:6px;min-height:48px">
+        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="absolute left-2.5 w-9 h-9 rounded-[10px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="w-full text-center text-[15px] text-[#333] truncate px-12"><b>${headerText.split(' · ')[0]}${pageNum === 1 ? '' : ' · ' + headerText.split(' · ')[1]}</b>${pageNum === 1 ? '' : ' &nbsp;·&nbsp; ' + headerText.split(' · ')[2]} &nbsp;·&nbsp; Page ${pageNum}</div>
       </div>
       <div id="mushaf-page-area" class="relative" style="touch-action:pan-y;overflow:hidden;display:flex;justify-content:center;flex:none">
         ${pageHtml}

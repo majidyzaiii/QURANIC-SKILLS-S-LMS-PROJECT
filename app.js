@@ -15329,7 +15329,7 @@ function renderQuranLibraryView() {
         </div>`;
     const pageHtml = pageNum === 1 ? coverHtml : `
         <div id="mushaf-simple-loading" class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ${pageNum}…</div>
-        <img src="${imgUrl}" alt="Mushaf page ${pageNum}" draggable="false" class="relative block" style="width:auto;height:auto;max-width:min(112vw,860px);max-height:100%;object-fit:contain;margin:0 auto;user-select:none;-webkit-user-drag:none"
+        <img src="${imgUrl}" alt="Mushaf page ${pageNum}" draggable="false" class="relative block" style="width:min(100vw,860px);height:auto;margin:0 auto;user-select:none;-webkit-user-drag:none"
           onload="document.getElementById('mushaf-simple-loading').style.display='none'"
           onerror="document.getElementById('mushaf-simple-loading').innerHTML='Page could not load. <button type=button onclick=\\'renderApp()\\' class=\\'underline font-bold text-[#0E4D45] cursor-pointer\\'>Retry</button>';this.style.display='none'">`;
     return `
@@ -15338,7 +15338,7 @@ function renderQuranLibraryView() {
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="absolute left-2.5 w-9 h-9 rounded-[10px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="w-full text-center text-[15px] text-[#333] truncate px-12"><b>${headerText.split(' · ')[0]}${pageNum === 1 ? '' : ' · ' + headerText.split(' · ')[1]}</b>${pageNum === 1 ? '' : ' &nbsp;·&nbsp; ' + headerText.split(' · ')[2]} &nbsp;·&nbsp; Page ${pageNum}</div>
       </div>
-      <div id="mushaf-page-area" class="relative" style="touch-action:pan-y;overflow:auto;display:flex;justify-content:center;align-items:flex-start;flex:1;min-height:0;width:100%;user-select:none;cursor:grab">
+      <div id="mushaf-page-area" class="relative" style="touch-action:pan-y;overflow:auto;flex:1;min-height:0;width:100%;user-select:none;cursor:grab">
         ${pageHtml}
       </div>
       <div class="flex items-center justify-center gap-[18px]" style="flex:none;padding:8px">

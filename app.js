@@ -14288,23 +14288,101 @@ function libraryEditorRedo() {
 }
 window.libraryEditorRedo = libraryEditorRedo;
 function libraryEditorIcon(path) {
-  return '<svg width="21" height="21" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="' + path + '"/></svg>';
+  return '<svg width="19" height="19" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="' + path + '"/></svg>';
 }
+function libraryEditorBarPos() {
+  try { const p = JSON.parse(localStorage.getItem('qs-editor-bar-pos') || 'null'); if (p && (p.side === 'left' || p.side === 'right')) return p; } catch (e) {}
+  return { side: 'left', top: null };
+}
+function libraryEditorApplyPos() {
+  const bar = document.getElementById('library-pen-bar'); if (!bar) return;
+  const p = libraryEditorBarPos();
+  bar.style.left = p.side === 'left' ? '10px' : 'auto';
+  bar.style.right = p.side === 'right' ? '10px' : 'auto';
+  if (p.top != null) { bar.style.top = Math.max(8, Math.min(innerHeight - 80, p.top)) + 'px'; bar.style.transform = 'none'; }
+  else { bar.style.top = '50%'; bar.style.transform = 'translateY(-50%)'; }
+  ['library-editor-pen-flyout', 'library-editor-shape-flyout'].forEach(id => {
+    const f = document.getElementById(id); if (!f) return;
+    f.style.left = p.side === 'left' ? '60px' : 'auto';
+    f.style.right = p.side === 'right' ? '60px' : 'auto';
+  });
+}
+let libraryEditorBarDrag = null;
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest && e.target.closest('[data-editor-drag]'); if (!h) return;
+  const bar = document.getElementById('library-pen-bar'); if (!bar) return;
+  const r = bar.getBoundingClientRect();
+  libraryEditorBarDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width };
+  bar.style.transform = 'none'; bar.style.right = 'auto';
+  bar.style.left = r.left + 'px'; bar.style.top = r.top + 'px';
+  e.preventDefault();
+});
+document.addEventListener('pointermove', e => {
+  if (!libraryEditorBarDrag) return;
+  const bar = document.getElementById('library-pen-bar'); if (!bar) return;
+  bar.style.left = Math.max(4, Math.min(innerWidth - libraryEditorBarDrag.w - 4, e.clientX - libraryEditorBarDrag.dx)) + 'px';
+  bar.style.top = Math.max(4, Math.min(innerHeight - 80, e.clientY - libraryEditorBarDrag.dy)) + 'px';
+});
+document.addEventListener('pointerup', e => {
+  if (!libraryEditorBarDrag) return;
+  const bar = document.getElementById('library-pen-bar');
+  const side = (e.clientX < innerWidth / 2) ? 'left' : 'right';
+  const top = bar ? bar.getBoundingClientRect().top : null;
+  libraryEditorBarDrag = null;
+  try { localStorage.setItem('qs-editor-bar-pos', JSON.stringify({ side: side, top: top })); } catch (err) {}
+  libraryEditorApplyPos();
+});
+let libraryPenFabDrag = null, libraryPenFabSuppressUntil = 0;
+function libraryPenFabStyle() {
+  try {
+    const p = JSON.parse(localStorage.getItem('qs-editor-fab-pos') || 'null');
+    if (p && typeof p.x === 'number') return 'left:' + Math.max(4, Math.min(innerWidth - 52, p.x)) + 'px;top:' + Math.max(4, Math.min(innerHeight - 52, p.y)) + 'px;bottom:auto';
+  } catch (e) {}
+  return 'left:16px;bottom:40px';
+}
+function libraryPenFabDown(e) {
+  const b = e.currentTarget, r = b.getBoundingClientRect();
+  libraryPenFabDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, moved: false, el: b };
+}
+window.libraryPenFabDown = libraryPenFabDown;
+document.addEventListener('pointermove', e => {
+  if (!libraryPenFabDrag) return;
+  if (Math.abs(e.clientX - libraryPenFabDrag.sx) + Math.abs(e.clientY - libraryPenFabDrag.sy) > 6) libraryPenFabDrag.moved = true;
+  if (!libraryPenFabDrag.moved) return;
+  const b = libraryPenFabDrag.el;
+  b.style.left = Math.max(4, Math.min(innerWidth - 52, e.clientX - libraryPenFabDrag.dx)) + 'px';
+  b.style.top = Math.max(4, Math.min(innerHeight - 52, e.clientY - libraryPenFabDrag.dy)) + 'px';
+  b.style.bottom = 'auto';
+});
+document.addEventListener('pointerup', () => {
+  if (!libraryPenFabDrag) return;
+  if (libraryPenFabDrag.moved) {
+    const r = libraryPenFabDrag.el.getBoundingClientRect();
+    try { localStorage.setItem('qs-editor-fab-pos', JSON.stringify({ x: r.left, y: r.top })); } catch (e) {}
+    libraryPenFabSuppressUntil = Date.now() + 350;
+  }
+  libraryPenFabDrag = null;
+});
+function libraryPenFabClick() {
+  if (Date.now() < libraryPenFabSuppressUntil) return;
+  libraryTogglePen();
+}
+window.libraryPenFabClick = libraryPenFabClick;
 function libraryEditorRender() {
   const bar = document.getElementById('library-pen-bar'); if (!bar) return;
-  const toolBtn = (tool, label, inner) => '<button type="button" onclick="libraryEditorSetTool(\'' + tool + '\')" title="' + label + '" aria-label="' + label + '" style="width:42px;height:42px;border:none;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (libraryEditorTool === tool ? '#0E4D45' : 'transparent') + ';color:' + (libraryEditorTool === tool ? '#fff' : '#33413C') + '">' + inner + '</button>';
-  bar.innerHTML =
-    toolBtn('pen', 'Brush', '<img src="' + LIBRARY_BRUSH_ICON + '" alt="" style="width:24px;height:24px;object-fit:contain;' + (libraryEditorTool === 'pen' ? 'filter:invert(1)' : '') + '">')
-    + toolBtn('eraser', 'Eraser', libraryEditorIcon('M6 15l8.5-9.5a2 2 0 012.8 0l1.2 1.2a2 2 0 010 2.8L13 15M6 15l-2 4h13'))
+  const toolBtn = (tool, label, inner) => '<button type="button" onclick="libraryEditorSetTool(\'' + tool + '\')" title="' + label + '" aria-label="' + label + '" style="width:36px;height:36px;border:none;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (libraryEditorTool === tool ? '#0E4D45' : 'transparent') + ';color:' + (libraryEditorTool === tool ? '#fff' : '#33413C') + '">' + inner + '</button>';
+  bar.innerHTML = '<div data-editor-drag="1" title="Drag to move" style="width:36px;height:16px;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;color:#9AA5A0"><svg width="16" height="10" viewBox="0 0 16 10" fill="currentColor"><circle cx="4" cy="2.5" r="1.4"/><circle cx="8" cy="2.5" r="1.4"/><circle cx="12" cy="2.5" r="1.4"/><circle cx="4" cy="7.5" r="1.4"/><circle cx="8" cy="7.5" r="1.4"/><circle cx="12" cy="7.5" r="1.4"/></svg></div>'
+    + toolBtn('pen', 'Brush', '<img src="' + LIBRARY_BRUSH_ICON + '" alt="" style="width:20px;height:20px;object-fit:contain;' + (libraryEditorTool === 'pen' ? 'filter:invert(1)' : '') + '">')
+    + toolBtn('eraser', 'Eraser', libraryEditorIcon('M7 21l-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21M22 21H7'))
     + toolBtn('pointer', 'Pointer', libraryEditorIcon('M6 3l13 9-7 1.5L9 21 6 3z'))
     + toolBtn('text', 'Text', libraryEditorIcon('M5 6V4h14v2M12 4v16M9 20h6'))
     + toolBtn('shape', 'Shapes', libraryEditorIcon('M12 4a8 8 0 108 8 8 8 0 00-8-8z'))
     + toolBtn('spotlight', 'Spotlight', libraryEditorIcon('M13 3L5 14h6l-2 7 9-12h-6l1-6z'))
     + '<div style="width:28px;border-top:1px solid #ECE9E2;margin:5px 0"></div>'
-    + '<button type="button" onclick="libraryEditorUndo()" title="Undo" style="width:42px;height:42px;border:none;border-radius:50%;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M9 7L5 11l4 4M5 11h9a5 5 0 015 5v1') + '</button>'
-    + '<button type="button" onclick="libraryEditorRedo()" title="Redo" style="width:42px;height:42px;border:none;border-radius:50%;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M15 7l4 4-4 4M19 11h-9a5 5 0 00-5 5v1') + '</button>'
-    + '<button type="button" onclick="libraryPenClear()" title="Clear all" style="width:42px;height:42px;border:none;border-radius:50%;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M5 7h14M10 7V5a1 1 0 011-1h2a1 1 0 011 1v2M7 7l1 12a1 1 0 001 1h6a1 1 0 001-1l1-12') + '</button>'
-    + '<button type="button" onclick="libraryTogglePen()" title="Close" style="width:42px;height:42px;border:none;border-radius:50%;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M7 7l10 10M17 7L7 17') + '</button>';
+    + '<button type="button" onclick="libraryEditorUndo()" title="Undo" style="width:36px;height:36px;border:none;border-radius:50%;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M9 7L5 11l4 4M5 11h9a5 5 0 015 5v1') + '</button>'
+    + '<button type="button" onclick="libraryEditorRedo()" title="Redo" style="width:36px;height:36px;border:none;border-radius:50%;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M15 7l4 4-4 4M19 11h-9a5 5 0 00-5 5v1') + '</button>'
+    + '<button type="button" onclick="libraryPenClear()" title="Clear all" style="width:36px;height:36px;border:none;border-radius:50%;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M5 7h14M10 7V5a1 1 0 011-1h2a1 1 0 011 1v2M7 7l1 12a1 1 0 001 1h6a1 1 0 001-1l1-12') + '</button>'
+    + '<button type="button" onclick="libraryTogglePen()" title="Close" style="width:36px;height:36px;border:none;border-radius:50%;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M7 7l10 10M17 7L7 17') + '</button>';
   const penFly = document.getElementById('library-editor-pen-flyout');
   if (penFly) {
     penFly.style.display = (libraryPenOn && libraryEditorPanel === 'pen') ? 'block' : 'none';
@@ -14325,6 +14403,7 @@ function libraryEditorRender() {
   if (c) c.style.pointerEvents = libraryEditorTool === 'pointer' ? 'none' : '';
   const spot = document.getElementById('library-editor-spotlight');
   if (spot) spot.style.display = (libraryPenOn && libraryEditorTool === 'spotlight') ? 'block' : 'none';
+  libraryEditorApplyPos();
 }
 function libraryEditorSetTool(t) {
   if ((t === 'pen' || t === 'shape') && libraryEditorTool === t) {
@@ -14431,7 +14510,7 @@ function libraryTogglePen() {
     });
     bar = document.createElement('div');
     bar.id = 'library-pen-bar';
-    bar.style.cssText = 'position:fixed;left:10px;top:50%;transform:translateY(-50%);z-index:203;max-height:calc(100dvh - 24px);overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:28px;box-shadow:0 10px 30px rgba(14,77,69,.16);display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 7px';
+    bar.style.cssText = 'position:fixed;left:10px;top:50%;transform:translateY(-50%);z-index:203;max-height:calc(100dvh - 24px);overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:22px;box-shadow:0 10px 30px rgba(14,77,69,.16);display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;touch-action:none';
     document.body.appendChild(bar);
     const penFly = document.createElement('div');
     penFly.id = 'library-editor-pen-flyout';
@@ -14458,7 +14537,7 @@ window.libraryPenSize = libraryPenSize;
 function libraryPenClear() { libraryEditorSnapshot(); const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); try { localStorage.removeItem(libraryEditorCurrentKey || libraryEditorKey()); } catch (e) {} }
 window.libraryPenClear = libraryPenClear;
 function libraryPenButton(mushaf) {
-  return '<button type="button" onclick="libraryTogglePen()" title="Pen" aria-label="Pen" class="' + (mushaf ? 'rounded-full cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"' + (mushaf ? ' style="position:fixed;left:16px;bottom:76px;width:48px;height:48px;border:none;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:202"' : '') + '"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
+  return '<button type="button" onclick="' + (mushaf ? 'libraryPenFabClick()' : 'libraryTogglePen()') + '"' + (mushaf ? ' onpointerdown="libraryPenFabDown(event)"' : '') + ' title="Pen" aria-label="Pen" class="' + (mushaf ? 'rounded-full cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"' + (mushaf ? ' style="position:fixed;' + libraryPenFabStyle() + ';width:48px;height:48px;border:none;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:202;touch-action:none"' : '') + '><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
 }
 function libraryShareButton() {
   if (LibraryState.shareMode) return '';

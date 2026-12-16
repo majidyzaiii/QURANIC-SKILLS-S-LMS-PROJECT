@@ -13775,6 +13775,7 @@ function updatePortalChromeVisibility() {
 // of leaving the LMS. The hashchange listener renders the tab.
 window.__navStack = window.__navStack || [];
 function setNavTab(tabId) {
+  document.querySelectorAll('.modal-backdrop.active').forEach(m => m.classList.remove('active'));
   if (!window.__navBack && AppState.activeNav && AppState.activeNav !== tabId) { window.__navStack.push(AppState.activeNav); if (window.__navStack.length > 30) window.__navStack.shift(); }
   if (tabId === 'library' && typeof LibraryState !== 'undefined') LibraryState.view = 'home';
   const currentHash = (window.location.hash || '').replace('#/', '').replace('#', '').trim();

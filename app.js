@@ -14221,10 +14221,10 @@ function libraryShare() {
 window.libraryShare = libraryShare;
 
 let libraryPenOn = false, libraryPenColor = '#D32F2F', libraryPenErase = false, libraryPenDrawing = false, libraryPenWidth = 2.5;
-let libraryEditorTool = 'pen', libraryEditorShape = 'circle', libraryEditorBrush = 1, libraryEditorPanel = null;
+let libraryEditorTool = 'pen', libraryEditorShape = 'circle', libraryEditorBrush = 1, libraryEditorPanel = null, libraryEditorOpacity = 1;
 const LIBRARY_BRUSH_ICON = 'data:image/png;base64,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';
 const LIBRARY_BRUSHES = [{ w: 1.5, a: 1, label: 'Fine' }, { w: 2.5, a: 1, label: 'Pen' }, { w: 4, a: 1, label: 'Brush' }, { w: 6, a: 1, label: 'Bold' }, { w: 9, a: 1, label: 'Thick' }, { w: 14, a: 0.35, label: 'Marker' }];
-const LIBRARY_EDITOR_COLORS = ['#111111', '#D32F2F', '#E67E22', '#F1C40F', '#2E7D32', '#16A085', '#1565C0', '#6C3483', '#C2185B', '#795548', '#7F8C8D', '#FFFFFF'];
+const LIBRARY_EDITOR_COLORS = ['#111111', '#D32F2F', '#E67E22', '#F1C40F', '#2E7D32', '#16A085', '#1565C0', '#6C3483', '#C2185B', '#795548', '#7F8C8D', '#FFFFFF', '#00BCD4', '#8BC34A', '#FF5722', '#3F51B5', '#FFC107'];
 let libraryUndoStack = [], libraryRedoStack = [];
 
 let libraryEditorCurrentKey = null;
@@ -14386,12 +14386,13 @@ function libraryEditorRender() {
   const penFly = document.getElementById('library-editor-pen-flyout');
   if (penFly) {
     penFly.style.display = (libraryPenOn && libraryEditorPanel === 'pen') ? 'block' : 'none';
-    penFly.innerHTML = '<div style="display:flex;gap:6px;margin-bottom:12px;align-items:flex-end">'
-      + LIBRARY_BRUSHES.map((b, i) => '<button type="button" onclick="libraryEditorSetBrush(' + i + ')" title="' + b.label + '" style="border:none;background:' + (libraryEditorBrush === i ? '#E8F0EC' : 'transparent') + ';border-radius:12px;padding:6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px"><img src="' + LIBRARY_BRUSH_ICON + '" alt="" style="width:' + (18 + i * 4) + 'px;height:' + (18 + i * 4) + 'px;object-fit:contain"><span style="display:block;width:' + (2 + i * 2) + 'px;height:' + (2 + i * 2) + 'px;border-radius:50%;background:#33413C"></span></button>').join('')
-      + '</div><div style="display:grid;grid-template-columns:repeat(5,26px);gap:10px">'
-      + LIBRARY_EDITOR_COLORS.map(c => '<button type="button" onclick="libraryPenSet(\'' + c + '\')" title="' + c + '" style="width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 ' + (libraryPenColor === c ? '2px #0E4D45' : '1px #DDD') + ';background:' + c + ';cursor:pointer;padding:0"></button>').join('')
-      + '<label title="Any colour" style="width:26px;height:26px;border-radius:50%;background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:2px solid #fff;box-shadow:0 0 0 1px #DDD;cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value, true)" onchange="libraryPenSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
-      + '</div><button type="button" onclick="libraryEditorClosePanel()" style="margin-top:12px;width:100%;padding:8px;border:none;border-radius:10px;background:#0E4D45;color:#fff;font-weight:600;cursor:pointer">Done</button>';
+    penFly.innerHTML = '<div style="display:flex;gap:3px;margin-bottom:8px;align-items:flex-end">'
+      + LIBRARY_BRUSHES.map((b, i) => '<button type="button" onclick="libraryEditorSetBrush(' + i + ')" title="' + b.label + '" style="border:none;background:' + (libraryEditorBrush === i ? '#E8F0EC' : 'transparent') + ';border-radius:10px;padding:4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px"><img src="' + LIBRARY_BRUSH_ICON + '" alt="" style="width:' + (14 + i * 3) + 'px;height:' + (14 + i * 3) + 'px;object-fit:contain"><span style="display:block;width:' + (2 + i * 2) + 'px;height:' + (2 + i * 2) + 'px;border-radius:50%;background:#33413C"></span></button>').join('')
+      + '</div><div style="display:grid;grid-template-columns:repeat(6,22px);gap:7px">'
+      + LIBRARY_EDITOR_COLORS.map(c => '<button type="button" onclick="libraryPenSet(\'' + c + '\')" title="' + c + '" style="width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 ' + (libraryPenColor === c ? '2px #0E4D45' : '1px #DDD') + ';background:' + c + ';cursor:pointer;padding:0"></button>').join('')
+      + '<label title="Any colour" style="width:22px;height:22px;border-radius:50%;background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:2px solid #fff;box-shadow:0 0 0 1px #DDD;cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value, true)" onchange="libraryPenSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
+      + '</div><div style="display:flex;align-items:center;gap:7px;margin-top:9px"><span style="font-size:11px;color:#5B6B64">Light</span><input type="range" min="10" max="100" value="' + Math.round(libraryEditorOpacity * 100) + '" oninput="libraryEditorSetOpacity(this.value)" title="Colour darkness" style="flex:1;accent-color:#0E4D45;height:4px;cursor:pointer"><span style="font-size:11px;color:#5B6B64">Dark</span><span id="library-editor-opacity-val" style="font-size:11px;color:#33413C;min-width:30px;text-align:right">' + Math.round(libraryEditorOpacity * 100) + '%</span></div>'
+      + '<button type="button" onclick="libraryEditorClosePanel()" style="margin-top:9px;width:100%;padding:6px;border:none;border-radius:9px;background:#0E4D45;color:#fff;font-weight:600;cursor:pointer;font-size:13px">Done</button>';
   }
   const shapeFly = document.getElementById('library-editor-shape-flyout');
   if (shapeFly) {
@@ -14424,7 +14425,7 @@ window.libraryEditorSetBrush = libraryEditorSetBrush;
 function libraryEditorSetShape(s) { libraryEditorShape = s; libraryEditorPanel = null; libraryEditorRender(); }
 window.libraryEditorSetShape = libraryEditorSetShape;
 function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
-  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = libraryEditorOpacity;
   ctx.strokeStyle = libraryPenColor; ctx.lineWidth = Math.max(2, libraryPenWidth);
   const w = x1 - x0, h = y1 - y0;
   ctx.beginPath();
@@ -14466,7 +14467,7 @@ function libraryTogglePen() {
       if (libraryEditorTool === 'text') {
         const t = prompt('Write text:'); if (!t) return;
         libraryEditorSnapshot();
-        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = libraryEditorOpacity;
         ctx.fillStyle = libraryPenColor; ctx.font = 'bold 24px Georgia, serif';
         ctx.fillText(t, e.clientX, e.clientY);
         libraryEditorSave();
@@ -14476,7 +14477,7 @@ function libraryTogglePen() {
       libraryPenDrawing = true; last = [e.clientX, e.clientY]; start = [e.clientX, e.clientY];
       before = c.toDataURL();
       if (libraryEditorTool === 'pen') {
-        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = LIBRARY_BRUSHES[libraryEditorBrush].a;
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = LIBRARY_BRUSHES[libraryEditorBrush].a * libraryEditorOpacity;
         ctx.fillStyle = libraryPenColor; ctx.beginPath(); ctx.arc(e.clientX, e.clientY, libraryPenWidth / 2, 0, Math.PI * 2); ctx.fill();
       }
     });
@@ -14489,7 +14490,7 @@ function libraryTogglePen() {
         return;
       }
       ctx.globalCompositeOperation = libraryEditorTool === 'eraser' ? 'destination-out' : 'source-over';
-      ctx.globalAlpha = libraryEditorTool === 'pen' ? LIBRARY_BRUSHES[libraryEditorBrush].a : 1;
+      ctx.globalAlpha = libraryEditorTool === 'pen' ? LIBRARY_BRUSHES[libraryEditorBrush].a * libraryEditorOpacity : 1;
       ctx.strokeStyle = libraryPenColor; ctx.lineWidth = libraryEditorTool === 'eraser' ? 26 : libraryPenWidth;
       ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(e.clientX, e.clientY); ctx.stroke();
       last = [e.clientX, e.clientY];
@@ -14517,7 +14518,7 @@ function libraryTogglePen() {
     document.body.appendChild(bar);
     const penFly = document.createElement('div');
     penFly.id = 'library-editor-pen-flyout';
-    penFly.style.cssText = 'position:fixed;left:72px;top:14%;z-index:203;background:#fff;border:1px solid #E8E6DF;border-radius:20px;padding:14px;box-shadow:0 10px 30px rgba(14,77,69,.14);max-width:calc(100vw - 88px)';
+    penFly.style.cssText = 'position:fixed;left:60px;top:12%;z-index:203;background:#fff;border:1px solid #E8E6DF;border-radius:16px;padding:10px;box-shadow:0 10px 30px rgba(14,77,69,.14);max-width:calc(100vw - 76px)';
     document.body.appendChild(penFly);
     const shapeFly = document.createElement('div');
     shapeFly.id = 'library-editor-shape-flyout';
@@ -14534,6 +14535,8 @@ window.libraryTogglePen = libraryTogglePen;
 function libraryPenSet(v, keepOpen) { libraryPenColor = v; if (!keepOpen) { libraryEditorPanel = null; libraryEditorRender(); } }
 window.libraryPenSet = libraryPenSet;
 function libraryEditorClosePanel() { libraryEditorPanel = null; libraryEditorRender(); }
+function libraryEditorSetOpacity(v) { libraryEditorOpacity = Math.max(0.1, Math.min(1, Number(v) / 100)); const el = document.getElementById('library-editor-opacity-val'); if (el) el.textContent = Math.round(libraryEditorOpacity * 100) + '%'; }
+window.libraryEditorSetOpacity = libraryEditorSetOpacity;
 window.libraryEditorClosePanel = libraryEditorClosePanel;
 function libraryPenSize(d) { libraryPenWidth = Math.max(1, Math.min(16, libraryPenWidth + d)); }
 window.libraryPenSize = libraryPenSize;

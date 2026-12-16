@@ -28502,16 +28502,3 @@ document.addEventListener('touchend', e => {
     else libraryShowHome();
   } else { const prev = (window.__navStack || []).pop(); if (prev && prev !== AppState.activeNav) { window.__navBack = true; setNavTab(prev); window.__navBack = false; } }
 }, { passive: true });
-// Back trap: browser/Android back (incl. native edge gesture) goes one
-// in-app step and never exits the LMS.
-function __lmsGoBackOne() {
-  if (AppState.activeNav === 'library') {
-    const v = LibraryState.view;
-    if (v === 'home') { const prev = (window.__navStack || []).pop(); if (prev && prev !== 'library') { window.__navBack = true; setNavTab(prev); window.__navBack = false; } }
-    else if (v === 'surah' || v === 'juz') libraryShowList();
-    else if (v === 'tafsir') libraryOpenTafsir();
-    else libraryShowHome();
-  } else { const prev = (window.__navStack || []).pop(); if (prev && prev !== AppState.activeNav) { window.__navBack = true; setNavTab(prev); window.__navBack = false; } }
-}
-try { history.pushState({ lmsTrap: 1 }, '', location.href); } catch (e) {}
-window.addEventListener('popstate', () => { try { history.pushState({ lmsTrap: 1 }, '', location.href); } catch (e) {} __lmsGoBackOne(); });

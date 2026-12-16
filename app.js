@@ -13989,16 +13989,13 @@ function loadMushafData() {
 window.loadMushafData = loadMushafData;
 function libraryOpenMushaf() {
   LibraryState.view = 'mushaf';
-  if (LibraryState.font !== 'C') LibraryState.font = 'C';
-  loadQuranData();
-  loadMushafData();
   renderApp();
   window.scrollTo({ top: 0 });
 }
 window.libraryOpenMushaf = libraryOpenMushaf;
 function libraryMushafPage(n) {
   libraryStopAudio();
-  LibraryState.mushafPage = Math.min(548, Math.max(1, Number(n) || 1));
+  LibraryState.mushafPage = Math.min(549, Math.max(1, Number(n) || 1));
   renderApp();
   window.scrollTo({ top: 0 });
 }
@@ -14293,7 +14290,7 @@ function initLibraryShareMode() {
   } else if (share === 'mushaf') {
     LibraryState.view = 'mushaf';
     LibraryState.font = 'C';
-    LibraryState.mushafPage = Math.min(548, Math.max(1, Number(params.get('page')) || 1));
+    LibraryState.mushafPage = Math.min(549, Math.max(1, Number(params.get('page')) || 1));
     loadMushafData();
   } else if (share === 'tafsir' && params.get('surah')) {
     LibraryState.view = 'tafsir';
@@ -15105,7 +15102,7 @@ function renderQuranLibraryView() {
     </div>`;
   }
 
-  if (!LibraryState.data) {
+  if (!LibraryState.data && LibraryState.view !== 'mushaf') {
     loadQuranData();
     return `
     <div class="p-4 sm:p-6">
@@ -15295,71 +15292,35 @@ function renderQuranLibraryView() {
   }
 
   if (LibraryState.view === 'mushaf') {
-    if (!LibraryState.mushafData) {
-      loadMushafData();
-      return `<div class="p-4 sm:p-6"><div class="max-w-3xl mx-auto text-center bg-white border border-[#E8E6DF] rounded-2xl px-6 py-14">
-        <h1 class="text-xl font-bold text-[#141F1E]">Mushaf (16 Lines)</h1>
-        <p class="text-sm text-[#7A8684] mt-3">Loading the mushaf…</p></div></div>`;
-    }
-    const pageNum = LibraryState.mushafPage;
-    const page = LibraryState.mushafData[pageNum - 1];
-    const linesHtml = page.map(line => {
-      if (line.t === 'surah') {
-        const s = LibraryState.data.surahs[line.s - 1];
-        return `<div class="text-center bg-[#E6F2EE] border border-[#0E4D45]/30 rounded-xl py-2 my-2">
-          <span dir="rtl" class="text-[24px] text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${libraryEscape(s.ar)}</span>
-          <span class="block text-[11px] text-[#5C6B66]">${libraryEscape(s.en)} · ${s.ayahs.length} ayahs</span></div>`;
-      }
-      if (line.t === 'basmala') {
-        return `<div dir="rtl" class="text-center text-[24px] leading-[2] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>`;
-      }
-      const isPlayingLine = LibraryState.playing && LibraryState.playingKey && (line.k || []).includes(LibraryState.playingKey);
-      return `<div dir="rtl" onclick="libraryPlayPageFrom('${(line.k || [])[0] || ''}')" title="Tap to recite from here" class="library-mushaf-line text-[#1C2B27] px-1 cursor-pointer border-b border-[#EDE9DF] ${isPlayingLine ? 'bg-[#FFF3C4]' : ''}" style="font-family:${libraryFontFamily()};font-size:min(${LibraryState.mushafSize}px,5.35cqw);line-height:1.85;white-space:nowrap;overflow:hidden;font-weight:500;text-align:${line.c ? 'center' : 'justify'};text-align-last:${line.c ? 'center' : 'justify'}">${libraryMushafLineHtml(line)}</div>`;
-    }).join('');
-    const pageSurahs = [...new Set(page.flatMap(l => (l.k || []).map(k => Number(k.split(':')[0]))))];
-    const firstKey = page.flatMap(l => l.k || [])[0] || '1:1';
-    const [fs, fa] = firstKey.split(':').map(Number);
-    let juzNum = 1;
-    LIBRARY_JUZ.forEach((mapping, ji) => {
-      Object.entries(mapping).forEach(([n, range]) => {
-        const [r1, r2] = range.split('-').map(Number);
-        if (Number(n) === fs && fa >= r1 && fa <= (r2 || r1)) juzNum = ji + 1;
-      });
-    });
-    const surahNames = pageSurahs.map(n => LibraryState.data.surahs[n - 1].en).join(' · ');
+    // Simple printed Mushaf: scanned page image only. No player, pen or
+    // reciter/font settings (Majid, 2026-12-17). Page images: Taj 16-line
+    // print scan hosted on archive.org (item 16-line-quran-with-large-font-size).
+    const pageNum = Math.min(549, Math.max(1, Number(LibraryState.mushafPage) || 1));
+    LibraryState.mushafPage = pageNum;
+    const imgUrl = 'https://archive.org/download/16-line-quran-with-large-font-size/page/n' + pageNum + '_w720.jpg';
+    if (pageNum < 549) { const pre = new Image(); pre.src = 'https://archive.org/download/16-line-quran-with-large-font-size/page/n' + (pageNum + 1) + '_w720.jpg'; }
     return `
     <div class="px-1 py-3 sm:p-6 bg-white min-h-screen">
-      <div class="max-w-5xl mx-auto pb-28">
+      <div class="max-w-3xl mx-auto pb-10">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="flex flex-wrap items-baseline justify-between gap-2 mt-2">
           <h1 class="text-xl font-bold text-[#141F1E]">Mushaf (16 Lines)</h1>
-          <div class="text-sm text-[#5C6B66]"><b class="text-[#0E4D45]">Juz ${juzNum}</b> · ${libraryEscape(surahNames)} · Page ${pageNum} of 548</div>
+          <div class="text-sm text-[#5C6B66]">Page ${pageNum} of 549</div>
         </div>
-        <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-settings-sheet label{display:block;font-size:12px;color:#5C6B66;margin:10px 0 4px}.library-settings-sheet select{width:100%;height:40px;padding:0 10px;border:1px solid #E8E6DF;border-radius:8px;background:#fff;color:#141F1E;font-size:13px;cursor:pointer}</style>
-        <div class="library-player fixed left-1/2 -translate-x-1/2 bottom-4 z-50 flex items-end gap-2.5">
-          ${LibraryState.playerSettingsOpen ? `<div class="library-settings-sheet absolute bottom-[72px] left-0 w-[300px] max-w-[calc(100vw-24px)] max-h-[65vh] overflow-y-auto bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">Settings</b><label>Reciter</label><select onchange="librarySetReciter(this.value)"><option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option><option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option><option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option></select><label>Font</label><select onchange="librarySetFont(this.value)"><option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option><option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option><option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option></select><label>Tajweed</label><select onchange="librarySetTajweed(this.value)"><option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option><option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On</option></select><label>Font size</label><div class="flex gap-2"><button type="button" onclick="libraryMushafSize(-2)" class="flex-1 h-10 rounded-lg border border-[#E8E6DF] text-[#141F1E] font-bold cursor-pointer" title="Smaller text">A−</button><button type="button" onclick="libraryMushafSize(2)" class="flex-1 h-10 rounded-lg border border-[#E8E6DF] text-[#141F1E] font-bold cursor-pointer" title="Bigger text">A+</button></div><label>Repeat</label><select onchange="librarySetRepeat(this.value)">${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}</select></div>` : ''}
-          <div class="w-[270px] h-14 shrink-0 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)] px-2.5 flex flex-nowrap items-center gap-2">
-            ${LibraryState.playing
-              ? `<button type="button" onclick="libraryTogglePause()" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-[13px] font-bold cursor-pointer flex items-center justify-center" title="${LibraryState.paused ? 'Resume' : 'Pause'}">${LibraryState.paused ? '▶' : '❚❚'}</button>`
-              : `<button type="button" onclick="libraryPlayPage()" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-[15px] font-bold cursor-pointer flex items-center justify-center" title="Listen to page">▶</button>`}
-            <div class="leading-tight min-w-0 flex-1"><b class="block text-[12.5px] whitespace-nowrap overflow-hidden text-ellipsis">Juz ${juzNum} · ${libraryEscape(surahNames)}</b><span class="text-white/70 text-[10.5px]">Page ${pageNum} of 548</span></div>
-            ${LibraryState.playing ? `<button type="button" onclick="libraryStopAudio()" class="w-9 h-9 shrink-0 rounded-full border border-white/35 text-white text-[10px] font-bold cursor-pointer flex items-center justify-center" title="Stop">■</button>` : ''}
-            ${libraryPenButton()}
-          </div>
-          <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" aria-label="Settings" class="w-14 h-14 shrink-0 rounded-full bg-[#0E4D45] text-white text-2xl font-bold cursor-pointer flex items-center justify-center shadow-[0_8px_24px_rgba(14,77,69,0.35)]">+</button>
+        <div class="relative mt-3 bg-white border border-[#E8E6DF] rounded-[12px] overflow-hidden" style="min-height:60vh">
+          <div id="mushaf-simple-loading" class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ${pageNum}…</div>
+          <img src="${imgUrl}" alt="Mushaf page ${pageNum}" class="relative block w-full h-auto"
+            onload="document.getElementById('mushaf-simple-loading').style.display='none'"
+            onerror="document.getElementById('mushaf-simple-loading').innerHTML='Page could not load. <button type=button onclick=\'renderApp()\' class=\'underline font-bold text-[#0E4D45] cursor-pointer\'>Retry</button>';this.style.display='none'">
         </div>
-        <div class="bg-white border border-[#E8E6DF] rounded-[12px] px-1 sm:px-5 py-4 mt-3" style="container-type:inline-size">
-          ${linesHtml}
-          <div class="text-center text-sm text-[#8A948F] mt-4">Page ${pageNum} of 548</div>
-        </div>
-        <div class="flex items-center justify-between gap-3 mt-4 mb-24">
-          <button type="button" onclick="libraryMushafPage(${pageNum + 1})" ${pageNum >= 548 ? 'disabled' : ''} title="Next page" class="w-11 h-11 rounded-full bg-[#0E4D45] text-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="text-center text-sm text-[#8A948F] mt-3">Page ${pageNum} of 549</div>
+        <div class="flex items-center justify-between gap-3 mt-4">
+          <button type="button" onclick="libraryMushafPage(${pageNum + 1})" ${pageNum >= 549 ? 'disabled' : ''} title="Next page" aria-label="Next page" class="h-11 px-4 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer disabled:opacity-40 flex items-center gap-1"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 5l-7 7 7 7"/></svg>Next</button>
           <label class="flex items-center gap-2 text-sm text-[#5C6B66]">Go to page
-            <input type="number" min="1" max="548" value="${pageNum}" onchange="libraryMushafPage(this.value)" class="w-20 px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
+            <input type="number" min="1" max="549" value="${pageNum}" onchange="libraryMushafPage(this.value)" class="w-20 px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-sm bg-white">
           </label>
-          <button type="button" onclick="libraryMushafPage(${pageNum - 1})" ${pageNum <= 1 ? 'disabled' : ''} title="Previous page" class="w-11 h-11 rounded-full border border-[#E8E6DF] text-[#141F1E] bg-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"/></svg></button>
+          <button type="button" onclick="libraryMushafPage(${pageNum - 1})" ${pageNum <= 1 ? 'disabled' : ''} title="Previous page" aria-label="Previous page" class="h-11 px-4 rounded-full border border-[#E8E6DF] text-[#141F1E] bg-white text-sm font-bold cursor-pointer disabled:opacity-40 flex items-center gap-1">Previous<svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"/></svg></button>
         </div>
-        ${credit}
       </div>
     </div>`;
   }

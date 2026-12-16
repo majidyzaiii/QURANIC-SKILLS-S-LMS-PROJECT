@@ -14408,11 +14408,14 @@ function libraryEditorRender() {
 function libraryEditorSetTool(t) {
   if ((t === 'pen' || t === 'shape') && libraryEditorTool === t) {
     libraryEditorPanel = libraryEditorPanel === t ? null : t;
+  } else if (t !== 'pointer' && libraryEditorTool === t) {
+    libraryEditorTool = 'pointer';
+    libraryEditorPanel = null;
   } else {
     libraryEditorTool = t;
     libraryEditorPanel = (t === 'pen' || t === 'shape') ? t : null;
   }
-  libraryPenErase = t === 'eraser';
+  libraryPenErase = libraryEditorTool === 'eraser';
   libraryEditorRender();
 }
 window.libraryEditorSetTool = libraryEditorSetTool;

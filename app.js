@@ -14062,8 +14062,12 @@ function libraryMushafUpgrade(img) {
   const pre = new Image();
   pre.decoding = 'async';
   try { pre.fetchPriority = 'low'; } catch (e) {}
-  pre.onload = () => { img.dataset.hiDone = '1'; img.src = hi; };
-  pre.onerror = () => { delete img.dataset.hiLoading; };
+  pre.onload = () => { img.dataset.hiDone = '1'; img.src = pre.src; };
+  pre.onerror = () => {
+    const fb = img.getAttribute('data-hi-fallback');
+    if (fb && pre.src !== fb) { pre.src = fb; return; }
+    delete img.dataset.hiLoading;
+  };
   pre.src = hi;
 }
 window.libraryMushafUpgrade = libraryMushafUpgrade;
@@ -14074,6 +14078,15 @@ function libraryMushafImgLoaded(img) {
   if (page && Math.abs(page - LibraryState.mushafPage) <= 1) libraryMushafUpgrade(img);
 }
 window.libraryMushafImgLoaded = libraryMushafImgLoaded;
+// Direct ia600401 server first (skips the archive.org redirect hop);
+// if that server ever fails, fall back to the archive.org URL once.
+function libraryMushafImgError(img) {
+  const fb = img.getAttribute('data-fallback');
+  if (fb && !img.dataset.fbTried) { img.dataset.fbTried = '1'; img.src = fb; return; }
+  if (img.previousElementSibling) img.previousElementSibling.innerHTML = 'Page could not load.';
+  img.style.display = 'none';
+}
+window.libraryMushafImgError = libraryMushafImgError;
 function libraryMushafPreloadAround(page) {
   for (let d = -2; d <= 2; d++) {
     const el = document.getElementById('mushaf-page-' + (page + d));
@@ -16018,7 +16031,7 @@ function renderQuranLibraryView() {
       for (let n = 1; n <= 549; n++) {
         const inner = n === 1 ? coverHtml :
           '<div class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ' + n + '…</div>' +
-          '<img data-src="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w512.jpg" data-hi="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w720.jpg" alt="Mushaf page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="this.previousElementSibling.innerHTML=\'Page could not load.\';this.style.display=\'none\'">';
+          '<img data-src="https://ia600401.us.archive.org/BookReader/BookReaderImages.php?id=16-line-quran-with-large-font-size&itemPath=%2F23%2Fitems%2F16-line-quran-with-large-font-size&server=ia600401.us.archive.org&page=n' + n + '_w512.jpg" data-fallback="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w512.jpg" data-hi="https://ia600401.us.archive.org/BookReader/BookReaderImages.php?id=16-line-quran-with-large-font-size&itemPath=%2F23%2Fitems%2F16-line-quran-with-large-font-size&server=ia600401.us.archive.org&page=n' + n + '_w720.jpg" data-hi-fallback="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w720.jpg" alt="Mushaf page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="libraryMushafImgError(this)">';
         pages += '<div id="mushaf-page-' + n + '" data-page="' + n + '" data-header="' + headerFor(n).replace(/"/g, '&quot;') + '" class="relative bg-white" style="width:min(calc(94% * var(--mushaf-zoom,1)),var(--mushaf-w,820px));aspect-ratio:1221/1754;margin:0 auto 14px;box-shadow:0 4px 18px rgba(0,0,0,.15);overflow:hidden">' + inner + '</div>';
       }
       __mushafPagesHtml = pages;

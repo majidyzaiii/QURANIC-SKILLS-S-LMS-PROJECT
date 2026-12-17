@@ -16144,7 +16144,7 @@ function renderQuranLibraryView() {
         if (pageNum === 1) return '<b>Mushaf (16 Lines)</b> &nbsp;·&nbsp; Page 1';
         let juzNum = 1; JUZ_START.forEach((p, i) => { if (pageNum >= p) juzNum = i + 1; });
         let surahNum = 1; SURAH_RUNS.forEach(([p, n]) => { if (pageNum >= p) surahNum = n; });
-        return '<b>Juz ' + juzNum + ' · ' + JUZ_NAMES[juzNum - 1] + '</b> &nbsp;·&nbsp; Surah ' + SURAH_NAMES[surahNum - 1] + ' &nbsp;·&nbsp; Page ' + pageNum;
+        return '<b>Juz ' + juzNum + '<span class="hidden sm:inline"> · ' + JUZ_NAMES[juzNum - 1] + '</span></b> · Surah ' + SURAH_NAMES[surahNum - 1] + ' · Page ' + pageNum;
       };
       let pages = '';
       for (let n = 1; n <= 549; n++) {
@@ -16161,7 +16161,7 @@ function renderQuranLibraryView() {
     <div class="bg-white flex flex-col" style="position:fixed;inset:0;height:100dvh;width:100vw;z-index:30">
       <div class="relative flex items-center px-2" style="flex:none;z-index:60;background:#fff;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px;min-height:36px">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="absolute left-2 w-8 h-8 rounded-[9px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div id="mushaf-header-text" class="w-full text-center text-[14px] leading-tight text-[#333] truncate px-11"><b>Mushaf (16 Lines)</b></div>
+        <div id="mushaf-header-text" class="w-full text-center text-[13px] sm:text-[14px] leading-tight text-[#333] truncate px-9"><b>Mushaf (16 Lines)</b></div>
       </div>
       <div class="flex" style="flex:1;min-height:0">
         <div id="mushaf-page-area" onscroll="libraryMushafScrolled()" style="position:relative;flex:1;min-width:0;overflow:auto;background:#F3F1EC;padding:12px 0 calc(12px + env(safe-area-inset-bottom));user-select:none">

@@ -56,16 +56,32 @@ self.addEventListener('fetch', event => {
       if (i !== -1) { order.splice(i, 1); order.push(event.request.url); }
       return hit;
     }
-    const response = await fetch(event.request);
-    // Cache good responses (opaque image responses included). If the
-    // phone has no room, put() fails quietly and reading still works.
+    // Never make the page wait on the cache write (Majid 2026-12-17:
+    // pages sat loading for minutes). Return the image at once and
+    // store the copy in the background. A hung direct server times
+    // out to the archive.org URL instead of spinning forever.
+    let response;
+    try {
+      response = await Promise.race([
+        fetch(event.request),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 12000))
+      ]);
+    } catch (e) {
+      const m = url.search.match(/page=(n\d+_w(?:512|720)\.jpg)/);
+      if (url.hostname === 'ia600401.us.archive.org' && m) {
+        response = await fetch('https://archive.org/download/16-line-quran-with-large-font-size/page/' + m[1], { mode: 'no-cors' });
+      } else throw e;
+    }
     if (response && (response.ok || response.type === 'opaque')) {
-      try {
-        await cache.put(event.request, response.clone());
-        const order = await mushafKeys(cache);
-        if (order.indexOf(event.request.url) === -1) order.push(event.request.url);
-        await mushafTrim(cache);
-      } catch (e) {}
+      const copy = response.clone();
+      event.waitUntil((async () => {
+        try {
+          await cache.put(event.request, copy);
+          const order = await mushafKeys(cache);
+          if (order.indexOf(event.request.url) === -1) order.push(event.request.url);
+          await mushafTrim(cache);
+        } catch (e) {}
+      })());
     }
     return response;
   })());

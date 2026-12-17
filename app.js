@@ -14062,6 +14062,12 @@ function libraryMushafLoadImg(img, priority) {
   img.dataset.loading = '1';
   try { img.fetchPriority = priority || 'auto'; } catch (e) {}
   img.src = img.getAttribute('data-src');
+  // A hung server never fires onerror, so the page would spin
+  // forever (Majid 2026-12-17). Time out to the fallback URL.
+  setTimeout(() => {
+    if (img.complete && img.naturalWidth) return;
+    if (!img.dataset.fbTried) libraryMushafImgError(img);
+  }, 15000);
 }
 function libraryMushafUpgrade(img) {
   if (!img || img.dataset.hiDone || img.dataset.hiLoading) return;
@@ -14085,7 +14091,7 @@ function libraryMushafImgLoaded(img) {
   if (img.previousElementSibling) img.previousElementSibling.style.display = 'none';
   const holder = img.parentElement;
   const page = holder ? Number(holder.getAttribute('data-page')) : 0;
-  if (page && Math.abs(page - LibraryState.mushafPage) <= 1) libraryMushafUpgrade(img);
+  if (page && page === LibraryState.mushafPage) libraryMushafUpgrade(img);
 }
 window.libraryMushafImgLoaded = libraryMushafImgLoaded;
 // Direct ia600401 server first (skips the archive.org redirect hop);
@@ -14099,12 +14105,15 @@ function libraryMushafImgError(img) {
 window.libraryMushafImgError = libraryMushafImgError;
 function libraryMushafPreloadAround(page) {
   libraryMushafRegisterSw();
-  for (let d = -2; d <= 2; d++) {
+  // Only the current page and its immediate neighbours load at once;
+  // loading five pages plus sharp upgrades together starved the page
+  // being read on a slow connection (Majid 2026-12-17).
+  for (let d = -1; d <= 1; d++) {
     const el = document.getElementById('mushaf-page-' + (page + d));
     const img = el ? el.querySelector('img[data-src]') : null;
     if (!img) continue;
-    libraryMushafLoadImg(img, d === 0 ? 'high' : (Math.abs(d) === 1 ? 'auto' : 'low'));
-    if (Math.abs(d) <= 1) libraryMushafUpgrade(img);
+    libraryMushafLoadImg(img, d === 0 ? 'high' : 'low');
+    if (d === 0) libraryMushafUpgrade(img);
   }
   libraryMushafWarmAhead(page);
 }
@@ -14115,8 +14124,8 @@ let __mushafWarmToken = 0;
 function libraryMushafWarmAhead(page) {
   const token = ++__mushafWarmToken;
   const queue = [];
-  for (let d = 3; d <= 8; d++) queue.push(page + d);
-  for (let d = -3; d >= -5; d--) queue.push(page + d);
+  for (let d = 2; d <= 5; d++) queue.push(page + d);
+  for (let d = -2; d >= -3; d--) queue.push(page + d);
   const step = () => {
     if (token !== __mushafWarmToken || LibraryState.view !== 'mushaf') return;
     const n = queue.shift();
@@ -14246,7 +14255,7 @@ function libraryMushafScrollInit() {
         libraryMushafLoadImg(img, onScreen ? 'high' : 'low');
         io.unobserve(img);
       });
-    }, { root: area, rootMargin: '2400px 0px' });
+    }, { root: area, rootMargin: '900px 0px' });
     imgs.forEach(img => io.observe(img));
   }
   const el = document.getElementById('mushaf-page-' + LibraryState.mushafPage);

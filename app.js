@@ -14815,7 +14815,7 @@ function libraryEditorPlaceBar() {
     const penFly = document.getElementById('library-editor-pen-flyout');
     if (penFly) penFly.style.top = '12%';
     const shapeFly = document.getElementById('library-editor-shape-flyout');
-    if (shapeFly) shapeFly.style.top = '34%';
+    if (shapeFly) shapeFly.style.top = '24%';
   }
   libraryBarsZoomVar(bar);
   libraryEditorApplyPos();
@@ -14847,7 +14847,7 @@ function libraryEditorApplyPos() {
     f.style.left = p.side === 'left' ? (v.x + 54 / z) + 'px' : 'auto';
     f.style.right = p.side === 'right' ? (offR + 54 / z) + 'px' : 'auto';
     f.style.bottom = 'auto';
-    f.style.top = (v.y + v.h * (i ? 0.34 : 0.12)) + 'px';
+    f.style.top = (v.y + v.h * (i ? 0.24 : 0.12)) + 'px';
   });
 }
 function libraryEditorResetBarPos() {
@@ -15154,13 +15154,17 @@ function libraryEditorRender() {
       ['cross', 'Cross', 'M6 6l12 12M18 6L6 18'],
       ['line', 'Line', 'M4 18L20 6'],
       ['arrow-right', 'Arrow \u2192', 'M4 12h15M14 6l6 6-6 6'],
-      ['bracket', 'Bracket', 'M15 4h-3a3 3 0 00-3 3v2a3 3 0 01-3 3 3 3 0 013 3v2a3 3 0 003 3h3'],
+      ['bracket', 'Bracket {', 'M15 4h-3a3 3 0 00-3 3v2a3 3 0 01-3 3 3 3 0 013 3v2a3 3 0 003 3h3'],
+      ['bracket-right', 'Bracket }', 'M9 4h3a3 3 0 013 3v2a3 3 0 003 3 3 3 0 00-3 3v2a3 3 0 01-3 3H9'],
       ['smiley', 'Smiley', '<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r=".6" fill="currentColor"/><circle cx="15" cy="10" r=".6" fill="currentColor"/><path d="M8 14a5 5 0 008 0"/>'],
       ['thumbs', 'Thumbs up', 'M7 21V10M7 10l4-7c1.6 0 2.5 1.2 2.3 2.8L12.7 9H19a2 2 0 012 2.4l-1.2 7A2 2 0 0117.8 20H7M4 10h3v11H4z'],
       ['exclaim', 'Exclaim', '<path d="M12 4v11"/><circle cx="12" cy="19" r=".8" fill="currentColor"/>'],
       ['question', 'Question', '<path d="M9 9a3 3 0 116 0c0 2-3 2.5-3 5"/><circle cx="12" cy="19" r=".8" fill="currentColor"/>'],
       ['cloud', 'Cloud', 'M7 18a4 4 0 01-.6-7.95A5.5 5.5 0 0117 8.6 4.2 4.2 0 0117.5 18z'],
-      ['oval', 'Oval', '<ellipse cx="12" cy="12" rx="9" ry="6"/>']];
+      ['oval', 'Oval', '<ellipse cx="12" cy="12" rx="9" ry="6"/>'],
+      ['heart', 'Heart', 'M12 20s-7-4.6-9.3-9A5.2 5.2 0 0112 6.4 5.2 5.2 0 0121.3 11C19 15.4 12 20 12 20z'],
+      ['underline', 'Underline', 'M5 5v7a7 7 0 0014 0V5M4 21h16'],
+      ['crescent', 'Crescent', 'M20 14.5A8.5 8.5 0 1110.5 4a7 7 0 009.5 10.5z']];
     shapeFly.innerHTML = '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:calc(6px/var(--bz,1))">'
       + shapes.map(sh => {
           if (!sh) return '';
@@ -15203,7 +15207,8 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
   const w = x1 - x0, h = y1 - y0;
   const lx = Math.min(x0, x1), ty = Math.min(y0, y1), aw = Math.abs(w), ah = Math.abs(h);
   const cx = lx + aw / 2, cy = ty + ah / 2;
-  // Bracket, thumbs up and cloud keep their exact icon outline, scaled
+  // Brackets, thumbs up, cloud, heart and crescent keep their exact
+  // icon outline, scaled
   // into the dragged box; the stroke width is corrected for the scale
   // so it still matches the pen thickness on screen.
   const strokeIcon = d => {
@@ -15250,6 +15255,8 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
     ctx.moveTo(x1, cy); ctx.lineTo(x1 - dir * head, cy + head * 0.75);
   } else if (libraryEditorShape === 'bracket') {
     strokeIcon('M15 4h-3a3 3 0 00-3 3v2a3 3 0 01-3 3 3 3 0 013 3v2a3 3 0 003 3h3');
+  } else if (libraryEditorShape === 'bracket-right') {
+    strokeIcon('M9 4h3a3 3 0 013 3v2a3 3 0 003 3 3 3 0 00-3 3v2a3 3 0 01-3 3H9');
   } else if (libraryEditorShape === 'smiley') {
     ctx.ellipse(cx, cy, aw / 2, ah / 2, 0, 0, Math.PI * 2); ctx.stroke();
     fillDot(cx - aw * 0.17, cy - ah * 0.12, Math.max(2, Math.min(aw, ah) * 0.045));
@@ -15270,6 +15277,14 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
     strokeIcon('M7 18a4 4 0 01-.6-7.95A5.5 5.5 0 0117 8.6 4.2 4.2 0 0117.5 18z');
   } else if (libraryEditorShape === 'oval') {
     ctx.ellipse(cx, cy, aw / 2, Math.min(ah / 2, aw * 0.34), 0, 0, Math.PI * 2);
+  } else if (libraryEditorShape === 'heart') {
+    strokeIcon('M12 20s-7-4.6-9.3-9A5.2 5.2 0 0112 6.4 5.2 5.2 0 0121.3 11C19 15.4 12 20 12 20z');
+  } else if (libraryEditorShape === 'underline') {
+    // Drag across a word or line; the mark is the line underneath it,
+    // along the bottom of the dragged box.
+    ctx.moveTo(lx, ty + ah); ctx.lineTo(lx + aw, ty + ah);
+  } else if (libraryEditorShape === 'crescent') {
+    strokeIcon('M20 14.5A8.5 8.5 0 1110.5 4a7 7 0 009.5 10.5z');
   }
   ctx.stroke();
 }

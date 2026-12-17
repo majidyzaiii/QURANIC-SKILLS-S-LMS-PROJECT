@@ -15147,8 +15147,8 @@ function libraryEditorCloseText() {
   if (libraryEditorTextVvHandler && window.visualViewport) { window.visualViewport.removeEventListener('resize', libraryEditorTextVvHandler); window.visualViewport.removeEventListener('scroll', libraryEditorTextVvHandler); }
   libraryEditorTextVvHandler = null;
 }
-// The colour/Done bar is wider than the text box, so on a phone it ran
-// off the right edge and Done could not be tapped at all: the text
+// The colour bar is wider than the text box, so on a phone it ran
+// off the right edge and Delete could not be tapped at all: the text
 // could never be placed (Majid 2026-12-17). Keep the whole bar inside
 // the visible screen by shifting only the bar, never the text box.
 function libraryEditorPlaceTextBar() {
@@ -15166,7 +15166,7 @@ function libraryEditorPlaceTextBar() {
   else { bar.style.top = 'auto'; bar.style.bottom = 'calc(100% + 6px)'; }
 }
 // When the phone keyboard opens it covers the lower screen; lift the
-// box (and its Done bar) above it instead of hiding them.
+// box (and its colour bar) above it instead of hiding them.
 function libraryEditorKeepTextVisible() {
   const wrap = document.getElementById('library-editor-textbox'); const st = libraryEditorTextState;
   if (!wrap || !st) return;
@@ -15193,7 +15193,8 @@ function libraryEditorOpenText(x, y) {
   mk('A−', () => { st.size = Math.max(12, st.size - 2); ta.style.fontSize = st.size + 'px'; libraryEditorFocusText(); }, '#F3F4F6', '#111');
   mk('A+', () => { st.size = Math.min(44, st.size + 2); ta.style.fontSize = st.size + 'px'; libraryEditorFocusText(); }, '#F3F4F6', '#111');
   mk('Delete', () => libraryEditorCloseText(), '#fee2e2', '#b91c1c');
-  mk('Done', () => libraryEditorCommitText(), '#0E4D45', '#fff');
+  // No Done button (Majid 2026-12-17): clicking outside the box, or
+  // starting another text box, places the text on the page.
   const box = document.createElement('div');
   box.style.cssText = 'position:relative;width:190px;min-height:42px;box-sizing:border-box;background:rgba(255,255,255,.96);border:1.5px dashed #2563EB;border-radius:6px;padding:7px 9px';
   const handle = document.createElement('div'); handle.textContent = '⠿'; handle.title = 'Drag';

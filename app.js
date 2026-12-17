@@ -14047,23 +14047,21 @@ let __mushafScrollRaf = false, __mushafEditorTimer = null, __mushafPagesHtml = n
 // shows first, then the sharp w720 (~420 KB) swaps in behind it for the
 // page being read and its neighbours, so pages appear quickly without
 // losing sharpness. Neighbours preload ahead of scrolling.
-// jsDelivr test (Majid 2026-12-17): pages 304-323 are stored in this repo
-// as base64 text (mushaf-test/p{n}.txt, the original w720 JPEG unchanged)
-// and served by the jsDelivr CDN. Decoding restores the exact original
-// file, so quality is identical; any CDN failure falls back to archive.
+// Page cache (Majid 2026-12-17): sw.js keeps only a small rolling set
+// of nearby pages (about 30, oldest evicted), so a page read once
+// opens instantly next time and scrolling finds neighbours ready,
+// without filling a phone that has little free space.
+let __mushafSwTried = false;
+function libraryMushafRegisterSw() {
+  if (__mushafSwTried || !('serviceWorker' in navigator)) return;
+  __mushafSwTried = true;
+  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+}
 function libraryMushafLoadImg(img, priority) {
   if (!img || img.dataset.loading) return;
   img.dataset.loading = '1';
   try { img.fetchPriority = priority || 'auto'; } catch (e) {}
-  const cdn = img.getAttribute('data-cdn');
-  if (!cdn) { img.src = img.getAttribute('data-src'); return; }
-  fetch(cdn).then(r => { if (!r.ok) throw new Error('cdn ' + r.status); return r.text(); }).then(b64 => {
-    const bin = atob(b64.trim());
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    img.dataset.hiDone = '1';
-    img.src = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
-  }).catch(() => { img.src = img.getAttribute('data-src'); });
+  img.src = img.getAttribute('data-src');
 }
 function libraryMushafUpgrade(img) {
   if (!img || img.dataset.hiDone || img.dataset.hiLoading) return;
@@ -14100,6 +14098,7 @@ function libraryMushafImgError(img) {
 }
 window.libraryMushafImgError = libraryMushafImgError;
 function libraryMushafPreloadAround(page) {
+  libraryMushafRegisterSw();
   for (let d = -2; d <= 2; d++) {
     const el = document.getElementById('mushaf-page-' + (page + d));
     const img = el ? el.querySelector('img[data-src]') : null;
@@ -14107,6 +14106,36 @@ function libraryMushafPreloadAround(page) {
     libraryMushafLoadImg(img, d === 0 ? 'high' : (Math.abs(d) === 1 ? 'auto' : 'low'));
     if (Math.abs(d) <= 1) libraryMushafUpgrade(img);
   }
+  libraryMushafWarmAhead(page);
+}
+// Warm the next pages in the background, one at a time while idle, so
+// scrolling does not wait on the network. Stops and restarts whenever
+// the current page moves, and never competes with the page being read.
+let __mushafWarmToken = 0;
+function libraryMushafWarmAhead(page) {
+  const token = ++__mushafWarmToken;
+  const queue = [];
+  for (let d = 3; d <= 8; d++) queue.push(page + d);
+  for (let d = -3; d >= -5; d--) queue.push(page + d);
+  const step = () => {
+    if (token !== __mushafWarmToken || LibraryState.view !== 'mushaf') return;
+    const n = queue.shift();
+    if (!n) return;
+    if (n < 2 || n > 549) { step(); return; }
+    const el = document.getElementById('mushaf-page-' + n);
+    const img = el ? el.querySelector('img[data-src]') : null;
+    if (!img || img.dataset.loading) { step(); return; }
+    libraryMushafLoadImg(img, 'low');
+    const wait = () => { if (token === __mushafWarmToken) setTimeout(step, 350); };
+    if (img.complete && img.naturalWidth) wait();
+    else {
+      img.addEventListener('load', wait, { once: true });
+      img.addEventListener('error', wait, { once: true });
+      setTimeout(wait, 8000);
+    }
+  };
+  if ('requestIdleCallback' in window) requestIdleCallback(step, { timeout: 2500 });
+  else setTimeout(step, 900);
 }
 function libraryMushafSetCurrentPage(n, immediateEditor) {
   const target = Math.min(549, Math.max(1, Number(n) || 1));
@@ -16043,7 +16072,7 @@ function renderQuranLibraryView() {
       for (let n = 1; n <= 549; n++) {
         const inner = n === 1 ? coverHtml :
           '<div class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ' + n + '…</div>' +
-          '<img ' + (n >= 304 && n <= 323 ? 'data-cdn="https://cdn.jsdelivr.net/gh/majidyzaiii/QURANIC-SKILLS-S-LMS-PROJECT@main/mushaf-test/p' + n + '.txt" ' : '') + 'data-src="https://ia600401.us.archive.org/BookReader/BookReaderImages.php?id=16-line-quran-with-large-font-size&itemPath=%2F23%2Fitems%2F16-line-quran-with-large-font-size&server=ia600401.us.archive.org&page=n' + n + '_w512.jpg" data-fallback="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w512.jpg" data-hi="https://ia600401.us.archive.org/BookReader/BookReaderImages.php?id=16-line-quran-with-large-font-size&itemPath=%2F23%2Fitems%2F16-line-quran-with-large-font-size&server=ia600401.us.archive.org&page=n' + n + '_w720.jpg" data-hi-fallback="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w720.jpg" alt="Mushaf page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="libraryMushafImgError(this)">';
+          '<img data-src="https://ia600401.us.archive.org/BookReader/BookReaderImages.php?id=16-line-quran-with-large-font-size&itemPath=%2F23%2Fitems%2F16-line-quran-with-large-font-size&server=ia600401.us.archive.org&page=n' + n + '_w512.jpg" data-fallback="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w512.jpg" data-hi="https://ia600401.us.archive.org/BookReader/BookReaderImages.php?id=16-line-quran-with-large-font-size&itemPath=%2F23%2Fitems%2F16-line-quran-with-large-font-size&server=ia600401.us.archive.org&page=n' + n + '_w720.jpg" data-hi-fallback="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w720.jpg" alt="Mushaf page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="libraryMushafImgError(this)">';
         pages += '<div id="mushaf-page-' + n + '" data-page="' + n + '" data-header="' + headerFor(n).replace(/"/g, '&quot;') + '" class="relative bg-white" style="width:min(calc(94% * var(--mushaf-zoom,1)),var(--mushaf-w,820px));aspect-ratio:1221/1754;margin:0 auto 14px;box-shadow:0 4px 18px rgba(0,0,0,.15);overflow:hidden">' + inner + '</div>';
       }
       __mushafPagesHtml = pages;

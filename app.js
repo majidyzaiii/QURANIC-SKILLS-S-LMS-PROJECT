@@ -14965,7 +14965,7 @@ function libraryEditorOverChrome(x, y) {
   // by the canvas, so move events keep targeting the canvas even over
   // the toolbar; the stroke must break there by coordinates, not by
   // event target (Majid 2026-12-17).
-  const ids = ['mushaf-side-bar', 'library-pen-fab', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout'];
+  const ids = ['mushaf-side-bar', 'library-pen-fab', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-textbox'];
   for (const id of ids) {
     const el = document.getElementById(id);
     if (!el || el.offsetParent === null && getComputedStyle(el).position !== 'fixed') continue;
@@ -15065,7 +15065,7 @@ function libraryEditorRender() {
   libraryEditorPlaceCanvas();
   libraryEditorPlaceBar();
 }
-function libraryEditorSetTool(t) { if (t !== 'text') libraryEditorCloseText();
+function libraryEditorSetTool(t) { if (t !== 'text') libraryEditorCommitText();
   if ((t === 'pen' || t === 'shape') && libraryEditorTool === t) {
     libraryEditorPanel = libraryEditorPanel === t ? null : t;
   } else if (t !== 'pointer' && libraryEditorTool === t) {
@@ -15108,10 +15108,43 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
   ctx.stroke();
 }
 
-let libraryEditorTextState = null;
-function libraryEditorCloseText() { const el = document.getElementById('library-editor-textbox'); if (el) el.remove(); libraryEditorTextState = null; }
+let libraryEditorTextState = null, libraryEditorTextVvHandler = null;
+function libraryEditorCloseText() {
+  const el = document.getElementById('library-editor-textbox'); if (el) el.remove();
+  libraryEditorTextState = null;
+  if (libraryEditorTextVvHandler && window.visualViewport) { window.visualViewport.removeEventListener('resize', libraryEditorTextVvHandler); window.visualViewport.removeEventListener('scroll', libraryEditorTextVvHandler); }
+  libraryEditorTextVvHandler = null;
+}
+// The colour/Done bar is wider than the text box, so on a phone it ran
+// off the right edge and Done could not be tapped at all: the text
+// could never be placed (Majid 2026-12-17). Keep the whole bar inside
+// the visible screen by shifting only the bar, never the text box.
+function libraryEditorPlaceTextBar() {
+  const wrap = document.getElementById('library-editor-textbox'); if (!wrap || !libraryEditorTextState) return;
+  const bar = wrap.firstElementChild; if (!bar) return;
+  const v = libraryVisualRect();
+  bar.style.left = '0px';
+  let r = bar.getBoundingClientRect();
+  if (r.right > v.x + v.w - 8) bar.style.left = (-(r.right - (v.x + v.w - 8))) + 'px';
+  r = bar.getBoundingClientRect();
+  if (r.left < v.x + 8) bar.style.left = ((parseFloat(bar.style.left) || 0) + (v.x + 8 - r.left)) + 'px';
+  // Bar above the box, unless that leaves the top of the screen.
+  r = bar.getBoundingClientRect();
+  if (r.top < v.y + 4) { bar.style.bottom = 'auto'; bar.style.top = 'calc(100% + 6px)'; }
+  else { bar.style.top = 'auto'; bar.style.bottom = 'calc(100% + 6px)'; }
+}
+// When the phone keyboard opens it covers the lower screen; lift the
+// box (and its Done bar) above it instead of hiding them.
+function libraryEditorKeepTextVisible() {
+  const wrap = document.getElementById('library-editor-textbox'); const st = libraryEditorTextState;
+  if (!wrap || !st) return;
+  const v = libraryVisualRect();
+  const maxY = v.y + v.h - 110;
+  if (st.y > maxY) { st.y = Math.max(v.y + 48, maxY); wrap.style.top = st.y + 'px'; }
+  libraryEditorPlaceTextBar();
+}
 function libraryEditorOpenText(x, y) {
-  libraryEditorCloseText();
+  libraryEditorCommitText();
   const st = { x: Math.max(8, Math.min(x, innerWidth - 210)), y: Math.max(48, Math.min(y, innerHeight - 90)), color: libraryPenColor, size: 20 };
   libraryEditorTextState = st;
   const wrap = document.createElement('div'); wrap.id = 'library-editor-textbox';
@@ -15138,14 +15171,21 @@ function libraryEditorOpenText(x, y) {
   ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; });
   handle.addEventListener('pointerdown', e => {
     e.preventDefault(); const sx = e.clientX - st.x, sy = e.clientY - st.y;
-    const mv = ev => { st.x = Math.max(0, Math.min(ev.clientX - sx, innerWidth - 200)); st.y = Math.max(44, Math.min(ev.clientY - sy, innerHeight - 70)); wrap.style.left = st.x + 'px'; wrap.style.top = st.y + 'px'; };
+    const mv = ev => { st.x = Math.max(0, Math.min(ev.clientX - sx, innerWidth - 200)); st.y = Math.max(44, Math.min(ev.clientY - sy, innerHeight - 70)); wrap.style.left = st.x + 'px'; wrap.style.top = st.y + 'px'; libraryEditorPlaceTextBar(); };
     const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); ta.focus(); };
     document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
   });
   box.appendChild(handle); box.appendChild(ta);
   wrap.appendChild(bar); wrap.appendChild(box);
   document.body.appendChild(wrap);
-  setTimeout(() => ta.focus(), 30);
+  libraryEditorPlaceTextBar();
+  if (window.visualViewport) {
+    libraryEditorTextVvHandler = () => libraryEditorKeepTextVisible();
+    window.visualViewport.addEventListener('resize', libraryEditorTextVvHandler);
+    window.visualViewport.addEventListener('scroll', libraryEditorTextVvHandler);
+  }
+  ta.focus();
+  setTimeout(() => { if (ta.isConnected) ta.focus(); }, 30);
 }
 function libraryEditorCommitText() {
   const st = libraryEditorTextState; const wrap = document.getElementById('library-editor-textbox');
@@ -15163,7 +15203,7 @@ function libraryEditorCommitText() {
 }
 function libraryTogglePen() {
   libraryPenOn = !libraryPenOn;
-  if (!libraryPenOn) libraryPenDrawing = false;
+  if (!libraryPenOn) { libraryPenDrawing = false; libraryEditorCommitText(); }
   libraryEditorPanel = null;
   let c = document.getElementById('library-pen-canvas');
   let bar = libraryEditorBarEl || document.getElementById('library-pen-bar');

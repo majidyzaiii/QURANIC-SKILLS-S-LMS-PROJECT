@@ -14507,24 +14507,76 @@ const LIBRARY_EDITOR_COLORS = ['#111111', '#D32F2F', '#E67E22', '#F1C40F', '#2E7
 let libraryUndoStack = [], libraryRedoStack = [];
 
 let libraryEditorCurrentKey = null;
+// Which page/surah the in-memory undo/redo stacks belong to, and whether
+// they still need writing to storage. Undo history is kept per page/surah
+// so closing the editor (X) and reopening it does not lose undo
+// (Majid 2026-12-17: marks, close, reopen, undo must still erase).
+let libraryEditorStacksKey = null, libraryEditorHistoryDirty = false;
 function libraryEditorKey() {
   if (LibraryState.view === 'mushaf') return 'qs-editor-mushaf-' + LibraryState.mushafPage;
   if (LibraryState.view === 'surah' && LibraryState.surah) return 'qs-editor-surah-' + LibraryState.surah;
   return 'qs-editor-' + LibraryState.view;
 }
+function libraryEditorHistoryKey(key) { return key + '-history'; }
+function libraryEditorSaveHistory() {
+  const key = libraryEditorCurrentKey || libraryEditorKey();
+  if (libraryEditorStacksKey && libraryEditorStacksKey !== key) return;
+  // Trimmed to a size budget so history can never crowd the marks
+  // themselves out of storage; newest steps are kept.
+  let undo = libraryUndoStack.slice(-15), redo = libraryRedoStack.slice(-15);
+  const size = () => undo.reduce((n, s) => n + s.length, 0) + redo.reduce((n, s) => n + s.length, 0);
+  while (size() > 1200000 && undo.length > 1) undo.shift();
+  while (size() > 1200000 && redo.length) redo.shift();
+  try {
+    if (!undo.length && !redo.length) localStorage.removeItem(libraryEditorHistoryKey(key));
+    else localStorage.setItem(libraryEditorHistoryKey(key), JSON.stringify({ undo: undo, redo: redo }));
+    libraryEditorHistoryDirty = false;
+  } catch (e) {
+    // Storage full: drop other pages' histories (never their marks) and
+    // retry with only the newest steps. If even that fails, the stacks
+    // stay in memory, so reopening the editor on this page still undoes.
+    try {
+      const mine = libraryEditorHistoryKey(key), drop = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k !== mine && k.indexOf('qs-editor-') === 0 && /-history$/.test(k)) drop.push(k);
+      }
+      drop.forEach(k => localStorage.removeItem(k));
+      while (undo.length > 3) undo.shift();
+      localStorage.setItem(mine, JSON.stringify({ undo: undo, redo: [] }));
+      libraryEditorHistoryDirty = false;
+    } catch (e2) { libraryEditorHistoryDirty = true; }
+  }
+}
+function libraryEditorLoadHistory(key) {
+  libraryUndoStack = []; libraryRedoStack = [];
+  libraryEditorStacksKey = key;
+  libraryEditorHistoryDirty = false;
+  try {
+    const h = JSON.parse(localStorage.getItem(libraryEditorHistoryKey(key)) || 'null');
+    if (h) {
+      const clean = a => Array.isArray(a) ? a.filter(s => typeof s === 'string' && s.indexOf('data:image/') === 0).slice(-30) : [];
+      libraryUndoStack = clean(h.undo); libraryRedoStack = clean(h.redo);
+    }
+  } catch (e) { /* no usable history: start fresh */ }
+}
 function libraryEditorSave() {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
   const key = libraryEditorCurrentKey || libraryEditorKey();
   try { localStorage.setItem(key, c.toDataURL('image/png')); } catch (e) { /* storage full: keep marks on screen */ }
+  if (libraryEditorHistoryDirty) libraryEditorSaveHistory();
 }
 function libraryEditorLoad() {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
-  if (libraryEditorCurrentKey && libraryEditorCurrentKey !== libraryEditorKey()) libraryEditorSave();
-  libraryEditorCurrentKey = libraryEditorKey();
+  const key = libraryEditorKey();
+  if (libraryEditorCurrentKey && libraryEditorCurrentKey !== key) libraryEditorSave();
+  libraryEditorCurrentKey = key;
   const ctx = c.getContext('2d');
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, c.width, c.height);
-  libraryUndoStack = []; libraryRedoStack = [];
+  // Same page/surah: keep the stacks already in memory (close/reopen).
+  // A different one: load that page's own saved history.
+  if (libraryEditorStacksKey !== key) libraryEditorLoadHistory(key);
   let saved = null;
   try { saved = localStorage.getItem(libraryEditorCurrentKey); } catch (e) {}
   if (saved) {
@@ -14552,8 +14604,10 @@ function libraryEditorAfterPage() {
 }
 function libraryEditorSnapshot() {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
+  if (!libraryEditorStacksKey) libraryEditorStacksKey = libraryEditorCurrentKey || libraryEditorKey();
   libraryUndoStack.push(c.toDataURL()); if (libraryUndoStack.length > 30) libraryUndoStack.shift();
   libraryRedoStack = [];
+  libraryEditorHistoryDirty = true; libraryEditorSaveHistory();
 }
 function libraryEditorRestore(url) {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
@@ -14563,12 +14617,16 @@ function libraryEditorRestore(url) {
 }
 function libraryEditorUndo() {
   const c = document.getElementById('library-pen-canvas'); if (!c || !libraryUndoStack.length) return;
-  libraryRedoStack.push(c.toDataURL()); libraryEditorRestore(libraryUndoStack.pop());
+  libraryRedoStack.push(c.toDataURL()); if (libraryRedoStack.length > 30) libraryRedoStack.shift();
+  libraryEditorRestore(libraryUndoStack.pop());
+  libraryEditorHistoryDirty = true; libraryEditorSaveHistory();
 }
 window.libraryEditorUndo = libraryEditorUndo;
 function libraryEditorRedo() {
   const c = document.getElementById('library-pen-canvas'); if (!c || !libraryRedoStack.length) return;
-  libraryUndoStack.push(c.toDataURL()); libraryEditorRestore(libraryRedoStack.pop());
+  libraryUndoStack.push(c.toDataURL()); if (libraryUndoStack.length > 30) libraryUndoStack.shift();
+  libraryEditorRestore(libraryRedoStack.pop());
+  libraryEditorHistoryDirty = true; libraryEditorSaveHistory();
 }
 window.libraryEditorRedo = libraryEditorRedo;
 function libraryEditorIcon(path) {

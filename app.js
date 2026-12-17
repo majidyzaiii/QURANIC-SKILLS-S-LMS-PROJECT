@@ -15047,7 +15047,7 @@ function libraryEditorRender() {
   libraryEditorPlaceCanvas();
   libraryEditorPlaceBar();
 }
-function libraryEditorSetTool(t) {
+function libraryEditorSetTool(t) { if (t !== 'text') libraryEditorCloseText();
   if ((t === 'pen' || t === 'shape') && libraryEditorTool === t) {
     libraryEditorPanel = libraryEditorPanel === t ? null : t;
   } else if (t !== 'pointer' && libraryEditorTool === t) {
@@ -15089,6 +15089,60 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
   }
   ctx.stroke();
 }
+
+let libraryEditorTextState = null;
+function libraryEditorCloseText() { const el = document.getElementById('library-editor-textbox'); if (el) el.remove(); libraryEditorTextState = null; }
+function libraryEditorOpenText(x, y) {
+  libraryEditorCloseText();
+  const st = { x: Math.max(8, Math.min(x, innerWidth - 210)), y: Math.max(48, Math.min(y, innerHeight - 90)), color: libraryPenColor, size: 20 };
+  libraryEditorTextState = st;
+  const wrap = document.createElement('div'); wrap.id = 'library-editor-textbox';
+  wrap.style.cssText = 'position:fixed;z-index:210;left:' + st.x + 'px;top:' + st.y + 'px';
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:absolute;left:0;bottom:calc(100% + 6px);display:flex;gap:6px;align-items:center;background:#fff;border:1px solid #ddd;border-radius:10px;padding:6px 8px;box-shadow:0 4px 14px rgba(0,0,0,.15);white-space:nowrap';
+  ['#D32F2F','#0E4D45','#2563EB','#111111'].forEach(col => {
+    const d = document.createElement('button'); d.type = 'button'; d.title = col;
+    d.style.cssText = 'width:20px;height:20px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #ccc;background:' + col + ';cursor:pointer;padding:0';
+    d.onclick = () => { st.color = col; libraryPenColor = col; ta.style.color = col; ta.focus(); };
+    bar.appendChild(d);
+  });
+  const mk = (label, fn, bg, fg) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = 'border:0;border-radius:7px;padding:5px 9px;font-size:12px;font-weight:700;cursor:pointer;background:' + bg + ';color:' + fg; b.onclick = fn; bar.appendChild(b); return b; };
+  mk('A−', () => { st.size = Math.max(12, st.size - 2); ta.style.fontSize = st.size + 'px'; ta.focus(); }, '#F3F4F6', '#111');
+  mk('A+', () => { st.size = Math.min(44, st.size + 2); ta.style.fontSize = st.size + 'px'; ta.focus(); }, '#F3F4F6', '#111');
+  mk('Delete', () => libraryEditorCloseText(), '#fee2e2', '#b91c1c');
+  mk('Done', () => libraryEditorCommitText(), '#0E4D45', '#fff');
+  const box = document.createElement('div');
+  box.style.cssText = 'position:relative;width:190px;background:rgba(255,255,255,.96);border:1.5px dashed #2563EB;border-radius:6px;padding:7px 9px';
+  const handle = document.createElement('div'); handle.textContent = '⠿'; handle.title = 'Drag';
+  handle.style.cssText = 'position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:#2563EB;color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;cursor:move;touch-action:none;user-select:none';
+  const ta = document.createElement('textarea'); ta.rows = 1; ta.placeholder = 'Write here';
+  ta.style.cssText = 'width:100%;border:0;outline:0;resize:none;background:transparent;font:bold ' + st.size + 'px Georgia,serif;color:' + st.color + ';padding:0;margin:0;overflow:hidden';
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; });
+  handle.addEventListener('pointerdown', e => {
+    e.preventDefault(); const sx = e.clientX - st.x, sy = e.clientY - st.y;
+    const mv = ev => { st.x = Math.max(0, Math.min(ev.clientX - sx, innerWidth - 200)); st.y = Math.max(44, Math.min(ev.clientY - sy, innerHeight - 70)); wrap.style.left = st.x + 'px'; wrap.style.top = st.y + 'px'; };
+    const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); ta.focus(); };
+    document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+  });
+  box.appendChild(handle); box.appendChild(ta);
+  wrap.appendChild(bar); wrap.appendChild(box);
+  document.body.appendChild(wrap);
+  setTimeout(() => ta.focus(), 30);
+}
+function libraryEditorCommitText() {
+  const st = libraryEditorTextState; const wrap = document.getElementById('library-editor-textbox');
+  if (!st || !wrap) return;
+  const ta = wrap.querySelector('textarea'); const t = (ta.value || '').trim();
+  if (!t) { libraryEditorCloseText(); return; }
+  const c = document.getElementById('library-pen-canvas'); if (!c) { libraryEditorCloseText(); return; }
+  const ctx = c.getContext('2d');
+  libraryEditorSnapshot();
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = libraryEditorOpacity;
+  ctx.fillStyle = st.color; ctx.font = 'bold ' + st.size + 'px Georgia, serif'; ctx.textBaseline = 'top';
+  t.split('\n').forEach((line, i) => ctx.fillText(line, st.x + 9, st.y + 7 + i * (st.size + 4)));
+  libraryEditorCloseText();
+  libraryEditorSave();
+}
 function libraryTogglePen() {
   libraryPenOn = !libraryPenOn;
   if (!libraryPenOn) libraryPenDrawing = false;
@@ -15110,15 +15164,7 @@ function libraryTogglePen() {
       try { c.releasePointerCapture(e.pointerId); } catch (err) {}
       if (libraryEditorPanel) { libraryEditorPanel = null; libraryEditorRender(); }
       if (libraryEditorTool === 'pointer' || libraryEditorTool === 'spotlight') return;
-      if (libraryEditorTool === 'text') {
-        const t = prompt('Write text:'); if (!t) return;
-        libraryEditorSnapshot();
-        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = libraryEditorOpacity;
-        ctx.fillStyle = libraryPenColor; ctx.font = 'bold 24px Georgia, serif';
-        ctx.fillText(t, e.clientX, e.clientY);
-        libraryEditorSave();
-        return;
-      }
+      if (libraryEditorTool === 'text') { libraryEditorOpenText(e.clientX, e.clientY); return; }
       libraryEditorSnapshot();
       libraryPenDrawing = true; last = [e.clientX, e.clientY]; start = [e.clientX, e.clientY];
       before = c.toDataURL();

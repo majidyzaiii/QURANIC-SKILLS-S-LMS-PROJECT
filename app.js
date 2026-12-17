@@ -14675,8 +14675,15 @@ function libraryEditorRedo() {
   libraryEditorHistoryDirty = true; libraryEditorSaveHistory();
 }
 window.libraryEditorRedo = libraryEditorRedo;
-function libraryEditorIcon(path) {
-  return '<svg width="17" height="17" style="width:calc(17px/var(--bz,1));height:calc(17px/var(--bz,1))" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="' + path + '"/></svg>';
+function libraryEditorIcon(path, size) {
+  const px = size || 17;
+  return '<svg width="' + px + '" height="' + px + '" style="width:calc(' + px + 'px/var(--bz,1));height:calc(' + px + 'px/var(--bz,1))" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="' + path + '"/></svg>';
+}
+function libraryEditorShapeIcon(icon) {
+  // Most shapes are a single path; a few (smiley, exclamation,
+  // question) need filled dots, so they carry full SVG inner markup.
+  if (icon.charAt(0) !== '<') return libraryEditorIcon(icon, 20);
+  return '<svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">' + icon + '</svg>';
 }
 function libraryEditorBarPos() {
   try { const p = JSON.parse(localStorage.getItem('qs-editor-bar-pos') || 'null'); if (p && (p.side === 'left' || p.side === 'right')) return p; } catch (e) {}
@@ -14776,7 +14783,7 @@ function libraryEditorPlaceBar() {
     const penFly = document.getElementById('library-editor-pen-flyout');
     if (penFly) penFly.style.top = '12%';
     const shapeFly = document.getElementById('library-editor-shape-flyout');
-    if (shapeFly) shapeFly.style.top = '46%';
+    if (shapeFly) shapeFly.style.top = '34%';
   }
   libraryBarsZoomVar(bar);
   libraryEditorApplyPos();
@@ -14808,7 +14815,7 @@ function libraryEditorApplyPos() {
     f.style.left = p.side === 'left' ? (v.x + 54 / z) + 'px' : 'auto';
     f.style.right = p.side === 'right' ? (offR + 54 / z) + 'px' : 'auto';
     f.style.bottom = 'auto';
-    f.style.top = (v.y + v.h * (i ? 0.46 : 0.12)) + 'px';
+    f.style.top = (v.y + v.h * (i ? 0.34 : 0.12)) + 'px';
   });
 }
 function libraryEditorResetBarPos() {
@@ -15108,9 +15115,32 @@ function libraryEditorRender() {
   }
   const shapeFly = document.getElementById('library-editor-shape-flyout');
   if (shapeFly) {
-    shapeFly.style.display = (libraryPenOn && libraryEditorPanel === 'shape') ? 'grid' : 'none';
-    const shapes = [['circle', 'Circle', 'M12 4a8 8 0 108 8 8 8 0 00-8-8z'], ['square', 'Square', 'M5 5h14v14H5z'], ['triangle', 'Triangle', 'M12 5l8 14H4z'], ['diamond', 'Diamond', 'M12 4l8 8-8 8-8-8z'], ['rounded', 'Rounded', 'M5 6h14a0 0 0 010 0v12H5zM5 6a3 3 0 013-3h8a3 3 0 013 3v12a3 3 0 01-3 3H8a3 3 0 01-3-3z'], ['arrow', 'Arrow', 'M5 19L19 5M10 5h9v9'], ['rect', 'Rectangle', 'M4 8h16v8H4z'], ['block', 'Block arrow', 'M4 9h11V5l6 7-6 7v-4H4z']];
-    shapeFly.innerHTML = shapes.map(s => '<button type="button" onclick="libraryEditorSetShape(\'' + s[0] + '\')" title="' + s[1] + '" style="width:calc(40px/var(--bz,1));height:calc(40px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:' + (libraryEditorShape === s[0] ? '#E8F0EC' : 'transparent') + ';color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon(s[2]) + '</button>').join('');
+    shapeFly.style.display = (libraryPenOn && libraryEditorPanel === 'shape') ? 'block' : 'none';
+    const shapes = [['circle', 'Circle', 'M12 4a8 8 0 108 8 8 8 0 00-8-8z'], ['square', 'Square', 'M5 5h14v14H5z'], ['triangle', 'Triangle', 'M12 5l8 14H4z'], ['diamond', 'Diamond', 'M12 4l8 8-8 8-8-8z'], ['rounded', 'Rounded', 'M5 6h14a0 0 0 010 0v12H5zM5 6a3 3 0 013-3h8a3 3 0 013 3v12a3 3 0 01-3 3H8a3 3 0 01-3-3z'], ['arrow', 'Arrow', 'M5 19L19 5M10 5h9v9'], ['rect', 'Rectangle', 'M4 8h16v8H4z'], ['block', 'Block arrow', 'M4 9h11V5l6 7-6 7v-4H4z'], null,
+      ['star', 'Star', 'M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z'],
+      ['tick', 'Tick', 'M4 12.5l5 5L20 6.5'],
+      ['cross', 'Cross', 'M6 6l12 12M18 6L6 18'],
+      ['line', 'Line', 'M4 18L20 6'],
+      ['arrow-right', 'Arrow \u2192', 'M4 12h15M14 6l6 6-6 6'],
+      ['bracket', 'Bracket', 'M15 4h-3a3 3 0 00-3 3v2a3 3 0 01-3 3 3 3 0 013 3v2a3 3 0 003 3h3'],
+      ['smiley', 'Smiley', '<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r=".6" fill="currentColor"/><circle cx="15" cy="10" r=".6" fill="currentColor"/><path d="M8 14a5 5 0 008 0"/>'],
+      ['thumbs', 'Thumbs up', 'M7 21V10M7 10l4-7c1.6 0 2.5 1.2 2.3 2.8L12.7 9H19a2 2 0 012 2.4l-1.2 7A2 2 0 0117.8 20H7M4 10h3v11H4z'],
+      ['exclaim', 'Exclaim', '<path d="M12 4v11"/><circle cx="12" cy="19" r=".8" fill="currentColor"/>'],
+      ['question', 'Question', '<path d="M9 9a3 3 0 116 0c0 2-3 2.5-3 5"/><circle cx="12" cy="19" r=".8" fill="currentColor"/>'],
+      ['cloud', 'Cloud', 'M7 18a4 4 0 01-.6-7.95A5.5 5.5 0 0117 8.6 4.2 4.2 0 0117.5 18z'],
+      ['oval', 'Oval', '<ellipse cx="12" cy="12" rx="9" ry="6"/>']];
+    shapeFly.innerHTML = '<div style="font-size:calc(13px/var(--bz,1));font-weight:700;color:#222;margin-bottom:calc(4px/var(--bz,1))">Shapes</div>'
+      + '<div style="font-size:calc(11px/var(--bz,1));color:#777;margin-bottom:calc(10px/var(--bz,1))">Choose a shape, then drag on the page</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:calc(6px/var(--bz,1))">'
+      + shapes.map(sh => {
+          if (!sh) return '<div style="grid-column:1/-1;display:flex;align-items:center;gap:calc(8px/var(--bz,1));margin:calc(4px/var(--bz,1)) 0 calc(2px/var(--bz,1));font-size:calc(9px/var(--bz,1));font-weight:700;letter-spacing:.08em;color:#999;text-transform:uppercase"><span style="flex:1;border-top:1px solid #eee"></span>New shapes<span style="flex:1;border-top:1px solid #eee"></span></div>';
+          const on = libraryEditorShape === sh[0];
+          return '<button type="button" onclick="libraryEditorSetShape(\'' + sh[0] + '\')" title="' + sh[1] + '" aria-label="' + sh[1] + '" style="height:calc(44px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:' + (on ? '#EEF4FF' : 'transparent') + ';outline:' + (on ? 'calc(2px/var(--bz,1)) solid #2563EB' : 'none') + ';outline-offset:calc(-2px/var(--bz,1));color:' + (on ? '#2563EB' : '#33413C') + ';cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(2px/var(--bz,1));padding:0;font-family:inherit">'
+            + libraryEditorShapeIcon(sh[2])
+            + '<span style="font-size:calc(8.5px/var(--bz,1));line-height:1;color:' + (on ? '#2563EB' : '#888') + ';white-space:nowrap">' + sh[1] + '</span></button>';
+        }).join('')
+      + '</div>'
+      + '<div style="font-size:calc(11px/var(--bz,1));color:#666;line-height:1.45;margin-top:calc(10px/var(--bz,1))">New shapes are below \u2014 star, tick, cross, smiley and more. Color and thickness follow the pen.</div>';
   }
   const c = document.getElementById('library-pen-canvas');
   if (c) { c.style.pointerEvents = (libraryPenOn && libraryEditorTool !== 'pointer') ? '' : 'none'; libraryEditorApplyCursor(c); }
@@ -15140,7 +15170,19 @@ window.libraryEditorSetShape = libraryEditorSetShape;
 function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = libraryEditorOpacity;
   ctx.strokeStyle = libraryPenColor; ctx.lineWidth = Math.max(2, libraryPenWidth);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const w = x1 - x0, h = y1 - y0;
+  const lx = Math.min(x0, x1), ty = Math.min(y0, y1), aw = Math.abs(w), ah = Math.abs(h);
+  const cx = lx + aw / 2, cy = ty + ah / 2;
+  // Bracket, thumbs up and cloud keep their exact icon outline, scaled
+  // into the dragged box; the stroke width is corrected for the scale
+  // so it still matches the pen thickness on screen.
+  const strokeIcon = d => {
+    ctx.save(); ctx.translate(lx, ty); ctx.scale(Math.max(aw, 1) / 24, Math.max(ah, 1) / 24);
+    ctx.lineWidth = Math.max(2, libraryPenWidth) / Math.max((aw + ah) / 48, 0.05);
+    ctx.stroke(new Path2D(d)); ctx.restore(); ctx.beginPath();
+  };
+  const fillDot = (dx, dy, r) => { ctx.fillStyle = libraryPenColor; ctx.beginPath(); ctx.arc(dx, dy, r, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); };
   ctx.beginPath();
   if (libraryEditorShape === 'circle') ctx.ellipse((x0 + x1) / 2, (y0 + y1) / 2, Math.abs(w) / 2, Math.abs(h) / 2, 0, 0, Math.PI * 2);
   else if (libraryEditorShape === 'square') { const s = Math.max(Math.abs(w), Math.abs(h)); ctx.rect(x0, y0, Math.sign(w || 1) * s, Math.sign(h || 1) * s); }
@@ -15158,6 +15200,47 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
     ctx.moveTo(x0, y0 + h * 0.3); ctx.lineTo(x1 - dir * head, y0 + h * 0.3); ctx.lineTo(x1 - dir * head, y0);
     ctx.lineTo(x1, (y0 + y1) / 2); ctx.lineTo(x1 - dir * head, y1); ctx.lineTo(x1 - dir * head, y0 + h * 0.7);
     ctx.lineTo(x0, y0 + h * 0.7); ctx.closePath();
+  } else if (libraryEditorShape === 'star') {
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.45 : 1;
+      const px = cx + Math.cos(a) * aw / 2 * r, py = cy + Math.sin(a) * ah / 2 * r;
+      if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    }
+    ctx.closePath();
+  } else if (libraryEditorShape === 'tick') {
+    ctx.moveTo(lx + aw * 0.06, ty + ah * 0.55); ctx.lineTo(lx + aw * 0.38, ty + ah * 0.88); ctx.lineTo(lx + aw * 0.96, ty + ah * 0.12);
+  } else if (libraryEditorShape === 'cross') {
+    ctx.moveTo(lx + aw * 0.1, ty + ah * 0.1); ctx.lineTo(lx + aw * 0.9, ty + ah * 0.9);
+    ctx.moveTo(lx + aw * 0.9, ty + ah * 0.1); ctx.lineTo(lx + aw * 0.1, ty + ah * 0.9);
+  } else if (libraryEditorShape === 'line') {
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+  } else if (libraryEditorShape === 'arrow-right') {
+    const dir = w >= 0 ? 1 : -1, head = Math.min(30, Math.max(12, ah * 0.5));
+    ctx.moveTo(x0, cy); ctx.lineTo(x1, cy);
+    ctx.moveTo(x1, cy); ctx.lineTo(x1 - dir * head, cy - head * 0.75);
+    ctx.moveTo(x1, cy); ctx.lineTo(x1 - dir * head, cy + head * 0.75);
+  } else if (libraryEditorShape === 'bracket') {
+    strokeIcon('M15 4h-3a3 3 0 00-3 3v2a3 3 0 01-3 3 3 3 0 013 3v2a3 3 0 003 3h3');
+  } else if (libraryEditorShape === 'smiley') {
+    ctx.ellipse(cx, cy, aw / 2, ah / 2, 0, 0, Math.PI * 2); ctx.stroke();
+    fillDot(cx - aw * 0.17, cy - ah * 0.12, Math.max(2, Math.min(aw, ah) * 0.045));
+    fillDot(cx + aw * 0.17, cy - ah * 0.12, Math.max(2, Math.min(aw, ah) * 0.045));
+    ctx.ellipse(cx, cy + ah * 0.04, aw * 0.27, ah * 0.24, 0, Math.PI * 0.15, Math.PI * 0.85);
+  } else if (libraryEditorShape === 'thumbs') {
+    strokeIcon('M7 21V10M7 10l4-7c1.6 0 2.5 1.2 2.3 2.8L12.7 9H19a2 2 0 012 2.4l-1.2 7A2 2 0 0117.8 20H7M4 10h3v11H4z');
+  } else if (libraryEditorShape === 'exclaim') {
+    ctx.moveTo(cx, ty + ah * 0.04); ctx.lineTo(cx, ty + ah * 0.66); ctx.stroke();
+    fillDot(cx, ty + ah * 0.88, Math.max(2.5, Math.min(aw, ah) * 0.07));
+  } else if (libraryEditorShape === 'question') {
+    ctx.moveTo(lx + aw * 0.22, ty + ah * 0.3);
+    ctx.bezierCurveTo(lx + aw * 0.22, ty + ah * 0.02, lx + aw * 0.8, ty + ah * 0.02, lx + aw * 0.8, ty + ah * 0.27);
+    ctx.bezierCurveTo(lx + aw * 0.8, ty + ah * 0.48, cx, ty + ah * 0.46, cx, ty + ah * 0.64);
+    ctx.stroke();
+    fillDot(cx, ty + ah * 0.88, Math.max(2.5, Math.min(aw, ah) * 0.07));
+  } else if (libraryEditorShape === 'cloud') {
+    strokeIcon('M7 18a4 4 0 01-.6-7.95A5.5 5.5 0 0117 8.6 4.2 4.2 0 0117.5 18z');
+  } else if (libraryEditorShape === 'oval') {
+    ctx.ellipse(cx, cy, aw / 2, Math.min(ah / 2, aw * 0.34), 0, 0, Math.PI * 2);
   }
   ctx.stroke();
 }
@@ -15433,7 +15516,7 @@ function libraryTogglePen() {
     document.body.appendChild(penFly);
     const shapeFly = document.createElement('div');
     shapeFly.id = 'library-editor-shape-flyout';
-    shapeFly.style.cssText = 'position:fixed;left:calc(54px/var(--bz,1));top:46%;z-index:203;background:#fff;border:1px solid #E8E6DF;border-radius:calc(20px/var(--bz,1));padding:calc(12px/var(--bz,1));box-shadow:0 10px 30px rgba(14,77,69,.14);display:none;grid-template-columns:repeat(4,calc(40px/var(--bz,1)));gap:calc(6px/var(--bz,1));max-width:calc(100vw - 88px/var(--bz,1))';
+    shapeFly.style.cssText = 'position:fixed;left:calc(54px/var(--bz,1));top:34%;z-index:203;background:#fff;border:1px solid #E3E3E3;border-radius:calc(12px/var(--bz,1));padding:calc(12px/var(--bz,1));box-shadow:0 6px 20px rgba(0,0,0,.18);display:none;width:calc(232px/var(--bz,1));max-width:calc(100vw - 64px/var(--bz,1));max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto';
     document.body.appendChild(shapeFly);
   }
   if (libraryPenOn) libraryEditorLoad();

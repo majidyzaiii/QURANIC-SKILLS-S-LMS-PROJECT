@@ -6,7 +6,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
 
 :root {
-  --color-primary-teal: #32736F;
+  --color-primary-teal: #0E4D45;
   --color-teal-dark: #09342E;
   --color-teal-active: #236058;
   --color-teal-light: #14534B;
@@ -22,7 +22,7 @@
   --color-text-muted: #7A8684;
 
   --color-badge-paid-bg: #E8EFEE;
-  --color-badge-paid-text: #32736F;
+  --color-badge-paid-text: #0E4D45;
   
   --color-badge-partial-bg: #FEF3C7;
   --color-badge-partial-text: #92400E;
@@ -245,7 +245,7 @@ body {
 .dot-lvl-1 { background-color: #A3C2BE; }
 .dot-lvl-2 { background-color: #4D8B83; }
 .dot-lvl-3 { background-color: #14534B; }
-.dot-lvl-4 { background-color: #32736F; }
+.dot-lvl-4 { background-color: #0E4D45; }
 
 /* Inline Sparkline Attendance Trend (TalentSync Exact Aesthetic) */
 .attendance-sparkline-wrap {
@@ -258,7 +258,7 @@ body {
   display: block;
 }
 .sparkline-trend-line {
-  stroke: #32736F;
+  stroke: #0E4D45;
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -311,7 +311,7 @@ body {
   background: #FFFFFF !important;
   border-radius: 16px !important;
   border: 1px solid #E8E6DF;
-  box-shadow: 0 20px 40px -10px rgba(50, 115, 111, 0.15);
+  box-shadow: 0 20px 40px -10px rgba(14, 77, 69, 0.15);
   max-width: 640px;
   width: 100%;
   max-height: calc(100vh - 32px);
@@ -394,13 +394,13 @@ body {
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 .pill-choice:hover {
-  border-color: #32736F;
+  border-color: #0E4D45;
   background: #F8F6F1;
 }
 .pill-choice.selected {
-  background: #32736F;
+  background: #0E4D45;
   color: #FFFFFF;
-  border-color: #32736F;
+  border-color: #0E4D45;
 }
 
 /* Sub-nav Pill Filter */
@@ -418,7 +418,7 @@ body {
   color: #141F1E;
 }
 .tab-filter-pill.active {
-  background: #32736F;
+  background: #0E4D45;
   color: #FFFFFF;
 }
 
@@ -718,7 +718,7 @@ html, body {
   background: #FFFFFF !important;
   border-radius: 16px !important;
   border: 1px solid #ECEAE4 !important;
-  box-shadow: 0 12px 36px rgba(50, 115, 111, 0.15) !important;
+  box-shadow: 0 12px 36px rgba(14, 77, 69, 0.15) !important;
   width: 92vw !important;
   max-width: 420px !important;
   max-height: 88vh !important;
@@ -1053,7 +1053,7 @@ html, body {
    one collapsed section, closed by default, so the new-lesson form
    starts empty and simple. Nothing is removed — one tap opens it. */
 #sabaq-logger-modal details.logger-more { margin-top: 24px; }
-#sabaq-logger-modal details.logger-more summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; color: #32736F; }
+#sabaq-logger-modal details.logger-more summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; color: #0E4D45; }
 #sabaq-logger-modal details.logger-more summary::-webkit-details-marker { display: none; }
 #sabaq-logger-modal details.logger-more .logger-more-chev { color: #7A8684; font-weight: 400; }
 /* Read-only detail views (Spik-style): small grey label above a bold value,
@@ -1063,7 +1063,7 @@ html, body {
 .modal-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 24px; }
 .modal-detail-label { font-size: 11px; font-weight: 600; color: #7A8684; display: block; margin-bottom: 2px; }
 .student-detail-tab { padding: 8px 10px; font-size: 12px; font-weight: 600; color: #7A8684; background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
-.student-detail-tab-active { color: #32736F; border-color: #32736F; }
+.student-detail-tab-active { color: #0E4D45; border-color: #0E4D45; }
 .modal-detail-value { font-size: 13px; font-weight: 600; color: #141F1E; display: block; overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
 /* Student Detail Teacher tile: photo (or first letter) + name on one line */
 .modal-detail-value.teacher-value { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1117,7 +1117,7 @@ html, body {
 #logger-sections-body .logger-one-row textarea { color: #000000; }
 .modal-content input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]):not([disabled]):focus,
 .modal-content select:focus,
-.modal-content textarea:focus { border-color: #32736F; outline: none; }
+.modal-content textarea:focus { border-color: #0E4D45; outline: none; }
 /* ---- Professional popup buttons + sizes (20261208-popup-design) ----
    One button language for every modal footer: Cancel is a plain text
    button, the single primary action is solid teal, 8px corners, 40px
@@ -1144,7 +1144,7 @@ html, body {
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
   white-space: nowrap;
 }
-.modal-content .modal-btn-primary { background: #32736F; color: #FFFFFF; }
+.modal-content .modal-btn-primary { background: #0E4D45; color: #FFFFFF; }
 .modal-content .modal-btn-primary:hover { background: #14534B; }
 .modal-content .modal-btn-ghost { background: transparent; color: #7A8684; padding: 0 12px; }
 .modal-content .modal-btn-ghost:hover { color: #141F1E; }
@@ -1158,7 +1158,7 @@ html, body {
 .modal-content .modal-link {
   font-size: 12px;
   font-weight: 600;
-  color: #32736F;
+  color: #0E4D45;
   background: none;
   border: none;
   padding: 0;
@@ -1244,7 +1244,7 @@ body:not(.auth-locked) #auth-screen-root { display: none; }
    in a mosque (Pexels 10571111) — the old closed-Quran cover is gone.
    GREEN FIX: the panel used to read as a different green because the photo
    + a #093A33 overlay tinted it. The overlay is now the LMS green itself
-   (#32736F, same flat green as the LMS header and buttons) at 0.82→0.90,
+   (#0E4D45, same flat green as the LMS header and buttons) at 0.82→0.90,
    so the panel matches the LMS exactly and the photo shows through faintly
    as texture behind it.
    GRADIENT BLEND (no hard line): like the LIBRARIIS reference, there is no
@@ -1262,11 +1262,11 @@ body:not(.auth-locked) #auth-screen-root { display: none; }
   content: "";
   display: block;
   border: 0;
-  background-color: #32736F;
+  background-color: #0E4D45;
   background-image:
     url("assets/logo-full.png"),
     linear-gradient(to right, rgba(249, 248, 245, 0) 80%, rgba(249, 248, 245, 1) 100%),
-    linear-gradient(rgba(50, 115, 111, 0.82), rgba(50, 115, 111, 0.90)),
+    linear-gradient(rgba(14, 77, 69, 0.82), rgba(14, 77, 69, 0.90)),
     url("https://images.pexels.com/photos/10571111/pexels-photo-10571111.jpeg?auto=compress&cs=tinysrgb&w=1200");
   background-repeat: no-repeat, no-repeat, no-repeat, no-repeat;
   background-position: center, center, center, 72% center;
@@ -1279,7 +1279,7 @@ body:not(.auth-locked) #auth-screen-root { display: none; }
 #auth-screen-root .max-w-md > .text-center.mb-6 > div:first-child { display: none; }
 /* Auth headings (Admin Sign In / Reset password / Verify your email) are
    centred too; labels and fields stay left-aligned. */
-#auth-screen-root .max-w-md > .bg-white > h1 { text-align: center; color: #32736F; font-size: 22px; }
+#auth-screen-root .max-w-md > .bg-white > h1 { text-align: center; color: #0E4D45; font-size: 22px; }
 
 /* Tagline under the logo on the photo panel (mockup: "Empowering minds
    through sacred learning.") and the © footer — both are ::after text
@@ -1326,7 +1326,7 @@ body:not(.auth-locked) #auth-screen-root { display: none; }
 }
 #auth-screen-root input[type="email"]:focus,
 #auth-screen-root input[type="password"]:focus {
-  border-color: #32736F;
+  border-color: #0E4D45;
   outline: none;
 }
 #auth-screen-root #auth-password { padding-right: 44px; }
@@ -1389,7 +1389,7 @@ body:not(.auth-locked) #auth-screen-root { display: none; }
     background-image:
       url("assets/logo-full.png"),
       linear-gradient(to bottom, rgba(249, 248, 245, 0) 82%, rgba(249, 248, 245, 1) 100%),
-      linear-gradient(rgba(50, 115, 111, 0.82), rgba(50, 115, 111, 0.90)),
+      linear-gradient(rgba(14, 77, 69, 0.82), rgba(14, 77, 69, 0.90)),
       url("https://images.pexels.com/photos/10571111/pexels-photo-10571111.jpeg?auto=compress&cs=tinysrgb&w=1200");
     background-size: min(300px, 78%) auto, cover, cover, cover;
   }
@@ -1424,9 +1424,9 @@ body:not(.auth-locked) #auth-screen-root { display: none; }
 .qs-stepper input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .qs-stepper input[type="number"]::-webkit-outer-spin-button,
 .qs-stepper input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.qs-stepper-btn { flex: 0 0 auto; width: 34px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; background: #32736F; color: #fff; border: none; border-radius: 999px; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.qs-stepper-btn { flex: 0 0 auto; width: 34px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; background: #0E4D45; color: #fff; border: none; border-radius: 999px; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .qs-stepper-btn:hover { background: #14534B; }
-.qs-stepper-btn:focus-visible { outline: 2px solid #32736F; outline-offset: 2px; }
+.qs-stepper-btn:focus-visible { outline: 2px solid #0E4D45; outline-offset: 2px; }
 .qs-stepper-btn:disabled { background: #E8E6DF; color: #9AA5A3; cursor: not-allowed; }
 .qs-stepper-btn:disabled:hover { background: #E8E6DF; }
 .qs-stepper-btn svg { width: 14px; height: 14px; }

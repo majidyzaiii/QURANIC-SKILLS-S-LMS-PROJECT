@@ -30,7 +30,7 @@
         extend: {
           colors: {
             tsTeal: {
-              DEFAULT: '#32736F',
+              DEFAULT: '#0E4D45',
               dark: '#09342E',
               active: '#236058',
               light: '#14534B',
@@ -51,7 +51,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261218-card-bg">
+  <link rel="stylesheet" href="styles.css?v=20261218-card-bg2">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -66,15 +66,15 @@
     }
   </style>
 </head>
-<body class="bg-[#F8F6F1] text-[#141F1E] min-h-screen flex flex-col font-sans selection:bg-[#32736F] selection:text-white overflow-x-hidden auth-locked">
+<body class="bg-[#F8F6F1] text-[#141F1E] min-h-screen flex flex-col font-sans selection:bg-[#0E4D45] selection:text-white overflow-x-hidden auth-locked">
 
   <!-- Login gate root: the sign-in / verify screens render here while the portal is locked -->
   <div id="auth-screen-root"></div>
 
   <!-- ==========================================================================
-       TOP DARK FOREST TEAL HEADER & HERO BANNER (#32736F) - EXACT TALENTSYNC GEOMETRY
+       TOP DARK FOREST TEAL HEADER & HERO BANNER (#0E4D45) - EXACT TALENTSYNC GEOMETRY
        ========================================================================== -->
-  <header class="bg-[#32736F] text-white pt-4 pb-4 sm:pb-5 w-full transition-colors overflow-x-clip">
+  <header class="bg-[#0E4D45] text-white pt-4 pb-4 sm:pb-5 w-full transition-colors overflow-x-clip">
     <div class="max-w-[1560px] w-full mx-auto px-3.5 sm:px-6 lg:px-10">
       
       <!-- Row 1: Brand Logo & User Profile Controls -->
@@ -104,13 +104,13 @@
                   <span class="text-xs font-bold text-[#141F1E]">Notifications</span>
                   <span id="notification-unread-count" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F8F6F1] text-[#7A8684]">0 New</span>
                 </div>
-                <button type="button" onclick="markAllNotificationsAsRead(event)" class="text-[11px] font-semibold text-[#32736F] hover:underline cursor-pointer">Mark all read</button>
+                <button type="button" onclick="markAllNotificationsAsRead(event)" class="text-[11px] font-semibold text-[#0E4D45] hover:underline cursor-pointer">Mark all read</button>
               </div>
               <div id="notifications-dropdown-list" class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
                 <!-- Dynamically populated by renderNotificationsDropdownContent() -->
               </div>
               <div class="pt-3 mt-3 border-t border-[#ECEAE4] text-center">
-                <button onclick="closeNotificationsDropdown(); openFullActivityLogModal()" class="text-xs font-semibold text-[#32736F] hover:underline cursor-pointer">View All Activity Logs →</button>
+                <button onclick="closeNotificationsDropdown(); openFullActivityLogModal()" class="text-xs font-semibold text-[#0E4D45] hover:underline cursor-pointer">View All Activity Logs →</button>
               </div>
             </div>
           </div>
@@ -185,8 +185,8 @@
               <div class="flex items-center justify-between pb-3 border-b border-[#ECEAE4] mb-3">
                 <span class="text-xs font-bold text-[#141F1E]">Select Billing Month</span>
                 <div class="flex items-center gap-1">
-                  <button type="button" onclick="stepYear(-1)" class="w-6 h-6 rounded-lg border border-[#ECEAE4] bg-[#F8F6F1] flex items-center justify-center text-xs font-bold text-[#334E4B] hover:bg-[#E8EFEE] hover:text-[#32736F] transition-colors" title="Previous Year">‹</button>
-                  <select id="select-active-year" onchange="changeYearSelection(this.value)" class="text-xs bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg px-2 py-1 font-bold text-[#32736F] outline-none cursor-pointer">
+                  <button type="button" onclick="stepYear(-1)" class="w-6 h-6 rounded-lg border border-[#ECEAE4] bg-[#F8F6F1] flex items-center justify-center text-xs font-bold text-[#334E4B] hover:bg-[#E8EFEE] hover:text-[#0E4D45] transition-colors" title="Previous Year">‹</button>
+                  <select id="select-active-year" onchange="changeYearSelection(this.value)" class="text-xs bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg px-2 py-1 font-bold text-[#0E4D45] outline-none cursor-pointer">
                     <option value="2020">2020</option>
                     <option value="2021">2021</option>
                     <option value="2022">2022</option>
@@ -219,7 +219,7 @@
                     <option value="2049">2049</option>
                     <option value="2050">2050</option>
                   </select>
-                  <button type="button" onclick="stepYear(1)" class="w-6 h-6 rounded-lg border border-[#ECEAE4] bg-[#F8F6F1] flex items-center justify-center text-xs font-bold text-[#334E4B] hover:bg-[#E8EFEE] hover:text-[#32736F] transition-colors" title="Next Year">›</button>
+                  <button type="button" onclick="stepYear(1)" class="w-6 h-6 rounded-lg border border-[#ECEAE4] bg-[#F8F6F1] flex items-center justify-center text-xs font-bold text-[#334E4B] hover:bg-[#E8EFEE] hover:text-[#0E4D45] transition-colors" title="Next Year">›</button>
                 </div>
               </div>
 
@@ -271,7 +271,7 @@
         <!-- Student Selection -->
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Select Student / Family Account</label>
-          <select id="modal-fee-student-select" onchange="handleFeeTargetChange()" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2.5 text-[#141F1E] font-medium outline-none focus:border-[#32736F] cursor-pointer">
+          <select id="modal-fee-student-select" onchange="handleFeeTargetChange()" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2.5 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] cursor-pointer">
             <!-- Injected by app.js -->
           </select>
         </div>
@@ -284,7 +284,7 @@
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Payment Amount Received *</label>
             <div class="relative">
               <input type="number" id="modal-fee-amount-input" oninput="updateFIFOPreview()" value="50" min="1" step="any"
-                class="w-full text-sm font-bold bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg pl-8 pr-3 py-2 text-[#32736F] outline-none focus:border-[#32736F]">
+                class="w-full text-sm font-bold bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg pl-8 pr-3 py-2 text-[#0E4D45] outline-none focus:border-[#0E4D45]">
               <span class="absolute left-3 top-2 text-xs font-bold text-[#7A8684]">$</span>
             </div>
             <span class="text-[10px] text-[#7A8684] mt-1 block">Amount to apply</span>
@@ -292,7 +292,7 @@
 
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Target Academic Month *</label>
-            <select id="modal-fee-month-select" onchange="updateFIFOPreview()" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2.5 text-[#141F1E] font-semibold outline-none focus:border-[#32736F] cursor-pointer">
+            <select id="modal-fee-month-select" onchange="updateFIFOPreview()" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2.5 text-[#141F1E] font-semibold outline-none focus:border-[#0E4D45] cursor-pointer">
               <!-- Dynamically populated, defaults to current month -->
             </select>
             <span class="text-[10px] text-[#7A8684] mt-1 block">Allocates to this month first</span>
@@ -300,7 +300,7 @@
 
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Payment Gateway / Method</label>
-            <select id="modal-fee-method-select" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2.5 text-[#141F1E] font-medium outline-none focus:border-[#32736F] cursor-pointer">
+            <select id="modal-fee-method-select" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2.5 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] cursor-pointer">
               <option value="Online Portal (Stripe)">Online Portal (Stripe Credit/Debit)</option>
               <option value="Direct Bank Transfer">Direct Bank Wire / Transfer</option>
               <option value="PayPal Gateway">PayPal Gateway</option>
@@ -314,13 +314,13 @@
         <div class="flex items-center justify-between text-xs pt-1">
           <span class="text-[11px] font-semibold text-[#7A8684]">Quick Presets:</span>
           <div class="flex items-center gap-1.5" id="modal-fee-presets-container">
-            <button type="button" onclick="setModalAmount(50)" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#32736F] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
+            <button type="button" onclick="setModalAmount(50)" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
               1 Month ($50)
             </button>
-            <button type="button" onclick="setModalAmount(100)" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#32736F] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
+            <button type="button" onclick="setModalAmount(100)" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
               2 Months ($100)
             </button>
-            <button type="button" onclick="setModalAmount('full')" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#32736F] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
+            <button type="button" onclick="setModalAmount('full')" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
               Full Clear Due
             </button>
           </div>
@@ -376,10 +376,10 @@
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Flat Monthly Fee *</label>
           <div class="relative">
             <input type="number" id="family-package-fee-input" oninput="updateFamilyPackageModalPreview()" min="1" step="any"
-              class="w-full text-sm font-bold bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg pl-8 pr-3 py-2 text-[#32736F] outline-none focus:border-[#32736F]">
+              class="w-full text-sm font-bold bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg pl-8 pr-3 py-2 text-[#0E4D45] outline-none focus:border-[#0E4D45]">
             <span id="family-package-currency-symbol" class="absolute left-3 top-2 text-xs font-bold text-[#7A8684]">$</span>
           </div>
-          <p id="family-package-preview-text" class="text-[11px] font-semibold text-[#32736F] mt-1.5"></p>
+          <p id="family-package-preview-text" class="text-[11px] font-semibold text-[#0E4D45] mt-1.5"></p>
           <p class="text-[11px] text-[#7A8684] mt-1">Each child's monthly fee becomes their share. Paid and advance months are never changed. Removing the package restores each child's previous fee.</p>
         </div>
       </div>
@@ -421,7 +421,7 @@
         <!-- Student Selector -->
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Select Student</label>
-          <select id="logger-student-select" onchange="syncLoggerCopyButton()" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#32736F]">
+          <select id="logger-student-select" onchange="syncLoggerCopyButton()" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
             <!-- Injected by app.js -->
           </select>
         </div>
@@ -442,7 +442,7 @@
         <div class="modal-section">
           <h4 class="modal-section-title">Lesson Report</h4>
           <p class="text-xs text-[#7A8684] mb-2">Type a heading, then its lines. Write each line in one row, like Page: 16. A long detail wraps inside the same row. Add another heading only if more was taught. Copy the last lesson to start from it, then change only what is new.</p>
-          <button type="button" id="logger-copy-last-btn" onclick="copyLastLesson()" class="hidden mb-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold rounded-full border border-[#32736F] text-[#32736F] hover:bg-[#E8EFEE] cursor-pointer">Copy last lesson</button>
+          <button type="button" id="logger-copy-last-btn" onclick="copyLastLesson()" class="hidden mb-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold rounded-full border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] cursor-pointer">Copy last lesson</button>
           <div id="logger-sections-body"></div>
         </div>
         <div class="modal-section">
@@ -464,7 +464,7 @@
           <h4 class="modal-section-title">Report Colours</h4>
           <p class="text-xs text-[#7A8684] mb-1.5">Heading colour</p>
           <div class="flex flex-wrap gap-2 mb-3">
-            <button type="button" data-logger-heading-color="#32736F" onclick="selectLoggerHeadingColor('#32736F')" aria-label="Deep teal heading" title="Deep teal" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#32736F"></button>
+            <button type="button" data-logger-heading-color="#0E4D45" onclick="selectLoggerHeadingColor('#0E4D45')" aria-label="Deep teal heading" title="Deep teal" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#0E4D45"></button>
             <button type="button" data-logger-heading-color="#0d4d2e" onclick="selectLoggerHeadingColor('#0d4d2e')" aria-label="Deep green heading" title="Deep green" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#0d4d2e"></button>
             <button type="button" data-logger-heading-color="#b26e12" onclick="selectLoggerHeadingColor('#b26e12')" aria-label="Gold heading" title="Gold" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#b26e12"></button>
             <button type="button" data-logger-heading-color="#334E4B" onclick="selectLoggerHeadingColor('#334E4B')" aria-label="Slate heading" title="Slate" class="w-8 h-8 rounded-full cursor-pointer border border-[#E8E6DF]" style="background:#334E4B"></button>
@@ -523,7 +523,7 @@
         <!-- Teacher note -->
         <div class="mt-3">
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Teacher Note (optional)</label>
-          <textarea id="logger-note-input" rows="2" placeholder="A short note about this lesson..." class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-xl px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#32736F] resize-none"></textarea>
+          <textarea id="logger-note-input" rows="2" placeholder="A short note about this lesson..." class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-xl px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] resize-none"></textarea>
         </div>
           </div>
         </details>
@@ -571,18 +571,18 @@
 
         <div id="substitute-move-section">
           <label class="flex items-center gap-2 cursor-pointer select-none">
-            <input id="substitute-also-move" type="checkbox" onchange="toggleSubstituteMoveFields(this.checked)" class="w-4 h-4 accent-[#32736F] cursor-pointer" />
+            <input id="substitute-also-move" type="checkbox" onchange="toggleSubstituteMoveFields(this.checked)" class="w-4 h-4 accent-[#0E4D45] cursor-pointer" />
             <span class="text-xs font-semibold text-[#141F1E]">Also move this class</span>
           </label>
           <div id="substitute-move-fields" class="hidden mt-3">
             <div class="grid grid-cols-2 gap-3">
               <div>
                 <label class="block text-xs font-semibold text-[#141F1E] mb-1">New Date</label>
-                <input id="substitute-new-date" type="date" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#32736F]" />
+                <input id="substitute-new-date" type="date" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45]" />
               </div>
               <div>
                 <label class="block text-xs font-semibold text-[#141F1E] mb-1">New Time (Pakistan time)</label>
-                <input id="substitute-new-time" type="time" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#32736F]" />
+                <input id="substitute-new-time" type="time" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45]" />
               </div>
             </div>
             <p class="text-[11px] text-[#7A8684] mt-2">The substitute covers the class at the new time. The weekly timetable stays the same.</p>
@@ -590,7 +590,7 @@
         </div>
 
         <div class="text-[#334E4B] flex items-start gap-2.5 py-1">
-          <svg class="w-4 h-4 text-[#32736F] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <svg class="w-4 h-4 text-[#0E4D45] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
           <span>System will automatically update the classroom link and dispatch an encrypted alert to the substitute teacher without exposing student contact information.</span>
         </div>
       </div>
@@ -625,16 +625,16 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">New Date</label>
-            <input id="time-change-new-date" type="date" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#32736F]" />
+            <input id="time-change-new-date" type="date" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45]" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">New Time (Pakistan time)</label>
-            <input id="time-change-new-time" type="time" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#32736F]" />
+            <input id="time-change-new-time" type="time" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45]" />
           </div>
         </div>
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Reason (optional)</label>
-          <textarea id="time-change-reason" rows="2" placeholder="Why is this class moving?" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#32736F] resize-y"></textarea>
+          <textarea id="time-change-reason" rows="2" placeholder="Why is this class moving?" class="w-full bg-[#FFFFFF] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] resize-y"></textarea>
         </div>
         <p id="time-change-note" class="text-[11px] text-[#7A8684]"></p>
       </div>
@@ -694,29 +694,29 @@
           <div 
             id="add-student-dropzone" 
             onclick="document.getElementById('add-student-photo-file').click()"
-            ondragover="event.preventDefault(); this.classList.add('border-[#32736F]', 'bg-[#E8EFEE]/30');"
-            ondragleave="this.classList.remove('border-[#32736F]', 'bg-[#E8EFEE]/30');"
-            ondrop="handlePhotoDrop(event, 'student'); this.classList.remove('border-[#32736F]', 'bg-[#E8EFEE]/30');"
-            class="flex items-center gap-4 p-3.5 bg-white border border-dashed border-[#E8E6DF] rounded-xl hover:border-[#32736F] transition-all cursor-pointer group"
+            ondragover="event.preventDefault(); this.classList.add('border-[#0E4D45]', 'bg-[#E8EFEE]/30');"
+            ondragleave="this.classList.remove('border-[#0E4D45]', 'bg-[#E8EFEE]/30');"
+            ondrop="handlePhotoDrop(event, 'student'); this.classList.remove('border-[#0E4D45]', 'bg-[#E8EFEE]/30');"
+            class="flex items-center gap-4 p-3.5 bg-white border border-dashed border-[#E8E6DF] rounded-xl hover:border-[#0E4D45] transition-all cursor-pointer group"
           >
             <div class="relative shrink-0">
               <!-- Empty state placeholder: dashed circular border with subtle camera icon -->
-              <div id="add-student-photo-placeholder" class="w-14 h-14 rounded-full border-2 border-dashed border-[#E8E6DF] bg-white flex items-center justify-center text-[#7A8684] group-hover:border-[#32736F] group-hover:text-[#32736F] transition-colors shadow-2xs">
+              <div id="add-student-photo-placeholder" class="w-14 h-14 rounded-full border-2 border-dashed border-[#E8E6DF] bg-white flex items-center justify-center text-[#7A8684] group-hover:border-[#0E4D45] group-hover:text-[#0E4D45] transition-colors shadow-2xs">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z"/></svg>
               </div>
               <!-- First letter of the name when no photo is set -->
-              <div id="add-student-photo-initial" class="w-14 h-14 rounded-full bg-[#32736F] text-white hidden flex items-center justify-center font-bold text-lg shrink-0"></div>
+              <div id="add-student-photo-initial" class="w-14 h-14 rounded-full bg-[#0E4D45] text-white hidden flex items-center justify-center font-bold text-lg shrink-0"></div>
               <!-- Uploaded preview: hidden by default until user uploads a photo -->
               <img 
                 id="add-student-photo-preview" 
                 src="" 
                 alt="Student Photo Preview" 
-                class="w-14 h-14 rounded-full object-cover ring-2 ring-[#32736F]/30 bg-white shadow-xs hidden" 
+                class="w-14 h-14 rounded-full object-cover ring-2 ring-[#0E4D45]/30 bg-white shadow-xs hidden" 
               />
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#32736F] transition-colors" id="add-student-photo-label">Click or drag image to upload a photo</span>
+                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] transition-colors" id="add-student-photo-label">Click or drag image to upload a photo</span>
               </div>
             </div>
             <input type="file" id="add-student-photo-file" accept="image/*" class="hidden" onchange="handleStudentPhotoSelected(event)">
@@ -738,7 +738,7 @@
               id="add-student-id" 
               placeholder="" 
               oninput="refreshAddStudentLoginEmail()" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -750,7 +750,7 @@
               id="add-student-full-name" 
               oninput="refreshAddPhotoInitial('student')" 
               placeholder="" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
         </div>
@@ -765,7 +765,7 @@
               type="text" 
               id="add-student-guardian-name" 
               placeholder="" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -776,7 +776,7 @@
               type="text" 
               id="add-student-whatsapp" oninput="formatPhoneInput(this)" inputmode="tel" 
               placeholder="" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -787,7 +787,7 @@
               type="email" 
               id="add-student-email" 
               placeholder="" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -797,7 +797,7 @@
             <select 
               id="add-student-country" 
               onchange="handleStudentCountryChange(this.value)" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#32736F] focus:bg-white transition-all cursor-pointer"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
             >
               <option value="" disabled selected>Select Country</option>
               <!-- Injected dynamically by populateCountryOptions -->
@@ -809,7 +809,7 @@
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Timezone *</label>
             <select
               id="add-student-timezone"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all cursor-pointer"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
             ></select>
           </div>
         </div>
@@ -824,7 +824,7 @@
               type="text" 
               id="add-student-address" 
               
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -837,7 +837,7 @@
               placeholder="" 
               oninput="handleAddStudentFamilyTagChange()"
               onchange="handleAddStudentFamilyTagChange()"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
             <datalist id="family-id-datalist">
               <!-- Injected dynamically -->
@@ -854,7 +854,7 @@
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Course / Track *</label>
             <select 
               id="add-student-course" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#32736F] focus:bg-white transition-all cursor-pointer"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
             >
               <option value="" disabled selected>Select Course / Track</option>
               <option value="Qaida for Beginners">Qaida for Beginners</option>
@@ -874,7 +874,7 @@
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Assigned Faculty / Teacher *</label>
             <select 
               id="add-student-teacher" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#32736F] focus:bg-white transition-all cursor-pointer"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
             >
               <option value="" disabled selected>Select Faculty / Teacher</option>
             </select>
@@ -885,7 +885,7 @@
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Class Duration *</label>
             <select
               id="add-student-class-duration"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#32736F] focus:bg-white transition-all cursor-pointer"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
             >
               <option value="15">15 Minutes (0.5 unit)</option>
               <option value="30" selected>30 Minutes (1 unit)</option>
@@ -900,7 +900,7 @@
             <div class="flex items-center gap-2">
               <select 
                 id="add-student-currency" 
-                class="w-36 shrink-0 bg-white border border-[#E8E6DF] rounded-lg h-10 px-2.5 text-xs text-[#141F1E] font-semibold outline-none focus:border-[#32736F] focus:bg-white transition-all cursor-pointer"
+                class="w-36 shrink-0 bg-white border border-[#E8E6DF] rounded-lg h-10 px-2.5 text-xs text-[#141F1E] font-semibold outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
               >
                 <option value="" disabled selected>Select Currency</option>
                 <option value="AED">AED — UAE Dirham</option>
@@ -1079,15 +1079,15 @@
                 min="5" 
                 step="any" 
                 placeholder="" 
-                class="flex-1 min-w-0 bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all"
+                class="flex-1 min-w-0 bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
               >
             </div>
-            <p id="add-student-package-note" class="hidden text-[11px] font-semibold text-[#32736F] mt-1.5"></p>
+            <p id="add-student-package-note" class="hidden text-[11px] font-semibold text-[#0E4D45] mt-1.5"></p>
             <!-- Family Package fee raise at enrolment (shown only for packaged families) -->
             <div id="add-student-package-raise" class="hidden mt-2">
               <label class="block text-[11px] font-semibold text-[#141F1E] mb-1">Family Package fee</label>
               <div class="flex items-center gap-2">
-                <span id="add-student-package-currency" class="shrink-0 w-10 h-10 flex items-center justify-center bg-white border border-[#E8E6DF] rounded-full text-xs font-bold text-[#32736F]">$</span>
+                <span id="add-student-package-currency" class="shrink-0 w-10 h-10 flex items-center justify-center bg-white border border-[#E8E6DF] rounded-full text-xs font-bold text-[#0E4D45]">$</span>
                 <input
                   type="number"
                   id="add-student-package-fee"
@@ -1095,7 +1095,7 @@
                   step="any"
                   placeholder=""
                   oninput="handleAddStudentPackageFeeChange()"
-                  class="flex-1 min-w-0 bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all"
+                  class="flex-1 min-w-0 bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
                 >
               </div>
               <p id="add-student-package-raise-hint" class="text-[11px] text-[#7A8684] mt-1"></p>
@@ -1114,7 +1114,7 @@
             </div>
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Student password (optional)</label>
-              <input type="password" id="add-student-login-password" placeholder="Set a password for the child" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all">
+              <input type="password" id="add-student-login-password" placeholder="Set a password for the child" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
             </div>
             <p class="text-[11px] text-[#7A8684]">This email is a login ID only — it is not a real inbox and receives no mail. Set a password and share it with the child. Leave the password empty to create the login later from Edit Student.</p>
           </div>
@@ -1123,7 +1123,7 @@
 
       <!-- Modal Footer -->
       <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex items-center justify-end gap-4">
-        <p id="add-student-draft-note" class="hidden text-[11px] text-[#7A8684] mr-auto">Draft restored. <button type="button" onclick="clearStudentDraft()" class="font-bold text-[#32736F] underline cursor-pointer">Clear draft</button></p>
+        <p id="add-student-draft-note" class="hidden text-[11px] text-[#7A8684] mr-auto">Draft restored. <button type="button" onclick="clearStudentDraft()" class="font-bold text-[#0E4D45] underline cursor-pointer">Clear draft</button></p>
         <button 
           type="button" 
           onclick="closeAddStudentModal()" 
@@ -1171,10 +1171,10 @@
         <div class="w-full max-w-[300px] mt-4 space-y-3">
           <div class="flex items-center justify-between text-[11px] font-semibold text-[#7A8684]">
             <span class="flex items-center gap-1">
-              <svg class="w-3.5 h-3.5 text-[#32736F]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607zM10.5 7.5v6m3-3h-6"/></svg>
+              <svg class="w-3.5 h-3.5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607zM10.5 7.5v6m3-3h-6"/></svg>
               <span>Zoom</span>
             </span>
-            <span id="cropper-zoom-level" class="text-[10px] font-mono text-[#32736F] bg-[#E8EFEE] px-1.5 py-0.5 rounded">1.0x</span>
+            <span id="cropper-zoom-level" class="text-[10px] font-mono text-[#0E4D45] bg-[#E8EFEE] px-1.5 py-0.5 rounded">1.0x</span>
           </div>
           <div class="flex items-center gap-2.5">
             <button type="button" onclick="cropperStepZoom(-0.1)" class="w-7 h-7 rounded-full bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#ECEAE4] flex items-center justify-center text-xs font-bold cursor-pointer transition-colors">−</button>
@@ -1186,10 +1186,10 @@
               step="0.02" 
               value="1" 
               oninput="cropperSetZoom(parseFloat(this.value))"
-              class="flex-1 accent-[#32736F] cursor-pointer h-1.5 bg-[#E8E6DF] rounded-lg"
+              class="flex-1 accent-[#0E4D45] cursor-pointer h-1.5 bg-[#E8E6DF] rounded-lg"
             >
             <button type="button" onclick="cropperStepZoom(0.1)" class="w-7 h-7 rounded-full bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#ECEAE4] flex items-center justify-center text-xs font-bold cursor-pointer transition-colors">+</button>
-            <button type="button" onclick="cropperRotate()" title="Rotate 90° clockwise" class="w-7 h-7 rounded-full bg-white border border-[#ECEAE4] text-[#32736F] hover:bg-[#ECEAE4] flex items-center justify-center text-xs font-bold cursor-pointer transition-colors">
+            <button type="button" onclick="cropperRotate()" title="Rotate 90° clockwise" class="w-7 h-7 rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#ECEAE4] flex items-center justify-center text-xs font-bold cursor-pointer transition-colors">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
             </button>
             <button type="button" onclick="cropperReset()" title="Reset Alignment" class="w-7 h-7 rounded-full bg-white border border-[#ECEAE4] text-[#7A8684] hover:text-[#141F1E] hover:bg-[#ECEAE4] flex items-center justify-center text-xs font-bold cursor-pointer transition-colors">↺</button>
@@ -1243,7 +1243,7 @@
         <span class="text-[11px] text-[#7A8684]">Times automatically synchronized with Academy Master Calendar</span>
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
           <button id="view-schedule-copy-btn" onclick="copyWeeklyScheduleToClipboard()" class="modal-btn-secondary flex items-center justify-center gap-1.5">
-            <svg class="w-3.5 h-3.5 text-[#32736F]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            <svg class="w-3.5 h-3.5 text-[#0E4D45]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
             <span>Copy Timetable</span>
           </button>
           <button id="view-schedule-edit-btn" onclick="openEditStudentFromView()" class="modal-btn-primary flex items-center justify-center gap-1.5">
@@ -1412,8 +1412,8 @@
               <div id="edit-student-photo-placeholder" class="w-14 h-14 rounded-full border-2 border-dashed border-[#E8E6DF] bg-white flex items-center justify-center text-[#7A8684] cursor-pointer">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z"/></svg>
               </div>
-              <div id="edit-student-photo-initial" class="w-14 h-14 rounded-full bg-[#32736F] text-white hidden flex items-center justify-center font-bold text-lg shrink-0 cursor-pointer"></div>
-              <img id="edit-student-photo-preview" src="" alt="Student Photo Preview" class="w-14 h-14 rounded-full object-cover ring-2 ring-[#32736F]/30 bg-white shadow-xs hidden cursor-pointer" />
+              <div id="edit-student-photo-initial" class="w-14 h-14 rounded-full bg-[#0E4D45] text-white hidden flex items-center justify-center font-bold text-lg shrink-0 cursor-pointer"></div>
+              <img id="edit-student-photo-preview" src="" alt="Student Photo Preview" class="w-14 h-14 rounded-full object-cover ring-2 ring-[#0E4D45]/30 bg-white shadow-xs hidden cursor-pointer" />
             </div>
             <div>
               <button type="button" onclick="document.getElementById('edit-student-photo-file').click()" class="modal-link">Change photo</button>
@@ -1441,14 +1441,14 @@
                 id="edit-schedule-student-id-input" 
                 oninput="handleEditStudentIdInput(this.value)" 
                 
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-mono font-bold text-[#141F1E] outline-none focus:border-[#32736F]"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-mono font-bold text-[#141F1E] outline-none focus:border-[#0E4D45]"
               >
             </div>
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Academic Status *</label>
               <select 
                 id="edit-schedule-status" 
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#32736F] cursor-pointer"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer"
               >
                 <option value="Active">Active (Enrolled)</option>
                 <option value="On Leave">On Leave / Paused</option>
@@ -1464,7 +1464,7 @@
                 type="text" 
                 id="edit-schedule-first-name" 
                 
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F]"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45]"
               >
             </div>
             <div>
@@ -1473,7 +1473,7 @@
                 type="text" 
                 id="edit-schedule-last-name" 
                 
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F]"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45]"
               >
             </div>
           </div>
@@ -1490,7 +1490,7 @@
                 type="text" 
                 id="edit-schedule-guardian-name" 
                 
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F]"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45]"
               >
             </div>
             <div>
@@ -1499,7 +1499,7 @@
                 type="text" 
                 id="edit-schedule-phone" oninput="formatPhoneInput(this)" inputmode="tel" 
                 
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F]"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45]"
               >
             </div>
           </div>
@@ -1511,7 +1511,7 @@
                 type="text" 
                 id="edit-schedule-whatsapp" oninput="formatPhoneInput(this)" inputmode="tel" 
                 
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F]"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45]"
               >
             </div>
             <div>
@@ -1520,7 +1520,7 @@
                 type="email" 
                 id="edit-schedule-email" 
                 
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F]"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45]"
               >
             </div>
           </div>
@@ -1531,7 +1531,7 @@
               type="text" 
               id="edit-schedule-address" 
               placeholder="" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F]"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45]"
             >
           </div>
         </div>
@@ -1546,13 +1546,13 @@
               <select 
                 id="edit-schedule-country" 
                 onchange="handleEditCountryChange(this.value)" 
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F] cursor-pointer"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer"
               ></select>
               <input 
                 type="text" 
                 id="edit-schedule-custom-country" 
                 placeholder="" 
-                class="mt-2 w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F] hidden"
+                class="mt-2 w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] hidden"
               >
             </div>
             <div>
@@ -1560,7 +1560,7 @@
               <select
                 id="edit-schedule-timezone"
                 onchange="handleEditTimezoneInput(this.value)"
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F] cursor-pointer"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer"
               ></select>
             </div>
           </div>
@@ -1570,14 +1570,14 @@
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Assigned Teacher *</label>
               <select 
                 id="edit-schedule-teacher" 
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F] cursor-pointer"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer"
               ></select>
             </div>
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Course Track *</label>
               <select 
                 id="edit-schedule-course" 
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F] cursor-pointer"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer"
               >
                 <option value="Qaida for Beginners">Qaida for Beginners</option>
                 <option value="Nazira Quran">Nazira Quran</option>
@@ -1596,7 +1596,7 @@
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Class Duration *</label>
           <select
             id="edit-schedule-class-duration"
-            class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F] cursor-pointer"
+            class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer"
           >
             <option value="15">15 Minutes (0.5 unit)</option>
             <option value="30">30 Minutes (1 unit)</option>
@@ -1616,7 +1616,7 @@
               <div class="flex items-center gap-2">
                 <select 
                   id="edit-schedule-currency" 
-                  class="w-24 bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#32736F] cursor-pointer shrink-0"
+                  class="w-24 bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer shrink-0"
                 >
                   <option value="AED">AED — UAE Dirham</option>
                   <option value="AFN">AFN — Afghan Afghani</option>
@@ -1793,7 +1793,7 @@
                   min="0" 
                   step="any" 
                   placeholder="" 
-                  class="flex-1 bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-bold text-[#141F1E] outline-none focus:border-[#32736F]"
+                  class="flex-1 bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-bold text-[#141F1E] outline-none focus:border-[#0E4D45]"
                 >
               </div>
             </div>
@@ -1804,7 +1804,7 @@
                 id="edit-schedule-family-id" 
                 oninput="handleEditFamilyIdInput(this.value)" 
                 placeholder="" 
-                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-mono font-bold text-[#141F1E] outline-none focus:border-[#32736F]"
+                class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs font-mono font-bold text-[#141F1E] outline-none focus:border-[#0E4D45]"
               >
             </div>
           </div>
@@ -1818,21 +1818,21 @@
             <div>
               <div class="flex items-center gap-2 flex-wrap">
                 <label class="text-xs font-semibold text-[#141F1E]">Weekly Class Schedule (7 Days)</label>
-                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#E8EFEE] text-[#32736F] border border-[#E8E6DF]">
-                  <svg class="w-3 h-3 text-[#32736F]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#E8EFEE] text-[#0E4D45] border border-[#E8E6DF]">
+                  <svg class="w-3 h-3 text-[#0E4D45]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
                   <span id="edit-schedule-context-badge">Scheduling Context: Student Local Time</span>
                 </span>
               </div>
               <p class="text-[11px] text-[#7A8684] mt-1 flex items-center gap-1.5 flex-wrap">
-                <span>Enter class session times in the <strong class="text-[#32736F] font-semibold">student's local time</strong> — the teacher sees the PKT equivalent.</span>
-                <span id="edit-schedule-student-tz-callout" class="text-[#32736F] font-medium hidden"></span>
+                <span>Enter class session times in the <strong class="text-[#0E4D45] font-semibold">student's local time</strong> — the teacher sees the PKT equivalent.</span>
+                <span id="edit-schedule-student-tz-callout" class="text-[#0E4D45] font-medium hidden"></span>
               </p>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2 pb-1">
             <span class="text-xs font-semibold text-[#141F1E]">Teacher:</span>
             <div class="inline-flex p-1 bg-[#F8F6F1] rounded-full border border-[#ECEAE4] gap-1">
-              <button type="button" id="edit-schedule-teacher-mode-one" onclick="setEditScheduleTeacherMode(false)" class="px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer bg-[#32736F] text-white">One teacher</button>
+              <button type="button" id="edit-schedule-teacher-mode-one" onclick="setEditScheduleTeacherMode(false)" class="px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer bg-[#0E4D45] text-white">One teacher</button>
               <button type="button" id="edit-schedule-teacher-mode-different" onclick="setEditScheduleTeacherMode(true)" class="px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer text-[#7A8684] hover:text-[#141F1E]">Different teachers</button>
             </div>
           </div>
@@ -1845,7 +1845,7 @@
               type="url"
               id="edit-schedule-meeting-link"
               placeholder="https://..."
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs text-[#141F1E] outline-none focus:border-[#32736F]"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45]"
             >
             <p class="text-[11px] text-[#7A8684] mt-1">A separate link for this student's classes — leave it empty to use the teacher's own link.</p>
           </div>
@@ -1864,7 +1864,7 @@
             <div id="edit-student-login-create-row" class="space-y-2">
               <div>
                 <label class="block text-xs font-semibold text-[#141F1E] mb-1">Student password</label>
-                <input type="password" id="edit-student-login-password" placeholder="Set a password for the child" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all">
+                <input type="password" id="edit-student-login-password" placeholder="Set a password for the child" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
               </div>
               <button type="button" id="edit-student-login-create-btn" onclick="createLoginForEditStudent()" class="modal-btn-primary">Create login account</button>
             </div>
@@ -1872,11 +1872,11 @@
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label class="block text-xs font-semibold text-[#141F1E] mb-1">Current password</label>
-                  <input type="password" id="edit-student-login-current-password" placeholder="Current password" autocomplete="current-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all">
+                  <input type="password" id="edit-student-login-current-password" placeholder="Current password" autocomplete="current-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-[#141F1E] mb-1">New password</label>
-                  <input type="password" id="edit-student-login-new-password" placeholder="New password" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all">
+                  <input type="password" id="edit-student-login-new-password" placeholder="New password" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
                 </div>
               </div>
               <button type="button" id="edit-student-login-set-btn" onclick="setPasswordForEditStudent()" class="modal-btn-primary">Set new password</button>
@@ -1897,7 +1897,7 @@
             <div id="edit-parent-login-create-row" class="space-y-2">
               <div>
                 <label class="block text-xs font-semibold text-[#141F1E] mb-1">Parent password</label>
-                <input type="password" id="edit-parent-login-password" placeholder="Set a password for the parent" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all">
+                <input type="password" id="edit-parent-login-password" placeholder="Set a password for the parent" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
               </div>
               <button type="button" id="edit-parent-login-create-btn" onclick="createLoginForEditParent()" class="modal-btn-primary">Create login account</button>
             </div>
@@ -1905,11 +1905,11 @@
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label class="block text-xs font-semibold text-[#141F1E] mb-1">Current password</label>
-                  <input type="password" id="edit-parent-login-current-password" placeholder="Current password" autocomplete="current-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all">
+                  <input type="password" id="edit-parent-login-current-password" placeholder="Current password" autocomplete="current-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-[#141F1E] mb-1">New password</label>
-                  <input type="password" id="edit-parent-login-new-password" placeholder="New password" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all">
+                  <input type="password" id="edit-parent-login-new-password" placeholder="New password" autocomplete="new-password" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
                 </div>
               </div>
               <button type="button" id="edit-parent-login-set-btn" onclick="setPasswordForEditParent()" class="modal-btn-primary">Set new password</button>
@@ -1973,29 +1973,29 @@
           <div 
             id="add-teacher-dropzone" 
             onclick="document.getElementById('add-teacher-photo-file').click()"
-            ondragover="event.preventDefault(); this.classList.add('border-[#32736F]', 'bg-[#E8EFEE]/30');"
-            ondragleave="this.classList.remove('border-[#32736F]', 'bg-[#E8EFEE]/30');"
-            ondrop="handlePhotoDrop(event, 'teacher'); this.classList.remove('border-[#32736F]', 'bg-[#E8EFEE]/30');"
-            class="flex items-center gap-4 p-3.5 bg-white border border-dashed border-[#E8E6DF] rounded-xl hover:border-[#32736F] transition-all cursor-pointer group"
+            ondragover="event.preventDefault(); this.classList.add('border-[#0E4D45]', 'bg-[#E8EFEE]/30');"
+            ondragleave="this.classList.remove('border-[#0E4D45]', 'bg-[#E8EFEE]/30');"
+            ondrop="handlePhotoDrop(event, 'teacher'); this.classList.remove('border-[#0E4D45]', 'bg-[#E8EFEE]/30');"
+            class="flex items-center gap-4 p-3.5 bg-white border border-dashed border-[#E8E6DF] rounded-xl hover:border-[#0E4D45] transition-all cursor-pointer group"
           >
             <div class="relative shrink-0">
               <!-- Empty state placeholder: dashed circular border with subtle camera icon -->
-              <div id="add-teacher-photo-placeholder" class="w-14 h-14 rounded-full border-2 border-dashed border-[#E8E6DF] bg-white flex items-center justify-center text-[#7A8684] group-hover:border-[#32736F] group-hover:text-[#32736F] transition-colors shadow-2xs">
+              <div id="add-teacher-photo-placeholder" class="w-14 h-14 rounded-full border-2 border-dashed border-[#E8E6DF] bg-white flex items-center justify-center text-[#7A8684] group-hover:border-[#0E4D45] group-hover:text-[#0E4D45] transition-colors shadow-2xs">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z"/></svg>
               </div>
               <!-- First letter of the name when no photo is set -->
-              <div id="add-teacher-photo-initial" class="w-14 h-14 rounded-full bg-[#32736F] text-white hidden flex items-center justify-center font-bold text-lg shrink-0"></div>
+              <div id="add-teacher-photo-initial" class="w-14 h-14 rounded-full bg-[#0E4D45] text-white hidden flex items-center justify-center font-bold text-lg shrink-0"></div>
               <!-- Uploaded preview: hidden by default until user uploads a photo -->
               <img 
                 id="add-teacher-photo-preview" 
                 src="" 
                 alt="Teacher Photo Preview" 
-                class="w-14 h-14 rounded-full object-cover ring-2 ring-[#32736F]/30 bg-white shadow-xs hidden" 
+                class="w-14 h-14 rounded-full object-cover ring-2 ring-[#0E4D45]/30 bg-white shadow-xs hidden" 
               />
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#32736F] transition-colors" id="add-teacher-photo-label">Click or drag image to upload a photo</span>
+                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] transition-colors" id="add-teacher-photo-label">Click or drag image to upload a photo</span>
               </div>
             </div>
             <input type="file" id="add-teacher-photo-file" accept="image/*" class="hidden" onchange="handleTeacherPhotoSelected(event)">
@@ -2013,7 +2013,7 @@
               type="text" 
               id="add-teacher-id" 
               placeholder="" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2025,7 +2025,7 @@
               id="add-teacher-name" 
               oninput="refreshAddPhotoInitial('teacher')" 
               placeholder="" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2036,7 +2036,7 @@
               type="text" 
               id="add-teacher-father-name" 
               placeholder="" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2047,7 +2047,7 @@
               type="text" 
               id="add-teacher-cnic" oninput="formatCnicInput(this)" inputmode="numeric" maxlength="15" 
               placeholder="35202-1234567-1" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2058,7 +2058,7 @@
               type="email" 
               id="add-teacher-email" 
               placeholder="" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
             <p class="text-[11px] text-[#7A8684] mt-1">A login account for the teacher will also be created with this email — the teacher will set their own password via Forgot password.</p>
           </div>
@@ -2070,7 +2070,7 @@
               type="text" 
               id="add-teacher-phone" oninput="formatPhoneInput(this)" inputmode="tel" 
               placeholder="" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
           <!-- Meeting Link (Zoom / Google Meet) — optional -->
@@ -2080,7 +2080,7 @@
               type="url"
               id="add-teacher-meeting-link"
               placeholder="https://..."
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
             <p class="text-[11px] text-[#7A8684] mt-1">The teacher's classes will be held on this link.</p>
           </div>
@@ -2091,7 +2091,7 @@
             <input
               type="date"
               id="add-teacher-joining-date"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2100,7 +2100,7 @@
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Teacher Type</label>
             <select
               id="add-teacher-teacher-type"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all cursor-pointer"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
             >
               <option value="resident">Resident — lives at the academy</option>
               <option value="commuting">Commuting — travels in for classes</option>
@@ -2111,7 +2111,7 @@
           <!-- Hafiz-e-Quran -->
           <div class="sm:col-span-2">
             <label class="flex items-center gap-2.5 cursor-pointer">
-              <input type="checkbox" id="add-teacher-is-hafiz" class="w-4 h-4 rounded border-[#E8E6DF] text-[#32736F] cursor-pointer">
+              <input type="checkbox" id="add-teacher-is-hafiz" class="w-4 h-4 rounded border-[#E8E6DF] text-[#0E4D45] cursor-pointer">
               <span class="text-xs font-semibold text-[#141F1E]">Hafiz-e-Quran</span>
             </label>
           </div>
@@ -2120,7 +2120,7 @@
 
       <!-- Modal Footer -->
       <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex items-center justify-end gap-4">
-        <p id="add-teacher-draft-note" class="hidden text-[11px] text-[#7A8684] mr-auto">Draft restored. <button type="button" onclick="clearTeacherDraft()" class="font-bold text-[#32736F] underline cursor-pointer">Clear draft</button></p>
+        <p id="add-teacher-draft-note" class="hidden text-[11px] text-[#7A8684] mr-auto">Draft restored. <button type="button" onclick="clearTeacherDraft()" class="font-bold text-[#0E4D45] underline cursor-pointer">Clear draft</button></p>
         <button 
           type="button" 
           onclick="closeAddTeacherModal()" 
@@ -2175,27 +2175,27 @@
           <div
             id="edit-teacher-dropzone"
             onclick="document.getElementById('edit-teacher-photo-file').click()"
-            ondragover="event.preventDefault(); this.classList.add('border-[#32736F]', 'bg-[#E8EFEE]/30');"
-            ondragleave="this.classList.remove('border-[#32736F]', 'bg-[#E8EFEE]/30');"
-            ondrop="handlePhotoDrop(event, 'edit-teacher'); this.classList.remove('border-[#32736F]', 'bg-[#E8EFEE]/30');"
-            class="flex items-center gap-4 p-3.5 bg-white border border-dashed border-[#E8E6DF] rounded-xl hover:border-[#32736F] transition-all cursor-pointer group"
+            ondragover="event.preventDefault(); this.classList.add('border-[#0E4D45]', 'bg-[#E8EFEE]/30');"
+            ondragleave="this.classList.remove('border-[#0E4D45]', 'bg-[#E8EFEE]/30');"
+            ondrop="handlePhotoDrop(event, 'edit-teacher'); this.classList.remove('border-[#0E4D45]', 'bg-[#E8EFEE]/30');"
+            class="flex items-center gap-4 p-3.5 bg-white border border-dashed border-[#E8E6DF] rounded-xl hover:border-[#0E4D45] transition-all cursor-pointer group"
           >
             <div class="relative shrink-0">
-              <div id="edit-teacher-photo-placeholder" class="w-14 h-14 rounded-full border-2 border-dashed border-[#E8E6DF] bg-white flex items-center justify-center text-[#7A8684] group-hover:border-[#32736F] group-hover:text-[#32736F] transition-colors shadow-2xs">
+              <div id="edit-teacher-photo-placeholder" class="w-14 h-14 rounded-full border-2 border-dashed border-[#E8E6DF] bg-white flex items-center justify-center text-[#7A8684] group-hover:border-[#0E4D45] group-hover:text-[#0E4D45] transition-colors shadow-2xs">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z"/></svg>
               </div>
               <!-- First letter of the name when no photo is set -->
-              <div id="edit-teacher-photo-initial" class="w-14 h-14 rounded-full bg-[#32736F] text-white hidden flex items-center justify-center font-bold text-lg shrink-0"></div>
+              <div id="edit-teacher-photo-initial" class="w-14 h-14 rounded-full bg-[#0E4D45] text-white hidden flex items-center justify-center font-bold text-lg shrink-0"></div>
               <img
                 id="edit-teacher-photo-preview"
                 src=""
                 alt="Teacher Photo Preview"
-                class="w-14 h-14 rounded-full object-cover ring-2 ring-[#32736F]/30 bg-white shadow-xs hidden"
+                class="w-14 h-14 rounded-full object-cover ring-2 ring-[#0E4D45]/30 bg-white shadow-xs hidden"
               />
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#32736F] transition-colors" id="edit-teacher-photo-label">Click or drag image to upload a photo</span>
+                <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] transition-colors" id="edit-teacher-photo-label">Click or drag image to upload a photo</span>
               </div>
             </div>
             <input type="file" id="edit-teacher-photo-file" accept="image/*" class="hidden" onchange="handleEditTeacherPhotoSelected(event)">
@@ -2213,7 +2213,7 @@
             <input
               type="text"
               id="edit-teacher-id"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2224,7 +2224,7 @@
               type="text"
               id="edit-teacher-name"
               placeholder=""
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2235,7 +2235,7 @@
               type="text"
               id="edit-teacher-father-name"
               placeholder=""
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2246,7 +2246,7 @@
               type="text"
               id="edit-teacher-cnic" oninput="formatCnicInput(this)" inputmode="numeric" maxlength="15"
               placeholder="35202-1234567-1"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2258,7 +2258,7 @@
               id="edit-teacher-email"
               placeholder=""
               onchange="checkTeacherLoginStatus(this.value)"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2279,7 +2279,7 @@
               type="text"
               id="edit-teacher-phone" oninput="formatPhoneInput(this)" inputmode="tel"
               placeholder=""
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
           <!-- Meeting Link (Zoom / Google Meet) — optional -->
@@ -2289,7 +2289,7 @@
               type="url"
               id="edit-teacher-meeting-link"
               placeholder="https://..."
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
             <p class="text-[11px] text-[#7A8684] mt-1">The teacher's classes will be held on this link.</p>
           </div>
@@ -2300,7 +2300,7 @@
             <input
               type="date"
               id="edit-teacher-joining-date"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2309,7 +2309,7 @@
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Teacher Type</label>
             <select
               id="edit-teacher-teacher-type"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all cursor-pointer"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
             >
               <option value="resident">Resident — lives at the academy</option>
               <option value="commuting">Commuting — travels in for classes</option>
@@ -2320,7 +2320,7 @@
           <!-- Hafiz-e-Quran -->
           <div class="sm:col-span-2">
             <label class="flex items-center gap-2.5 cursor-pointer">
-              <input type="checkbox" id="edit-teacher-is-hafiz" class="w-4 h-4 rounded border-[#E8E6DF] text-[#32736F] cursor-pointer">
+              <input type="checkbox" id="edit-teacher-is-hafiz" class="w-4 h-4 rounded border-[#E8E6DF] text-[#0E4D45] cursor-pointer">
               <span class="text-xs font-semibold text-[#141F1E]">Hafiz-e-Quran</span>
             </label>
           </div>
@@ -2385,7 +2385,7 @@
               type="text"
               id="add-manager-id"
               placeholder="MGR-101"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2396,7 +2396,7 @@
               type="text"
               id="add-manager-name"
               placeholder=""
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2407,7 +2407,7 @@
               type="email"
               id="add-manager-email"
               placeholder=""
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2418,7 +2418,7 @@
               type="text"
               id="add-manager-phone" oninput="formatPhoneInput(this)" inputmode="tel"
               placeholder=""
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2429,7 +2429,7 @@
               type="url"
               id="add-manager-meeting-link"
               placeholder="https://..."
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
             <p class="text-[11px] text-[#7A8684] mt-1">The manager's classes will be held on this link.</p>
           </div>
@@ -2445,7 +2445,7 @@
 
       <!-- Modal Footer -->
       <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex items-center justify-end gap-4">
-        <p id="add-manager-draft-note" class="hidden text-[11px] text-[#7A8684] mr-auto">Draft restored. <button type="button" onclick="clearManagerDraft()" class="font-bold text-[#32736F] underline cursor-pointer">Clear draft</button></p>
+        <p id="add-manager-draft-note" class="hidden text-[11px] text-[#7A8684] mr-auto">Draft restored. <button type="button" onclick="clearManagerDraft()" class="font-bold text-[#0E4D45] underline cursor-pointer">Clear draft</button></p>
         <button
           type="button"
           onclick="closeAddManagerModal()"
@@ -2513,7 +2513,7 @@
               type="text"
               id="edit-manager-name"
               placeholder=""
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2525,7 +2525,7 @@
               id="edit-manager-email"
               placeholder=""
               onchange="checkManagerLoginStatus(this.value)"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
 
@@ -2546,7 +2546,7 @@
               type="text"
               id="edit-manager-phone" oninput="formatPhoneInput(this)" inputmode="tel"
               placeholder=""
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
           <!-- Meeting Link (Zoom / Google Meet) — optional -->
@@ -2556,7 +2556,7 @@
               type="url"
               id="edit-manager-meeting-link"
               placeholder="https://..."
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
             <p class="text-[11px] text-[#7A8684] mt-1">The manager's classes will be held on this link.</p>
           </div>
@@ -2604,29 +2604,29 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Basic Salary (PKR)</label>
-          <input type="number" id="payroll-setting-basic-salary" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+          <input type="number" id="payroll-setting-basic-salary" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
         </div>
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Basic Student Units Included</label>
-          <input type="number" id="payroll-setting-basic-units" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+          <input type="number" id="payroll-setting-basic-units" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
           <p class="text-[11px] text-[#7A8684] mt-1">Units up to this count are covered by the Basic Salary (30 min class = 1 unit).</p>
         </div>
         <div class="sm:col-span-2">
           <label class="block text-xs font-semibold text-[#141F1E] mb-1 whitespace-nowrap">Extra Per-Student Rate (PKR, 30-min unit)</label>
-          <input type="number" id="payroll-setting-extra-rate" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+          <input type="number" id="payroll-setting-extra-rate" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
         </div>
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Allowance (PKR)</label>
-          <input type="number" id="payroll-setting-allowance" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+          <input type="number" id="payroll-setting-allowance" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
         </div>
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Fund Contribution (PKR)</label>
-          <input type="number" id="payroll-setting-deduction" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+          <input type="number" id="payroll-setting-deduction" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
         </div>
         </div>
         <div class="pt-4 mt-2 border-t border-[#ECEAE4]">
           <label class="flex items-center gap-2.5 cursor-pointer">
-            <input type="checkbox" id="payroll-setting-advance-requests" class="w-4 h-4 accent-[#32736F] cursor-pointer">
+            <input type="checkbox" id="payroll-setting-advance-requests" class="w-4 h-4 accent-[#0E4D45] cursor-pointer">
             <span class="text-xs font-semibold text-[#141F1E]">Advance / Loan Requests</span>
           </label>
           <p class="text-[11px] text-[#7A8684] mt-1 ml-[26px]">Teachers and managers can request an advance or loan from My Salary. Untick to close requests — pending requests can still be decided and approved ones keep deducting.</p>
@@ -2637,20 +2637,20 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Basic Salary (PKR)</label>
-              <input type="number" id="payroll-setting-manager-basic-salary" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+              <input type="number" id="payroll-setting-manager-basic-salary" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
             </div>
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Extra Per-Teaching-Unit Rate (PKR)</label>
-              <input type="number" id="payroll-setting-manager-extra-rate" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+              <input type="number" id="payroll-setting-manager-extra-rate" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
               <p class="text-[11px] text-[#7A8684] mt-1">Every teaching unit is extra pay (30 min class = 1 unit).</p>
             </div>
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Allowance (PKR)</label>
-              <input type="number" id="payroll-setting-manager-allowance" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+              <input type="number" id="payroll-setting-manager-allowance" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
             </div>
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Fund Contribution (PKR)</label>
-              <input type="number" id="payroll-setting-manager-deduction" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+              <input type="number" id="payroll-setting-manager-deduction" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
             </div>
           </div>
         </div>
@@ -2660,24 +2660,24 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Basic Salary (PKR)</label>
-              <input type="number" id="payroll-setting-commuter-basic-salary" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+              <input type="number" id="payroll-setting-commuter-basic-salary" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
             </div>
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Basic Student Units Included</label>
-              <input type="number" id="payroll-setting-commuter-basic-units" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+              <input type="number" id="payroll-setting-commuter-basic-units" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
               <p class="text-[11px] text-[#7A8684] mt-1">Units up to this count are covered by the Basic Salary (30 min class = 1 unit).</p>
             </div>
             <div class="sm:col-span-2">
               <label class="block text-xs font-semibold text-[#141F1E] mb-1 whitespace-nowrap">Extra Per-Student Rate (PKR, 30-min unit)</label>
-              <input type="number" id="payroll-setting-commuter-extra-rate" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+              <input type="number" id="payroll-setting-commuter-extra-rate" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
             </div>
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Allowance (PKR)</label>
-              <input type="number" id="payroll-setting-commuter-allowance" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+              <input type="number" id="payroll-setting-commuter-allowance" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
             </div>
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Fund Contribution (PKR)</label>
-              <input type="number" id="payroll-setting-commuter-deduction" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+              <input type="number" id="payroll-setting-commuter-deduction" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
             </div>
           </div>
         </div>
@@ -2712,10 +2712,10 @@
           <span>Last updated <span id="currency-settings-updated" class="font-bold text-[#141F1E]">—</span></span>
           <span>Source <span id="currency-settings-source" class="font-bold text-[#141F1E]">—</span></span>
         </div>
-        <p id="currency-settings-stale-note" class="hidden text-[11px] font-medium text-[#141F1E] border-l-2 border-[#32736F] pl-3 py-1"></p>
+        <p id="currency-settings-stale-note" class="hidden text-[11px] font-medium text-[#141F1E] border-l-2 border-[#0E4D45] pl-3 py-1"></p>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" onclick="handleUpdateCurrencyRatesNow()" class="modal-btn-secondary">Update rates now</button>
-          <input type="text" id="currency-rates-filter" placeholder="Search currency…" oninput="renderCurrencyRatesTable(this.value)" class="flex-1 min-w-[140px] bg-white border border-[#E8E6DF] rounded-lg h-9 px-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] focus:bg-white transition-all">
+          <input type="text" id="currency-rates-filter" placeholder="Search currency…" oninput="renderCurrencyRatesTable(this.value)" class="flex-1 min-w-[140px] bg-white border border-[#E8E6DF] rounded-lg h-9 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
         </div>
         <div class="border border-[#ECEAE4] rounded-xl overflow-hidden">
           <div class="max-h-[278px] overflow-y-auto">
@@ -2728,8 +2728,8 @@
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <select id="currency-add-select" class="flex-1 min-w-0 bg-white border border-[#E8E6DF] rounded-lg h-9 px-2 text-xs text-[#141F1E] font-semibold outline-none focus:border-[#32736F] focus:bg-white transition-all cursor-pointer"></select>
-          <input type="number" id="currency-add-rate" min="0" step="any" placeholder="Rate (PKR per 1 unit)" class="w-40 bg-white border border-[#E8E6DF] rounded-lg h-9 px-3 text-xs text-[#32736F] font-bold outline-none focus:border-[#32736F] focus:bg-white transition-all">
+          <select id="currency-add-select" class="flex-1 min-w-0 bg-white border border-[#E8E6DF] rounded-lg h-9 px-2 text-xs text-[#141F1E] font-semibold outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"></select>
+          <input type="number" id="currency-add-rate" min="0" step="any" placeholder="Rate (PKR per 1 unit)" class="w-40 bg-white border border-[#E8E6DF] rounded-lg h-9 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
           <button type="button" onclick="handleAddCurrencyRate()" class="modal-btn-primary shrink-0">Add</button>
         </div>
         <p class="text-[11px] text-[#7A8684]">Rates refresh automatically on the 1st of each month. A rate you edit by hand is kept even after the monthly update. Payments already recorded keep the PKR value from the day they were paid.</p>
@@ -2767,11 +2767,11 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Academy Title</label>
-              <input type="text" id="setting-academy-name" value="Quranic Skills Academy" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#32736F]">
+              <input type="text" id="setting-academy-name" value="Quranic Skills Academy" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
             </div>
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Official WhatsApp Notification Sender</label>
-              <input type="text" id="setting-academy-whatsapp" oninput="formatPhoneInput(this)" inputmode="tel" value="+44 7700 900123" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#32736F] font-bold outline-none focus:border-[#32736F]">
+              <input type="text" id="setting-academy-whatsapp" oninput="formatPhoneInput(this)" inputmode="tel" value="+44 7700 900123" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45]">
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2783,7 +2783,7 @@
             </div>
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Official Support Email</label>
-              <input type="email" id="setting-academy-email" value="admin@quranicskills.com" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#32736F]">
+              <input type="email" id="setting-academy-email" value="admin@quranicskills.com" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
             </div>
           </div>
         </div>
@@ -2820,7 +2820,7 @@
               </div>
               <label class="text-xs relative inline-flex items-center cursor-pointer flex-shrink-0 ml-3">
                 <input type="checkbox" id="setting-toggle-pii" checked class="sr-only peer">
-                <div class="w-10 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#32736F]"></div>
+                <div class="w-10 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#0E4D45]"></div>
               </label>
             </div>
           </div>
@@ -2841,7 +2841,7 @@
           </div>
           <div class="pt-1">
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Academy Meeting Link</label>
-            <input type="url" id="setting-academy-meeting-link" placeholder="https://zoom.us/j/..." class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#32736F]">
+            <input type="url" id="setting-academy-meeting-link" placeholder="https://zoom.us/j/..." class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
             <p class="text-[11px] text-[#7A8684] mt-1">Used when a teacher has no own meeting link. One link for the whole academy — change it here and every class without its own link uses the new one.</p>
           </div>
         </div>
@@ -2875,7 +2875,7 @@
           <h4 class="modal-section-title">Admin Profile</h4>
           <div class="space-y-3">
             <div class="flex items-center gap-3">
-              <div id="admin-profile-photo-preview" class="w-14 h-14 rounded-full bg-[#32736F] text-white flex items-center justify-center font-bold text-lg shrink-0 overflow-hidden">M</div>
+              <div id="admin-profile-photo-preview" class="w-14 h-14 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-lg shrink-0 overflow-hidden">M</div>
               <div class="min-w-0">
                 <p class="text-xs font-bold text-[#141F1E]">Signed in as <span id="admin-profile-email-label">—</span></p>
                 <p class="text-[11px] text-[#7A8684]">This name shows in the header, dashboard greeting and as the default notice author.</p>
@@ -2884,11 +2884,11 @@
             <div class="grid sm:grid-cols-2 gap-3">
               <div>
                 <label class="block text-xs font-semibold text-[#141F1E] mb-1">Display Name</label>
-                <input type="text" id="admin-profile-name" value="Majid" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#32736F]">
+                <input type="text" id="admin-profile-name" value="Majid" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-[#141F1E] mb-1">Phone (optional)</label>
-                <input type="tel" id="admin-profile-phone" oninput="formatPhoneInput(this)" placeholder="+92 3XX XXXXXXX" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#32736F]">
+                <input type="tel" id="admin-profile-phone" oninput="formatPhoneInput(this)" placeholder="+92 3XX XXXXXXX" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
               </div>
             </div>
             <div>
@@ -3041,8 +3041,8 @@
 
       <div id="notifications-modal-list" class="px-6 py-2 divide-y divide-[#F1EFEA] max-h-[60vh] overflow-y-auto text-xs">
         <div class="py-10 text-center flex flex-col items-center justify-center">
-          <div class="w-10 h-10 rounded-full bg-[#E8EFEE] text-[#32736F] flex items-center justify-center mb-2.5">
-            <svg class="w-5 h-5 text-[#32736F]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+          <div class="w-10 h-10 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-2.5">
+            <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
           </div>
           <p class="text-xs font-semibold text-[#141F1E]">No new notifications</p>
           <p class="text-[11px] text-[#7A8684] mt-0.5">Live operational logs, fee alerts, and trial requests will appear here.</p>
@@ -3124,7 +3124,7 @@
       <div class="px-6 py-3.5 bg-white border-b border-[#ECEAE4] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <!-- Filter Tabs -->
         <div id="activity-log-filter-tabs" class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-          <button type="button" onclick="setActivityLogFilter('all')" data-filter="all" class="activity-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-[#32736F] text-white transition-colors cursor-pointer">
+          <button type="button" onclick="setActivityLogFilter('all')" data-filter="all" class="activity-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-[#0E4D45] text-white transition-colors cursor-pointer">
             All (<span id="activity-count-all">0</span>)
           </button>
           <button type="button" onclick="setActivityLogFilter('fee')" data-filter="fee" class="activity-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F8F6F1] text-[#7A8684] hover:text-[#141F1E] transition-colors cursor-pointer">
@@ -3192,7 +3192,7 @@
             type="text" 
             id="notice-title-input" 
             
-            class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#32736F]"
+            class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45]"
           >
         </div>
 
@@ -3201,7 +3201,7 @@
             <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Target Audience *</label>
             <select 
               id="notice-audience-select" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F] cursor-pointer"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer"
             >
               <option value="All Students & Parents">All Students & Parents</option>
               <option value="Parents Only">Parents Only</option>
@@ -3216,7 +3216,7 @@
               type="text" 
               id="notice-author-input" 
               value="Majid" 
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F]"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45]"
             >
           </div>
         </div>
@@ -3229,7 +3229,7 @@
             id="notice-content-input" 
             rows="4" 
             placeholder="Write announcement details, instructions, or policy updates clearly for the academy community..." 
-            class="w-full bg-white border border-[#E8E6DF] rounded-xl p-3 text-xs text-[#141F1E] outline-none focus:border-[#32736F] leading-relaxed resize-none"
+            class="w-full bg-white border border-[#E8E6DF] rounded-xl p-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] leading-relaxed resize-none"
           ></textarea>
         </div>
         </div>
@@ -3289,7 +3289,7 @@
             type="text" 
             id="add-trial-name" 
             
-            class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#32736F] focus:bg-white transition-all"
+            class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
           >
         </div>
 
@@ -3298,7 +3298,7 @@
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Course / Track *</label>
           <select 
             id="add-trial-course" 
-            class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#32736F] focus:bg-white transition-all cursor-pointer"
+            class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
           >
             <option value="Qaida for Beginners" selected>Qaida for Beginners</option>
             <option value="Nazira Quran">Nazira Quran</option>
@@ -3317,7 +3317,7 @@
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Assigned Faculty / Teacher *</label>
           <select 
             id="add-trial-teacher" 
-            class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#32736F] focus:bg-white transition-all cursor-pointer"
+            class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
           >
             <!-- Populated dynamically -->
           </select>
@@ -3330,7 +3330,7 @@
             type="text" 
             id="add-trial-datetime" 
             placeholder="YYYY-MM-DD HH:MM AM (PKT)" 
-            class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#32736F] focus:bg-white transition-all"
+            class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
           >
         </div>
         </div>
@@ -3342,7 +3342,7 @@
             type="text" 
             id="add-trial-country" 
             placeholder="Country (City)" 
-            class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#32736F] focus:bg-white transition-all"
+            class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
           >
         </div>
       </div>
@@ -3387,14 +3387,14 @@
       <div class="p-6 space-y-4 text-xs">
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Select Student *</label>
-          <select id="add-class-student" onchange="handleAddClassStudentChange(this.value)" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F] cursor-pointer">
+          <select id="add-class-student" onchange="handleAddClassStudentChange(this.value)" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer">
             <option value="" disabled selected>Choose student...</option>
           </select>
         </div>
 
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Assigned Teacher *</label>
-          <select id="add-class-teacher" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F] cursor-pointer">
+          <select id="add-class-teacher" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer">
             <option value="" disabled selected>Choose teacher...</option>
           </select>
         </div>
@@ -3402,18 +3402,18 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Class Date *</label>
-            <input type="date" id="add-class-date" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F]" />
+            <input type="date" id="add-class-date" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45]" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Time (Student Local) *</label>
-            <input type="time" id="add-class-time" value="10:00" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F]" />
+            <input type="time" id="add-class-time" value="10:00" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45]" />
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Duration</label>
-            <select id="add-class-duration" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F]">
+            <select id="add-class-duration" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45]">
               <option value="30m" selected>30 Minutes</option>
               <option value="45m">45 Minutes</option>
               <option value="60m">60 Minutes</option>
@@ -3421,7 +3421,7 @@
           </div>
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Class Type</label>
-            <select id="add-class-type" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#32736F]">
+            <select id="add-class-type" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45]">
               <option value="Regular" selected>Regular Session</option>
               <option value="Trial">Trial Session</option>
               <option value="Make-up">Make-up / Revision</option>
@@ -3485,9 +3485,9 @@
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Active Ledger Month</label>
           <div class="flex items-center justify-between p-1.5 rounded-lg border border-[#ECEAE4] bg-white shadow-2xs">
-            <button type="button" onclick="stepAcademicMonth(-1); updateFeeFilterBottomSheetUI();" class="w-8 h-8 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] flex items-center justify-center font-bold text-gray-600 hover:text-[#32736F] cursor-pointer">‹</button>
+            <button type="button" onclick="stepAcademicMonth(-1); updateFeeFilterBottomSheetUI();" class="w-8 h-8 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] flex items-center justify-center font-bold text-gray-600 hover:text-[#0E4D45] cursor-pointer">‹</button>
             <span id="bottom-sheet-month-label" class="text-xs font-bold text-[#141F1E]"></span>
-            <button type="button" onclick="stepAcademicMonth(1); updateFeeFilterBottomSheetUI();" class="w-8 h-8 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] flex items-center justify-center font-bold text-gray-600 hover:text-[#32736F] cursor-pointer">›</button>
+            <button type="button" onclick="stepAcademicMonth(1); updateFeeFilterBottomSheetUI();" class="w-8 h-8 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] flex items-center justify-center font-bold text-gray-600 hover:text-[#0E4D45] cursor-pointer">›</button>
           </div>
         </div>
 
@@ -3504,7 +3504,7 @@
       <!-- Footer: Clear all text + one solid teal button -->
       <div class="flex items-center justify-between gap-3 pt-3 mt-3 border-t border-[#ECEAE4]">
         <button type="button" onclick="resetFeeFilters(); updateFeeFilterBottomSheetUI();" class="text-xs font-bold text-[#141F1E] cursor-pointer">Clear all</button>
-        <button type="button" onclick="closeFeeFilterBottomSheet()" class="h-10 px-5 rounded-lg bg-[#32736F] text-white text-xs font-bold cursor-pointer">Apply Filters</button>
+        <button type="button" onclick="closeFeeFilterBottomSheet()" class="h-10 px-5 rounded-lg bg-[#0E4D45] text-white text-xs font-bold cursor-pointer">Apply Filters</button>
       </div>
     </div>
   </div>
@@ -3525,7 +3525,7 @@
         <!-- 1. Course Filter -->
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1.5" for="directory-sheet-course-filter">Course</label>
-          <select id="directory-sheet-course-filter" onchange="setDirectorySheetCourseFilter(this.value)" class="w-full h-9 px-3 rounded-lg border border-[#E8E6DF] bg-white text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#32736F] cursor-pointer">
+          <select id="directory-sheet-course-filter" onchange="setDirectorySheetCourseFilter(this.value)" class="w-full h-9 px-3 rounded-lg border border-[#E8E6DF] bg-white text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer">
             <option value="all">All Courses</option>
           </select>
         </div>
@@ -3533,7 +3533,7 @@
         <!-- 2. Faculty Filter -->
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1.5" for="directory-sheet-teacher-filter">Faculty</label>
-          <select id="directory-sheet-teacher-filter" onchange="setDirectorySheetTeacherFilter(this.value)" class="w-full h-9 px-3 rounded-lg border border-[#E8E6DF] bg-white text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#32736F] cursor-pointer">
+          <select id="directory-sheet-teacher-filter" onchange="setDirectorySheetTeacherFilter(this.value)" class="w-full h-9 px-3 rounded-lg border border-[#E8E6DF] bg-white text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer">
             <option value="all">All Faculty</option>
           </select>
         </div>
@@ -3541,7 +3541,7 @@
         <!-- 3. Fee Status Filter -->
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1.5" for="directory-sheet-fee-filter">Fee Status</label>
-          <select id="directory-sheet-fee-filter" onchange="setDirectorySheetFeeFilter(this.value)" class="w-full h-9 px-3 rounded-lg border border-[#E8E6DF] bg-white text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#32736F] cursor-pointer">
+          <select id="directory-sheet-fee-filter" onchange="setDirectorySheetFeeFilter(this.value)" class="w-full h-9 px-3 rounded-lg border border-[#E8E6DF] bg-white text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer">
             <option value="all">All Fee Statuses</option>
             <option value="paid">Paid</option>
             <option value="partial">Partial</option>
@@ -3554,7 +3554,7 @@
       <!-- Footer -->
       <div class="flex items-center justify-between gap-3 pt-3 mt-3 border-t border-[#ECEAE4]">
         <button type="button" onclick="clearDirectorySheetFilters()" class="text-xs font-bold text-[#141F1E] cursor-pointer">Clear all</button>
-        <button type="button" onclick="closeDirectoryFilterSheet()" id="directory-sheet-apply-btn" class="h-10 px-5 rounded-lg bg-[#32736F] text-white text-xs font-bold cursor-pointer">Show 0 results</button>
+        <button type="button" onclick="closeDirectoryFilterSheet()" id="directory-sheet-apply-btn" class="h-10 px-5 rounded-lg bg-[#0E4D45] text-white text-xs font-bold cursor-pointer">Show 0 results</button>
       </div>
     </div>
   </div>
@@ -3567,8 +3567,8 @@
 
   <!-- Floating Mobile Bottom Pill Navigation (Wellness No. 4 style, max-width: 768px) -->
   <nav id="mobile-bottom-nav" class="fixed bottom-0 left-0 right-0 z-40 md:hidden flex items-end justify-center gap-2.5 px-3 pb-3 safe-bottom">
-    <div class="mobile-bottom-pill flex items-center justify-between flex-1 max-w-[270px] rounded-full bg-[#32736F] border border-white/15 shadow-[0_8px_24px_rgba(20,31,30,0.18)] px-1.5 py-1.5">
-      <button type="button" data-tab="dashboard" onpointerdown="navTabPointerDown(event, 'dashboard')" onclick="navTabClick('dashboard')" aria-label="Dashboard" class="flex items-center gap-1.5 rounded-full bg-white text-[#32736F] px-3.5 h-11 text-xs font-bold whitespace-nowrap transition-all cursor-pointer active:scale-95">
+    <div class="mobile-bottom-pill flex items-center justify-between flex-1 max-w-[270px] rounded-full bg-[#0E4D45] border border-white/15 shadow-[0_8px_24px_rgba(20,31,30,0.18)] px-1.5 py-1.5">
+      <button type="button" data-tab="dashboard" onpointerdown="navTabPointerDown(event, 'dashboard')" onclick="navTabClick('dashboard')" aria-label="Dashboard" class="flex items-center gap-1.5 rounded-full bg-white text-[#0E4D45] px-3.5 h-11 text-xs font-bold whitespace-nowrap transition-all cursor-pointer active:scale-95">
         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h7v7H3V3zm11 0h7v7h-7V3zm0 11h7v7h-7v-7zM3 14h7v7H3v-7z"></path></svg>
         <span>Dashboard</span>
       </button>
@@ -3582,7 +3582,7 @@
         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
       </button>
     </div>
-    <button type="button" onpointerdown="navPlusPointerDown(event)" onclick="navPlusClick()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#32736F] text-white shadow-[0_8px_24px_rgba(50,115,111,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0 active:scale-95">
+    <button type="button" onpointerdown="navPlusPointerDown(event)" onclick="navPlusClick()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0 active:scale-95">
       <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14M5 12h14"></path></svg>
     </button>
   </nav>
@@ -3608,7 +3608,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261218-card-bg"></script>
+  <script src="app.js?v=20261218-card-bg2"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

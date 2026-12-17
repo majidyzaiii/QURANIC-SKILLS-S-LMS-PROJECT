@@ -16654,7 +16654,9 @@ function renderQuranLibraryView() {
         // Heights are the rendered page heights at width 720, so every
         // page keeps its true shape - posters and the certificate too.
         const QAIDA_H = [1002,720,717,1000,994,1000,995,1001,1003,998,1001,1000,994,1001,1000,1001,994,1001,1000,1000,1002,1003,998,1002,1000,1001,999,1001,484,745,720];
-        const qaidaCover = coverHtml.replace('The Noble Quran', 'Al Qaidah Noorania').replace('16 Lines Mushaf', 'Qaida Noorania');
+        const qaidaCover = coverHtml.replace('The Noble Quran', 'Al Qaidah Noorania').replace('16 Lines Mushaf', 'Qaida Noorania')
+          .replace('text-[15px]', 'text-[13px] sm:text-[15px]')
+          .replaceAll('width="18" height="18"', 'width="15" height="15" class="sm:w-[18px] sm:h-[18px]"');
         for (let n = 1; n <= 31; n++) {
           const inner = n === 4 ? qaidaCover :
             '<div class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ' + n + '…</div>' +

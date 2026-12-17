@@ -13790,11 +13790,17 @@ function setNavTab(tabId) {
     return;
   }
   // Render now (same as before) so callers that open a modal right after
-  // navigating keep their exact behaviour; the hashchange listener then
-  // re-renders the same tab idempotently.
+  // navigating keep their exact behaviour. History is written with
+  // pushState, not location.hash: a hash assignment also fires popstate,
+  // which made the back handler bounce every forward tap back to the
+  // previous tab (Majid 2026-12-17: Library and other options would not
+  // open). pushState fires neither popstate nor hashchange, so a tap can
+  // never be mistaken for a Back gesture.
   AppState.activeNav = tabId;
   renderNavLinks();
-  window.location.hash = tabId;
+  window.__histIdx = (window.__histIdx || 0) + 1;
+  try { history.pushState({ lmsIdx: window.__histIdx, lmsTab: tabId }, '', '#' + tabId); }
+  catch (e) { window.location.hash = tabId; }
   requestAnimationFrame(() => {
     renderApp();
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -28871,22 +28877,71 @@ document.addEventListener('DOMContentLoaded', () => {
   initAuthGate();
   initModalNavObserver();
 });
-// Edge swipe back: swipe right from left edge goes back one level.
+// Back, one step at a time, across the whole LMS (Majid 2026-12-17:
+// side gesture must go back one step everywhere and never exit).
+// Two routes reach here: the phone's native side gesture / Back button
+// (popstate) and an in-page edge swipe (touch). A 500 ms guard stops one
+// gesture being counted twice when both fire.
+function __lmsLibraryBackOne() {
+  const v = LibraryState.view;
+  if (v === 'surah' || v === 'juz') libraryShowList();
+  else if (v === 'tafsir') libraryOpenTafsir();
+  else libraryShowHome();
+}
+function __lmsRearmBack() {
+  try { history.pushState({ lmsIdx: window.__histIdx || 0, lmsTab: AppState.activeNav }, '', '#' + AppState.activeNav); } catch (e) {}
+}
+const __lmsShareMode = /[?&]share=/.test(window.location.search || '');
+window.__histIdx = window.__histIdx || 0;
+if (!__lmsShareMode) {
+  // Sentinel entry for the tab the LMS opened on: the first Back lands
+  // here instead of leaving the LMS.
+  const __lmsFirstTab = (typeof navFromHash === 'function' && navFromHash() && navFromHash().tab) || AppState.activeNav;
+  try { history.pushState({ lmsIdx: 0, lmsTab: __lmsFirstTab }, '', window.location.href); } catch (e) {}
+  window.addEventListener('popstate', e => {
+    if (Date.now() - (window.__touchBackAt || 0) < 500) { __lmsRearmBack(); return; }
+    window.__popBackAt = Date.now();
+    const modal = document.querySelector('.modal-backdrop.active');
+    if (modal) { modal.classList.remove('active'); __lmsRearmBack(); return; }
+    if (AppState.activeNav === 'library' && typeof LibraryState !== 'undefined' && LibraryState.view !== 'home') {
+      __lmsLibraryBackOne(); __lmsRearmBack(); return;
+    }
+    const st = e.state;
+    let tab = st && st.lmsTab;
+    if (!tab && typeof navFromHash === 'function') { const nav = navFromHash(); tab = nav && nav.tab; }
+    if (st && typeof st.lmsIdx === 'number') window.__histIdx = st.lmsIdx;
+    if (tab && tab !== AppState.activeNav) {
+      // The opening entry may carry no hash; put the tab in the URL so
+      // the router (with its role guards) renders exactly that tab.
+      try { history.replaceState(st, '', '#' + tab); } catch (e) {}
+      handleRouteHash(); return;
+    }
+    if (st && typeof st.lmsIdx === 'number' && st.lmsIdx > 0) { history.back(); return; }
+    // First entry (or home with nowhere to go): stay, and re-arm so the
+    // next gesture also stays instead of exiting.
+    __lmsRearmBack();
+  });
+}
+// In-page edge swipe: same one-step rule.
 let __edgeX = null, __edgeY = null;
 document.addEventListener('touchstart', e => { const t = e.touches[0]; __edgeX = (t.clientX < 28 || t.clientX > window.innerWidth - 28) ? t.clientX : null; __edgeY = t.clientY; }, { passive: true });
 document.addEventListener('touchend', e => {
   if (__edgeX === null || (typeof libraryPenOn !== 'undefined' && libraryPenOn && libraryEditorTool !== 'pointer')) return;
+  if (Date.now() - (window.__popBackAt || 0) < 500) { __edgeX = null; return; }
   const t = e.changedTouches[0];
   const dx = t.clientX - __edgeX, dy = Math.abs(t.clientY - __edgeY);
   __edgeX = null;
   if (Math.abs(dx) < 70 || dy > 60) return;
-  if (AppState.activeNav === 'library') {
-    const v = LibraryState.view;
-    if (v === 'home') { /* one step only: never exit the LMS */ }
-    else if (v === 'surah' || v === 'juz') libraryShowList();
-    else if (v === 'tafsir') libraryOpenTafsir();
-    else libraryShowHome();
-  } else { const prev = (window.__navStack || []).pop(); if (prev && prev !== AppState.activeNav) { window.__navBack = true; setNavTab(prev); window.__navBack = false; } }
+  const modal = document.querySelector('.modal-backdrop.active');
+  if (modal) { modal.classList.remove('active'); window.__touchBackAt = Date.now(); return; }
+  if (AppState.activeNav === 'library' && typeof LibraryState !== 'undefined' && LibraryState.view !== 'home') {
+    __lmsLibraryBackOne(); window.__touchBackAt = Date.now(); return;
+  }
+  const prev = (window.__navStack || []).pop();
+  if (prev && prev !== AppState.activeNav) {
+    window.__touchBackAt = Date.now();
+    window.__navBack = true; setNavTab(prev); window.__navBack = false;
+  }
 }, { passive: true });
 // Mushaf is a vertical scroll reader now (Majid 2026-12-17): no swipe or
 // mouse-drag page turn, scrolling moves through the pages. The edge back

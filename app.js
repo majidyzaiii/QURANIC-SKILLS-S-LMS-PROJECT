@@ -5689,8 +5689,14 @@ document.addEventListener('click', (e) => {
     }
   }
 
-  // Close any modal when dark backdrop is clicked directly
+  // Close any modal when dark backdrop is clicked directly. The one
+  // exception is the trailing click of the mobile "+" tap that just
+  // opened the command palette (see navPlusPointerDown).
   if (e.target && e.target.classList && e.target.classList.contains('modal-backdrop')) {
+    if (e.target.id === 'command-palette' && window.__paletteTapGuard) {
+      window.__paletteTapGuard = false;
+      return;
+    }
     e.target.classList.remove('active');
   }
 });
@@ -13582,9 +13588,17 @@ function navPlusPointerDown(event) {
   event.preventDefault();
   window.__navPointerHandled = '__plus__';
   setTimeout(() => { if (window.__navPointerHandled === '__plus__') window.__navPointerHandled = null; }, 2000);
+  // Plus fix (Majid 2026-12-17: mobile plus not working properly):
+  // the palette opens on finger-down, the modal observer then hides
+  // the bottom nav, so the click that follows finger-up lands on the
+  // palette backdrop and the global backdrop handler closed it again
+  // in the same tap. Guard that one trailing click.
+  window.__paletteTapGuard = true;
+  setTimeout(() => { window.__paletteTapGuard = false; }, 2000);
   openCommandPalette();
 }
 function navPlusClick() {
+  window.__paletteTapGuard = false;
   if (window.__navPointerHandled === '__plus__') { window.__navPointerHandled = null; return; }
   openCommandPalette();
 }

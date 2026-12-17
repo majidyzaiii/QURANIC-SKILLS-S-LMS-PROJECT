@@ -13987,9 +13987,26 @@ function loadMushafData() {
     .catch(() => { LibraryState.loadError = true; renderApp(); });
 }
 window.loadMushafData = loadMushafData;
+function libraryResumeMushafPage() {
+  try {
+    const saved = Number(localStorage.getItem('qs-library-mushaf-page'));
+    if (saved >= 1 && saved <= 549) return Math.floor(saved);
+  } catch (e) {}
+  return LibraryState.mushafPage || 1;
+}
+function libraryResumeSurah() {
+  try {
+    const saved = Number(localStorage.getItem('qs-library-noble-surah'));
+    if (saved >= 1 && saved <= 114) return Math.floor(saved);
+  } catch (e) {}
+  return null;
+}
 function libraryOpenMushaf() {
+  LibraryState.mushafPage = libraryResumeMushafPage();
+  try { localStorage.setItem('qs-library-mushaf-page', String(LibraryState.mushafPage)); } catch (e) {}
   LibraryState.view = 'mushaf';
   renderApp();
+  if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage();
   window.scrollTo({ top: 0 });
 }
 window.libraryOpenMushaf = libraryOpenMushaf;
@@ -13997,6 +14014,7 @@ function libraryMushafPage(n) {
   if (typeof libraryEditorBeforePage === 'function') libraryEditorBeforePage();
   libraryStopAudio();
   LibraryState.mushafPage = Math.min(549, Math.max(1, Number(n) || 1));
+  try { localStorage.setItem('qs-library-mushaf-page', String(LibraryState.mushafPage)); } catch (e) {}
   renderApp();
   if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage();
   window.scrollTo({ top: 0 });
@@ -14399,7 +14417,7 @@ function libraryEditorRender() {
     shapeFly.innerHTML = shapes.map(s => '<button type="button" onclick="libraryEditorSetShape(\'' + s[0] + '\')" title="' + s[1] + '" style="width:40px;height:40px;border:none;border-radius:12px;background:' + (libraryEditorShape === s[0] ? '#E8F0EC' : 'transparent') + ';color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon(s[2]) + '</button>').join('');
   }
   const c = document.getElementById('library-pen-canvas');
-  if (c) c.style.pointerEvents = libraryEditorTool === 'pointer' ? 'none' : '';
+  if (c) c.style.pointerEvents = (libraryPenOn && libraryEditorTool !== 'pointer') ? '' : 'none';
   const spot = document.getElementById('library-editor-spotlight');
   if (spot) spot.style.display = (libraryPenOn && libraryEditorTool === 'spotlight') ? 'block' : 'none';
   libraryEditorApplyPos();
@@ -14448,6 +14466,7 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
 }
 function libraryTogglePen() {
   libraryPenOn = !libraryPenOn;
+  if (!libraryPenOn) libraryPenDrawing = false;
   libraryEditorPanel = null;
   let c = document.getElementById('library-pen-canvas');
   let bar = document.getElementById('library-pen-bar');
@@ -14460,6 +14479,7 @@ function libraryTogglePen() {
     const ctx = c.getContext('2d'); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     let last = null, start = null, before = null;
     c.addEventListener('pointerdown', e => {
+      if (!libraryPenOn) { libraryPenDrawing = false; last = null; start = null; return; }
       if (libraryEditorPanel) { libraryEditorPanel = null; libraryEditorRender(); }
       if (libraryEditorTool === 'pointer' || libraryEditorTool === 'spotlight') return;
       if (libraryEditorTool === 'text') {
@@ -14480,7 +14500,7 @@ function libraryTogglePen() {
       }
     });
     c.addEventListener('pointermove', e => {
-      if (!libraryPenDrawing || !last) return;
+      if (!libraryPenOn || !libraryPenDrawing || !last) return;
       if (libraryEditorTool === 'shape') {
         const img = new Image();
         img.onload = () => { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0); libraryEditorDrawShape(ctx, start[0], start[1], e.clientX, e.clientY); };
@@ -14870,9 +14890,17 @@ function loadQuranData() {
 }
 
 function libraryOpenFolder() {
-  LibraryState.view = 'list';
   loadQuranData();
-  renderApp();
+  const savedSurah = libraryResumeSurah();
+  if (savedSurah) {
+    LibraryState.surah = savedSurah;
+    LibraryState.view = 'surah';
+    renderApp();
+    if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage();
+  } else {
+    LibraryState.view = 'list';
+    renderApp();
+  }
   window.scrollTo({ top: 0 });
 }
 window.libraryOpenFolder = libraryOpenFolder;
@@ -14896,7 +14924,8 @@ window.libraryShowList = libraryShowList;
 function libraryOpenSurah(n) {
   if (typeof libraryEditorBeforePage === 'function') libraryEditorBeforePage();
   libraryStopAudio();
-  LibraryState.surah = n;
+  LibraryState.surah = Math.min(114, Math.max(1, Number(n) || 1));
+  try { localStorage.setItem('qs-library-noble-surah', String(LibraryState.surah)); } catch (e) {}
   LibraryState.view = 'surah';
   LibraryState.marks = {};
   LibraryState.openTranslation = {};

@@ -14484,12 +14484,12 @@ function libraryEditorRender() {
   const penFly = document.getElementById('library-editor-pen-flyout');
   if (penFly) {
     penFly.style.display = (libraryPenOn && libraryEditorPanel === 'pen') ? 'block' : 'none';
-    penFly.innerHTML = '<div style="display:flex;align-items:center;gap:7px;margin-bottom:9px"><span style="font-size:11px;color:#5B6B64">Thin</span><input type="range" min="1" max="16" step="0.5" value="' + libraryPenWidth + '" oninput="libraryEditorSetWeight(this.value)" title="Brush weight" style="width:84px;accent-color:#0E4D45;height:4px;cursor:pointer"><span style="font-size:11px;color:#5B6B64">Thick</span><span style="width:18px;height:18px;display:flex;align-items:center;justify-content:center"><span id="library-editor-weight-dot" style="display:block;width:' + Math.min(18, libraryPenWidth) + 'px;height:' + Math.min(18, libraryPenWidth) + 'px;border-radius:50%;background:' + libraryPenColor + '"></span></span><span id="library-editor-weight-val" style="font-size:11px;color:#33413C;min-width:22px;text-align:right">' + libraryPenWidth + '</span>'
-      + '</div><div style="display:grid;grid-template-columns:repeat(6,22px);gap:7px">'
-      + LIBRARY_EDITOR_COLORS.map(c => '<button type="button" onclick="libraryPenSet(\'' + c + '\')" title="' + c + '" style="width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 ' + (libraryPenColor === c ? '2px #0E4D45' : '1px #DDD') + ';background:' + c + ';cursor:pointer;padding:0"></button>').join('')
-      + '<label title="Any colour" style="width:22px;height:22px;border-radius:50%;background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:2px solid #fff;box-shadow:0 0 0 1px #DDD;cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value, true)" onchange="libraryPenSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
-      + '</div><div style="display:flex;align-items:center;gap:7px;margin-top:9px"><span style="font-size:11px;color:#5B6B64">Light</span><input type="range" min="10" max="100" value="' + Math.round(libraryEditorOpacity * 100) + '" oninput="libraryEditorSetOpacity(this.value)" title="Colour darkness" style="flex:1;accent-color:#0E4D45;height:4px;cursor:pointer"><span style="font-size:11px;color:#5B6B64">Dark</span><span id="library-editor-opacity-val" style="font-size:11px;color:#33413C;min-width:30px;text-align:right">' + Math.round(libraryEditorOpacity * 100) + '%</span></div>'
-      + '';
+    const lightCols = ['#FFFFFF', '#F1C40F', '#FFC107', '#8BC34A', '#00BCD4'];
+    penFly.innerHTML = '<div style="font-size:14px;color:#222;margin-bottom:10px">Highlight color</div><div style="display:grid;grid-template-columns:repeat(6,30px);gap:6px">'
+      + LIBRARY_EDITOR_COLORS.map(c => '<button type="button" onclick="libraryPenSet(\'' + c + '\')" title="' + c + '" style="width:30px;height:30px;border:1px solid rgba(0,0,0,.12);border-radius:3px;background:' + c + ';cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:' + (lightCols.includes(c) ? '#222' : '#fff') + '">' + (libraryPenColor === c ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>' : '') + '</button>').join('')
+      + '<label title="Any colour" style="width:30px;height:30px;border-radius:3px;background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:1px solid rgba(0,0,0,.12);cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value, true)" onchange="libraryPenSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
+      + '</div><div style="font-size:14px;color:#222;margin:14px 0 6px">Opacity</div><div style="display:flex;align-items:center;gap:10px"><input type="range" min="10" max="100" value="' + Math.round(libraryEditorOpacity * 100) + '" oninput="libraryEditorSetOpacity(this.value)" title="Opacity" style="flex:1;accent-color:#555;height:4px;cursor:pointer"><span id="library-editor-opacity-val" style="font-size:13px;color:#222;min-width:38px;text-align:right">' + Math.round(libraryEditorOpacity * 100) + '%</span></div>'
+      + '<div style="font-size:14px;color:#222;margin:16px 0 6px">Line thickness</div><div style="display:flex;align-items:center;gap:10px"><span style="width:20px;height:20px;display:flex;align-items:center;justify-content:center;flex:none"><span id="library-editor-weight-dot" style="display:block;width:' + Math.min(20, libraryPenWidth) + 'px;height:' + Math.min(20, libraryPenWidth) + 'px;border-radius:50%;background:' + libraryPenColor + '"></span></span><input type="range" min="1" max="16" step="0.5" value="' + libraryPenWidth + '" oninput="libraryEditorSetWeight(this.value)" title="Line thickness" style="flex:1;accent-color:#555;height:4px;cursor:pointer"><span id="library-editor-weight-val" style="font-size:13px;color:#222;min-width:38px;text-align:right">' + libraryPenWidth + ' pt</span></div>';
   }
   const shapeFly = document.getElementById('library-editor-shape-flyout');
   if (shapeFly) {
@@ -14517,7 +14517,7 @@ function libraryEditorSetTool(t) {
   libraryEditorRender();
 }
 window.libraryEditorSetTool = libraryEditorSetTool;
-function libraryEditorSetWeight(v) { libraryPenWidth = Math.max(1, Math.min(16, Number(v) || 1)); const d = document.getElementById('library-editor-weight-dot'); if (d) { const px = Math.min(18, libraryPenWidth) + 'px'; d.style.width = px; d.style.height = px; } const el = document.getElementById('library-editor-weight-val'); if (el) el.textContent = libraryPenWidth; }
+function libraryEditorSetWeight(v) { libraryPenWidth = Math.max(1, Math.min(16, Number(v) || 1)); const d = document.getElementById('library-editor-weight-dot'); if (d) { const px = Math.min(20, libraryPenWidth) + 'px'; d.style.width = px; d.style.height = px; } const el = document.getElementById('library-editor-weight-val'); if (el) el.textContent = libraryPenWidth + ' pt'; }
 window.libraryEditorSetWeight = libraryEditorSetWeight;
 function libraryEditorSetShape(s) { libraryEditorShape = s; libraryEditorPanel = null; libraryEditorRender(); }
 window.libraryEditorSetShape = libraryEditorSetShape;
@@ -14616,7 +14616,7 @@ function libraryTogglePen() {
     document.body.appendChild(bar);
     const penFly = document.createElement('div');
     penFly.id = 'library-editor-pen-flyout';
-    penFly.style.cssText = 'position:fixed;left:60px;top:12%;z-index:203;background:#fff;border:1px solid #E8E6DF;border-radius:16px;padding:10px;box-shadow:0 10px 30px rgba(14,77,69,.14);max-width:calc(100vw - 76px)';
+    penFly.style.cssText = 'position:fixed;left:60px;top:12%;z-index:203;background:#fff;border:1px solid #DDD;border-radius:8px;padding:16px;box-shadow:0 6px 24px rgba(0,0,0,.18);max-width:calc(100vw - 76px)';
     document.body.appendChild(penFly);
     const shapeFly = document.createElement('div');
     shapeFly.id = 'library-editor-shape-flyout';

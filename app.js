@@ -14584,38 +14584,48 @@ function libraryEditorMovedPos() {
 }
 let libraryEditorBarEl = null;
 let libraryEditorCanvasEl = null, libraryEditorSpotEl = null;
+function libraryVisualRect() {
+  // Mobile pinch zoom does not change devicePixelRatio or the layout
+  // viewport; it only scales and pans the visual viewport. Fixed chrome
+  // must counter-scale by visualViewport.scale and sit inside the visual
+  // rect, or it grows and drifts on the phone (Majid 2026-12-17).
+  const vv = window.visualViewport;
+  if (!vv) return { x: 0, y: 0, w: innerWidth, h: innerHeight, scale: 1 };
+  return { x: vv.offsetLeft || 0, y: vv.offsetTop || 0, w: vv.width || innerWidth, h: vv.height || innerHeight, scale: vv.scale || 1 };
+}
 function libraryEditorFloatCss(x, y) {
-  // x/y are unzoomed coordinates; the bar keeps one physical size and
-  // place whatever the browser zoom, like the pen button and side bar.
-  const z = libraryPenFabZoom();
-  const cx = Math.max(4, Math.min(innerWidth * z - 44, x));
-  const cy = Math.max(4, Math.min(innerHeight * z - 60, y));
-  return 'position:fixed;left:' + (cx / z) + 'px;top:' + (cy / z) + 'px;right:auto;transform:none;z-index:203;max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:calc(12px/var(--bz,1));box-shadow:0 6px 20px rgba(14,77,69,.14);display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:calc(1px/var(--bz,1));padding:calc(4px/var(--bz,1)) calc(3px/var(--bz,1));touch-action:none';
+  // x/y are unzoomed screen coordinates; the bar keeps one physical size
+  // and place whatever the zoom, like the pen button and side bar.
+  const z = libraryPenFabZoom(), pz = libraryPageZoom(), v = libraryVisualRect();
+  const cx = Math.max(4, Math.min(innerWidth * pz - 44, x));
+  const cy = Math.max(4, Math.min(innerHeight * pz - 60, y));
+  return 'position:fixed;left:' + (v.x + cx / z) + 'px;top:' + (v.y + cy / z) + 'px;right:auto;transform:none;z-index:203;max-height:' + Math.max(80, v.h - 24 / z) + 'px;overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:calc(12px/var(--bz,1));box-shadow:0 6px 20px rgba(14,77,69,.14);display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:calc(1px/var(--bz,1));padding:calc(4px/var(--bz,1)) calc(3px/var(--bz,1));touch-action:none';
 }
 function libraryBarsZoomVar(el) { if (el) el.style.setProperty('--bz', libraryPenFabZoom()); }
 function libraryEditorPlaceFlyouts() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
   if (!bar) return;
   const flyouts = ['library-editor-pen-flyout', 'library-editor-shape-flyout'].map(id => document.getElementById(id)).filter(Boolean);
+  const v = libraryVisualRect(), z = libraryPenFabZoom(), pz = libraryPageZoom();
+  const offR = innerWidth - (v.x + v.w), offB = innerHeight - (v.y + v.h);
   if (bar.dataset.mode === 'slot') {
     flyouts.forEach(f => {
       libraryBarsZoomVar(f);
       f.style.left = 'auto';
-      f.style.right = 'calc(clamp(calc(44px/var(--bz,1)),12vw,calc(60px/var(--bz,1))) + 8px/var(--bz,1))';
+      f.style.right = 'calc(' + offR + 'px + clamp(calc(44px/var(--bz,1)),calc(12vw/var(--bz,1)),calc(60px/var(--bz,1))) + 8px/var(--bz,1))';
       f.style.top = 'auto';
-      f.style.bottom = 'calc(24px/var(--bz,1) + env(safe-area-inset-bottom))';
+      f.style.bottom = 'calc(' + offB + 'px + 24px/var(--bz,1) + env(safe-area-inset-bottom))';
     });
     return;
   }
   if (bar.dataset.mode === 'float') {
     const r = bar.getBoundingClientRect();
-    const z = libraryPenFabZoom();
     flyouts.forEach(f => {
       libraryBarsZoomVar(f);
       f.style.bottom = 'auto';
-      f.style.top = (Math.max(8, Math.min(innerHeight * z - 380, r.top * z)) / z) + 'px';
-      if (r.left > innerWidth / 2) { f.style.left = 'auto'; f.style.right = ((innerWidth * z - r.left * z + 8) / z) + 'px'; }
-      else { f.style.right = 'auto'; f.style.left = ((r.right * z + 8) / z) + 'px'; }
+      f.style.top = (v.y + Math.max(8, Math.min(innerHeight * pz - 380, r.top * z)) / z) + 'px';
+      if (r.left * z > innerWidth * pz / 2) { f.style.left = 'auto'; f.style.right = (offR + (innerWidth * pz - r.left * z + 8) / z) + 'px'; }
+      else { f.style.right = 'auto'; f.style.left = (v.x + (r.right * z + 8) / z) + 'px'; }
     });
   }
 }
@@ -14680,17 +14690,21 @@ function libraryEditorApplyPos() {
     return;
   }
   libraryBarsZoomVar(bar);
-  const z = libraryPenFabZoom();
+  const z = libraryPenFabZoom(), pz = libraryPageZoom(), v = libraryVisualRect();
+  const offR = innerWidth - (v.x + v.w);
   const p = libraryEditorBarPos();
-  bar.style.left = p.side === 'left' ? (10 / z) + 'px' : 'auto';
-  bar.style.right = p.side === 'right' ? (10 / z) + 'px' : 'auto';
-  if (p.top != null) { bar.style.top = (Math.max(8, Math.min(innerHeight * z - 80, p.top)) / z) + 'px'; bar.style.transform = 'none'; }
-  else { bar.style.top = '50%'; bar.style.transform = 'translateY(-50%)'; }
-  ['library-editor-pen-flyout', 'library-editor-shape-flyout'].forEach(id => {
+  bar.style.left = p.side === 'left' ? (v.x + 10 / z) + 'px' : 'auto';
+  bar.style.right = p.side === 'right' ? (offR + 10 / z) + 'px' : 'auto';
+  bar.style.maxHeight = Math.max(80, v.h - 24 / z) + 'px';
+  if (p.top != null) { bar.style.top = (v.y + Math.max(8, Math.min(innerHeight * pz - 80, p.top)) / z) + 'px'; bar.style.transform = 'none'; }
+  else { bar.style.top = (v.y + v.h / 2) + 'px'; bar.style.transform = 'translateY(-50%)'; }
+  ['library-editor-pen-flyout', 'library-editor-shape-flyout'].forEach((id, i) => {
     const f = document.getElementById(id); if (!f) return;
     libraryBarsZoomVar(f);
-    f.style.left = p.side === 'left' ? (54 / z) + 'px' : 'auto';
-    f.style.right = p.side === 'right' ? (54 / z) + 'px' : 'auto';
+    f.style.left = p.side === 'left' ? (v.x + 54 / z) + 'px' : 'auto';
+    f.style.right = p.side === 'right' ? (offR + 54 / z) + 'px' : 'auto';
+    f.style.bottom = 'auto';
+    f.style.top = (v.y + v.h * (i ? 0.46 : 0.12)) + 'px';
   });
 }
 function libraryEditorResetBarPos() {
@@ -14722,9 +14736,9 @@ document.addEventListener('pointermove', e => {
     bar.style.cssText = libraryEditorFloatCss(d.left, d.top);
     libraryBarsZoomVar(bar);
   }
-  const z = libraryPenFabZoom();
-  bar.style.left = (Math.max(4, Math.min(innerWidth * z - d.w - 4, e.clientX * z - d.dx)) / z) + 'px';
-  bar.style.top = (Math.max(4, Math.min(innerHeight * z - 60, e.clientY * z - d.dy)) / z) + 'px';
+  const z = libraryPenFabZoom(), pz = libraryPageZoom(), v = libraryVisualRect();
+  bar.style.left = (v.x + Math.max(4, Math.min(innerWidth * pz - d.w - 4, e.clientX * z - d.dx)) / z) + 'px';
+  bar.style.top = (v.y + Math.max(4, Math.min(innerHeight * pz - 60, e.clientY * z - d.dy)) / z) + 'px';
   libraryEditorPlaceFlyouts();
 });
 function libraryEditorBarDragEnd(e, cancelled) {
@@ -14760,7 +14774,7 @@ let libraryPenFabDrag = null, libraryPenFabSuppressUntil = 0;
 // counter-scaled by the zoom factor and its position is kept in unzoomed
 // coordinates. Zoom is measured against the devicePixelRatio first seen
 // on this device (stored), so it also holds after a reload while zoomed.
-function libraryPenFabZoom() {
+function libraryPageZoom() {
   const dpr = window.devicePixelRatio || 1;
   // outerWidth is the OS window width and does not shrink with page zoom,
   // innerWidth does, so their ratio estimates the zoom level itself. It
@@ -14780,6 +14794,12 @@ function libraryPenFabZoom() {
   } catch (e) { base = base || dpr; }
   return Math.max(0.2, Math.min(5, dpr / base));
 }
+function libraryPenFabZoom() {
+  // Total counter-scale: PC page zoom (devicePixelRatio) times mobile
+  // pinch zoom (visualViewport.scale). Either alone left the other
+  // device growing.
+  return Math.max(0.2, Math.min(8, libraryPageZoom() * libraryVisualRect().scale));
+}
 function libraryPenFabPos() {
   try {
     const p = JSON.parse(localStorage.getItem('qs-editor-fab-pos') || 'null');
@@ -14788,41 +14808,53 @@ function libraryPenFabPos() {
   return null;
 }
 function libraryPenFabStyle() {
-  const z = libraryPenFabZoom();
+  const z = libraryPenFabZoom(), pz = libraryPageZoom(), v = libraryVisualRect();
   const scale = 'transform:scale(' + (1 / z) + ')';
   const p = libraryPenFabPos();
   if (p) {
-    const x = Math.max(4, Math.min(innerWidth * z - 52, p.x));
-    const y = Math.max(4, Math.min(innerHeight * z - 52, p.y));
-    return 'left:' + (x / z) + 'px;top:' + (y / z) + 'px;bottom:auto;transform-origin:top left;' + scale;
+    const x = Math.max(4, Math.min(innerWidth * pz - 52, p.x));
+    const y = Math.max(4, Math.min(innerHeight * pz - 52, p.y));
+    return 'left:' + (v.x + x / z) + 'px;top:' + (v.y + y / z) + 'px;bottom:auto;transform-origin:top left;' + scale;
   }
-  return 'left:' + (16 / z) + 'px;bottom:' + (40 / z) + 'px;transform-origin:bottom left;' + scale;
+  return 'left:' + (v.x + 16 / z) + 'px;bottom:' + (innerHeight - (v.y + v.h) + 40 / z) + 'px;transform-origin:bottom left;' + scale;
 }
 function libraryPenFabSync() {
   const b = document.getElementById('library-pen-fab');
   if (!b || libraryPenFabDrag) return;
-  const z = libraryPenFabZoom();
+  const z = libraryPenFabZoom(), pz = libraryPageZoom(), v = libraryVisualRect();
   const p = libraryPenFabPos();
   b.style.transform = 'scale(' + (1 / z) + ')';
   if (p) {
-    b.style.left = (Math.max(4, Math.min(innerWidth * z - 52, p.x)) / z) + 'px';
-    b.style.top = (Math.max(4, Math.min(innerHeight * z - 52, p.y)) / z) + 'px';
+    b.style.left = (v.x + Math.max(4, Math.min(innerWidth * pz - 52, p.x)) / z) + 'px';
+    b.style.top = (v.y + Math.max(4, Math.min(innerHeight * pz - 52, p.y)) / z) + 'px';
     b.style.bottom = 'auto';
     b.style.transformOrigin = 'top left';
   } else {
-    b.style.left = (16 / z) + 'px';
+    b.style.left = (v.x + 16 / z) + 'px';
     b.style.top = 'auto';
-    b.style.bottom = (40 / z) + 'px';
+    b.style.bottom = (innerHeight - (v.y + v.h) + 40 / z) + 'px';
     b.style.transformOrigin = 'bottom left';
   }
 }
 window.addEventListener('resize', libraryPenFabSync);
-if (window.visualViewport) window.visualViewport.addEventListener('resize', libraryPenFabSync);
+if (window.visualViewport) { window.visualViewport.addEventListener('resize', libraryPenFabSync); window.visualViewport.addEventListener('scroll', libraryPenFabSync); }
 // Side bar and editor toolbar keep one physical size under browser zoom
 // too (Majid 2026-12-17): every size in them is divided by --bz, and this
 // sync refreshes --bz and re-places the floating editor bar on zoom.
+function librarySideBarTransform() {
+  // Pinch zoom pans the visual viewport inside the layout viewport, so
+  // the in-flow side bar would sit off-screen at the layout right edge.
+  // Shift it to the visual right/bottom edge; its sizes are already
+  // counter-scaled by --bz, so it stays one physical size and place.
+  const v = libraryVisualRect();
+  const dx = (v.x + v.w) - innerWidth, dy = (v.y + v.h) - innerHeight;
+  return (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) ? 'translate(' + dx + 'px,' + dy + 'px)' : '';
+}
 function libraryBarsZoomSync() {
-  libraryBarsZoomVar(document.getElementById('mushaf-side-bar'));
+  const side = document.getElementById('mushaf-side-bar');
+  libraryBarsZoomVar(side);
+  if (side) side.style.transform = librarySideBarTransform();
+  libraryPenFabSync();
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
   if (!bar) return;
   libraryBarsZoomVar(bar);
@@ -14831,7 +14863,10 @@ function libraryBarsZoomSync() {
   else libraryEditorPlaceFlyouts();
 }
 window.addEventListener('resize', libraryBarsZoomSync);
-if (window.visualViewport) window.visualViewport.addEventListener('resize', libraryBarsZoomSync);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', libraryBarsZoomSync);
+  window.visualViewport.addEventListener('scroll', libraryBarsZoomSync);
+}
 function libraryPenFabDown(e) {
   const b = e.currentTarget, r = b.getBoundingClientRect();
   const z = libraryPenFabZoom();
@@ -14843,11 +14878,11 @@ document.addEventListener('pointermove', e => {
   if (Math.abs(e.clientX - libraryPenFabDrag.sx) + Math.abs(e.clientY - libraryPenFabDrag.sy) > 6) libraryPenFabDrag.moved = true;
   if (!libraryPenFabDrag.moved) return;
   const b = libraryPenFabDrag.el;
-  const z = libraryPenFabZoom();
-  libraryPenFabDrag.x = Math.max(4, Math.min(innerWidth * z - 52, e.clientX * z - libraryPenFabDrag.dx));
-  libraryPenFabDrag.y = Math.max(4, Math.min(innerHeight * z - 52, e.clientY * z - libraryPenFabDrag.dy));
-  b.style.left = (libraryPenFabDrag.x / z) + 'px';
-  b.style.top = (libraryPenFabDrag.y / z) + 'px';
+  const z = libraryPenFabZoom(), pz = libraryPageZoom(), v = libraryVisualRect();
+  libraryPenFabDrag.x = Math.max(4, Math.min(innerWidth * pz - 52, e.clientX * z - libraryPenFabDrag.dx));
+  libraryPenFabDrag.y = Math.max(4, Math.min(innerHeight * pz - 52, e.clientY * z - libraryPenFabDrag.dy));
+  b.style.left = (v.x + libraryPenFabDrag.x / z) + 'px';
+  b.style.top = (v.y + libraryPenFabDrag.y / z) + 'px';
   b.style.bottom = 'auto';
   b.style.transformOrigin = 'top left';
   b.style.transform = 'scale(' + (1 / z) + ')';
@@ -16171,8 +16206,8 @@ function renderQuranLibraryView() {
       }
       __mushafPagesHtml = pages;
     }
-    const sideBtn = (onclick, label, path) => '<button type="button" onclick="' + onclick + '" title="' + label + '" aria-label="' + label + '" style="width:clamp(calc(32px/var(--bz,1)),9vw,calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),9vw,calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#33413C;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
-    const holdBtn = (dir, label, path) => '<button type="button" onpointerdown="libraryMushafHoldStart(' + dir + ',event)" onpointerup="libraryMushafHoldStop(true)" onpointerleave="libraryMushafHoldStop(false)" onpointercancel="libraryMushafHoldStop(false)" oncontextmenu="return false" title="' + label + '" aria-label="' + label + '" style="width:clamp(calc(32px/var(--bz,1)),9vw,calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),9vw,calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#33413C;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
+    const sideBtn = (onclick, label, path) => '<button type="button" onclick="' + onclick + '" title="' + label + '" aria-label="' + label + '" style="width:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#33413C;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
+    const holdBtn = (dir, label, path) => '<button type="button" onpointerdown="libraryMushafHoldStart(' + dir + ',event)" onpointerup="libraryMushafHoldStop(true)" onpointerleave="libraryMushafHoldStop(false)" onpointercancel="libraryMushafHoldStop(false)" oncontextmenu="return false" title="' + label + '" aria-label="' + label + '" style="width:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#33413C;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
     return `
     <div class="bg-white flex flex-col" style="position:fixed;inset:0;height:100dvh;width:100vw;z-index:30">
       <div class="relative flex items-center px-2" style="flex:none;z-index:60;background:#fff;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px;min-height:36px">
@@ -16183,10 +16218,10 @@ function renderQuranLibraryView() {
         <div id="mushaf-page-area" onscroll="libraryMushafScrolled()" style="position:relative;flex:1;min-width:0;overflow:auto;background:#F3F1EC;padding:12px 0 calc(12px + env(safe-area-inset-bottom));user-select:none">
           ${__mushafPagesHtml}
         </div>
-        <div id="mushaf-side-bar" style="--bz:${libraryPenFabZoom()};position:relative;z-index:60;flex:none;width:clamp(calc(44px/var(--bz,1)),12vw,calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;padding:calc(14px/var(--bz,1)) 0 calc(28px/var(--bz,1) + env(safe-area-inset-bottom));gap:calc(6px/var(--bz,1));overflow-y:auto">
+        <div id="mushaf-side-bar" style="--bz:${libraryPenFabZoom()};transform:${librarySideBarTransform()};position:relative;z-index:60;flex:none;width:clamp(calc(44px/var(--bz,1)),calc(12vw/var(--bz,1)),calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;padding:calc(14px/var(--bz,1)) 0 calc(28px/var(--bz,1) + env(safe-area-inset-bottom));gap:calc(6px/var(--bz,1));overflow-y:auto">
           <div id="mushaf-editor-slot" style="margin-top:auto;display:flex;flex-direction:column;align-items:center"></div>
           <div id="mushaf-editor-divider" style="display:none;width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
-          <style>#mushaf-page-input::-webkit-outer-spin-button,#mushaf-page-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}</style><input id="mushaf-page-input" type="number" min="1" max="549" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=LibraryState.mushafPage" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(calc(34px/var(--bz,1)),10vw,calc(44px/var(--bz,1)));text-align:center;padding:calc(7px/var(--bz,1)) 0;border:1px solid #E8E6DF;border-radius:calc(10px/var(--bz,1));font-size:clamp(calc(12px/var(--bz,1)),3.6vw,calc(14px/var(--bz,1)));background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">
+          <style>#mushaf-page-input::-webkit-outer-spin-button,#mushaf-page-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}</style><input id="mushaf-page-input" type="number" min="1" max="549" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=LibraryState.mushafPage" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(calc(34px/var(--bz,1)),calc(10vw/var(--bz,1)),calc(44px/var(--bz,1)));text-align:center;padding:calc(7px/var(--bz,1)) 0;border:1px solid #E8E6DF;border-radius:calc(10px/var(--bz,1));font-size:clamp(calc(12px/var(--bz,1)),calc(3.6vw/var(--bz,1)),calc(14px/var(--bz,1)));background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">
           <div style="color:#8A938E;font-size:calc(12px/var(--bz,1));margin-bottom:calc(6px/var(--bz,1));text-align:center;width:100%">549</div>
           ${holdBtn(-1, 'Previous page (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')}
           ${holdBtn(1, 'Next page (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')}

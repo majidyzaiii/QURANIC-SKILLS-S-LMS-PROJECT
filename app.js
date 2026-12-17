@@ -14460,7 +14460,7 @@ function libraryTogglePen() {
     const ctx = c.getContext('2d'); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     let last = null, start = null, before = null;
     c.addEventListener('pointerdown', e => {
-      if (libraryEditorPanel) { libraryEditorPanel = null; libraryEditorRender(); return; }
+      if (libraryEditorPanel) { libraryEditorPanel = null; libraryEditorRender(); }
       if (libraryEditorTool === 'pointer' || libraryEditorTool === 'spotlight') return;
       if (libraryEditorTool === 'text') {
         const t = prompt('Write text:'); if (!t) return;
@@ -14500,7 +14500,6 @@ function libraryTogglePen() {
       if (e.target.closest && e.target.closest('#library-pen-bar, #library-editor-pen-flyout, #library-editor-shape-flyout, button[title="Pen"]')) return;
       libraryEditorPanel = null;
       libraryEditorRender();
-      if (e.target.id === 'library-pen-canvas') { e.preventDefault(); e.stopPropagation(); }
     }, true);
     const spot = document.createElement('div');
     spot.id = 'library-editor-spotlight';

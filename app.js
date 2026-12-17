@@ -14040,12 +14040,14 @@ function libraryMushafSetCurrentPage(n, immediateEditor) {
   const changed = target !== LibraryState.mushafPage;
   if (changed && typeof libraryEditorBeforePage === 'function') libraryEditorBeforePage();
   LibraryState.mushafPage = target;
-  try { localStorage.setItem('qs-library-mushaf-page', String(target)); } catch (e) {}
+  if (changed) { try { localStorage.setItem('qs-library-mushaf-page', String(target)); } catch (e) {} }
   const el = document.getElementById('mushaf-page-' + target);
   const head = document.getElementById('mushaf-header-text');
   if (head && el) head.innerHTML = el.getAttribute('data-header') || head.innerHTML;
   const input = document.getElementById('mushaf-page-input');
-  if (input && document.activeElement !== input) input.value = target;
+  // Sync the side box on scroll even while it keeps focus after a go-to;
+  // only leave it alone while Majid is actively typing a page number.
+  if (input && !input.dataset.editing) input.value = target;
   if (changed) {
     clearTimeout(__mushafEditorTimer);
     if (immediateEditor) { if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage(); }
@@ -14060,13 +14062,24 @@ function libraryMushafScrolled() {
     __mushafScrollRaf = false;
     const area = document.getElementById('mushaf-page-area');
     if (!area || LibraryState.view !== 'mushaf') return;
-    const mark = area.scrollTop + area.clientHeight * 0.4;
-    let current = 1;
-    for (const child of area.children) {
-      if (child.offsetTop <= mark) current = Number(child.getAttribute('data-page')) || current;
-      else break;
+    // Current page = the page most visible in the viewport, so the side
+    // box and header match what is actually on screen while scrolling.
+    const viewTop = area.scrollTop, viewBottom = viewTop + area.clientHeight;
+    const kids = area.children;
+    let lo = 0, hi = kids.length - 1, start = 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (kids[mid].offsetTop + kids[mid].offsetHeight <= viewTop) { start = mid; lo = mid + 1; }
+      else hi = mid - 1;
     }
-    if (current !== LibraryState.mushafPage) libraryMushafSetCurrentPage(current, false);
+    let current = LibraryState.mushafPage || 1, best = -1;
+    for (let i = start; i < kids.length; i++) {
+      const child = kids[i];
+      if (child.offsetTop >= viewBottom) break;
+      const visible = Math.min(child.offsetTop + child.offsetHeight, viewBottom) - Math.max(child.offsetTop, viewTop);
+      if (visible > best) { best = visible; current = Number(child.getAttribute('data-page')) || current; }
+    }
+    libraryMushafSetCurrentPage(current, false);
   });
 }
 window.libraryMushafScrolled = libraryMushafScrolled;
@@ -15724,7 +15737,7 @@ function renderQuranLibraryView() {
           ${__mushafPagesHtml}
         </div>
         <div style="flex:none;width:60px;background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px">
-          <input id="mushaf-page-input" type="number" min="1" max="549" value="1" onchange="libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:44px;text-align:center;padding:7px 0;border:1px solid #E8E6DF;border-radius:10px;font-size:14px;background:#fff">
+          <input id="mushaf-page-input" type="number" min="1" max="549" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=LibraryState.mushafPage" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:44px;text-align:center;padding:7px 0;border:1px solid #E8E6DF;border-radius:10px;font-size:14px;background:#fff">
           <div style="color:#8A938E;font-size:12px;margin-bottom:6px">of 549</div>
           ${sideBtn('libraryMushafPage(LibraryState.mushafPage - 1)', 'Previous page', '<path d="M6 15l6-6 6 6"/>')}
           ${sideBtn('libraryMushafPage(LibraryState.mushafPage + 1)', 'Next page', '<path d="M6 9l6 6 6-6"/>')}

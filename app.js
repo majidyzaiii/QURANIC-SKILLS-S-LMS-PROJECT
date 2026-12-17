@@ -14586,6 +14586,7 @@ function libraryEditorLoad() {
   }
   c.style.display = '';
   c.style.pointerEvents = libraryPenOn ? (libraryEditorTool === 'pointer' ? 'none' : '') : 'none';
+  libraryEditorApplyCursor(c);
 }
 function libraryEditorBeforePage() { if (document.getElementById('library-pen-canvas')) libraryEditorSave(); }
 function libraryEditorAfterPage() {
@@ -15008,6 +15009,23 @@ function libraryEditorPlaceCanvas() {
     if (spot) { if (spot.parentNode !== document.body) document.body.appendChild(spot); spot.style.position = 'fixed'; spot.style.inset = '0'; spot.style.zIndex = '199'; spot.style.clipPath = ''; }
   }
 }
+function libraryEditorCursorCss() {
+  // Tool cursor instead of the crosshair (Majid 2026-12-17): pen while
+  // drawing, eraser while erasing, I-beam for text. Shape keeps the
+  // crosshair, which is the standard shape-drawing cursor.
+  const svgCursor = (svg, x, y) => 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") ' + x + ' ' + y + ', crosshair';
+  if (libraryEditorTool === 'pen') {
+    const col = /^#[0-9a-fA-F]{3,8}$/.test(libraryPenColor || '') ? libraryPenColor : '#E11D48';
+    return svgCursor('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M21.5 3.5l7 7L13 26l-8.5 2.5L7 20z" fill="#fff" stroke="#222" stroke-width="1.6" stroke-linejoin="round"/><path d="M18.5 6.5l7 7" stroke="#222" stroke-width="1.6"/><path d="M7 20l6 6-8.5 2.5z" fill="' + col + '" stroke="#222" stroke-width="1.4" stroke-linejoin="round"/></svg>', 4, 28);
+  }
+  if (libraryEditorTool === 'eraser') {
+    return svgCursor('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M5 27l-1.2-1.2a2.6 2.6 0 010-3.6L19 7a2.6 2.6 0 013.7 0l5.3 5.3a2.6 2.6 0 010 3.7L17.5 27z" fill="#fff" stroke="#222" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 27h18" stroke="#222" stroke-width="1.8" stroke-linecap="round"/><path d="M13.5 21.5l4 4" stroke="#222" stroke-width="1.4"/></svg>', 5, 27);
+  }
+  if (libraryEditorTool === 'text') return 'text';
+  if (libraryEditorTool === 'spotlight') return 'none';
+  return 'crosshair';
+}
+function libraryEditorApplyCursor(c) { if (c) c.style.cursor = libraryEditorCursorCss(); }
 function libraryEditorRender() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar'); if (!bar) return;
   libraryEditorBarEl = bar;
@@ -15041,7 +15059,7 @@ function libraryEditorRender() {
     shapeFly.innerHTML = shapes.map(s => '<button type="button" onclick="libraryEditorSetShape(\'' + s[0] + '\')" title="' + s[1] + '" style="width:calc(40px/var(--bz,1));height:calc(40px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:' + (libraryEditorShape === s[0] ? '#E8F0EC' : 'transparent') + ';color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon(s[2]) + '</button>').join('');
   }
   const c = document.getElementById('library-pen-canvas');
-  if (c) c.style.pointerEvents = (libraryPenOn && libraryEditorTool !== 'pointer') ? '' : 'none';
+  if (c) { c.style.pointerEvents = (libraryPenOn && libraryEditorTool !== 'pointer') ? '' : 'none'; libraryEditorApplyCursor(c); }
   const spot = document.getElementById('library-editor-spotlight');
   if (spot) spot.style.display = (libraryPenOn && libraryEditorTool === 'spotlight') ? 'block' : 'none';
   libraryEditorPlaceCanvas();
@@ -15152,7 +15170,8 @@ function libraryTogglePen() {
   if (libraryPenOn && !c) {
     c = document.createElement('canvas');
     c.id = 'library-pen-canvas';
-    c.style.cssText = 'position:fixed;inset:0;z-index:200;touch-action:none;cursor:crosshair';
+    c.style.cssText = 'position:fixed;inset:0;z-index:200;touch-action:none';
+    libraryEditorApplyCursor(c);
     c.width = innerWidth; c.height = innerHeight;
     libraryEditorCanvasEl = c;
     document.body.appendChild(c);
@@ -15223,12 +15242,12 @@ function libraryTogglePen() {
   }
   if (libraryPenOn) libraryEditorLoad();
   else libraryEditorSave();
-  if (c) { c.style.display = ''; c.style.pointerEvents = libraryPenOn ? (libraryEditorTool === 'pointer' ? 'none' : '') : 'none'; }
+  if (c) { c.style.display = ''; c.style.pointerEvents = libraryPenOn ? (libraryEditorTool === 'pointer' ? 'none' : '') : 'none'; libraryEditorApplyCursor(c); }
   if (bar) bar.style.display = libraryPenOn ? 'flex' : 'none';
   libraryEditorRender();
 }
 window.libraryTogglePen = libraryTogglePen;
-function libraryPenSet(v, keepOpen) { libraryPenColor = v; if (!keepOpen) { libraryEditorPanel = null; libraryEditorRender(); } }
+function libraryPenSet(v, keepOpen) { libraryPenColor = v; libraryEditorApplyCursor(document.getElementById('library-pen-canvas')); if (!keepOpen) { libraryEditorPanel = null; libraryEditorRender(); } }
 window.libraryPenSet = libraryPenSet;
 function libraryEditorClosePanel() { libraryEditorPanel = null; libraryEditorRender(); }
 function libraryEditorSetOpacity(v) { libraryEditorOpacity = Math.max(0.1, Math.min(1, Number(v) / 100)); const el = document.getElementById('library-editor-opacity-val'); if (el) el.textContent = Math.round(libraryEditorOpacity * 100) + '%'; }

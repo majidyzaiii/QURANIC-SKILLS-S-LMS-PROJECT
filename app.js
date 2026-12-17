@@ -13886,6 +13886,9 @@ const LibraryState = {
   mushafPage: 1,
   mushafZoom: 1,
   mushafBlurred: false,
+  qaidaPage: 1,
+  qaidaZoom: 1,
+  qaidaBlurred: false,
   mushafData: null,
   mushafSize: 42,
   tafsirId: 168,
@@ -14036,20 +14039,44 @@ function libraryOpenMushaf() {
   window.scrollTo({ top: 0 });
 }
 window.libraryOpenMushaf = libraryOpenMushaf;
+// Qaida Noorania (Majid 2026-12-18): same scroll reader as the Mushaf -
+// side bar, eye hide/show, editor and pen - with its own pages (34),
+// resume page, zoom, blur state and editor marks. Page 4 of the PDF was
+// an oversized logo page; it is replaced by our own cover page in the
+// Mushaf cover style. The other poster/certificate pages stay as they are.
+function libraryReaderIsQaida() { return LibraryState.view === 'qaida'; }
+function libraryReaderTotal() { return libraryReaderIsQaida() ? 34 : 549; }
+function libraryReaderPage() { return libraryReaderIsQaida() ? LibraryState.qaidaPage : LibraryState.mushafPage; }
+function libraryReaderSetPageState(n) { if (libraryReaderIsQaida()) LibraryState.qaidaPage = n; else LibraryState.mushafPage = n; }
+function libraryReaderStorageKey() { return libraryReaderIsQaida() ? 'qs-library-qaida-page' : 'qs-library-mushaf-page'; }
+function libraryReaderZoom() { return libraryReaderIsQaida() ? LibraryState.qaidaZoom : LibraryState.mushafZoom; }
+function libraryReaderBlurred() { return libraryReaderIsQaida() ? LibraryState.qaidaBlurred : LibraryState.mushafBlurred; }
+function libraryOpenQaida() {
+  try {
+    const saved = Number(localStorage.getItem('qs-library-qaida-page'));
+    if (saved >= 1 && saved <= 34) LibraryState.qaidaPage = Math.floor(saved);
+  } catch (e) {}
+  try { localStorage.setItem('qs-library-qaida-page', String(LibraryState.qaidaPage)); } catch (e) {}
+  LibraryState.view = 'qaida';
+  renderApp();
+  if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenQaida = libraryOpenQaida;
 function libraryMushafPage(n) {
-  const target = Math.min(549, Math.max(1, Number(n) || 1));
+  const target = Math.min(libraryReaderTotal(), Math.max(1, Number(n) || 1));
   const area = document.getElementById('mushaf-page-area');
   const el = document.getElementById('mushaf-page-' + target);
-  if (area && el && LibraryState.view === 'mushaf') {
-    const far = Math.abs(target - LibraryState.mushafPage) > 2;
+  if (area && el && (LibraryState.view === 'mushaf' || LibraryState.view === 'qaida')) {
+    const far = Math.abs(target - libraryReaderPage()) > 2;
     libraryMushafSetCurrentPage(target, true);
     area.scrollTo({ top: Math.max(0, el.offsetTop - 12), behavior: far ? 'auto' : 'smooth' });
     return;
   }
   if (typeof libraryEditorBeforePage === 'function') libraryEditorBeforePage();
   libraryStopAudio();
-  LibraryState.mushafPage = target;
-  try { localStorage.setItem('qs-library-mushaf-page', String(LibraryState.mushafPage)); } catch (e) {}
+  libraryReaderSetPageState(target);
+  try { localStorage.setItem(libraryReaderStorageKey(), String(target)); } catch (e) {}
   renderApp();
   if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage();
 }
@@ -14057,7 +14084,7 @@ window.libraryMushafPage = libraryMushafPage;
 
 // Scroll Mushaf (Majid 2026-12-17): pages stacked vertically like a PDF
 // reader, half of one page and half of the next visible while scrolling.
-let __mushafScrollRaf = false, __mushafEditorTimer = null, __mushafPagesHtml = null;
+let __mushafScrollRaf = false, __mushafEditorTimer = null, __mushafPagesHtml = null, __qaidaPagesHtml = null;
 // Fast page loading (Majid 2026-12-17): the small w512 image (~150 KB)
 // shows first, then the sharp w720 (~420 KB) swaps in behind it for the
 // page being read and its neighbours, so pages appear quickly without
@@ -14122,7 +14149,7 @@ function libraryMushafImgLoaded(img) {
   if (img.previousElementSibling) img.previousElementSibling.style.display = 'none';
   const holder = img.parentElement;
   const page = holder ? Number(holder.getAttribute('data-page')) : 0;
-  if (page && page === LibraryState.mushafPage) libraryMushafUpgrade(img);
+  if (page && page === libraryReaderPage()) libraryMushafUpgrade(img);
 }
 window.libraryMushafImgLoaded = libraryMushafImgLoaded;
 // Cloudflare R2 first (fast, cached); if R2 ever fails, fall back
@@ -14158,10 +14185,10 @@ function libraryMushafWarmAhead(page) {
   for (let d = 2; d <= 5; d++) queue.push(page + d);
   for (let d = -2; d >= -3; d--) queue.push(page + d);
   const step = () => {
-    if (token !== __mushafWarmToken || LibraryState.view !== 'mushaf') return;
+    if (token !== __mushafWarmToken || (LibraryState.view !== 'mushaf' && LibraryState.view !== 'qaida')) return;
     const n = queue.shift();
     if (!n) return;
-    if (n < 2 || n > 549) { step(); return; }
+    if (n < 1 || n > libraryReaderTotal()) { step(); return; }
     const el = document.getElementById('mushaf-page-' + n);
     const img = el ? el.querySelector('img[data-src]') : null;
     if (!img || img.dataset.loading) { step(); return; }
@@ -14178,11 +14205,11 @@ function libraryMushafWarmAhead(page) {
   else setTimeout(step, 900);
 }
 function libraryMushafSetCurrentPage(n, immediateEditor) {
-  const target = Math.min(549, Math.max(1, Number(n) || 1));
-  const changed = target !== LibraryState.mushafPage;
+  const target = Math.min(libraryReaderTotal(), Math.max(1, Number(n) || 1));
+  const changed = target !== libraryReaderPage();
   if (changed && typeof libraryEditorBeforePage === 'function') libraryEditorBeforePage();
-  LibraryState.mushafPage = target;
-  if (changed) { try { localStorage.setItem('qs-library-mushaf-page', String(target)); } catch (e) {} }
+  libraryReaderSetPageState(target);
+  if (changed) { try { localStorage.setItem(libraryReaderStorageKey(), String(target)); } catch (e) {} }
   const el = document.getElementById('mushaf-page-' + target);
   const head = document.getElementById('mushaf-header-text');
   if (head && el) head.innerHTML = el.getAttribute('data-header') || head.innerHTML;
@@ -14204,7 +14231,7 @@ function libraryMushafScrolled() {
   requestAnimationFrame(() => {
     __mushafScrollRaf = false;
     const area = document.getElementById('mushaf-page-area');
-    if (!area || LibraryState.view !== 'mushaf') return;
+    if (!area || (LibraryState.view !== 'mushaf' && LibraryState.view !== 'qaida')) return;
     // Current page = the page most visible in the viewport, so the side
     // box and header match what is actually on screen while scrolling.
     const viewTop = area.scrollTop, viewBottom = viewTop + area.clientHeight;
@@ -14215,7 +14242,7 @@ function libraryMushafScrolled() {
       if (kids[mid].offsetTop + kids[mid].offsetHeight <= viewTop) { start = mid; lo = mid + 1; }
       else hi = mid - 1;
     }
-    let current = LibraryState.mushafPage || 1, best = -1;
+    let current = libraryReaderPage() || 1, best = -1;
     for (let i = start; i < kids.length; i++) {
       const child = kids[i];
       if (child.offsetTop >= viewBottom) break;
@@ -14227,12 +14254,13 @@ function libraryMushafScrolled() {
 }
 window.libraryMushafScrolled = libraryMushafScrolled;
 function libraryMushafZoom(delta) {
-  LibraryState.mushafZoom = Math.min(1.8, Math.max(0.6, Math.round((LibraryState.mushafZoom + delta) * 10) / 10));
+  const z = Math.min(1.8, Math.max(0.6, Math.round((libraryReaderZoom() + delta) * 10) / 10));
+  if (libraryReaderIsQaida()) LibraryState.qaidaZoom = z; else LibraryState.mushafZoom = z;
   const area = document.getElementById('mushaf-page-area');
   if (!area) return;
-  area.style.setProperty('--mushaf-w', (820 * LibraryState.mushafZoom) + 'px');
-  area.style.setProperty('--mushaf-zoom', LibraryState.mushafZoom);
-  const el = document.getElementById('mushaf-page-' + LibraryState.mushafPage);
+  area.style.setProperty('--mushaf-w', (820 * z) + 'px');
+  area.style.setProperty('--mushaf-zoom', z);
+  const el = document.getElementById('mushaf-page-' + libraryReaderPage());
   if (el) area.scrollTop = Math.max(0, el.offsetTop - 12);
 }
 window.libraryMushafZoom = libraryMushafZoom;
@@ -14245,10 +14273,10 @@ const LIBRARY_EYE_OPEN = '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10
 const LIBRARY_EYE_OFF = '<path d="M3 3l18 18"/><path d="M10.6 5.2A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.7M6.6 6.9C3.8 8.7 2 12 2 12s3.5 7 10 7c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
 function libraryMushafBlurSync() {
   const area = document.getElementById('mushaf-page-area');
-  if (area) area.dataset.blurred = LibraryState.mushafBlurred ? '1' : '';
+  if (area) area.dataset.blurred = libraryReaderBlurred() ? '1' : '';
   const btn = document.getElementById('mushaf-eye-btn');
   if (!btn) return;
-  const hidden = !!LibraryState.mushafBlurred;
+  const hidden = !!libraryReaderBlurred();
   const svg = btn.querySelector('svg');
   if (svg) svg.innerHTML = hidden ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN;
   btn.style.background = hidden ? '#0E4D45' : 'transparent';
@@ -14258,7 +14286,8 @@ function libraryMushafBlurSync() {
   btn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
 }
 function libraryMushafToggleBlur() {
-  LibraryState.mushafBlurred = !LibraryState.mushafBlurred;
+  if (libraryReaderIsQaida()) LibraryState.qaidaBlurred = !LibraryState.qaidaBlurred;
+  else LibraryState.mushafBlurred = !LibraryState.mushafBlurred;
   libraryMushafBlurSync();
 }
 window.libraryMushafToggleBlur = libraryMushafToggleBlur;
@@ -14291,16 +14320,16 @@ function libraryMushafHoldStop(tap) {
   __mushafHold = null;
   clearTimeout(state.timer);
   if (state.raf) cancelAnimationFrame(state.raf);
-  if (tap && !state.held) libraryMushafPage(LibraryState.mushafPage + state.dir);
+  if (tap && !state.held) libraryMushafPage(libraryReaderPage() + state.dir);
 }
 window.libraryMushafHoldStop = libraryMushafHoldStop;
 function libraryMushafScrollInit() {
   const area = document.getElementById('mushaf-page-area');
-  if (!area || LibraryState.view !== 'mushaf' || area.dataset.mushafInit) return;
+  if (!area || (LibraryState.view !== 'mushaf' && LibraryState.view !== 'qaida') || area.dataset.mushafInit) return;
   area.dataset.mushafInit = '1';
-  area.style.setProperty('--mushaf-w', (820 * (LibraryState.mushafZoom || 1)) + 'px');
-  area.style.setProperty('--mushaf-zoom', LibraryState.mushafZoom || 1);
-  libraryMushafPreloadAround(LibraryState.mushafPage);
+  area.style.setProperty('--mushaf-w', (820 * (libraryReaderZoom() || 1)) + 'px');
+  area.style.setProperty('--mushaf-zoom', libraryReaderZoom() || 1);
+  libraryMushafPreloadAround(libraryReaderPage());
   libraryMushafBlurSync();
   const imgs = area.querySelectorAll('img[data-src]');
   if ('IntersectionObserver' in window) {
@@ -14316,9 +14345,9 @@ function libraryMushafScrollInit() {
     }, { root: area, rootMargin: '900px 0px' });
     imgs.forEach(img => io.observe(img));
   }
-  const el = document.getElementById('mushaf-page-' + LibraryState.mushafPage);
+  const el = document.getElementById('mushaf-page-' + libraryReaderPage());
   if (el) area.scrollTop = Math.max(0, el.offsetTop - 12);
-  libraryMushafSetCurrentPage(LibraryState.mushafPage, false);
+  libraryMushafSetCurrentPage(libraryReaderPage(), false);
   if (typeof libraryEditorPlaceCanvas === 'function') libraryEditorPlaceCanvas();
   if (typeof libraryEditorPlaceBar === 'function') libraryEditorPlaceBar();
   if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage();
@@ -14525,6 +14554,7 @@ function libraryShareLink() {
   const base = location.origin + location.pathname;
   if (LibraryState.view === 'surah') return base + '?share=quran&surah=' + LibraryState.surah;
   if (LibraryState.view === 'mushaf') return base + '?share=mushaf&page=' + LibraryState.mushafPage;
+  if (LibraryState.view === 'qaida') return base + '?share=qaida&page=' + LibraryState.qaidaPage;
   if (LibraryState.view === 'tafsir') return base + '?share=tafsir&surah=' + LibraryState.tafsirSurah + '&tafsir=' + LibraryState.tafsirId;
   return base + '?share=library';
 }
@@ -14559,6 +14589,7 @@ let libraryEditorCurrentKey = null;
 let libraryEditorStacksKey = null, libraryEditorHistoryDirty = false;
 function libraryEditorKey() {
   if (LibraryState.view === 'mushaf') return 'qs-editor-mushaf-' + LibraryState.mushafPage;
+  if (LibraryState.view === 'qaida') return 'qs-editor-qaida-' + LibraryState.qaidaPage;
   if (LibraryState.view === 'surah' && LibraryState.surah) return 'qs-editor-surah-' + LibraryState.surah;
   return 'qs-editor-' + LibraryState.view;
 }
@@ -14751,7 +14782,7 @@ function libraryEditorPlaceBar() {
   const slot = document.getElementById('mushaf-editor-slot');
   const divider = document.getElementById('mushaf-editor-divider');
   const moved = libraryEditorMovedPos();
-  if (slot && typeof LibraryState !== 'undefined' && LibraryState.view === 'mushaf' && !moved) {
+  if (slot && typeof LibraryState !== 'undefined' && (LibraryState.view === 'mushaf' || LibraryState.view === 'qaida') && !moved) {
     // Default home: inside the Mushaf side bar, in the empty space above
     // the page box and zoom controls (Majid 2026-12-17, preview v4).
     // The drag handle stays visible so the bar can be pulled out and
@@ -15025,7 +15056,7 @@ function libraryEditorOverChrome(x, y) {
     if (r.width && r.height && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
   }
   const side = document.getElementById('mushaf-side-bar');
-  if (side && typeof LibraryState !== 'undefined' && LibraryState.view === 'mushaf') {
+  if (side && typeof LibraryState !== 'undefined' && (LibraryState.view === 'mushaf' || LibraryState.view === 'qaida')) {
     const head = side.parentElement && side.parentElement.parentElement && side.parentElement.parentElement.firstElementChild;
     if (head) { const r = head.getBoundingClientRect(); if (y >= r.top && y <= r.bottom) return true; }
   }
@@ -15037,7 +15068,7 @@ function libraryEditorPlaceCanvas() {
   const spot = document.getElementById('library-editor-spotlight') || libraryEditorSpotEl;
   if (spot) libraryEditorSpotEl = spot;
   const side = document.getElementById('mushaf-side-bar');
-  const root = (side && typeof LibraryState !== 'undefined' && LibraryState.view === 'mushaf' && side.parentElement) ? side.parentElement.parentElement : null;
+  const root = (side && typeof LibraryState !== 'undefined' && (LibraryState.view === 'mushaf' || LibraryState.view === 'qaida') && side.parentElement) ? side.parentElement.parentElement : null;
   if (root) {
     // Canvas lives inside the Mushaf stacking context, below the side bar:
     // marks show on the page, but the toolbar/side bar stay on top, receive
@@ -15568,6 +15599,9 @@ function initLibraryShareMode() {
     LibraryState.font = 'C';
     LibraryState.mushafPage = Math.min(549, Math.max(1, Number(params.get('page')) || 1));
     loadMushafData();
+  } else if (share === 'qaida') {
+    LibraryState.view = 'qaida';
+    LibraryState.qaidaPage = Math.min(34, Math.max(1, Number(params.get('page')) || 1));
   } else if (share === 'tafsir' && params.get('surah')) {
     LibraryState.view = 'tafsir';
     LibraryState.tafsirSurah = Math.min(114, Math.max(1, Number(params.get('surah')) || 1));
@@ -16117,6 +16151,12 @@ function renderQuranLibraryView() {
             <div class="text-[13px] text-[#8A948F] mt-1">The exact Taj Company layout, page by page, for Nazra and Hifz practice.</div>
             <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">548 PAGES</div>
           </button>
+          <button type="button" onclick="libraryOpenQaida()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+            <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">القاعدة النورانية</div>
+            <div class="text-[16px] font-bold text-[#141F1E] mt-1">Qaida Noorania</div>
+            <div class="text-[13px] text-[#8A948F] mt-1">The Noorani Qaida page by page, for beginners learning to read the Quran.</div>
+            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">34 PAGES</div>
+          </button>
           <button type="button" onclick="libraryOpenTafsir()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">التفسير</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">Tafsir</div>
@@ -16389,7 +16429,7 @@ function renderQuranLibraryView() {
     </div>`;
   }
 
-  if (!LibraryState.data && LibraryState.view !== 'mushaf') {
+  if (!LibraryState.data && LibraryState.view !== 'mushaf' && LibraryState.view !== 'qaida') {
     loadQuranData();
     return `
     <div class="p-4 sm:p-6">
@@ -16578,14 +16618,15 @@ function renderQuranLibraryView() {
     </div>`;
   }
 
-  if (LibraryState.view === 'mushaf') {
+  if (LibraryState.view === 'mushaf' || LibraryState.view === 'qaida') {
+    const isQaida = LibraryState.view === 'qaida';
     // Scroll Mushaf (Majid 2026-12-17, preview v2): printed pages stacked
     // vertically like a PDF reader, side bar with page box and zoom.
     // Page images: Taj 16-line print scan on archive.org. Page 1 is our
     // own cover, not the publisher cover. HTML is static (header/input
     // filled by libraryMushafScrollInit) so background re-renders never
     // reset the scroll position.
-    if (!__mushafPagesHtml) {
+    if (isQaida ? !__qaidaPagesHtml : !__mushafPagesHtml) {
     const JUZ_START = [2,21,39,57,75,93,110,129,147,165,182,201,219,236,255,273,291,309,327,344,363,381,399,417,435,453,471,489,509,529];
     const JUZ_NAMES = ['Alif Lam Mim','Sayaqul','Tilka ar-Rusul','Lan Tanalu','Wal Muhsanat','La Yuhibbullah','Wa Iza Samiu','Wa Lau Annana','Qal al-Mala','Wa Aalamu','Yaatazirun','Wa Ma Min Daabbah','Wa Ma Ubarri','Rubama','Subhanallazi','Qal Alam','Iqtaraba','Qad Aflaha','Wa Qalallazina','Amman Khalaqa','Utlu Ma Uhiya','Wa Man Yaqnut','Wa Maliya','Faman Azlam','Ilayhi Yuraddu','Ha Mim','Qal Fama Khatbukum','Qad Sami Allah','Tabarakallazi','Amma'];
     const SURAH_RUNS = [[2,1],[3,2],[47,3],[71,4],[98,5],[117,6],[137,7],[161,8],[170,9],[189,10],[201,11],[214,12],[226,13],[232,14],[237,15],[242,16],[255,17],[266,18],[276,19],[283,20],[291,21],[300,22],[309,23],[317,24],[326,25],[332,26],[341,27],[348,28],[359,29],[366,30],[372,31],[375,32],[378,33],[387,34],[393,35],[398,36],[403,37],[410,38],[414,39],[422,40],[431,41],[436,42],[442,43],[448,44],[450,45],[453,46],[458,47],[461,48],[465,49],[468,50],[470,51],[473,52],[475,53],[477,54],[480,55],[482,56],[486,57],[489,58],[493,59],[496,60],[499,61],[501,62],[502,63],[504,64],[506,65],[508,66],[509,67],[512,68],[514,69],[516,70],[518,71],[520,72],[522,73],[523,74],[525,75],[526,76],[528,77],[529,78],[531,79],[532,80],[533,81],[534,82],[535,83],[536,84],[537,85],[538,87],[539,88],[540,89],[541,90],[542,92],[543,95],[544,97],[545,99],[546,101],[547,105],[548,109],[549,113]];
@@ -16607,13 +16648,27 @@ function renderQuranLibraryView() {
         return '<b>Juz ' + juzNum + '<span class="hidden sm:inline"> · ' + JUZ_NAMES[juzNum - 1] + '</span></b> · Surah ' + SURAH_NAMES[surahNum - 1] + ' · Page ' + pageNum;
       };
       let pages = '';
-      for (let n = 1; n <= 549; n++) {
+      if (isQaida) {
+        // Qaida pages on Cloudflare R2 (w512 first, w720 sharp behind).
+        // Page 4 is our cover (the PDF page was an oversized logo page).
+        // Heights are the rendered page heights at width 720, so every
+        // page keeps its true shape - posters and the certificate too.
+        const QAIDA_H = [1002,720,717,1000,994,1000,995,1001,1003,998,1001,1000,994,1001,1000,1001,994,1001,1000,1000,1002,1003,998,1002,1000,1001,999,1001,894,919,1123,484,745,720];
+        const qaidaCover = coverHtml.replace('The Noble Quran', 'Al Qaidah Noorania').replace('16 Lines Mushaf', 'Qaida Noorania');
+        for (let n = 1; n <= 34; n++) {
+          const inner = n === 4 ? qaidaCover :
+            '<div class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ' + n + '…</div>' +
+            '<img data-src="https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/qaida/p' + n + '-512.jpg" data-hi="https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/qaida/p' + n + '-720.jpg" alt="Qaida Noorania page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="libraryMushafImgError(this)">';
+          pages += '<div id="mushaf-page-' + n + '" data-page="' + n + '" data-header="<b>Qaida Noorania</b> &nbsp;·&nbsp; Page ' + n + '" class="relative bg-white" style="width:min(calc(94% * var(--mushaf-zoom,1)),var(--mushaf-w,820px));aspect-ratio:720/' + QAIDA_H[n - 1] + ';margin:0 auto 14px;box-shadow:0 4px 18px rgba(0,0,0,.15);overflow:hidden">' + inner + '</div>';
+        }
+        __qaidaPagesHtml = pages;
+      } else for (let n = 1; n <= 549; n++) {
         const inner = n === 1 ? coverHtml :
           '<div class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ' + n + '…</div>' +
           '<img data-src="https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/p' + n + '-512.jpg" data-fallback="https://ia600401.us.archive.org/BookReader/BookReaderImages.php?id=16-line-quran-with-large-font-size&itemPath=%2F23%2Fitems%2F16-line-quran-with-large-font-size&server=ia600401.us.archive.org&page=n' + n + '_w512.jpg" data-hi="https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/p' + n + '-720.jpg" data-hi-fallback="https://ia600401.us.archive.org/BookReader/BookReaderImages.php?id=16-line-quran-with-large-font-size&itemPath=%2F23%2Fitems%2F16-line-quran-with-large-font-size&server=ia600401.us.archive.org&page=n' + n + '_w720.jpg" alt="Mushaf page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="libraryMushafImgError(this)">';
         pages += '<div id="mushaf-page-' + n + '" data-page="' + n + '" data-header="' + headerFor(n).replace(/"/g, '&quot;') + '" class="relative bg-white" style="width:min(calc(94% * var(--mushaf-zoom,1)),var(--mushaf-w,820px));aspect-ratio:1221/1754;margin:0 auto 14px;box-shadow:0 4px 18px rgba(0,0,0,.15);overflow:hidden">' + inner + '</div>';
       }
-      __mushafPagesHtml = pages;
+      if (!isQaida) __mushafPagesHtml = pages;
     }
     const sideBtn = (onclick, label, path) => '<button type="button" onclick="' + onclick + '" title="' + label + '" aria-label="' + label + '" style="width:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#33413C;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
     const holdBtn = (dir, label, path) => '<button type="button" onpointerdown="libraryMushafHoldStart(' + dir + ',event)" onpointerup="libraryMushafHoldStop(true)" onpointerleave="libraryMushafHoldStop(false)" onpointercancel="libraryMushafHoldStop(false)" oncontextmenu="return false" title="' + label + '" aria-label="' + label + '" style="width:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#33413C;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
@@ -16621,21 +16676,21 @@ function renderQuranLibraryView() {
     <div class="bg-white flex flex-col" style="position:fixed;inset:0;height:100dvh;width:100vw;z-index:30">
       <div class="relative flex items-center px-2" style="flex:none;z-index:60;background:#fff;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px;min-height:36px">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="absolute left-2 w-8 h-8 rounded-[9px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div id="mushaf-header-text" class="w-full text-center text-[13px] sm:text-[14px] leading-tight text-[#333] truncate px-9"><b>Mushaf (16 Lines)</b></div>
+        <div id="mushaf-header-text" class="w-full text-center text-[13px] sm:text-[14px] leading-tight text-[#333] truncate px-9"><b>${isQaida ? 'Qaida Noorania' : 'Mushaf (16 Lines)'}</b></div>
       </div>
       <div class="flex" style="flex:1;min-height:0">
-        <div id="mushaf-page-area" data-blurred="${LibraryState.mushafBlurred ? '1' : ''}" onscroll="libraryMushafScrolled()" style="position:relative;flex:1;min-width:0;overflow:auto;background:#F3F1EC;padding:12px 0 calc(12px + env(safe-area-inset-bottom));user-select:none">
-          ${__mushafPagesHtml}
+        <div id="mushaf-page-area" data-blurred="${libraryReaderBlurred() ? '1' : ''}" onscroll="libraryMushafScrolled()" style="position:relative;flex:1;min-width:0;overflow:auto;background:#F3F1EC;padding:12px 0 calc(12px + env(safe-area-inset-bottom));user-select:none">
+          ${isQaida ? __qaidaPagesHtml : __mushafPagesHtml}
         </div>
         <div id="mushaf-side-bar" style="--bz:${libraryPenFabZoom()};transform:${librarySideBarTransform()};position:relative;z-index:60;flex:none;width:clamp(calc(44px/var(--bz,1)),calc(12vw/var(--bz,1)),calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;padding:calc(14px/var(--bz,1)) 0 calc(28px/var(--bz,1) + env(safe-area-inset-bottom));gap:calc(6px/var(--bz,1));overflow-y:auto">
           <div id="mushaf-editor-slot" style="margin-top:auto;display:flex;flex-direction:column;align-items:center"></div>
           <div id="mushaf-editor-divider" style="display:none;width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
-          <style>#mushaf-page-input::-webkit-outer-spin-button,#mushaf-page-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}#mushaf-page-area>div{transition:filter .25s ease}#mushaf-page-area[data-blurred="1"]>div{filter:blur(14px)}</style><input id="mushaf-page-input" type="number" min="1" max="549" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=LibraryState.mushafPage" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(calc(34px/var(--bz,1)),calc(10vw/var(--bz,1)),calc(44px/var(--bz,1)));text-align:center;padding:calc(7px/var(--bz,1)) 0;border:1px solid #E8E6DF;border-radius:calc(10px/var(--bz,1));font-size:clamp(calc(12px/var(--bz,1)),calc(3.6vw/var(--bz,1)),calc(14px/var(--bz,1)));background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">
-          <div style="color:#8A938E;font-size:calc(12px/var(--bz,1));margin-bottom:calc(6px/var(--bz,1));text-align:center;width:100%">549</div>
+          <style>#mushaf-page-input::-webkit-outer-spin-button,#mushaf-page-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}#mushaf-page-area>div{transition:filter .25s ease}#mushaf-page-area[data-blurred="1"]>div{filter:blur(14px)}</style><input id="mushaf-page-input" type="number" min="1" max="${isQaida ? 34 : 549}" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=libraryReaderPage()" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(calc(34px/var(--bz,1)),calc(10vw/var(--bz,1)),calc(44px/var(--bz,1)));text-align:center;padding:calc(7px/var(--bz,1)) 0;border:1px solid #E8E6DF;border-radius:calc(10px/var(--bz,1));font-size:clamp(calc(12px/var(--bz,1)),calc(3.6vw/var(--bz,1)),calc(14px/var(--bz,1)));background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">
+          <div style="color:#8A938E;font-size:calc(12px/var(--bz,1));margin-bottom:calc(6px/var(--bz,1));text-align:center;width:100%">${isQaida ? 34 : 549}</div>
           ${holdBtn(-1, 'Previous page (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')}
           ${holdBtn(1, 'Next page (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')}
           <div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
-          <button type="button" id="mushaf-eye-btn" onclick="libraryMushafToggleBlur()" title="${LibraryState.mushafBlurred ? 'Show page' : 'Hide page'}" aria-label="${LibraryState.mushafBlurred ? 'Show page' : 'Hide page'}" aria-pressed="${LibraryState.mushafBlurred ? 'true' : 'false'}" style="width:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:${LibraryState.mushafBlurred ? '#0E4D45' : 'transparent'};color:${LibraryState.mushafBlurred ? '#fff' : '#33413C'};display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${LibraryState.mushafBlurred ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN}</svg></button>
+          <button type="button" id="mushaf-eye-btn" onclick="libraryMushafToggleBlur()" title="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-label="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-pressed="${libraryReaderBlurred() ? 'true' : 'false'}" style="width:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:${libraryReaderBlurred() ? '#0E4D45' : 'transparent'};color:${libraryReaderBlurred() ? '#fff' : '#33413C'};display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${libraryReaderBlurred() ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN}</svg></button>
           ${sideBtn('libraryMushafZoom(0.1)', 'Zoom in', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M11 8v6M8 11h6"/>')}
           ${sideBtn('libraryMushafZoom(-0.1)', 'Zoom out', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M8 11h6"/>')}
         </div>

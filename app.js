@@ -14043,6 +14043,46 @@ window.libraryMushafPage = libraryMushafPage;
 // Scroll Mushaf (Majid 2026-12-17): pages stacked vertically like a PDF
 // reader, half of one page and half of the next visible while scrolling.
 let __mushafScrollRaf = false, __mushafEditorTimer = null, __mushafPagesHtml = null;
+// Fast page loading (Majid 2026-12-17): the small w512 image (~150 KB)
+// shows first, then the sharp w720 (~420 KB) swaps in behind it for the
+// page being read and its neighbours, so pages appear quickly without
+// losing sharpness. Neighbours preload ahead of scrolling.
+function libraryMushafLoadImg(img, priority) {
+  if (!img || img.dataset.loading) return;
+  img.dataset.loading = '1';
+  try { img.fetchPriority = priority || 'auto'; } catch (e) {}
+  img.src = img.getAttribute('data-src');
+}
+function libraryMushafUpgrade(img) {
+  if (!img || img.dataset.hiDone || img.dataset.hiLoading) return;
+  if (!img.complete || !img.naturalWidth) return;
+  const hi = img.getAttribute('data-hi');
+  if (!hi) return;
+  img.dataset.hiLoading = '1';
+  const pre = new Image();
+  pre.decoding = 'async';
+  try { pre.fetchPriority = 'low'; } catch (e) {}
+  pre.onload = () => { img.dataset.hiDone = '1'; img.src = hi; };
+  pre.onerror = () => { delete img.dataset.hiLoading; };
+  pre.src = hi;
+}
+window.libraryMushafUpgrade = libraryMushafUpgrade;
+function libraryMushafImgLoaded(img) {
+  if (img.previousElementSibling) img.previousElementSibling.style.display = 'none';
+  const holder = img.parentElement;
+  const page = holder ? Number(holder.getAttribute('data-page')) : 0;
+  if (page && Math.abs(page - LibraryState.mushafPage) <= 1) libraryMushafUpgrade(img);
+}
+window.libraryMushafImgLoaded = libraryMushafImgLoaded;
+function libraryMushafPreloadAround(page) {
+  for (let d = -2; d <= 2; d++) {
+    const el = document.getElementById('mushaf-page-' + (page + d));
+    const img = el ? el.querySelector('img[data-src]') : null;
+    if (!img) continue;
+    libraryMushafLoadImg(img, d === 0 ? 'high' : (Math.abs(d) === 1 ? 'auto' : 'low'));
+    if (Math.abs(d) <= 1) libraryMushafUpgrade(img);
+  }
+}
 function libraryMushafSetCurrentPage(n, immediateEditor) {
   const target = Math.min(549, Math.max(1, Number(n) || 1));
   const changed = target !== LibraryState.mushafPage;
@@ -14057,6 +14097,7 @@ function libraryMushafSetCurrentPage(n, immediateEditor) {
   // only leave it alone while Majid is actively typing a page number.
   if (input && !input.dataset.editing) input.value = target;
   if (changed) {
+    libraryMushafPreloadAround(target);
     clearTimeout(__mushafEditorTimer);
     if (immediateEditor) { if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage(); }
     else __mushafEditorTimer = setTimeout(() => { if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage(); }, 250);
@@ -14111,14 +14152,18 @@ function libraryMushafHoldStart(dir, e) {
   __mushafHold = state;
   state.timer = setTimeout(() => {
     state.held = true;
+    const started = performance.now();
     const step = () => {
       if (__mushafHold !== state) return;
       const area = document.getElementById('mushaf-page-area');
-      if (area) area.scrollTop += dir * 9;
+      // Starts brisk and speeds up the longer it is held (Majid
+      // 2026-12-17: hold scroll was too slow).
+      const speed = Math.min(44, 16 + (performance.now() - started) / 45);
+      if (area) area.scrollTop += dir * speed;
       state.raf = requestAnimationFrame(step);
     };
     step();
-  }, 280);
+  }, 200);
 }
 window.libraryMushafHoldStart = libraryMushafHoldStart;
 function libraryMushafHoldStop(tap) {
@@ -14135,14 +14180,20 @@ function libraryMushafScrollInit() {
   area.dataset.mushafInit = '1';
   area.style.setProperty('--mushaf-w', (820 * (LibraryState.mushafZoom || 1)) + 'px');
   area.style.setProperty('--mushaf-zoom', LibraryState.mushafZoom || 1);
+  libraryMushafPreloadAround(LibraryState.mushafPage);
   const imgs = area.querySelectorAll('img[data-src]');
   if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver(entries => {
-      entries.forEach(en => { if (en.isIntersecting) { const img = en.target; img.src = img.getAttribute('data-src'); img.removeAttribute('data-src'); io.unobserve(img); } });
-    }, { root: area, rootMargin: '1200px 0px' });
+      entries.forEach(en => {
+        if (!en.isIntersecting) return;
+        const img = en.target;
+        const r = en.boundingClientRect, root = en.rootBounds;
+        const onScreen = root && r.bottom > root.top && r.top < root.bottom;
+        libraryMushafLoadImg(img, onScreen ? 'high' : 'low');
+        io.unobserve(img);
+      });
+    }, { root: area, rootMargin: '2400px 0px' });
     imgs.forEach(img => io.observe(img));
-  } else {
-    imgs.forEach(img => { img.src = img.getAttribute('data-src'); });
   }
   const el = document.getElementById('mushaf-page-' + LibraryState.mushafPage);
   if (el) area.scrollTop = Math.max(0, el.offsetTop - 12);
@@ -15874,7 +15925,7 @@ function renderQuranLibraryView() {
       for (let n = 1; n <= 549; n++) {
         const inner = n === 1 ? coverHtml :
           '<div class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ' + n + '…</div>' +
-          '<img data-src="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w720.jpg" alt="Mushaf page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="this.previousElementSibling.style.display=\'none\'" onerror="this.previousElementSibling.innerHTML=\'Page could not load.\';this.style.display=\'none\'">';
+          '<img data-src="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w512.jpg" data-hi="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w720.jpg" alt="Mushaf page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="this.previousElementSibling.innerHTML=\'Page could not load.\';this.style.display=\'none\'">';
         pages += '<div id="mushaf-page-' + n + '" data-page="' + n + '" data-header="' + headerFor(n).replace(/"/g, '&quot;') + '" class="relative bg-white" style="width:min(calc(94% * var(--mushaf-zoom,1)),var(--mushaf-w,820px));aspect-ratio:1221/1754;margin:0 auto 14px;box-shadow:0 4px 18px rgba(0,0,0,.15);overflow:hidden">' + inner + '</div>';
       }
       __mushafPagesHtml = pages;
@@ -15894,8 +15945,8 @@ function renderQuranLibraryView() {
         <div id="mushaf-side-bar" style="flex:none;width:clamp(44px,12vw,60px);background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;padding:14px 0 calc(28px + env(safe-area-inset-bottom));gap:6px;overflow-y:auto">
           <div id="mushaf-editor-slot" style="margin-top:auto;display:flex;flex-direction:column;align-items:center"></div>
           <div id="mushaf-editor-divider" style="display:none;width:28px;border-top:1px solid #ECE9E2;margin:8px 0"></div>
-          <input id="mushaf-page-input" type="number" min="1" max="549" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=LibraryState.mushafPage" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(34px,10vw,44px);text-align:center;padding:7px 0;border:1px solid #E8E6DF;border-radius:10px;font-size:clamp(12px,3.6vw,14px);background:#fff">
-          <div style="color:#8A938E;font-size:12px;margin-bottom:6px">of 549</div>
+          <style>#mushaf-page-input::-webkit-outer-spin-button,#mushaf-page-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}</style><input id="mushaf-page-input" type="number" min="1" max="549" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=LibraryState.mushafPage" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(34px,10vw,44px);text-align:center;padding:7px 0;border:1px solid #E8E6DF;border-radius:10px;font-size:clamp(12px,3.6vw,14px);background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">
+          <div style="color:#8A938E;font-size:12px;margin-bottom:6px;text-align:center;width:100%">549</div>
           ${holdBtn(-1, 'Previous page (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')}
           ${holdBtn(1, 'Next page (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')}
           <div style="width:28px;border-top:1px solid #ECE9E2;margin:8px 0"></div>

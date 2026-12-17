@@ -13871,6 +13871,7 @@ const LibraryState = {
   juz: null,
   mushafPage: 1,
   mushafZoom: 1,
+  mushafBlurred: false,
   mushafData: null,
   mushafSize: 42,
   tafsirId: 168,
@@ -14221,6 +14222,32 @@ function libraryMushafZoom(delta) {
   if (el) area.scrollTop = Math.max(0, el.offsetTop - 12);
 }
 window.libraryMushafZoom = libraryMushafZoom;
+// Eye hide/show (Majid 2026-12-17, preview v1): eye button in the side
+// bar above zoom. One click blurs the whole visible page - half of one
+// page and half of the next both blur, since every page is blurred -
+// and the eye-off icon turns green. Click again to show the page.
+// Header, side bar and pen button are never blurred.
+const LIBRARY_EYE_OPEN = '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>';
+const LIBRARY_EYE_OFF = '<path d="M3 3l18 18"/><path d="M10.6 5.2A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.7M6.6 6.9C3.8 8.7 2 12 2 12s3.5 7 10 7c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
+function libraryMushafBlurSync() {
+  const area = document.getElementById('mushaf-page-area');
+  if (area) area.dataset.blurred = LibraryState.mushafBlurred ? '1' : '';
+  const btn = document.getElementById('mushaf-eye-btn');
+  if (!btn) return;
+  const hidden = !!LibraryState.mushafBlurred;
+  const svg = btn.querySelector('svg');
+  if (svg) svg.innerHTML = hidden ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN;
+  btn.style.background = hidden ? '#0E4D45' : 'transparent';
+  btn.style.color = hidden ? '#fff' : '#33413C';
+  btn.title = hidden ? 'Show page' : 'Hide page';
+  btn.setAttribute('aria-label', btn.title);
+  btn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+}
+function libraryMushafToggleBlur() {
+  LibraryState.mushafBlurred = !LibraryState.mushafBlurred;
+  libraryMushafBlurSync();
+}
+window.libraryMushafToggleBlur = libraryMushafToggleBlur;
 // Hold chevron to keep scrolling (Majid 2026-12-17): a tap turns one
 // page, pressing and holding (mouse or finger) scrolls continuously.
 let __mushafHold = null;
@@ -14260,6 +14287,7 @@ function libraryMushafScrollInit() {
   area.style.setProperty('--mushaf-w', (820 * (LibraryState.mushafZoom || 1)) + 'px');
   area.style.setProperty('--mushaf-zoom', LibraryState.mushafZoom || 1);
   libraryMushafPreloadAround(LibraryState.mushafPage);
+  libraryMushafBlurSync();
   const imgs = area.querySelectorAll('img[data-src]');
   if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver(entries => {
@@ -16460,17 +16488,18 @@ function renderQuranLibraryView() {
         <div id="mushaf-header-text" class="w-full text-center text-[13px] sm:text-[14px] leading-tight text-[#333] truncate px-9"><b>Mushaf (16 Lines)</b></div>
       </div>
       <div class="flex" style="flex:1;min-height:0">
-        <div id="mushaf-page-area" onscroll="libraryMushafScrolled()" style="position:relative;flex:1;min-width:0;overflow:auto;background:#F3F1EC;padding:12px 0 calc(12px + env(safe-area-inset-bottom));user-select:none">
+        <div id="mushaf-page-area" data-blurred="${LibraryState.mushafBlurred ? '1' : ''}" onscroll="libraryMushafScrolled()" style="position:relative;flex:1;min-width:0;overflow:auto;background:#F3F1EC;padding:12px 0 calc(12px + env(safe-area-inset-bottom));user-select:none">
           ${__mushafPagesHtml}
         </div>
         <div id="mushaf-side-bar" style="--bz:${libraryPenFabZoom()};transform:${librarySideBarTransform()};position:relative;z-index:60;flex:none;width:clamp(calc(44px/var(--bz,1)),calc(12vw/var(--bz,1)),calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;padding:calc(14px/var(--bz,1)) 0 calc(28px/var(--bz,1) + env(safe-area-inset-bottom));gap:calc(6px/var(--bz,1));overflow-y:auto">
           <div id="mushaf-editor-slot" style="margin-top:auto;display:flex;flex-direction:column;align-items:center"></div>
           <div id="mushaf-editor-divider" style="display:none;width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
-          <style>#mushaf-page-input::-webkit-outer-spin-button,#mushaf-page-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}</style><input id="mushaf-page-input" type="number" min="1" max="549" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=LibraryState.mushafPage" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(calc(34px/var(--bz,1)),calc(10vw/var(--bz,1)),calc(44px/var(--bz,1)));text-align:center;padding:calc(7px/var(--bz,1)) 0;border:1px solid #E8E6DF;border-radius:calc(10px/var(--bz,1));font-size:clamp(calc(12px/var(--bz,1)),calc(3.6vw/var(--bz,1)),calc(14px/var(--bz,1)));background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">
+          <style>#mushaf-page-input::-webkit-outer-spin-button,#mushaf-page-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}#mushaf-page-area>div{transition:filter .25s ease}#mushaf-page-area[data-blurred="1"]>div{filter:blur(14px)}</style><input id="mushaf-page-input" type="number" min="1" max="549" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=LibraryState.mushafPage" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(calc(34px/var(--bz,1)),calc(10vw/var(--bz,1)),calc(44px/var(--bz,1)));text-align:center;padding:calc(7px/var(--bz,1)) 0;border:1px solid #E8E6DF;border-radius:calc(10px/var(--bz,1));font-size:clamp(calc(12px/var(--bz,1)),calc(3.6vw/var(--bz,1)),calc(14px/var(--bz,1)));background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">
           <div style="color:#8A938E;font-size:calc(12px/var(--bz,1));margin-bottom:calc(6px/var(--bz,1));text-align:center;width:100%">549</div>
           ${holdBtn(-1, 'Previous page (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')}
           ${holdBtn(1, 'Next page (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')}
           <div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
+          <button type="button" id="mushaf-eye-btn" onclick="libraryMushafToggleBlur()" title="${LibraryState.mushafBlurred ? 'Show page' : 'Hide page'}" aria-label="${LibraryState.mushafBlurred ? 'Show page' : 'Hide page'}" aria-pressed="${LibraryState.mushafBlurred ? 'true' : 'false'}" style="width:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:${LibraryState.mushafBlurred ? '#0E4D45' : 'transparent'};color:${LibraryState.mushafBlurred ? '#fff' : '#33413C'};display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${LibraryState.mushafBlurred ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN}</svg></button>
           ${sideBtn('libraryMushafZoom(0.1)', 'Zoom in', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M11 8v6M8 11h6"/>')}
           ${sideBtn('libraryMushafZoom(-0.1)', 'Zoom out', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M8 11h6"/>')}
         </div>

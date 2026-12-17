@@ -15109,6 +15109,38 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
 }
 
 let libraryEditorTextState = null, libraryEditorTextVvHandler = null;
+function libraryEditorFocusText() {
+  const wrap = document.getElementById('library-editor-textbox'); if (!wrap) return;
+  const ta = wrap.querySelector('textarea'); if (!ta) return;
+  ta.focus({ preventScroll: true });
+  try { const n = ta.value.length; ta.setSelectionRange(n, n); } catch (e) {}
+}
+// Zoom-style text (Majid 2026-12-17): click the page, type straight
+// away, click elsewhere and the text stays. On his PC the click opened
+// the box but typing went nowhere, so focus is defended: the opening
+// pointerdown is prevented, focus is re-asserted after the click, and
+// any key pressed while the box is open is routed into it.
+document.addEventListener('keydown', e => {
+  if (!libraryEditorTextState) return;
+  const wrap = document.getElementById('library-editor-textbox'); if (!wrap) return;
+  const ta = wrap.querySelector('textarea'); if (!ta) return;
+  if (e.key === 'Escape') { e.preventDefault(); libraryEditorCloseText(); return; }
+  if (document.activeElement === ta) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter') {
+    e.preventDefault();
+    libraryEditorFocusText();
+    const ins = e.key === 'Enter' ? '\n' : (e.key === 'Backspace' ? '' : e.key);
+    if (e.key === 'Backspace') {
+      const a = ta.selectionStart, b = ta.selectionEnd;
+      if (a === b && a > 0) ta.setRangeText('', a - 1, b, 'end');
+      else ta.setRangeText('', a, b, 'end');
+    } else {
+      ta.setRangeText(ins, ta.selectionStart, ta.selectionEnd, 'end');
+    }
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+}, true);
 function libraryEditorCloseText() {
   const el = document.getElementById('library-editor-textbox'); if (el) el.remove();
   libraryEditorTextState = null;
@@ -15148,31 +15180,36 @@ function libraryEditorOpenText(x, y) {
   const st = { x: Math.max(8, Math.min(x, innerWidth - 210)), y: Math.max(48, Math.min(y, innerHeight - 90)), color: libraryPenColor, size: 20 };
   libraryEditorTextState = st;
   const wrap = document.createElement('div'); wrap.id = 'library-editor-textbox';
-  wrap.style.cssText = 'position:fixed;z-index:210;left:' + st.x + 'px;top:' + st.y + 'px';
+  wrap.style.cssText = 'position:fixed;z-index:1000;left:' + st.x + 'px;top:' + st.y + 'px';
   const bar = document.createElement('div');
   bar.style.cssText = 'position:absolute;left:0;bottom:calc(100% + 6px);display:flex;gap:6px;align-items:center;background:#fff;border:1px solid #ddd;border-radius:10px;padding:6px 8px;box-shadow:0 4px 14px rgba(0,0,0,.15);white-space:nowrap';
   ['#D32F2F','#0E4D45','#2563EB','#111111'].forEach(col => {
     const d = document.createElement('button'); d.type = 'button'; d.title = col;
     d.style.cssText = 'width:20px;height:20px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #ccc;background:' + col + ';cursor:pointer;padding:0';
-    d.onclick = () => { st.color = col; libraryPenColor = col; ta.style.color = col; ta.focus(); };
+    d.addEventListener('pointerdown', e => e.preventDefault()); d.onclick = () => { st.color = col; libraryPenColor = col; ta.style.color = col; libraryEditorFocusText(); };
     bar.appendChild(d);
   });
-  const mk = (label, fn, bg, fg) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = 'border:0;border-radius:7px;padding:5px 9px;font-size:12px;font-weight:700;cursor:pointer;background:' + bg + ';color:' + fg; b.onclick = fn; bar.appendChild(b); return b; };
-  mk('A−', () => { st.size = Math.max(12, st.size - 2); ta.style.fontSize = st.size + 'px'; ta.focus(); }, '#F3F4F6', '#111');
-  mk('A+', () => { st.size = Math.min(44, st.size + 2); ta.style.fontSize = st.size + 'px'; ta.focus(); }, '#F3F4F6', '#111');
+  const mk = (label, fn, bg, fg) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = 'border:0;border-radius:7px;padding:5px 9px;font-size:12px;font-weight:700;cursor:pointer;background:' + bg + ';color:' + fg; b.addEventListener('pointerdown', e => e.preventDefault()); b.onclick = fn; bar.appendChild(b); return b; };
+  mk('A−', () => { st.size = Math.max(12, st.size - 2); ta.style.fontSize = st.size + 'px'; libraryEditorFocusText(); }, '#F3F4F6', '#111');
+  mk('A+', () => { st.size = Math.min(44, st.size + 2); ta.style.fontSize = st.size + 'px'; libraryEditorFocusText(); }, '#F3F4F6', '#111');
   mk('Delete', () => libraryEditorCloseText(), '#fee2e2', '#b91c1c');
   mk('Done', () => libraryEditorCommitText(), '#0E4D45', '#fff');
   const box = document.createElement('div');
   box.style.cssText = 'position:relative;width:190px;background:rgba(255,255,255,.96);border:1.5px dashed #2563EB;border-radius:6px;padding:7px 9px';
   const handle = document.createElement('div'); handle.textContent = '⠿'; handle.title = 'Drag';
   handle.style.cssText = 'position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:#2563EB;color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;cursor:move;touch-action:none;user-select:none';
-  const ta = document.createElement('textarea'); ta.rows = 1; ta.placeholder = 'Write here';
+  const ta = document.createElement('textarea'); ta.rows = 1; ta.placeholder = 'Type here'; ta.setAttribute('aria-label', 'Type here');
   ta.style.cssText = 'width:100%;border:0;outline:0;resize:none;background:transparent;font:bold ' + st.size + 'px Georgia,serif;color:' + st.color + ';padding:0;margin:0;overflow:hidden';
   ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; });
+  wrap.addEventListener('pointerdown', e => { if (e.target === box || e.target === ta) libraryEditorFocusText(); });
+  ta.addEventListener('blur', e => {
+    if (e.relatedTarget && wrap.contains(e.relatedTarget)) return;
+    setTimeout(() => { if (libraryEditorTextState === st && document.activeElement !== ta) libraryEditorCommitText(); }, 120);
+  });
   handle.addEventListener('pointerdown', e => {
     e.preventDefault(); const sx = e.clientX - st.x, sy = e.clientY - st.y;
     const mv = ev => { st.x = Math.max(0, Math.min(ev.clientX - sx, innerWidth - 200)); st.y = Math.max(44, Math.min(ev.clientY - sy, innerHeight - 70)); wrap.style.left = st.x + 'px'; wrap.style.top = st.y + 'px'; libraryEditorPlaceTextBar(); };
-    const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); ta.focus(); };
+    const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); libraryEditorFocusText(); };
     document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
   });
   box.appendChild(handle); box.appendChild(ta);
@@ -15184,8 +15221,9 @@ function libraryEditorOpenText(x, y) {
     window.visualViewport.addEventListener('resize', libraryEditorTextVvHandler);
     window.visualViewport.addEventListener('scroll', libraryEditorTextVvHandler);
   }
-  ta.focus();
-  setTimeout(() => { if (ta.isConnected) ta.focus(); }, 30);
+  libraryEditorFocusText();
+  requestAnimationFrame(libraryEditorFocusText);
+  [0, 50, 150].forEach(ms => setTimeout(() => { if (ta.isConnected && libraryEditorTextState === st) libraryEditorFocusText(); }, ms));
 }
 function libraryEditorCommitText() {
   const st = libraryEditorTextState; const wrap = document.getElementById('library-editor-textbox');
@@ -15197,7 +15235,17 @@ function libraryEditorCommitText() {
   libraryEditorSnapshot();
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = libraryEditorOpacity;
   ctx.fillStyle = st.color; ctx.font = 'bold ' + st.size + 'px Georgia, serif'; ctx.textBaseline = 'top';
-  t.split('\n').forEach((line, i) => ctx.fillText(line, st.x + 9, st.y + 7 + i * (st.size + 4)));
+  const boxW = (wrap.lastElementChild ? wrap.lastElementChild.getBoundingClientRect().width : 190) - 18;
+  let row = 0;
+  t.split('\n').forEach(part => {
+    let line = '';
+    part.split(/\s+/).filter(Boolean).forEach(word => {
+      const test = line ? line + ' ' + word : word;
+      if (line && ctx.measureText(test).width > boxW) { ctx.fillText(line, st.x + 9, st.y + 7 + row++ * (st.size + 4)); line = word; }
+      else line = test;
+    });
+    ctx.fillText(line, st.x + 9, st.y + 7 + row++ * (st.size + 4));
+  });
   libraryEditorCloseText();
   libraryEditorSave();
 }
@@ -15223,7 +15271,21 @@ function libraryTogglePen() {
       try { c.releasePointerCapture(e.pointerId); } catch (err) {}
       if (libraryEditorPanel) { libraryEditorPanel = null; libraryEditorRender(); }
       if (libraryEditorTool === 'pointer' || libraryEditorTool === 'spotlight') return;
-      if (libraryEditorTool === 'text') { libraryEditorOpenText(e.clientX, e.clientY); return; }
+      if (libraryEditorTool === 'text') {
+        e.preventDefault();
+        libraryEditorOpenText(e.clientX, e.clientY);
+        const sx = e.clientX, sy = e.clientY;
+        const mv = ev => {
+          const wrap = document.getElementById('library-editor-textbox'); if (!wrap) return;
+          const box = wrap.lastElementChild;
+          const w = Math.max(190, Math.min(innerWidth - 24, ev.clientX - sx + 190));
+          if (Math.abs(ev.clientX - sx) > 8) box.style.width = w + 'px';
+        };
+        const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); libraryEditorFocusText(); };
+        document.addEventListener('pointermove', mv);
+        document.addEventListener('pointerup', up);
+        return;
+      }
       libraryEditorSnapshot();
       libraryPenDrawing = true; last = [e.clientX, e.clientY]; start = [e.clientX, e.clientY];
       before = c.toDataURL();

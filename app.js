@@ -16649,7 +16649,7 @@ function renderQuranLibraryView() {
       };
       let pages = '';
       if (isQaida) {
-        // Qaida pages on Cloudflare R2 (w512 first, w720 sharp behind).
+        // Qaida pages on Cloudflare R2 (w1080 first, w1440 sharp behind).
         // Page 4 is our cover (the PDF page was an oversized logo page).
         // Heights are the rendered page heights at width 720, so every
         // page keeps its true shape - posters and the certificate too.
@@ -16658,7 +16658,7 @@ function renderQuranLibraryView() {
         for (let n = 1; n <= 34; n++) {
           const inner = n === 4 ? qaidaCover :
             '<div class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ' + n + '…</div>' +
-            '<img data-src="https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/qaida/p' + n + '-1080.jpg' + '" data-hi="https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/qaida/p' + n + '-1440.jpg' + '" alt="Qaida Noorania page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="libraryMushafImgError(this)">';
+            '<img data-src="https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/qaida/p' + n + '-1080.jpg' + (n === 6 ? '?v=3' : '') + '" data-hi="https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/qaida/p' + n + '-1440.jpg' + (n === 6 ? '?v=3' : '') + '" alt="Qaida Noorania page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="libraryMushafImgError(this)">';
           pages += '<div id="mushaf-page-' + n + '" data-page="' + n + '" data-header="<b>Qaida Noorania</b> &nbsp;·&nbsp; Page ' + n + '" class="relative bg-white" style="width:min(calc(94% * var(--mushaf-zoom,1)),var(--mushaf-w,820px));aspect-ratio:720/' + QAIDA_H[n - 1] + ';margin:0 auto 14px;box-shadow:0 4px 18px rgba(0,0,0,.15);overflow:hidden">' + inner + '</div>';
         }
         __qaidaPagesHtml = pages;

@@ -15100,7 +15100,7 @@ function libraryEditorCursorCss() {
   const svgCursor = (svg, x, y) => 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") ' + x + ' ' + y + ', crosshair';
   if (libraryEditorTool === 'pen') {
     const col = /^#[0-9a-fA-F]{3,8}$/.test(libraryPenColor || '') ? libraryPenColor : '#E11D48';
-    return svgCursor('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 32 32"><path d="M21.5 3.5l7 7L13 26l-8.5 2.5L7 20z" fill="#fff" stroke="#222" stroke-width="1.6" stroke-linejoin="round"/><path d="M18.5 6.5l7 7" stroke="#222" stroke-width="1.6"/><path d="M7 20l6 6-8.5 2.5z" fill="' + col + '" stroke="#222" stroke-width="1.4" stroke-linejoin="round"/></svg>', 9, 57);
+    return svgCursor('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M3 21l2.2-5.2L16.8 4.2l3 3L8.2 18.8z" fill="#fff" stroke="#222" stroke-width="1.1" stroke-linejoin="round"/><path d="M15.1 5.9l3 3" stroke="#222" stroke-width="1.1"/><path d="M3 21l2.2-5.2 3 3z" fill="' + col + '" stroke="#222" stroke-width="1" stroke-linejoin="round"/></svg>', 3, 21);
   }
   if (libraryEditorTool === 'highlighter') {
     const col = /^#[0-9a-fA-F]{3,8}$/.test(libraryHighlightColor || '') ? libraryHighlightColor : '#FFE000';

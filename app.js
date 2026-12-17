@@ -14047,11 +14047,23 @@ let __mushafScrollRaf = false, __mushafEditorTimer = null, __mushafPagesHtml = n
 // shows first, then the sharp w720 (~420 KB) swaps in behind it for the
 // page being read and its neighbours, so pages appear quickly without
 // losing sharpness. Neighbours preload ahead of scrolling.
+// jsDelivr test (Majid 2026-12-17): pages 304-323 are stored in this repo
+// as base64 text (mushaf-test/p{n}.txt, the original w720 JPEG unchanged)
+// and served by the jsDelivr CDN. Decoding restores the exact original
+// file, so quality is identical; any CDN failure falls back to archive.
 function libraryMushafLoadImg(img, priority) {
   if (!img || img.dataset.loading) return;
   img.dataset.loading = '1';
   try { img.fetchPriority = priority || 'auto'; } catch (e) {}
-  img.src = img.getAttribute('data-src');
+  const cdn = img.getAttribute('data-cdn');
+  if (!cdn) { img.src = img.getAttribute('data-src'); return; }
+  fetch(cdn).then(r => { if (!r.ok) throw new Error('cdn ' + r.status); return r.text(); }).then(b64 => {
+    const bin = atob(b64.trim());
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    img.dataset.hiDone = '1';
+    img.src = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+  }).catch(() => { img.src = img.getAttribute('data-src'); });
 }
 function libraryMushafUpgrade(img) {
   if (!img || img.dataset.hiDone || img.dataset.hiLoading) return;
@@ -16031,7 +16043,7 @@ function renderQuranLibraryView() {
       for (let n = 1; n <= 549; n++) {
         const inner = n === 1 ? coverHtml :
           '<div class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ' + n + '…</div>' +
-          '<img data-src="https://ia600401.us.archive.org/BookReader/BookReaderImages.php?id=16-line-quran-with-large-font-size&itemPath=%2F23%2Fitems%2F16-line-quran-with-large-font-size&server=ia600401.us.archive.org&page=n' + n + '_w512.jpg" data-fallback="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w512.jpg" data-hi="https://ia600401.us.archive.org/BookReader/BookReaderImages.php?id=16-line-quran-with-large-font-size&itemPath=%2F23%2Fitems%2F16-line-quran-with-large-font-size&server=ia600401.us.archive.org&page=n' + n + '_w720.jpg" data-hi-fallback="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w720.jpg" alt="Mushaf page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="libraryMushafImgError(this)">';
+          '<img ' + (n >= 304 && n <= 323 ? 'data-cdn="https://cdn.jsdelivr.net/gh/majidyzaiii/QURANIC-SKILLS-S-LMS-PROJECT@main/mushaf-test/p' + n + '.txt" ' : '') + 'data-src="https://ia600401.us.archive.org/BookReader/BookReaderImages.php?id=16-line-quran-with-large-font-size&itemPath=%2F23%2Fitems%2F16-line-quran-with-large-font-size&server=ia600401.us.archive.org&page=n' + n + '_w512.jpg" data-fallback="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w512.jpg" data-hi="https://ia600401.us.archive.org/BookReader/BookReaderImages.php?id=16-line-quran-with-large-font-size&itemPath=%2F23%2Fitems%2F16-line-quran-with-large-font-size&server=ia600401.us.archive.org&page=n' + n + '_w720.jpg" data-hi-fallback="https://archive.org/download/16-line-quran-with-large-font-size/page/n' + n + '_w720.jpg" alt="Mushaf page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="libraryMushafImgError(this)">';
         pages += '<div id="mushaf-page-' + n + '" data-page="' + n + '" data-header="' + headerFor(n).replace(/"/g, '&quot;') + '" class="relative bg-white" style="width:min(calc(94% * var(--mushaf-zoom,1)),var(--mushaf-w,820px));aspect-ratio:1221/1754;margin:0 auto 14px;box-shadow:0 4px 18px rgba(0,0,0,.15);overflow:hidden">' + inner + '</div>';
       }
       __mushafPagesHtml = pages;

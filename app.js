@@ -15177,7 +15177,7 @@ function libraryEditorKeepTextVisible() {
 }
 function libraryEditorOpenText(x, y) {
   libraryEditorCommitText();
-  const st = { x: Math.max(8, Math.min(x, innerWidth - 210)), y: Math.max(48, Math.min(y, innerHeight - 90)), color: libraryPenColor, size: 20 };
+  const st = { x: Math.max(8, Math.min(x, innerWidth - 210)), y: Math.max(48, Math.min(y, innerHeight - 90)), color: libraryPenColor, size: 20, w: 190, h: 42 };
   libraryEditorTextState = st;
   const wrap = document.createElement('div'); wrap.id = 'library-editor-textbox';
   wrap.style.cssText = 'position:fixed;z-index:1000;left:' + st.x + 'px;top:' + st.y + 'px';
@@ -15195,12 +15195,12 @@ function libraryEditorOpenText(x, y) {
   mk('Delete', () => libraryEditorCloseText(), '#fee2e2', '#b91c1c');
   mk('Done', () => libraryEditorCommitText(), '#0E4D45', '#fff');
   const box = document.createElement('div');
-  box.style.cssText = 'position:relative;width:190px;background:rgba(255,255,255,.96);border:1.5px dashed #2563EB;border-radius:6px;padding:7px 9px';
+  box.style.cssText = 'position:relative;width:190px;min-height:42px;box-sizing:border-box;background:rgba(255,255,255,.96);border:1.5px dashed #2563EB;border-radius:6px;padding:7px 9px';
   const handle = document.createElement('div'); handle.textContent = '⠿'; handle.title = 'Drag';
   handle.style.cssText = 'position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:#2563EB;color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;cursor:move;touch-action:none;user-select:none';
   const ta = document.createElement('textarea'); ta.rows = 1; ta.placeholder = 'Type here'; ta.setAttribute('aria-label', 'Type here');
   ta.style.cssText = 'width:100%;border:0;outline:0;resize:none;background:transparent;font:bold ' + st.size + 'px Georgia,serif;color:' + st.color + ';padding:0;margin:0;overflow:hidden';
-  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; });
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight, st.h - 14) + 'px'; });
   wrap.addEventListener('pointerdown', e => { if (e.target === box || e.target === ta) libraryEditorFocusText(); });
   ta.addEventListener('blur', e => {
     if (e.relatedTarget && wrap.contains(e.relatedTarget)) return;
@@ -15208,11 +15208,30 @@ function libraryEditorOpenText(x, y) {
   });
   handle.addEventListener('pointerdown', e => {
     e.preventDefault(); const sx = e.clientX - st.x, sy = e.clientY - st.y;
-    const mv = ev => { st.x = Math.max(0, Math.min(ev.clientX - sx, innerWidth - 200)); st.y = Math.max(44, Math.min(ev.clientY - sy, innerHeight - 70)); wrap.style.left = st.x + 'px'; wrap.style.top = st.y + 'px'; libraryEditorPlaceTextBar(); };
+    const mv = ev => { st.x = Math.max(0, Math.min(ev.clientX - sx, innerWidth - st.w - 8)); st.y = Math.max(44, Math.min(ev.clientY - sy, innerHeight - st.h - 8)); wrap.style.left = st.x + 'px'; wrap.style.top = st.y + 'px'; libraryEditorPlaceTextBar(); };
     const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); libraryEditorFocusText(); };
     document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
   });
-  box.appendChild(handle); box.appendChild(ta);
+  const grip = document.createElement('div'); grip.title = 'Drag to resize'; grip.setAttribute('aria-label', 'Resize text box');
+  grip.style.cssText = 'position:absolute;right:-10px;bottom:-10px;width:22px;height:22px;border-radius:50%;background:#2563EB;color:#fff;display:flex;align-items:center;justify-content:center;cursor:nwse-resize;touch-action:none;user-select:none;box-shadow:0 2px 8px rgba(0,0,0,.25)';
+  grip.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15L4 20M4 15v5h5M15 9l5-5M20 9V4h-5"/></svg>';
+  grip.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    const sx = e.clientX, sy = e.clientY, sw = box.getBoundingClientRect().width, sh = box.getBoundingClientRect().height, ss = st.size;
+    const mv = ev => {
+      st.w = Math.max(110, Math.min(sw + ev.clientX - sx, innerWidth - st.x - 8));
+      st.h = Math.max(42, Math.min(sh + ev.clientY - sy, innerHeight - st.y - 8));
+      box.style.width = st.w + 'px'; box.style.minHeight = st.h + 'px';
+      // Height drag also scales the writing; width drag re-wraps it.
+      st.size = Math.max(12, Math.min(60, Math.round(ss * st.h / sh)));
+      ta.style.fontSize = st.size + 'px';
+      ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight, st.h - 14) + 'px';
+      libraryEditorPlaceTextBar();
+    };
+    const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); libraryEditorFocusText(); };
+    document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+  });
+  box.appendChild(handle); box.appendChild(ta); box.appendChild(grip);
   wrap.appendChild(bar); wrap.appendChild(box);
   document.body.appendChild(wrap);
   libraryEditorPlaceTextBar();
@@ -15279,7 +15298,7 @@ function libraryTogglePen() {
           const wrap = document.getElementById('library-editor-textbox'); if (!wrap) return;
           const box = wrap.lastElementChild;
           const w = Math.max(190, Math.min(innerWidth - 24, ev.clientX - sx + 190));
-          if (Math.abs(ev.clientX - sx) > 8) box.style.width = w + 'px';
+          if (Math.abs(ev.clientX - sx) > 8) { box.style.width = w + 'px'; if (libraryEditorTextState) libraryEditorTextState.w = w; }
         };
         const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); libraryEditorFocusText(); };
         document.addEventListener('pointermove', mv);

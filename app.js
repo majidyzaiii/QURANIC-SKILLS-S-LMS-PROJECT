@@ -15129,18 +15129,15 @@ function libraryEditorRender() {
       ['question', 'Question', '<path d="M9 9a3 3 0 116 0c0 2-3 2.5-3 5"/><circle cx="12" cy="19" r=".8" fill="currentColor"/>'],
       ['cloud', 'Cloud', 'M7 18a4 4 0 01-.6-7.95A5.5 5.5 0 0117 8.6 4.2 4.2 0 0117.5 18z'],
       ['oval', 'Oval', '<ellipse cx="12" cy="12" rx="9" ry="6"/>']];
-    shapeFly.innerHTML = '<div style="font-size:calc(13px/var(--bz,1));font-weight:700;color:#222;margin-bottom:calc(4px/var(--bz,1))">Shapes</div>'
-      + '<div style="font-size:calc(11px/var(--bz,1));color:#777;margin-bottom:calc(10px/var(--bz,1))">Choose a shape, then drag on the page</div>'
-      + '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:calc(6px/var(--bz,1))">'
+    shapeFly.innerHTML = '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:calc(6px/var(--bz,1))">'
       + shapes.map(sh => {
-          if (!sh) return '<div style="grid-column:1/-1;display:flex;align-items:center;gap:calc(8px/var(--bz,1));margin:calc(4px/var(--bz,1)) 0 calc(2px/var(--bz,1));font-size:calc(9px/var(--bz,1));font-weight:700;letter-spacing:.08em;color:#999;text-transform:uppercase"><span style="flex:1;border-top:1px solid #eee"></span>New shapes<span style="flex:1;border-top:1px solid #eee"></span></div>';
+          if (!sh) return '';
           const on = libraryEditorShape === sh[0];
           return '<button type="button" onclick="libraryEditorSetShape(\'' + sh[0] + '\')" title="' + sh[1] + '" aria-label="' + sh[1] + '" style="height:calc(44px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:' + (on ? '#EEF4FF' : 'transparent') + ';outline:' + (on ? 'calc(2px/var(--bz,1)) solid #2563EB' : 'none') + ';outline-offset:calc(-2px/var(--bz,1));color:' + (on ? '#2563EB' : '#33413C') + ';cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(2px/var(--bz,1));padding:0;font-family:inherit">'
             + libraryEditorShapeIcon(sh[2])
             + '<span style="font-size:calc(8.5px/var(--bz,1));line-height:1;color:' + (on ? '#2563EB' : '#888') + ';white-space:nowrap">' + sh[1] + '</span></button>';
         }).join('')
-      + '</div>'
-      + '<div style="font-size:calc(11px/var(--bz,1));color:#666;line-height:1.45;margin-top:calc(10px/var(--bz,1))">New shapes are below \u2014 star, tick, cross, smiley and more. Color and thickness follow the pen.</div>';
+      + '</div>';
   }
   const c = document.getElementById('library-pen-canvas');
   if (c) { c.style.pointerEvents = (libraryPenOn && libraryEditorTool !== 'pointer') ? '' : 'none'; libraryEditorApplyCursor(c); }

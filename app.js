@@ -14647,16 +14647,73 @@ document.addEventListener('dblclick', e => {
   if (e.target.closest && e.target.closest('[data-editor-drag]')) libraryEditorResetBarPos();
 });
 let libraryPenFabDrag = null, libraryPenFabSuppressUntil = 0;
-function libraryPenFabStyle() {
+// The pen button must keep one size and place whatever the browser zoom
+// (Majid 2026-12-17). Page zoom scales every CSS pixel, so the button is
+// counter-scaled by the zoom factor and its position is kept in unzoomed
+// coordinates. Zoom is measured against the devicePixelRatio first seen
+// on this device (stored), so it also holds after a reload while zoomed.
+function libraryPenFabZoom() {
+  const dpr = window.devicePixelRatio || 1;
+  // outerWidth is the OS window width and does not shrink with page zoom,
+  // innerWidth does, so their ratio estimates the zoom level itself. It
+  // seeds the baseline correctly even if the first load happens while
+  // zoomed, and a ratio near 1 (back at 100%) heals a wrong baseline.
+  const ratio = (window.outerWidth && innerWidth) ? window.outerWidth / innerWidth : 1;
+  let base = null;
+  try {
+    base = Number(localStorage.getItem('qs-pen-fab-dpr-base')) || null;
+    if (!base) {
+      base = dpr / (ratio > 1.08 ? ratio : 1);
+      localStorage.setItem('qs-pen-fab-dpr-base', String(base));
+    } else if (ratio >= 0.98 && ratio <= 1.03 && Math.abs(dpr / base - 1) > 0.02) {
+      base = dpr;
+      localStorage.setItem('qs-pen-fab-dpr-base', String(base));
+    }
+  } catch (e) { base = base || dpr; }
+  return Math.max(0.2, Math.min(5, dpr / base));
+}
+function libraryPenFabPos() {
   try {
     const p = JSON.parse(localStorage.getItem('qs-editor-fab-pos') || 'null');
-    if (p && typeof p.x === 'number') return 'left:' + Math.max(4, Math.min(innerWidth - 52, p.x)) + 'px;top:' + Math.max(4, Math.min(innerHeight - 52, p.y)) + 'px;bottom:auto';
+    if (p && typeof p.x === 'number' && typeof p.y === 'number') return p;
   } catch (e) {}
-  return 'left:16px;bottom:40px';
+  return null;
 }
+function libraryPenFabStyle() {
+  const z = libraryPenFabZoom();
+  const scale = 'transform:scale(' + (1 / z) + ')';
+  const p = libraryPenFabPos();
+  if (p) {
+    const x = Math.max(4, Math.min(innerWidth * z - 52, p.x));
+    const y = Math.max(4, Math.min(innerHeight * z - 52, p.y));
+    return 'left:' + (x / z) + 'px;top:' + (y / z) + 'px;bottom:auto;transform-origin:top left;' + scale;
+  }
+  return 'left:' + (16 / z) + 'px;bottom:' + (40 / z) + 'px;transform-origin:bottom left;' + scale;
+}
+function libraryPenFabSync() {
+  const b = document.getElementById('library-pen-fab');
+  if (!b || libraryPenFabDrag) return;
+  const z = libraryPenFabZoom();
+  const p = libraryPenFabPos();
+  b.style.transform = 'scale(' + (1 / z) + ')';
+  if (p) {
+    b.style.left = (Math.max(4, Math.min(innerWidth * z - 52, p.x)) / z) + 'px';
+    b.style.top = (Math.max(4, Math.min(innerHeight * z - 52, p.y)) / z) + 'px';
+    b.style.bottom = 'auto';
+    b.style.transformOrigin = 'top left';
+  } else {
+    b.style.left = (16 / z) + 'px';
+    b.style.top = 'auto';
+    b.style.bottom = (40 / z) + 'px';
+    b.style.transformOrigin = 'bottom left';
+  }
+}
+window.addEventListener('resize', libraryPenFabSync);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', libraryPenFabSync);
 function libraryPenFabDown(e) {
   const b = e.currentTarget, r = b.getBoundingClientRect();
-  libraryPenFabDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, moved: false, el: b };
+  const z = libraryPenFabZoom();
+  libraryPenFabDrag = { dx: e.clientX * z - r.left * z, dy: e.clientY * z - r.top * z, sx: e.clientX, sy: e.clientY, x: r.left * z, y: r.top * z, moved: false, el: b };
 }
 window.libraryPenFabDown = libraryPenFabDown;
 document.addEventListener('pointermove', e => {
@@ -14664,15 +14721,19 @@ document.addEventListener('pointermove', e => {
   if (Math.abs(e.clientX - libraryPenFabDrag.sx) + Math.abs(e.clientY - libraryPenFabDrag.sy) > 6) libraryPenFabDrag.moved = true;
   if (!libraryPenFabDrag.moved) return;
   const b = libraryPenFabDrag.el;
-  b.style.left = Math.max(4, Math.min(innerWidth - 52, e.clientX - libraryPenFabDrag.dx)) + 'px';
-  b.style.top = Math.max(4, Math.min(innerHeight - 52, e.clientY - libraryPenFabDrag.dy)) + 'px';
+  const z = libraryPenFabZoom();
+  libraryPenFabDrag.x = Math.max(4, Math.min(innerWidth * z - 52, e.clientX * z - libraryPenFabDrag.dx));
+  libraryPenFabDrag.y = Math.max(4, Math.min(innerHeight * z - 52, e.clientY * z - libraryPenFabDrag.dy));
+  b.style.left = (libraryPenFabDrag.x / z) + 'px';
+  b.style.top = (libraryPenFabDrag.y / z) + 'px';
   b.style.bottom = 'auto';
+  b.style.transformOrigin = 'top left';
+  b.style.transform = 'scale(' + (1 / z) + ')';
 });
 document.addEventListener('pointerup', () => {
   if (!libraryPenFabDrag) return;
   if (libraryPenFabDrag.moved) {
-    const r = libraryPenFabDrag.el.getBoundingClientRect();
-    try { localStorage.setItem('qs-editor-fab-pos', JSON.stringify({ x: r.left, y: r.top })); } catch (e) {}
+    try { localStorage.setItem('qs-editor-fab-pos', JSON.stringify({ x: libraryPenFabDrag.x, y: libraryPenFabDrag.y })); } catch (e) {}
     libraryPenFabSuppressUntil = Date.now() + 350;
   }
   libraryPenFabDrag = null;
@@ -14859,7 +14920,7 @@ window.libraryPenSize = libraryPenSize;
 function libraryPenClear() { libraryEditorSnapshot(); const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); try { localStorage.removeItem(libraryEditorCurrentKey || libraryEditorKey()); } catch (e) {} }
 window.libraryPenClear = libraryPenClear;
 function libraryPenButton(mushaf) {
-  return '<button type="button" onclick="' + (mushaf ? 'libraryPenFabClick()' : 'libraryTogglePen()') + '"' + (mushaf ? ' onpointerdown="libraryPenFabDown(event)"' : '') + ' title="Pen" aria-label="Pen" class="' + (mushaf ? 'rounded-full cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"' + (mushaf ? ' style="position:fixed;' + libraryPenFabStyle() + ';width:48px;height:48px;border:none;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:202;touch-action:none"' : '') + '><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
+  return '<button type="button"' + (mushaf ? ' id="library-pen-fab"' : '') + ' onclick="' + (mushaf ? 'libraryPenFabClick()' : 'libraryTogglePen()') + '"' + (mushaf ? ' onpointerdown="libraryPenFabDown(event)"' : '') + ' title="Pen" aria-label="Pen" class="' + (mushaf ? 'rounded-full cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"' + (mushaf ? ' style="position:fixed;' + libraryPenFabStyle() + ';width:48px;height:48px;border:none;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:202;touch-action:none"' : '') + '><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
 }
 function libraryShareButton() {
   if (LibraryState.shareMode) return '';

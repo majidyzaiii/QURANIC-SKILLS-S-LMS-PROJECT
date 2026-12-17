@@ -15625,11 +15625,11 @@ function renderQuranLibraryView() {
         </div>`;
     const pageHtml = pageNum === 1 ? coverHtml : `
         <div id="mushaf-simple-loading" class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ${pageNum}…</div>
-        <img src="${imgUrl}" alt="Mushaf page ${pageNum}" draggable="false" class="relative block" style="width:min(100vw,860px);height:auto;margin:0 auto;user-select:none;-webkit-user-drag:none"
+        <img src="${imgUrl}" alt="Mushaf page ${pageNum}" draggable="false" class="relative block" style="width:min(100vw,1020px);height:auto;margin:0 auto;user-select:none;-webkit-user-drag:none"
           onload="document.getElementById('mushaf-simple-loading').style.display='none'"
           onerror="document.getElementById('mushaf-simple-loading').innerHTML='Page could not load. <button type=button onclick=\\'renderApp()\\' class=\\'underline font-bold text-[#0E4D45] cursor-pointer\\'>Retry</button>';this.style.display='none'">`;
     return `
-    <div class="bg-white flex flex-col" style="height:100dvh;width:100vw;margin-left:calc(50% - 50vw)">
+    <div class="bg-white flex flex-col" style="position:fixed;inset:0;height:100dvh;width:100vw;z-index:30">
       <div class="relative flex items-center px-2.5" style="flex:none;padding-top:6px;padding-bottom:6px;min-height:48px">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="absolute left-2.5 w-9 h-9 rounded-[10px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="w-full text-center text-[15px] text-[#333] truncate px-12"><b>${headerText.split(' · ')[0]}${pageNum === 1 ? '' : ' · ' + headerText.split(' · ')[1]}</b>${pageNum === 1 ? '' : ' &nbsp;·&nbsp; ' + headerText.split(' · ')[2]} &nbsp;·&nbsp; Page ${pageNum}</div>
@@ -15637,7 +15637,7 @@ function renderQuranLibraryView() {
       <div id="mushaf-page-area" class="relative" style="touch-action:pan-y;overflow:auto;flex:1;min-height:0;width:100%;user-select:none;cursor:grab">
         ${pageHtml}
       </div>
-      <div class="flex items-center justify-center gap-[18px]" style="flex:none;padding:8px">
+      <div class="flex items-center justify-center gap-[18px]" style="flex:none;padding:4px 8px calc(4px + env(safe-area-inset-bottom))">
         <button type="button" onclick="libraryMushafPage(${pageNum + 1})" ${pageNum >= 549 ? 'disabled' : ''} title="Next page" aria-label="Next page" class="w-10 h-10 rounded-full bg-[#0E4D45] text-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 5l-7 7 7 7"/></svg></button>
         <input type="number" min="1" max="549" value="${pageNum}" onchange="libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" class="w-16 px-2 py-1.5 border border-[#E8E6DF] rounded-lg text-sm text-center bg-white">
         <button type="button" onclick="libraryMushafPage(${pageNum - 1})" ${pageNum <= 1 ? 'disabled' : ''} title="Previous page" aria-label="Previous page" class="w-10 h-10 rounded-full border border-[#E8E6DF] text-[#141F1E] bg-white cursor-pointer disabled:opacity-40 flex items-center justify-center"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7"/></svg></button>

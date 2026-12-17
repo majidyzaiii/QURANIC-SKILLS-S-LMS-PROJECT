@@ -14442,24 +14442,22 @@ function libraryEditorBarPos() {
   try { const p = JSON.parse(localStorage.getItem('qs-editor-bar-pos') || 'null'); if (p && (p.side === 'left' || p.side === 'right')) return p; } catch (e) {}
   return { side: 'left', top: null };
 }
+function libraryEditorMovedPos() {
+  try { const p = JSON.parse(localStorage.getItem('qs-editor-bar-moved') || 'null'); if (p && typeof p.x === 'number' && typeof p.y === 'number') return p; } catch (e) {}
+  return null;
+}
 let libraryEditorBarEl = null;
-function libraryEditorPlaceBar() {
+function libraryEditorFloatCss(x, y) {
+  const cx = Math.max(4, Math.min(innerWidth - 44, x));
+  const cy = Math.max(4, Math.min(innerHeight - 60, y));
+  return 'position:fixed;left:' + cx + 'px;top:' + cy + 'px;right:auto;transform:none;z-index:203;max-height:calc(100dvh - 24px);overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:12px;box-shadow:0 6px 20px rgba(14,77,69,.14);display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:1px;padding:4px 3px;touch-action:none';
+}
+function libraryEditorPlaceFlyouts() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
   if (!bar) return;
-  libraryEditorBarEl = bar;
-  const slot = document.getElementById('mushaf-editor-slot');
-  const divider = document.getElementById('mushaf-editor-divider');
-  if (slot && typeof LibraryState !== 'undefined' && LibraryState.view === 'mushaf') {
-    // Editor tools live inside the Mushaf side bar, in the empty space
-    // above the page box and zoom controls (Majid 2026-12-17, preview v4).
-    if (bar.parentNode !== slot) slot.insertBefore(bar, slot.firstChild);
-    bar.dataset.mode = 'slot';
-    bar.style.cssText = 'position:static;max-height:none;overflow:visible;background:transparent;border:none;box-shadow:none;display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:1px;padding:0;touch-action:none';
-    const handle = bar.querySelector('[data-editor-drag]');
-    if (handle) handle.style.display = 'none';
-    if (divider) divider.style.display = libraryPenOn ? 'block' : 'none';
-    ['library-editor-pen-flyout', 'library-editor-shape-flyout'].forEach(id => {
-      const f = document.getElementById(id); if (!f) return;
+  const flyouts = ['library-editor-pen-flyout', 'library-editor-shape-flyout'].map(id => document.getElementById(id)).filter(Boolean);
+  if (bar.dataset.mode === 'slot') {
+    flyouts.forEach(f => {
       f.style.left = 'auto';
       f.style.right = 'calc(clamp(44px,12vw,60px) + 8px)';
       f.style.top = 'auto';
@@ -14467,9 +14465,45 @@ function libraryEditorPlaceBar() {
     });
     return;
   }
+  if (bar.dataset.mode === 'float') {
+    const r = bar.getBoundingClientRect();
+    flyouts.forEach(f => {
+      f.style.bottom = 'auto';
+      f.style.top = Math.max(8, Math.min(innerHeight - 380, r.top)) + 'px';
+      if (r.left > innerWidth / 2) { f.style.left = 'auto'; f.style.right = (innerWidth - r.left + 8) + 'px'; }
+      else { f.style.right = 'auto'; f.style.left = (r.right + 8) + 'px'; }
+    });
+  }
+}
+function libraryEditorPlaceBar() {
+  const bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
+  if (!bar) return;
+  libraryEditorBarEl = bar;
+  const slot = document.getElementById('mushaf-editor-slot');
+  const divider = document.getElementById('mushaf-editor-divider');
+  const moved = libraryEditorMovedPos();
+  if (slot && typeof LibraryState !== 'undefined' && LibraryState.view === 'mushaf' && !moved) {
+    // Default home: inside the Mushaf side bar, in the empty space above
+    // the page box and zoom controls (Majid 2026-12-17, preview v4).
+    // The drag handle stays visible so the bar can be pulled out and
+    // moved anywhere; double-tap on the handle returns it here.
+    if (bar.parentNode !== slot) slot.insertBefore(bar, slot.firstChild);
+    bar.dataset.mode = 'slot';
+    bar.style.cssText = 'position:static;max-height:none;overflow:visible;background:transparent;border:none;box-shadow:none;display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:1px;padding:0;touch-action:none';
+    if (divider) divider.style.display = libraryPenOn ? 'block' : 'none';
+    libraryEditorPlaceFlyouts();
+    return;
+  }
   if (bar.parentNode !== document.body) document.body.appendChild(bar);
-  if (bar.dataset.mode === 'slot') {
-    bar.dataset.mode = '';
+  if (divider) divider.style.display = 'none';
+  if (moved) {
+    bar.dataset.mode = 'float';
+    bar.style.cssText = libraryEditorFloatCss(moved.x, moved.y);
+    libraryEditorPlaceFlyouts();
+    return;
+  }
+  if (bar.dataset.mode !== 'default') {
+    bar.dataset.mode = 'default';
     bar.style.cssText = 'position:fixed;left:10px;top:50%;transform:translateY(-50%);z-index:203;max-height:calc(100dvh - 24px);overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:12px;box-shadow:0 6px 20px rgba(14,77,69,.14);display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:1px;padding:4px 3px;touch-action:none';
     ['library-editor-pen-flyout', 'library-editor-shape-flyout'].forEach(id => {
       const f = document.getElementById(id); if (!f) return;
@@ -14486,6 +14520,13 @@ window.libraryEditorPlaceBar = libraryEditorPlaceBar;
 function libraryEditorApplyPos() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar'); if (!bar) return;
   if (bar.dataset.mode === 'slot') return;
+  const moved = libraryEditorMovedPos();
+  if (moved) {
+    bar.dataset.mode = 'float';
+    bar.style.cssText = libraryEditorFloatCss(moved.x, moved.y);
+    libraryEditorPlaceFlyouts();
+    return;
+  }
   const p = libraryEditorBarPos();
   bar.style.left = p.side === 'left' ? '10px' : 'auto';
   bar.style.right = p.side === 'right' ? '10px' : 'auto';
@@ -14497,30 +14538,62 @@ function libraryEditorApplyPos() {
     f.style.right = p.side === 'right' ? '54px' : 'auto';
   });
 }
-let libraryEditorBarDrag = null;
+function libraryEditorResetBarPos() {
+  try { localStorage.removeItem('qs-editor-bar-moved'); localStorage.removeItem('qs-editor-bar-pos'); } catch (e) {}
+  libraryEditorPlaceBar();
+}
+window.libraryEditorResetBarPos = libraryEditorResetBarPos;
+let libraryEditorBarDrag = null, libraryEditorHandleTapAt = 0;
 document.addEventListener('pointerdown', e => {
   const h = e.target.closest && e.target.closest('[data-editor-drag]'); if (!h) return;
   const bar = document.getElementById('library-pen-bar'); if (!bar) return;
   const r = bar.getBoundingClientRect();
-  libraryEditorBarDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width };
-  bar.style.transform = 'none'; bar.style.right = 'auto';
-  bar.style.left = r.left + 'px'; bar.style.top = r.top + 'px';
+  libraryEditorBarDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, left: r.left, top: r.top, w: r.width, moved: false };
   e.preventDefault();
 });
 document.addEventListener('pointermove', e => {
   if (!libraryEditorBarDrag) return;
   const bar = document.getElementById('library-pen-bar'); if (!bar) return;
-  bar.style.left = Math.max(4, Math.min(innerWidth - libraryEditorBarDrag.w - 4, e.clientX - libraryEditorBarDrag.dx)) + 'px';
-  bar.style.top = Math.max(4, Math.min(innerHeight - 80, e.clientY - libraryEditorBarDrag.dy)) + 'px';
+  const d = libraryEditorBarDrag;
+  if (!d.moved) {
+    if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) <= 6) return;
+    d.moved = true;
+    // Pull the bar out of the side bar slot and float it where it was.
+    if (bar.parentNode !== document.body) document.body.appendChild(bar);
+    bar.dataset.mode = 'float';
+    const divider = document.getElementById('mushaf-editor-divider');
+    if (divider) divider.style.display = 'none';
+    bar.style.cssText = libraryEditorFloatCss(d.left, d.top);
+  }
+  bar.style.left = Math.max(4, Math.min(innerWidth - d.w - 4, e.clientX - d.dx)) + 'px';
+  bar.style.top = Math.max(4, Math.min(innerHeight - 60, e.clientY - d.dy)) + 'px';
+  libraryEditorPlaceFlyouts();
 });
-document.addEventListener('pointerup', e => {
+function libraryEditorBarDragEnd(e, cancelled) {
   if (!libraryEditorBarDrag) return;
-  const bar = document.getElementById('library-pen-bar');
-  const side = (e.clientX < innerWidth / 2) ? 'left' : 'right';
-  const top = bar ? bar.getBoundingClientRect().top : null;
+  const d = libraryEditorBarDrag;
   libraryEditorBarDrag = null;
-  try { localStorage.setItem('qs-editor-bar-pos', JSON.stringify({ side: side, top: top })); } catch (err) {}
-  libraryEditorApplyPos();
+  const bar = document.getElementById('library-pen-bar');
+  if (d.moved && bar) {
+    const r = bar.getBoundingClientRect();
+    try { localStorage.setItem('qs-editor-bar-moved', JSON.stringify({ x: r.left, y: r.top })); } catch (err) {}
+    libraryEditorHandleTapAt = 0;
+    libraryEditorPlaceFlyouts();
+    return;
+  }
+  if (cancelled) return;
+  const now = Date.now();
+  if (now - libraryEditorHandleTapAt < 350) {
+    libraryEditorHandleTapAt = 0;
+    libraryEditorResetBarPos();
+  } else {
+    libraryEditorHandleTapAt = now;
+  }
+}
+document.addEventListener('pointerup', e => libraryEditorBarDragEnd(e, false));
+document.addEventListener('pointercancel', e => libraryEditorBarDragEnd(e, true));
+document.addEventListener('dblclick', e => {
+  if (e.target.closest && e.target.closest('[data-editor-drag]')) libraryEditorResetBarPos();
 });
 let libraryPenFabDrag = null, libraryPenFabSuppressUntil = 0;
 function libraryPenFabStyle() {
@@ -14562,7 +14635,7 @@ function libraryEditorRender() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar'); if (!bar) return;
   libraryEditorBarEl = bar;
   const toolBtn = (tool, label, inner) => '<button type="button" onclick="libraryEditorSetTool(\'' + tool + '\')" title="' + label + '" aria-label="' + label + '" style="width:32px;height:32px;border:none;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (libraryEditorTool === tool ? '#2563EB' : 'transparent') + ';color:' + (libraryEditorTool === tool ? '#fff' : '#33413C') + '">' + inner + '</button>';
-  bar.innerHTML = '<div data-editor-drag="1" title="Drag to move" style="width:32px;height:12px;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;color:#9AA5A0"><svg width="16" height="10" viewBox="0 0 16 10" fill="currentColor"><circle cx="4" cy="2.5" r="1.4"/><circle cx="8" cy="2.5" r="1.4"/><circle cx="12" cy="2.5" r="1.4"/><circle cx="4" cy="7.5" r="1.4"/><circle cx="8" cy="7.5" r="1.4"/><circle cx="12" cy="7.5" r="1.4"/></svg></div>'
+  bar.innerHTML = '<div data-editor-drag="1" title="Drag to move. Double-tap to reset" style="width:32px;height:12px;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;color:#9AA5A0"><svg width="16" height="10" viewBox="0 0 16 10" fill="currentColor"><circle cx="4" cy="2.5" r="1.4"/><circle cx="8" cy="2.5" r="1.4"/><circle cx="12" cy="2.5" r="1.4"/><circle cx="4" cy="7.5" r="1.4"/><circle cx="8" cy="7.5" r="1.4"/><circle cx="12" cy="7.5" r="1.4"/></svg></div>'
     + toolBtn('pen', 'Brush', '<img src="' + LIBRARY_BRUSH_ICON + '" alt="" style="width:18px;height:18px;object-fit:contain;' + (libraryEditorTool === 'pen' ? 'filter:invert(1)' : '') + '">')
     + toolBtn('eraser', 'Eraser', libraryEditorIcon('M7 21l-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21M22 21H7'))
     + toolBtn('pointer', 'Pointer', libraryEditorIcon('M6 3l13 9-7 1.5L9 21 6 3z'))

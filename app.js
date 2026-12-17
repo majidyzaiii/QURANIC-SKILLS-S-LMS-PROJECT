@@ -14047,15 +14047,31 @@ let __mushafScrollRaf = false, __mushafEditorTimer = null, __mushafPagesHtml = n
 // shows first, then the sharp w720 (~420 KB) swaps in behind it for the
 // page being read and its neighbours, so pages appear quickly without
 // losing sharpness. Neighbours preload ahead of scrolling.
-// Page cache (Majid 2026-12-17): sw.js keeps only a small rolling set
-// of nearby pages (about 30, oldest evicted), so a page read once
-// opens instantly next time and scrolling finds neighbours ready,
-// without filling a phone that has little free space.
+// Page cache removed (Majid 2026-12-17): caching cross-origin page
+// images in a service worker stalled loads for minutes on his phone,
+// so sw.js is now a kill switch that deletes the old caches and
+// unregisters itself. The versioned URL plus updateViaCache 'none'
+// forces any stuck old worker to update to the kill switch at once
+// instead of waiting on the browser's update check. Neighbour
+// preload below plus the browser HTTP cache keep scrolling smooth.
 let __mushafSwTried = false;
 function libraryMushafRegisterSw() {
   if (__mushafSwTried || !('serviceWorker' in navigator)) return;
   __mushafSwTried = true;
-  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+  try {
+    // Only touch devices that still have the old worker; a clean
+    // device never installs the kill switch at all.
+    navigator.serviceWorker.getRegistration().then(existing => {
+      if (!existing && !navigator.serviceWorker.controller) return;
+      return navigator.serviceWorker.register('sw.js?v=20261217-mushaf-swfix', { updateViaCache: 'none' })
+        .then(reg => { try { reg.update(); } catch (e) {} });
+    }).catch(() => {});
+  } catch (e) {}
+  try {
+    if ('caches' in window) caches.keys().then(names => names
+      .filter(n => n.indexOf('qs-mushaf-pages-') === 0)
+      .forEach(n => caches.delete(n))).catch(() => {});
+  } catch (e) {}
 }
 function libraryMushafLoadImg(img, priority) {
   if (!img || img.dataset.loading) return;

@@ -14487,7 +14487,7 @@ function libraryEditorRedo() {
 }
 window.libraryEditorRedo = libraryEditorRedo;
 function libraryEditorIcon(path) {
-  return '<svg width="17" height="17" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="' + path + '"/></svg>';
+  return '<svg width="17" height="17" style="width:calc(17px/var(--bz,1));height:calc(17px/var(--bz,1))" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="' + path + '"/></svg>';
 }
 function libraryEditorBarPos() {
   try { const p = JSON.parse(localStorage.getItem('qs-editor-bar-pos') || 'null'); if (p && (p.side === 'left' || p.side === 'right')) return p; } catch (e) {}
@@ -14499,30 +14499,37 @@ function libraryEditorMovedPos() {
 }
 let libraryEditorBarEl = null;
 function libraryEditorFloatCss(x, y) {
-  const cx = Math.max(4, Math.min(innerWidth - 44, x));
-  const cy = Math.max(4, Math.min(innerHeight - 60, y));
-  return 'position:fixed;left:' + cx + 'px;top:' + cy + 'px;right:auto;transform:none;z-index:203;max-height:calc(100dvh - 24px);overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:12px;box-shadow:0 6px 20px rgba(14,77,69,.14);display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:1px;padding:4px 3px;touch-action:none';
+  // x/y are unzoomed coordinates; the bar keeps one physical size and
+  // place whatever the browser zoom, like the pen button and side bar.
+  const z = libraryPenFabZoom();
+  const cx = Math.max(4, Math.min(innerWidth * z - 44, x));
+  const cy = Math.max(4, Math.min(innerHeight * z - 60, y));
+  return 'position:fixed;left:' + (cx / z) + 'px;top:' + (cy / z) + 'px;right:auto;transform:none;z-index:203;max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:calc(12px/var(--bz,1));box-shadow:0 6px 20px rgba(14,77,69,.14);display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:calc(1px/var(--bz,1));padding:calc(4px/var(--bz,1)) calc(3px/var(--bz,1));touch-action:none';
 }
+function libraryBarsZoomVar(el) { if (el) el.style.setProperty('--bz', libraryPenFabZoom()); }
 function libraryEditorPlaceFlyouts() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
   if (!bar) return;
   const flyouts = ['library-editor-pen-flyout', 'library-editor-shape-flyout'].map(id => document.getElementById(id)).filter(Boolean);
   if (bar.dataset.mode === 'slot') {
     flyouts.forEach(f => {
+      libraryBarsZoomVar(f);
       f.style.left = 'auto';
-      f.style.right = 'calc(clamp(44px,12vw,60px) + 8px)';
+      f.style.right = 'calc(clamp(calc(44px/var(--bz,1)),12vw,calc(60px/var(--bz,1))) + 8px/var(--bz,1))';
       f.style.top = 'auto';
-      f.style.bottom = 'calc(24px + env(safe-area-inset-bottom))';
+      f.style.bottom = 'calc(24px/var(--bz,1) + env(safe-area-inset-bottom))';
     });
     return;
   }
   if (bar.dataset.mode === 'float') {
     const r = bar.getBoundingClientRect();
+    const z = libraryPenFabZoom();
     flyouts.forEach(f => {
+      libraryBarsZoomVar(f);
       f.style.bottom = 'auto';
-      f.style.top = Math.max(8, Math.min(innerHeight - 380, r.top)) + 'px';
-      if (r.left > innerWidth / 2) { f.style.left = 'auto'; f.style.right = (innerWidth - r.left + 8) + 'px'; }
-      else { f.style.right = 'auto'; f.style.left = (r.right + 8) + 'px'; }
+      f.style.top = (Math.max(8, Math.min(innerHeight * z - 380, r.top * z)) / z) + 'px';
+      if (r.left > innerWidth / 2) { f.style.left = 'auto'; f.style.right = ((innerWidth * z - r.left * z + 8) / z) + 'px'; }
+      else { f.style.right = 'auto'; f.style.left = ((r.right * z + 8) / z) + 'px'; }
     });
   }
 }
@@ -14540,7 +14547,8 @@ function libraryEditorPlaceBar() {
     // moved anywhere; double-tap on the handle returns it here.
     if (bar.parentNode !== slot) slot.insertBefore(bar, slot.firstChild);
     bar.dataset.mode = 'slot';
-    bar.style.cssText = 'position:static;max-height:none;overflow:visible;background:transparent;border:none;box-shadow:none;display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:1px;padding:0;touch-action:none';
+    bar.style.cssText = 'position:static;max-height:none;overflow:visible;background:transparent;border:none;box-shadow:none;display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:calc(1px/var(--bz,1));padding:0;touch-action:none';
+    libraryBarsZoomVar(bar);
     if (divider) divider.style.display = libraryPenOn ? 'block' : 'none';
     libraryEditorPlaceFlyouts();
     return;
@@ -14550,12 +14558,13 @@ function libraryEditorPlaceBar() {
   if (moved) {
     bar.dataset.mode = 'float';
     bar.style.cssText = libraryEditorFloatCss(moved.x, moved.y);
+    libraryBarsZoomVar(bar);
     libraryEditorPlaceFlyouts();
     return;
   }
   if (bar.dataset.mode !== 'default') {
     bar.dataset.mode = 'default';
-    bar.style.cssText = 'position:fixed;left:10px;top:50%;transform:translateY(-50%);z-index:203;max-height:calc(100dvh - 24px);overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:12px;box-shadow:0 6px 20px rgba(14,77,69,.14);display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:1px;padding:4px 3px;touch-action:none';
+    bar.style.cssText = 'position:fixed;left:calc(10px/var(--bz,1));top:50%;transform:translateY(-50%);z-index:203;max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:calc(12px/var(--bz,1));box-shadow:0 6px 20px rgba(14,77,69,.14);display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:calc(1px/var(--bz,1));padding:calc(4px/var(--bz,1)) calc(3px/var(--bz,1));touch-action:none';
     ['library-editor-pen-flyout', 'library-editor-shape-flyout'].forEach(id => {
       const f = document.getElementById(id); if (!f) return;
       f.style.right = 'auto'; f.style.bottom = 'auto';
@@ -14565,6 +14574,7 @@ function libraryEditorPlaceBar() {
     const shapeFly = document.getElementById('library-editor-shape-flyout');
     if (shapeFly) shapeFly.style.top = '46%';
   }
+  libraryBarsZoomVar(bar);
   libraryEditorApplyPos();
 }
 window.libraryEditorPlaceBar = libraryEditorPlaceBar;
@@ -14575,18 +14585,22 @@ function libraryEditorApplyPos() {
   if (moved) {
     bar.dataset.mode = 'float';
     bar.style.cssText = libraryEditorFloatCss(moved.x, moved.y);
+    libraryBarsZoomVar(bar);
     libraryEditorPlaceFlyouts();
     return;
   }
+  libraryBarsZoomVar(bar);
+  const z = libraryPenFabZoom();
   const p = libraryEditorBarPos();
-  bar.style.left = p.side === 'left' ? '10px' : 'auto';
-  bar.style.right = p.side === 'right' ? '10px' : 'auto';
-  if (p.top != null) { bar.style.top = Math.max(8, Math.min(innerHeight - 80, p.top)) + 'px'; bar.style.transform = 'none'; }
+  bar.style.left = p.side === 'left' ? (10 / z) + 'px' : 'auto';
+  bar.style.right = p.side === 'right' ? (10 / z) + 'px' : 'auto';
+  if (p.top != null) { bar.style.top = (Math.max(8, Math.min(innerHeight * z - 80, p.top)) / z) + 'px'; bar.style.transform = 'none'; }
   else { bar.style.top = '50%'; bar.style.transform = 'translateY(-50%)'; }
   ['library-editor-pen-flyout', 'library-editor-shape-flyout'].forEach(id => {
     const f = document.getElementById(id); if (!f) return;
-    f.style.left = p.side === 'left' ? '54px' : 'auto';
-    f.style.right = p.side === 'right' ? '54px' : 'auto';
+    libraryBarsZoomVar(f);
+    f.style.left = p.side === 'left' ? (54 / z) + 'px' : 'auto';
+    f.style.right = p.side === 'right' ? (54 / z) + 'px' : 'auto';
   });
 }
 function libraryEditorResetBarPos() {
@@ -14599,7 +14613,8 @@ document.addEventListener('pointerdown', e => {
   const h = e.target.closest && e.target.closest('[data-editor-drag]'); if (!h) return;
   const bar = document.getElementById('library-pen-bar'); if (!bar) return;
   const r = bar.getBoundingClientRect();
-  libraryEditorBarDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, left: r.left, top: r.top, w: r.width, moved: false };
+  const z = libraryPenFabZoom();
+  libraryEditorBarDrag = { dx: e.clientX * z - r.left * z, dy: e.clientY * z - r.top * z, sx: e.clientX, sy: e.clientY, left: r.left * z, top: r.top * z, w: r.width * z, moved: false };
   e.preventDefault();
 });
 document.addEventListener('pointermove', e => {
@@ -14607,7 +14622,7 @@ document.addEventListener('pointermove', e => {
   const bar = document.getElementById('library-pen-bar'); if (!bar) return;
   const d = libraryEditorBarDrag;
   if (!d.moved) {
-    if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) <= 6) return;
+    if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) <= 6 / libraryPenFabZoom()) return;
     d.moved = true;
     // Pull the bar out of the side bar slot and float it where it was.
     if (bar.parentNode !== document.body) document.body.appendChild(bar);
@@ -14615,9 +14630,11 @@ document.addEventListener('pointermove', e => {
     const divider = document.getElementById('mushaf-editor-divider');
     if (divider) divider.style.display = 'none';
     bar.style.cssText = libraryEditorFloatCss(d.left, d.top);
+    libraryBarsZoomVar(bar);
   }
-  bar.style.left = Math.max(4, Math.min(innerWidth - d.w - 4, e.clientX - d.dx)) + 'px';
-  bar.style.top = Math.max(4, Math.min(innerHeight - 60, e.clientY - d.dy)) + 'px';
+  const z = libraryPenFabZoom();
+  bar.style.left = (Math.max(4, Math.min(innerWidth * z - d.w - 4, e.clientX * z - d.dx)) / z) + 'px';
+  bar.style.top = (Math.max(4, Math.min(innerHeight * z - 60, e.clientY * z - d.dy)) / z) + 'px';
   libraryEditorPlaceFlyouts();
 });
 function libraryEditorBarDragEnd(e, cancelled) {
@@ -14627,7 +14644,8 @@ function libraryEditorBarDragEnd(e, cancelled) {
   const bar = document.getElementById('library-pen-bar');
   if (d.moved && bar) {
     const r = bar.getBoundingClientRect();
-    try { localStorage.setItem('qs-editor-bar-moved', JSON.stringify({ x: r.left, y: r.top })); } catch (err) {}
+    const z = libraryPenFabZoom();
+    try { localStorage.setItem('qs-editor-bar-moved', JSON.stringify({ x: r.left * z, y: r.top * z })); } catch (err) {}
     libraryEditorHandleTapAt = 0;
     libraryEditorPlaceFlyouts();
     return;
@@ -14710,6 +14728,20 @@ function libraryPenFabSync() {
 }
 window.addEventListener('resize', libraryPenFabSync);
 if (window.visualViewport) window.visualViewport.addEventListener('resize', libraryPenFabSync);
+// Side bar and editor toolbar keep one physical size under browser zoom
+// too (Majid 2026-12-17): every size in them is divided by --bz, and this
+// sync refreshes --bz and re-places the floating editor bar on zoom.
+function libraryBarsZoomSync() {
+  libraryBarsZoomVar(document.getElementById('mushaf-side-bar'));
+  const bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
+  if (!bar) return;
+  libraryBarsZoomVar(bar);
+  if (libraryEditorBarDrag) return;
+  if (bar.dataset.mode && bar.dataset.mode !== 'slot') libraryEditorPlaceBar();
+  else libraryEditorPlaceFlyouts();
+}
+window.addEventListener('resize', libraryBarsZoomSync);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', libraryBarsZoomSync);
 function libraryPenFabDown(e) {
   const b = e.currentTarget, r = b.getBoundingClientRect();
   const z = libraryPenFabZoom();
@@ -14746,34 +14778,34 @@ window.libraryPenFabClick = libraryPenFabClick;
 function libraryEditorRender() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar'); if (!bar) return;
   libraryEditorBarEl = bar;
-  const toolBtn = (tool, label, inner) => '<button type="button" onclick="libraryEditorSetTool(\'' + tool + '\')" title="' + label + '" aria-label="' + label + '" style="width:32px;height:32px;border:none;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (libraryEditorTool === tool ? '#2563EB' : 'transparent') + ';color:' + (libraryEditorTool === tool ? '#fff' : '#33413C') + '">' + inner + '</button>';
-  bar.innerHTML = '<div data-editor-drag="1" title="Drag to move. Double-tap to reset" style="width:32px;height:12px;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;color:#9AA5A0"><svg width="16" height="10" viewBox="0 0 16 10" fill="currentColor"><circle cx="4" cy="2.5" r="1.4"/><circle cx="8" cy="2.5" r="1.4"/><circle cx="12" cy="2.5" r="1.4"/><circle cx="4" cy="7.5" r="1.4"/><circle cx="8" cy="7.5" r="1.4"/><circle cx="12" cy="7.5" r="1.4"/></svg></div>'
-    + toolBtn('pen', 'Brush', '<img src="' + LIBRARY_BRUSH_ICON + '" alt="" style="width:18px;height:18px;object-fit:contain;' + (libraryEditorTool === 'pen' ? 'filter:invert(1)' : '') + '">')
+  const toolBtn = (tool, label, inner) => '<button type="button" onclick="libraryEditorSetTool(\'' + tool + '\')" title="' + label + '" aria-label="' + label + '" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (libraryEditorTool === tool ? '#2563EB' : 'transparent') + ';color:' + (libraryEditorTool === tool ? '#fff' : '#33413C') + '">' + inner + '</button>';
+  bar.innerHTML = '<div data-editor-drag="1" title="Drag to move. Double-tap to reset" style="width:calc(32px/var(--bz,1));height:calc(12px/var(--bz,1));display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;color:#9AA5A0"><svg width="16" height="10" style="width:calc(16px/var(--bz,1));height:calc(10px/var(--bz,1))" viewBox="0 0 16 10" fill="currentColor"><circle cx="4" cy="2.5" r="1.4"/><circle cx="8" cy="2.5" r="1.4"/><circle cx="12" cy="2.5" r="1.4"/><circle cx="4" cy="7.5" r="1.4"/><circle cx="8" cy="7.5" r="1.4"/><circle cx="12" cy="7.5" r="1.4"/></svg></div>'
+    + toolBtn('pen', 'Brush', '<img src="' + LIBRARY_BRUSH_ICON + '" alt="" style="width:calc(18px/var(--bz,1));height:calc(18px/var(--bz,1));object-fit:contain;' + (libraryEditorTool === 'pen' ? 'filter:invert(1)' : '') + '">')
     + toolBtn('eraser', 'Eraser', libraryEditorIcon('M7 21l-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21M22 21H7'))
     + toolBtn('pointer', 'Pointer', libraryEditorIcon('M6 3l13 9-7 1.5L9 21 6 3z'))
     + toolBtn('text', 'Text', libraryEditorIcon('M5 6V4h14v2M12 4v16M9 20h6'))
     + toolBtn('shape', 'Shapes', libraryEditorIcon('M12 4a8 8 0 108 8 8 8 0 00-8-8z'))
     + toolBtn('spotlight', 'Spotlight', libraryEditorIcon('M13 3L5 14h6l-2 7 9-12h-6l1-6z'))
-    + '<div style="width:22px;border-top:1px solid #ECE9E2;margin:4px 0"></div>'
-    + '<button type="button" onclick="libraryEditorUndo()" title="Undo" style="width:32px;height:32px;border:none;border-radius:8px;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M9 7L5 11l4 4M5 11h9a5 5 0 015 5v1') + '</button>'
-    + '<button type="button" onclick="libraryEditorRedo()" title="Redo" style="width:32px;height:32px;border:none;border-radius:8px;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M15 7l4 4-4 4M19 11h-9a5 5 0 00-5 5v1') + '</button>'
-    + '<button type="button" onclick="libraryPenClear()" title="Clear all" style="width:32px;height:32px;border:none;border-radius:8px;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M5 7h14M10 7V5a1 1 0 011-1h2a1 1 0 011 1v2M7 7l1 12a1 1 0 001 1h6a1 1 0 001-1l1-12') + '</button>'
-    + '<button type="button" onclick="libraryTogglePen()" title="Close" style="width:32px;height:32px;border:none;border-radius:8px;background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M7 7l10 10M17 7L7 17') + '</button>';
+    + '<div style="width:calc(22px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(4px/var(--bz,1)) 0"></div>'
+    + '<button type="button" onclick="libraryEditorUndo()" title="Undo" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M9 7L5 11l4 4M5 11h9a5 5 0 015 5v1') + '</button>'
+    + '<button type="button" onclick="libraryEditorRedo()" title="Redo" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M15 7l4 4-4 4M19 11h-9a5 5 0 00-5 5v1') + '</button>'
+    + '<button type="button" onclick="libraryPenClear()" title="Clear all" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M5 7h14M10 7V5a1 1 0 011-1h2a1 1 0 011 1v2M7 7l1 12a1 1 0 001 1h6a1 1 0 001-1l1-12') + '</button>'
+    + '<button type="button" onclick="libraryTogglePen()" title="Close" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M7 7l10 10M17 7L7 17') + '</button>';
   const penFly = document.getElementById('library-editor-pen-flyout');
   if (penFly) {
     penFly.style.display = (libraryPenOn && libraryEditorPanel === 'pen') ? 'block' : 'none';
     const lightCols = ['#FFFFFF', '#F1C40F', '#FFC107', '#8BC34A', '#00BCD4'];
-    penFly.innerHTML = '<div style="font-size:14px;color:#222;margin-bottom:10px">Highlight color</div><div style="display:grid;grid-template-columns:repeat(6,30px);gap:6px">'
-      + LIBRARY_EDITOR_COLORS.map(c => '<button type="button" onclick="libraryPenSet(\'' + c + '\')" title="' + c + '" style="width:30px;height:30px;border:1px solid rgba(0,0,0,.12);border-radius:3px;background:' + c + ';cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:' + (lightCols.includes(c) ? '#222' : '#fff') + '">' + (libraryPenColor === c ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>' : '') + '</button>').join('')
-      + '<label title="Any colour" style="width:30px;height:30px;border-radius:3px;background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:1px solid rgba(0,0,0,.12);cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value, true)" onchange="libraryPenSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
-      + '</div><div style="font-size:14px;color:#222;margin:14px 0 6px">Opacity</div><div style="display:flex;align-items:center;gap:10px"><input type="range" min="10" max="100" value="' + Math.round(libraryEditorOpacity * 100) + '" oninput="libraryEditorSetOpacity(this.value)" title="Opacity" style="flex:1;accent-color:#555;height:4px;cursor:pointer"><span id="library-editor-opacity-val" style="font-size:13px;color:#222;min-width:38px;text-align:right">' + Math.round(libraryEditorOpacity * 100) + '%</span></div>'
-      + '<div style="font-size:14px;color:#222;margin:16px 0 6px">Line thickness</div><div style="display:flex;align-items:center;gap:10px"><span style="width:20px;height:20px;display:flex;align-items:center;justify-content:center;flex:none"><span id="library-editor-weight-dot" style="display:block;width:' + Math.min(20, libraryPenWidth) + 'px;height:' + Math.min(20, libraryPenWidth) + 'px;border-radius:50%;background:' + libraryPenColor + '"></span></span><input type="range" min="1" max="16" step="0.5" value="' + libraryPenWidth + '" oninput="libraryEditorSetWeight(this.value)" title="Line thickness" style="flex:1;accent-color:#555;height:4px;cursor:pointer"><span id="library-editor-weight-val" style="font-size:13px;color:#222;min-width:38px;text-align:right">' + libraryPenWidth + ' pt</span></div>';
+    penFly.innerHTML = '<div style="font-size:calc(14px/var(--bz,1));color:#222;margin-bottom:calc(10px/var(--bz,1))">Highlight color</div><div style="display:grid;grid-template-columns:repeat(6,calc(30px/var(--bz,1)));gap:calc(6px/var(--bz,1))">'
+      + LIBRARY_EDITOR_COLORS.map(c => '<button type="button" onclick="libraryPenSet(\'' + c + '\')" title="' + c + '" style="width:calc(30px/var(--bz,1));height:calc(30px/var(--bz,1));border:1px solid rgba(0,0,0,.12);border-radius:calc(3px/var(--bz,1));background:' + c + ';cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:' + (lightCols.includes(c) ? '#222' : '#fff') + '">' + (libraryPenColor === c ? '<svg width="16" height="16" style="width:calc(16px/var(--bz,1));height:calc(16px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>' : '') + '</button>').join('')
+      + '<label title="Any colour" style="width:calc(30px/var(--bz,1));height:calc(30px/var(--bz,1));border-radius:calc(3px/var(--bz,1));background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:1px solid rgba(0,0,0,.12);cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value, true)" onchange="libraryPenSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
+      + '</div><div style="font-size:calc(14px/var(--bz,1));color:#222;margin:calc(14px/var(--bz,1)) 0 calc(6px/var(--bz,1))">Opacity</div><div style="display:flex;align-items:center;gap:calc(10px/var(--bz,1))"><input type="range" min="10" max="100" value="' + Math.round(libraryEditorOpacity * 100) + '" oninput="libraryEditorSetOpacity(this.value)" title="Opacity" style="flex:1;accent-color:#555;height:calc(4px/var(--bz,1));cursor:pointer"><span id="library-editor-opacity-val" style="font-size:calc(13px/var(--bz,1));color:#222;min-width:calc(38px/var(--bz,1));text-align:right">' + Math.round(libraryEditorOpacity * 100) + '%</span></div>'
+      + '<div style="font-size:calc(14px/var(--bz,1));color:#222;margin:calc(16px/var(--bz,1)) 0 calc(6px/var(--bz,1))">Line thickness</div><div style="display:flex;align-items:center;gap:calc(10px/var(--bz,1))"><span style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1));display:flex;align-items:center;justify-content:center;flex:none"><span id="library-editor-weight-dot" style="display:block;width:calc(' + Math.min(20, libraryPenWidth) + 'px/var(--bz,1));height:calc(' + Math.min(20, libraryPenWidth) + 'px/var(--bz,1));border-radius:50%;background:' + libraryPenColor + '"></span></span><input type="range" min="1" max="16" step="0.5" value="' + libraryPenWidth + '" oninput="libraryEditorSetWeight(this.value)" title="Line thickness" style="flex:1;accent-color:#555;height:calc(4px/var(--bz,1));cursor:pointer"><span id="library-editor-weight-val" style="font-size:calc(13px/var(--bz,1));color:#222;min-width:calc(38px/var(--bz,1));text-align:right">' + libraryPenWidth + ' pt</span></div>';
   }
   const shapeFly = document.getElementById('library-editor-shape-flyout');
   if (shapeFly) {
     shapeFly.style.display = (libraryPenOn && libraryEditorPanel === 'shape') ? 'grid' : 'none';
     const shapes = [['circle', 'Circle', 'M12 4a8 8 0 108 8 8 8 0 00-8-8z'], ['square', 'Square', 'M5 5h14v14H5z'], ['triangle', 'Triangle', 'M12 5l8 14H4z'], ['diamond', 'Diamond', 'M12 4l8 8-8 8-8-8z'], ['rounded', 'Rounded', 'M5 6h14a0 0 0 010 0v12H5zM5 6a3 3 0 013-3h8a3 3 0 013 3v12a3 3 0 01-3 3H8a3 3 0 01-3-3z'], ['arrow', 'Arrow', 'M5 19L19 5M10 5h9v9'], ['rect', 'Rectangle', 'M4 8h16v8H4z'], ['block', 'Block arrow', 'M4 9h11V5l6 7-6 7v-4H4z']];
-    shapeFly.innerHTML = shapes.map(s => '<button type="button" onclick="libraryEditorSetShape(\'' + s[0] + '\')" title="' + s[1] + '" style="width:40px;height:40px;border:none;border-radius:12px;background:' + (libraryEditorShape === s[0] ? '#E8F0EC' : 'transparent') + ';color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon(s[2]) + '</button>').join('');
+    shapeFly.innerHTML = shapes.map(s => '<button type="button" onclick="libraryEditorSetShape(\'' + s[0] + '\')" title="' + s[1] + '" style="width:calc(40px/var(--bz,1));height:calc(40px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:' + (libraryEditorShape === s[0] ? '#E8F0EC' : 'transparent') + ';color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon(s[2]) + '</button>').join('');
   }
   const c = document.getElementById('library-pen-canvas');
   if (c) c.style.pointerEvents = (libraryPenOn && libraryEditorTool !== 'pointer') ? '' : 'none';
@@ -14795,7 +14827,7 @@ function libraryEditorSetTool(t) {
   libraryEditorRender();
 }
 window.libraryEditorSetTool = libraryEditorSetTool;
-function libraryEditorSetWeight(v) { libraryPenWidth = Math.max(1, Math.min(16, Number(v) || 1)); const d = document.getElementById('library-editor-weight-dot'); if (d) { const px = Math.min(20, libraryPenWidth) + 'px'; d.style.width = px; d.style.height = px; } const el = document.getElementById('library-editor-weight-val'); if (el) el.textContent = libraryPenWidth + ' pt'; }
+function libraryEditorSetWeight(v) { libraryPenWidth = Math.max(1, Math.min(16, Number(v) || 1)); const d = document.getElementById('library-editor-weight-dot'); if (d) { const px = 'calc(' + Math.min(20, libraryPenWidth) + 'px/var(--bz,1))'; d.style.width = px; d.style.height = px; } const el = document.getElementById('library-editor-weight-val'); if (el) el.textContent = libraryPenWidth + ' pt'; }
 window.libraryEditorSetWeight = libraryEditorSetWeight;
 function libraryEditorSetShape(s) { libraryEditorShape = s; libraryEditorPanel = null; libraryEditorRender(); }
 window.libraryEditorSetShape = libraryEditorSetShape;
@@ -14891,15 +14923,15 @@ function libraryTogglePen() {
     bar = document.createElement('div');
     bar.id = 'library-pen-bar';
     libraryEditorBarEl = bar;
-    bar.style.cssText = 'position:fixed;left:10px;top:50%;transform:translateY(-50%);z-index:203;max-height:calc(100dvh - 24px);overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:12px;box-shadow:0 6px 20px rgba(14,77,69,.14);display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 3px;touch-action:none';
+    bar.style.cssText = 'position:fixed;left:calc(10px/var(--bz,1));top:50%;transform:translateY(-50%);z-index:203;max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:calc(12px/var(--bz,1));box-shadow:0 6px 20px rgba(14,77,69,.14);display:flex;flex-direction:column;align-items:center;gap:calc(1px/var(--bz,1));padding:calc(4px/var(--bz,1)) calc(3px/var(--bz,1));touch-action:none';
     document.body.appendChild(bar);
     const penFly = document.createElement('div');
     penFly.id = 'library-editor-pen-flyout';
-    penFly.style.cssText = 'position:fixed;left:54px;top:12%;z-index:203;background:#fff;border:1px solid #DDD;border-radius:8px;padding:16px;box-shadow:0 6px 24px rgba(0,0,0,.18);max-width:calc(100vw - 76px)';
+    penFly.style.cssText = 'position:fixed;left:calc(54px/var(--bz,1));top:12%;z-index:203;background:#fff;border:1px solid #DDD;border-radius:calc(8px/var(--bz,1));padding:calc(16px/var(--bz,1));box-shadow:0 6px 24px rgba(0,0,0,.18);max-width:calc(100vw - 76px/var(--bz,1))';
     document.body.appendChild(penFly);
     const shapeFly = document.createElement('div');
     shapeFly.id = 'library-editor-shape-flyout';
-    shapeFly.style.cssText = 'position:fixed;left:54px;top:46%;z-index:203;background:#fff;border:1px solid #E8E6DF;border-radius:20px;padding:12px;box-shadow:0 10px 30px rgba(14,77,69,.14);display:none;grid-template-columns:repeat(4,40px);gap:6px;max-width:calc(100vw - 88px)';
+    shapeFly.style.cssText = 'position:fixed;left:calc(54px/var(--bz,1));top:46%;z-index:203;background:#fff;border:1px solid #E8E6DF;border-radius:calc(20px/var(--bz,1));padding:calc(12px/var(--bz,1));box-shadow:0 10px 30px rgba(14,77,69,.14);display:none;grid-template-columns:repeat(4,calc(40px/var(--bz,1)));gap:calc(6px/var(--bz,1));max-width:calc(100vw - 88px/var(--bz,1))';
     document.body.appendChild(shapeFly);
   }
   if (libraryPenOn) libraryEditorLoad();
@@ -15991,8 +16023,8 @@ function renderQuranLibraryView() {
       }
       __mushafPagesHtml = pages;
     }
-    const sideBtn = (onclick, label, path) => '<button type="button" onclick="' + onclick + '" title="' + label + '" aria-label="' + label + '" style="width:clamp(32px,9vw,40px);height:clamp(32px,9vw,40px);border:none;border-radius:12px;background:transparent;color:#33413C;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
-    const holdBtn = (dir, label, path) => '<button type="button" onpointerdown="libraryMushafHoldStart(' + dir + ',event)" onpointerup="libraryMushafHoldStop(true)" onpointerleave="libraryMushafHoldStop(false)" onpointercancel="libraryMushafHoldStop(false)" oncontextmenu="return false" title="' + label + '" aria-label="' + label + '" style="width:clamp(32px,9vw,40px);height:clamp(32px,9vw,40px);border:none;border-radius:12px;background:transparent;color:#33413C;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
+    const sideBtn = (onclick, label, path) => '<button type="button" onclick="' + onclick + '" title="' + label + '" aria-label="' + label + '" style="width:clamp(calc(32px/var(--bz,1)),9vw,calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),9vw,calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#33413C;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
+    const holdBtn = (dir, label, path) => '<button type="button" onpointerdown="libraryMushafHoldStart(' + dir + ',event)" onpointerup="libraryMushafHoldStop(true)" onpointerleave="libraryMushafHoldStop(false)" onpointercancel="libraryMushafHoldStop(false)" oncontextmenu="return false" title="' + label + '" aria-label="' + label + '" style="width:clamp(calc(32px/var(--bz,1)),9vw,calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),9vw,calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#33413C;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
     return `
     <div class="bg-white flex flex-col" style="position:fixed;inset:0;height:100dvh;width:100vw;z-index:30">
       <div class="relative flex items-center px-2" style="flex:none;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px;min-height:36px">
@@ -16003,14 +16035,14 @@ function renderQuranLibraryView() {
         <div id="mushaf-page-area" onscroll="libraryMushafScrolled()" style="position:relative;flex:1;min-width:0;overflow:auto;background:#F3F1EC;padding:12px 0 calc(12px + env(safe-area-inset-bottom));user-select:none">
           ${__mushafPagesHtml}
         </div>
-        <div id="mushaf-side-bar" style="flex:none;width:clamp(44px,12vw,60px);background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;padding:14px 0 calc(28px + env(safe-area-inset-bottom));gap:6px;overflow-y:auto">
+        <div id="mushaf-side-bar" style="--bz:${libraryPenFabZoom()};flex:none;width:clamp(calc(44px/var(--bz,1)),12vw,calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;padding:calc(14px/var(--bz,1)) 0 calc(28px/var(--bz,1) + env(safe-area-inset-bottom));gap:calc(6px/var(--bz,1));overflow-y:auto">
           <div id="mushaf-editor-slot" style="margin-top:auto;display:flex;flex-direction:column;align-items:center"></div>
-          <div id="mushaf-editor-divider" style="display:none;width:28px;border-top:1px solid #ECE9E2;margin:8px 0"></div>
-          <style>#mushaf-page-input::-webkit-outer-spin-button,#mushaf-page-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}</style><input id="mushaf-page-input" type="number" min="1" max="549" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=LibraryState.mushafPage" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(34px,10vw,44px);text-align:center;padding:7px 0;border:1px solid #E8E6DF;border-radius:10px;font-size:clamp(12px,3.6vw,14px);background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">
-          <div style="color:#8A938E;font-size:12px;margin-bottom:6px;text-align:center;width:100%">549</div>
+          <div id="mushaf-editor-divider" style="display:none;width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
+          <style>#mushaf-page-input::-webkit-outer-spin-button,#mushaf-page-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}</style><input id="mushaf-page-input" type="number" min="1" max="549" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=LibraryState.mushafPage" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(calc(34px/var(--bz,1)),10vw,calc(44px/var(--bz,1)));text-align:center;padding:calc(7px/var(--bz,1)) 0;border:1px solid #E8E6DF;border-radius:calc(10px/var(--bz,1));font-size:clamp(calc(12px/var(--bz,1)),3.6vw,calc(14px/var(--bz,1)));background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">
+          <div style="color:#8A938E;font-size:calc(12px/var(--bz,1));margin-bottom:calc(6px/var(--bz,1));text-align:center;width:100%">549</div>
           ${holdBtn(-1, 'Previous page (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')}
           ${holdBtn(1, 'Next page (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')}
-          <div style="width:28px;border-top:1px solid #ECE9E2;margin:8px 0"></div>
+          <div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
           ${sideBtn('libraryMushafZoom(0.1)', 'Zoom in', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M11 8v6M8 11h6"/>')}
           ${sideBtn('libraryMushafZoom(-0.1)', 'Zoom out', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M8 11h6"/>')}
         </div>

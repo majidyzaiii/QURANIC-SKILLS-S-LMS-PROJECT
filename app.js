@@ -16658,7 +16658,7 @@ function renderQuranLibraryView() {
         for (let n = 1; n <= 34; n++) {
           const inner = n === 4 ? qaidaCover :
             '<div class="absolute inset-0 flex items-center justify-center text-sm text-[#7A8684]">Loading page ' + n + '…</div>' +
-            '<img data-src="https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/qaida/p' + n + '-512.jpg" data-hi="https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/qaida/p' + n + '-720.jpg" alt="Qaida Noorania page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="libraryMushafImgError(this)">';
+            '<img data-src="https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/qaida/p' + n + '-512.jpg' + (n === 6 ? '?v=2' : '') + '" data-hi="https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/qaida/p' + n + '-720.jpg' + (n === 6 ? '?v=2' : '') + '" alt="Qaida Noorania page ' + n + '" draggable="false" decoding="async" class="absolute inset-0 block" style="width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none" onload="libraryMushafImgLoaded(this)" onerror="libraryMushafImgError(this)">';
           pages += '<div id="mushaf-page-' + n + '" data-page="' + n + '" data-header="<b>Qaida Noorania</b> &nbsp;·&nbsp; Page ' + n + '" class="relative bg-white" style="width:min(calc(94% * var(--mushaf-zoom,1)),var(--mushaf-w,820px));aspect-ratio:720/' + QAIDA_H[n - 1] + ';margin:0 auto 14px;box-shadow:0 4px 18px rgba(0,0,0,.15);overflow:hidden">' + inner + '</div>';
         }
         __qaidaPagesHtml = pages;

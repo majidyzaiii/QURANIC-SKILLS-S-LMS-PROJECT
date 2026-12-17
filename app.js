@@ -14261,6 +14261,7 @@ function libraryMushafScrollInit() {
   const el = document.getElementById('mushaf-page-' + LibraryState.mushafPage);
   if (el) area.scrollTop = Math.max(0, el.offsetTop - 12);
   libraryMushafSetCurrentPage(LibraryState.mushafPage, false);
+  if (typeof libraryEditorPlaceCanvas === 'function') libraryEditorPlaceCanvas();
   if (typeof libraryEditorPlaceBar === 'function') libraryEditorPlaceBar();
   if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage();
 }
@@ -14522,10 +14523,15 @@ function libraryEditorBeforePage() { if (document.getElementById('library-pen-ca
 function libraryEditorAfterPage() {
   let saved = null;
   try { saved = localStorage.getItem(libraryEditorKey()); } catch (e) {}
-  if (!document.getElementById('library-pen-canvas')) {
-    if (!saved) { libraryEditorCurrentKey = libraryEditorKey(); return; }
+  if (!document.getElementById('library-pen-canvas') && !libraryEditorCanvasEl) {
+    if (!saved && !libraryPenOn) { libraryEditorCurrentKey = libraryEditorKey(); return; }
     libraryTogglePen(); libraryTogglePen();
   }
+  // The canvas may have been created in another view (body level, above
+  // everything) or detached by a re-render; always re-home it for the
+  // current view before loading marks (Majid 2026-12-17: drawing over
+  // the side bar and pen button, tools dead on his phone).
+  if (typeof libraryEditorPlaceCanvas === 'function') libraryEditorPlaceCanvas();
   libraryEditorLoad();
 }
 function libraryEditorSnapshot() {
@@ -14561,6 +14567,7 @@ function libraryEditorMovedPos() {
   return null;
 }
 let libraryEditorBarEl = null;
+let libraryEditorCanvasEl = null, libraryEditorSpotEl = null;
 function libraryEditorFloatCss(x, y) {
   // x/y are unzoomed coordinates; the bar keeps one physical size and
   // place whatever the browser zoom, like the pen button and side bar.
@@ -14597,6 +14604,10 @@ function libraryEditorPlaceFlyouts() {
   }
 }
 function libraryEditorPlaceBar() {
+  // Every navigation/render path that re-homes the bar must also
+  // re-home the canvas, or a canvas created in another view stays at
+  // body level above the whole Mushaf (Majid 2026-12-17).
+  if (typeof libraryEditorPlaceCanvas === 'function') libraryEditorPlaceCanvas();
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
   if (!bar) return;
   libraryEditorBarEl = bar;
@@ -14838,24 +14849,54 @@ function libraryPenFabClick() {
   libraryTogglePen();
 }
 window.libraryPenFabClick = libraryPenFabClick;
+function libraryEditorOverChrome(x, y) {
+  // True when the point is over editor chrome (side bar, header, pen
+  // button, floating toolbar or flyouts). Touch pointers are captured
+  // by the canvas, so move events keep targeting the canvas even over
+  // the toolbar; the stroke must break there by coordinates, not by
+  // event target (Majid 2026-12-17).
+  const ids = ['mushaf-side-bar', 'library-pen-fab', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout'];
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (!el || el.offsetParent === null && getComputedStyle(el).position !== 'fixed') continue;
+    const r = el.getBoundingClientRect();
+    if (r.width && r.height && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+  }
+  const side = document.getElementById('mushaf-side-bar');
+  if (side && typeof LibraryState !== 'undefined' && LibraryState.view === 'mushaf') {
+    const head = side.parentElement && side.parentElement.parentElement && side.parentElement.parentElement.firstElementChild;
+    if (head) { const r = head.getBoundingClientRect(); if (y >= r.top && y <= r.bottom) return true; }
+  }
+  return false;
+}
 function libraryEditorPlaceCanvas() {
-  const c = document.getElementById('library-pen-canvas'); if (!c) return;
-  const spot = document.getElementById('library-editor-spotlight');
+  const c = document.getElementById('library-pen-canvas') || libraryEditorCanvasEl; if (!c) return;
+  libraryEditorCanvasEl = c;
+  const spot = document.getElementById('library-editor-spotlight') || libraryEditorSpotEl;
+  if (spot) libraryEditorSpotEl = spot;
   const side = document.getElementById('mushaf-side-bar');
   const root = (side && typeof LibraryState !== 'undefined' && LibraryState.view === 'mushaf' && side.parentElement) ? side.parentElement.parentElement : null;
   if (root) {
     // Canvas lives inside the Mushaf stacking context, below the side bar:
     // marks show on the page, but the toolbar/side bar stay on top, receive
-    // every click, and can never be drawn over.
+    // every click, and can never be drawn over. It is also clipped off
+    // the header and side bar, so it cannot paint or take touches there
+    // even while a stroke is captured by the canvas.
     if (c.parentNode !== root) root.appendChild(c);
     c.style.position = 'absolute'; c.style.inset = '0'; c.style.zIndex = '40';
-    if (spot) { if (spot.parentNode !== root) root.appendChild(spot); spot.style.position = 'absolute'; spot.style.inset = '0'; spot.style.zIndex = '39'; }
+    const head = root.firstElementChild;
+    const headH = head ? head.getBoundingClientRect().height : 0;
+    const sideW = side.getBoundingClientRect().width;
+    c.style.clipPath = 'inset(' + headH + 'px ' + sideW + 'px 0 0)';
+    if (spot) { if (spot.parentNode !== root) root.appendChild(spot); spot.style.position = 'absolute'; spot.style.inset = '0'; spot.style.zIndex = '39'; spot.style.clipPath = c.style.clipPath; }
     side.style.position = 'relative'; side.style.zIndex = '60'; side.style.pointerEvents = 'auto';
-    const head = root.firstElementChild; if (head) { head.style.position = 'relative'; head.style.zIndex = '60'; head.style.background = '#fff'; head.style.pointerEvents = 'auto'; }
+    if (head) { head.style.position = 'relative'; head.style.zIndex = '60'; head.style.background = '#fff'; head.style.pointerEvents = 'auto'; }
+    const fab = document.getElementById('library-pen-fab');
+    if (fab) { fab.style.zIndex = '70'; fab.style.pointerEvents = 'auto'; }
   } else {
     if (c.parentNode !== document.body) document.body.appendChild(c);
-    c.style.position = 'fixed'; c.style.inset = '0'; c.style.zIndex = '200';
-    if (spot) { if (spot.parentNode !== document.body) document.body.appendChild(spot); spot.style.position = 'fixed'; spot.style.inset = '0'; spot.style.zIndex = '199'; }
+    c.style.position = 'fixed'; c.style.inset = '0'; c.style.zIndex = '200'; c.style.clipPath = '';
+    if (spot) { if (spot.parentNode !== document.body) document.body.appendChild(spot); spot.style.position = 'fixed'; spot.style.inset = '0'; spot.style.zIndex = '199'; spot.style.clipPath = ''; }
   }
 }
 function libraryEditorRender() {
@@ -14950,11 +14991,14 @@ function libraryTogglePen() {
     c.id = 'library-pen-canvas';
     c.style.cssText = 'position:fixed;inset:0;z-index:200;touch-action:none;cursor:crosshair';
     c.width = innerWidth; c.height = innerHeight;
+    libraryEditorCanvasEl = c;
     document.body.appendChild(c);
     const ctx = c.getContext('2d'); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     let last = null, start = null, before = null;
     c.addEventListener('pointerdown', e => {
       if (!libraryPenOn) { libraryPenDrawing = false; last = null; start = null; return; }
+      if (libraryEditorOverChrome(e.clientX, e.clientY)) { libraryPenDrawing = false; last = null; start = null; return; }
+      try { c.releasePointerCapture(e.pointerId); } catch (err) {}
       if (libraryEditorPanel) { libraryEditorPanel = null; libraryEditorRender(); }
       if (libraryEditorTool === 'pointer' || libraryEditorTool === 'spotlight') return;
       if (libraryEditorTool === 'text') {
@@ -14977,6 +15021,7 @@ function libraryTogglePen() {
     document.addEventListener('pointermove', e => { if (libraryPenDrawing && e.target !== c) last = null; });
     c.addEventListener('pointermove', e => {
       if (!libraryPenOn || !libraryPenDrawing) return;
+      if (libraryEditorOverChrome(e.clientX, e.clientY)) { last = null; return; }
       if (!last) { last = [e.clientX, e.clientY]; return; }
       if (libraryEditorTool === 'shape') {
         const img = new Image();
@@ -15001,6 +15046,7 @@ function libraryTogglePen() {
     const spot = document.createElement('div');
     spot.id = 'library-editor-spotlight';
     spot.style.cssText = 'position:fixed;inset:0;z-index:199;pointer-events:none;display:none;background:radial-gradient(circle 110px at 50% 50%, transparent 0 100px, rgba(0,0,0,.55) 115px)';
+    libraryEditorSpotEl = spot;
     document.body.appendChild(spot);
     document.addEventListener('pointermove', e => {
       if (!libraryPenOn || libraryEditorTool !== 'spotlight') return;
@@ -16113,7 +16159,7 @@ function renderQuranLibraryView() {
     const holdBtn = (dir, label, path) => '<button type="button" onpointerdown="libraryMushafHoldStart(' + dir + ',event)" onpointerup="libraryMushafHoldStop(true)" onpointerleave="libraryMushafHoldStop(false)" onpointercancel="libraryMushafHoldStop(false)" oncontextmenu="return false" title="' + label + '" aria-label="' + label + '" style="width:clamp(calc(32px/var(--bz,1)),9vw,calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),9vw,calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#33413C;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
     return `
     <div class="bg-white flex flex-col" style="position:fixed;inset:0;height:100dvh;width:100vw;z-index:30">
-      <div class="relative flex items-center px-2" style="flex:none;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px;min-height:36px">
+      <div class="relative flex items-center px-2" style="flex:none;z-index:60;background:#fff;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px;min-height:36px">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="absolute left-2 w-8 h-8 rounded-[9px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div id="mushaf-header-text" class="w-full text-center text-[14px] leading-tight text-[#333] truncate px-11"><b>Mushaf (16 Lines)</b></div>
       </div>
@@ -16121,7 +16167,7 @@ function renderQuranLibraryView() {
         <div id="mushaf-page-area" onscroll="libraryMushafScrolled()" style="position:relative;flex:1;min-width:0;overflow:auto;background:#F3F1EC;padding:12px 0 calc(12px + env(safe-area-inset-bottom));user-select:none">
           ${__mushafPagesHtml}
         </div>
-        <div id="mushaf-side-bar" style="--bz:${libraryPenFabZoom()};flex:none;width:clamp(calc(44px/var(--bz,1)),12vw,calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;padding:calc(14px/var(--bz,1)) 0 calc(28px/var(--bz,1) + env(safe-area-inset-bottom));gap:calc(6px/var(--bz,1));overflow-y:auto">
+        <div id="mushaf-side-bar" style="--bz:${libraryPenFabZoom()};position:relative;z-index:60;flex:none;width:clamp(calc(44px/var(--bz,1)),12vw,calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;padding:calc(14px/var(--bz,1)) 0 calc(28px/var(--bz,1) + env(safe-area-inset-bottom));gap:calc(6px/var(--bz,1));overflow-y:auto">
           <div id="mushaf-editor-slot" style="margin-top:auto;display:flex;flex-direction:column;align-items:center"></div>
           <div id="mushaf-editor-divider" style="display:none;width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
           <style>#mushaf-page-input::-webkit-outer-spin-button,#mushaf-page-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}</style><input id="mushaf-page-input" type="number" min="1" max="549" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=LibraryState.mushafPage" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(calc(34px/var(--bz,1)),10vw,calc(44px/var(--bz,1)));text-align:center;padding:calc(7px/var(--bz,1)) 0;border:1px solid #E8E6DF;border-radius:calc(10px/var(--bz,1));font-size:clamp(calc(12px/var(--bz,1)),3.6vw,calc(14px/var(--bz,1)));background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">

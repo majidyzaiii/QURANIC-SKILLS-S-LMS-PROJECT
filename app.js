@@ -14838,6 +14838,26 @@ function libraryPenFabClick() {
   libraryTogglePen();
 }
 window.libraryPenFabClick = libraryPenFabClick;
+function libraryEditorPlaceCanvas() {
+  const c = document.getElementById('library-pen-canvas'); if (!c) return;
+  const spot = document.getElementById('library-editor-spotlight');
+  const side = document.getElementById('mushaf-side-bar');
+  const root = (side && typeof LibraryState !== 'undefined' && LibraryState.view === 'mushaf' && side.parentElement) ? side.parentElement.parentElement : null;
+  if (root) {
+    // Canvas lives inside the Mushaf stacking context, below the side bar:
+    // marks show on the page, but the toolbar/side bar stay on top, receive
+    // every click, and can never be drawn over.
+    if (c.parentNode !== root) root.appendChild(c);
+    c.style.position = 'absolute'; c.style.inset = '0'; c.style.zIndex = '40';
+    if (spot) { if (spot.parentNode !== root) root.appendChild(spot); spot.style.position = 'absolute'; spot.style.inset = '0'; spot.style.zIndex = '39'; }
+    side.style.position = 'relative'; side.style.zIndex = '60'; side.style.pointerEvents = 'auto';
+    const head = root.firstElementChild; if (head) { head.style.position = 'relative'; head.style.zIndex = '60'; head.style.background = '#fff'; head.style.pointerEvents = 'auto'; }
+  } else {
+    if (c.parentNode !== document.body) document.body.appendChild(c);
+    c.style.position = 'fixed'; c.style.inset = '0'; c.style.zIndex = '200';
+    if (spot) { if (spot.parentNode !== document.body) document.body.appendChild(spot); spot.style.position = 'fixed'; spot.style.inset = '0'; spot.style.zIndex = '199'; }
+  }
+}
 function libraryEditorRender() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar'); if (!bar) return;
   libraryEditorBarEl = bar;
@@ -14874,6 +14894,7 @@ function libraryEditorRender() {
   if (c) c.style.pointerEvents = (libraryPenOn && libraryEditorTool !== 'pointer') ? '' : 'none';
   const spot = document.getElementById('library-editor-spotlight');
   if (spot) spot.style.display = (libraryPenOn && libraryEditorTool === 'spotlight') ? 'block' : 'none';
+  libraryEditorPlaceCanvas();
   libraryEditorPlaceBar();
 }
 function libraryEditorSetTool(t) {
@@ -14953,8 +14974,10 @@ function libraryTogglePen() {
         ctx.fillStyle = libraryPenColor; ctx.beginPath(); ctx.arc(e.clientX, e.clientY, libraryPenWidth / 2, 0, Math.PI * 2); ctx.fill();
       }
     });
+    document.addEventListener('pointermove', e => { if (libraryPenDrawing && e.target !== c) last = null; });
     c.addEventListener('pointermove', e => {
-      if (!libraryPenOn || !libraryPenDrawing || !last) return;
+      if (!libraryPenOn || !libraryPenDrawing) return;
+      if (!last) { last = [e.clientX, e.clientY]; return; }
       if (libraryEditorTool === 'shape') {
         const img = new Image();
         img.onload = () => { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0); libraryEditorDrawShape(ctx, start[0], start[1], e.clientX, e.clientY); };

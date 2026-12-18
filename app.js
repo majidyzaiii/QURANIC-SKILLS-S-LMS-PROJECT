@@ -881,14 +881,14 @@ function getFamilySwapSiblingForRow(student, startMinutes, dateIso, teacher) {
   const classes = getTeacherClassesForDate(teacher, dateIso);
   const mine = classes.find(c => c.student.id === student.id && parsePktTimeToMinutes(c.slot.pktTime) === Number(startMinutes));
   if (!mine) return null;
-  const myDur = railMinutesForDuration(mine.slot.duration);
+  const myDur = scheduleDurationMinutes(mine.slot.duration);
   const siblings = getFamilySiblings(student).filter(s => s.id !== student.id);
   for (const c of classes) {
     if (c.student.id === student.id) continue;
     if (!siblings.some(s => s.id === c.student.id)) continue;
     const sibStart = parsePktTimeToMinutes(c.slot.pktTime);
     if (isMovedInFromAnotherDay(c.student, sibStart, dateIso)) continue;
-    const sibDur = railMinutesForDuration(c.slot.duration);
+    const sibDur = scheduleDurationMinutes(c.slot.duration);
     if (sibStart === Number(startMinutes) + myDur || Number(startMinutes) === sibStart + sibDur) {
       return { sibling: c.student, siblingStart: sibStart, siblingDuration: sibDur };
     }
@@ -919,7 +919,7 @@ function familySwapControlHtml(student, startMinutes, dateIso, teacher) {
 function buildFamilySwapOverride(student, fromStart, toStart, dateIso, teacher) {
   const slots = getStudentScheduleSlots(student) || [];
   const origSlot = slots.find(x => parsePktTimeToMinutes(x.pktTime) === Number(fromStart));
-  const duration = origSlot ? railMinutesForDuration(origSlot.duration) : 45;
+  const duration = origSlot ? scheduleDurationMinutes(origSlot.duration) : 45;
   const tz = student.timezone || 'GMT-5 (CST)';
   const newLocal = convertPktToStudentLocal(dateIso, Number(toStart), tz);
   const origLocal = convertPktToStudentLocal(dateIso, Number(fromStart), tz);
@@ -6479,7 +6479,7 @@ function startClassSession(studentId, pktTime) {
     teacherId: teacher ? teacher.id : '',
     date: dateIso,
     scheduledStart,
-    scheduledDuration: slot ? railMinutesForDuration(slot.duration) : (movedOv ? Number(movedOv.duration) || 45 : 45),
+    scheduledDuration: slot ? scheduleDurationMinutes(slot.duration) : (movedOv ? Number(movedOv.duration) || 45 : 45),
     startedAt: now,
     startedAtLabel: formatSessionClock(now),
     endedAt: null,
@@ -6608,147 +6608,17 @@ function setScheduleDay(iso) {
 }
 window.setScheduleDay = setScheduleDay;
 
-// ---------- Teacher schedule — desktop time rail ("My Schedule") ----------
-// The rail is desktop-only (hidden md:block); phones keep the vertical
-// list (md:hidden). All positions come from the SAME real classes the
-// vertical list uses — PKT times, real status, no phantom classes.
-// Duration is shown as text, NOT as block width (like the reference
-// design): every block spans max(duration, 180) minutes so short classes
-// stay readable, and lanes keep visually overlapping blocks apart.
-function railMinutesForDuration(d) {
+// ---------- Teacher schedule — simple list ("My Schedule") ----------
+// One clean row per class on every screen size, in PKT time order:
+// time range on the left, full student name in the middle, status and
+// the Start Class action on the right. The old desktop time rail was
+// removed (2026-12-19): with 20+ classes its blocks overlapped, names
+// were cut off, and late-night classes ran off the right edge.
+function scheduleDurationMinutes(d) {
   if (typeof d === 'number' && isFinite(d) && d > 0) return Math.round(d);
   const m = String(d || '').match(/(\d+(?:\.\d+)?)/);
   const n = m ? parseFloat(m[1]) : NaN;
   return isFinite(n) && n > 0 ? Math.round(n) : 45;
-}
-
-// Time axis for one day: { rangeStart, rangeEnd, step } in PKT minutes.
-// Range runs hour-to-hour around the day's classes, at least 4 hours wide.
-function getScheduleRailRange(entries) {
-  const starts = entries.map((e) => e.start);
-  // The range must cover every block's full VISUAL span (min 180 min),
-  // not just its real duration — otherwise the last block has no room
-  // for its visual width and is forced past the rail's right edge.
-  const ends = entries.map((e) => Math.max(e.end, e.start + 180));
-  let rangeStart = Math.floor(Math.min.apply(null, starts) / 60) * 60;
-  let rangeEnd = Math.ceil(Math.max.apply(null, ends) / 60) * 60;
-  rangeEnd = Math.min(rangeEnd, 24 * 60);
-  if (rangeEnd - rangeStart < 240) {
-    const mid = Math.round((rangeStart + rangeEnd) / 2);
-    rangeStart = Math.max(0, mid - 120);
-    rangeEnd = Math.min(24 * 60, mid + 120);
-    if (rangeEnd - rangeStart < 240) rangeEnd = Math.min(24 * 60, rangeStart + 240);
-  }
-  const step = (rangeEnd - rangeStart) > 480 ? 120 : 60;
-  return { rangeStart, rangeEnd, step };
-}
-
-// Greedy lane assignment on VISUAL spans [start, max(end, start + 180)]:
-// blocks in one lane never visually overlap; returns { entries, laneCount }.
-function assignScheduleRailLanes(entries) {
-  const sorted = entries.slice().sort((a, b) => a.start - b.start);
-  const laneEnds = [];
-  sorted.forEach((e) => {
-    const visualEnd = Math.max(e.end, e.start + 180);
-    let lane = laneEnds.findIndex((end) => end <= e.start);
-    if (lane === -1) { laneEnds.push(visualEnd); lane = laneEnds.length - 1; }
-    else { laneEnds[lane] = visualEnd; }
-    e.lane = lane;
-    e.visualEnd = visualEnd;
-  });
-  return { entries: sorted, laneCount: Math.max(1, laneEnds.length) };
-}
-
-// Desktop time rail for the selected day. Returns '' when there is
-// nothing to show (the caller keeps the empty state instead).
-function renderScheduleRail(classes, selDay, isToday, nowMinutes) {
-  const entries = classes.map((c) => {
-    const start = parsePktTimeToMinutes(c.slot.pktTime);
-    const dur = railMinutesForDuration(c.slot.duration);
-    return { cls: c, start, end: start + dur, dur };
-  }).filter((e) => e.start < 24 * 60).sort((a, b) => a.start - b.start);
-  if (entries.length === 0) return '';
-  const range = getScheduleRailRange(entries);
-  const span = range.rangeEnd - range.rangeStart;
-  const lanes = assignScheduleRailLanes(entries);
-  const laneH = 80;
-  const pct = (m) => ((m - range.rangeStart) / span) * 100;
-  const labels = [];
-  for (let t = range.rangeStart; t <= range.rangeEnd; t += range.step) labels.push(t);
-  const axis = labels.map((t) => {
-    const p = pct(t);
-    const edge = p <= 0 ? 'translateX(0)' : p >= 100 ? 'translateX(-100%)' : 'translateX(-50%)';
-    return `<span class="absolute top-0 text-[11px] font-semibold text-[#7A8684] whitespace-nowrap" style="left:${p.toFixed(2)}%; transform:${edge};">${formatMinutesTo12h(t)}</span>`;
-  }).join('');
-  const guides = labels.map((t) => `<span class="absolute top-0 bottom-0 border-l border-dashed border-[#ECEAE4]" style="left:${pct(t).toFixed(2)}%;"></span>`).join('');
-  const inRange = isToday && nowMinutes >= range.rangeStart && nowMinutes <= range.rangeEnd;
-  const nowPill = inRange ? `<span class="absolute top-0 z-10 text-[10px] font-bold text-white bg-[#141F1E] px-2 py-0.5 rounded-full whitespace-nowrap" style="left:${pct(nowMinutes).toFixed(2)}%; transform:translateX(-50%);">${formatMinutesTo12h(nowMinutes)}</span>` : '';
-  const nowLine = inRange ? `<span class="absolute top-0 bottom-0 w-px bg-[#141F1E] z-10" style="left:${pct(nowMinutes).toFixed(2)}%;"></span>` : '';
-  const blocks = lanes.entries.map((e) => {
-    const c = e.cls, s = c.student, slot = c.slot;
-    const display = getStudentDisplay(s, 'teacher');
-    const avatar = s.avatar || getAvatarUrl(display.displayName);
-    const status = getTimelineClassStatus(s, selDay.iso, e.start, nowMinutes, isToday);
-    const session = getClassSessionFor(s.id, selDay.iso, e.start);
-    const liveSession = session && session.status === 'live' ? session : null;
-    const attLog = getAttendanceLogFor(s.id, selDay.iso);
-    const attLabel = attendancePillLabel(attLog);
-    const railSub = getSubstitutionForClass(s.id, selDay.iso, e.start, slot);
-    const railTeacher = getCurrentTeacher();
-    const railCovering = !!(railSub && railTeacher && railTeacher.id === railSub.substituteTeacherId);
-    const railSubstitutedAway = !!(railSub && !railCovering);
-    const subLabel = railSub ? (railCovering || slot.substitutedFrom ? ' • Covering' : ` • Sub: ${railSub.substituteTeacherName}`) : (slot.substitutedFrom ? ' • Covering' : '');
-    const displayStatus = liveSession ? 'Live now' : (attLabel || status);
-    const dot = liveSession ? 'bg-[#0E4D45]' : attLabel === 'Late' ? 'bg-[#D97706]' : attLabel === 'Absent' ? 'bg-[#DC2626]' : attLabel === 'Leave' ? 'bg-[#7A8684]' : status === 'Completed' ? 'bg-[#0E4D45]' : status === 'Not logged' ? 'bg-[#D97706]' : 'bg-[#65A30D]';
-    const statusColor = liveSession ? 'text-[#0E4D45]' : attLabel === 'Late' ? 'text-[#92400E]' : attLabel === 'Absent' ? 'text-[#991B1B]' : attLabel === 'Leave' ? 'text-[#334E4B]' : status === 'Completed' ? 'text-[#0E4D45]' : status === 'Not logged' ? 'text-[#92400E]' : 'text-[#141F1E]';
-    // Labelled action (Majid 2026-12-09 07:01 PKT): the desktop grid
-    // showed only a small icon with a hover tooltip, so the teacher
-    // could not see or find a Start Class option. The action is now a
-    // visible text pill — Start Class / End Class / Log Lesson — on
-    // the block itself. Same handlers as before; only the affordance
-    // changed. The mobile timeline already labels its buttons.
-    // Late start (Majid 2026-12-10 01:04 PKT): once a class's time
-    // passed today with no lesson logged, the status flips to 'Not
-    // logged' and the Start Class option disappeared in both views —
-    // the teacher could only log the lesson, never start the class
-    // or open the meeting link. The session logic already records
-    // lateness (lateMinutes; over 5 min shows 'Started X min late'),
-    // so a class with no session yet can still be started late for
-    // the rest of today. A class with a completed session keeps Log
-    // Lesson only — it was already taught.
-    const isActionToday = isToday && status === 'Scheduled';
-    const isLateStart = isToday && status === 'Not logged' && !session;
-    const action = railSubstitutedAway ? null : liveSession
-      ? { on: `endClassSession('${s.id}', '${slot.pktTime}')`, title: 'End the class', label: 'End Class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>' }
-      : (isActionToday || isLateStart)
-      ? { on: `startClassSession('${s.id}', '${slot.pktTime}')`, title: 'Join the class', label: 'Start Class', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>' }
-      : (status === 'Completed' || status === 'Not logged')
-      ? { on: `openSabaqLoggerModal('${s.id}')`, title: 'Open the lesson log', label: 'Log Lesson', icon: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' }
-      : null;
-    const left = pct(e.start);
-    let width = pct(e.visualEnd) - left;
-    // A block at the right edge must shrink to fit, never stick out:
-    // keep the 8% readability floor only when the rail has room for it.
-    if (left + width > 100) width = Math.max(0, Math.min(Math.max(width, 8), 100 - left));
-    const top = e.lane * laneH;
-    return `
-      <div ${action ? `onclick="${action.on}" role="button" title="${action.title}"` : ''} class="absolute rounded-xl bg-white border border-[#ECEAE4] p-2.5 overflow-hidden ${action ? 'cursor-pointer hover:border-[#0E4D45] hover:shadow-sm' : ''} transition-all" style="left:${left.toFixed(2)}%; width:${width.toFixed(2)}%; top:${top}px; height:72px;">
-        <div class="flex items-center gap-1.5">
-          <img src="${avatar}" alt="" class="w-6 h-6 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';" />
-          <div class="flex-1 min-w-0 text-[11px] font-bold text-[#141F1E] truncate">${display.displayName}</div>
-          <span class="w-2 h-2 rounded-full shrink-0 ${dot}"></span>
-        </div>
-        <div class="flex items-center justify-between gap-1 mt-1.5">
-          <span class="min-w-0 flex-1 truncate text-[10px] font-bold ${statusColor}">${displayStatus}${session && session.status === 'completed' ? ' • ' + session.minutesTaught + ' min' : ''}${subLabel}</span>
-          ${action ? `<span class="inline-flex items-center gap-1 shrink-0 rounded-full bg-[#0E4D45] text-white px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap">${action.icon}${action.label}</span>` : '<span></span>'}
-        </div>
-      </div>`;
-  }).join('');
-  return `
-    <div class="relative">
-      <div class="relative h-[28px] mb-1">${axis}${nowPill}</div>
-      <div class="relative" style="height:${lanes.laneCount * laneH}px;">${guides}${nowLine}${blocks}</div>
-    </div>`;
 }
 
 // The whole Schedule tab: week date strip + timeline for the selected day.
@@ -6795,24 +6665,29 @@ function renderTeacherScheduleTimeline(teacher) {
       </button>`;
   }).join('');
 
-  // Timeline rows: one row per class, nothing between them.
-  const rows = classes.map((c) => ({ cls: c, start: parsePktTimeToMinutes(c.slot.pktTime) }));
+  // Timeline rows: one row per class, in PKT time order.
+  const rows = classes.map((c) => ({ cls: c, start: parsePktTimeToMinutes(c.slot.pktTime) }))
+    .sort((a, b) => a.start - b.start);
 
-  const timeline = classes.length === 0 ? `
-    <div class="p-6 rounded-2xl border border-dashed border-[#ECEAE4] bg-[#F8F6F1]/50 text-center">
-      <p class="text-xs font-bold text-[#141F1E]">No classes on ${selLabel}.</p>
-      <p class="text-[11px] text-[#7A8684] mt-1">Classes appear here from each student's weekly schedule — Admin sets it in Edit Student → Weekly Timetable.</p>
-    </div>` : rows.map((r) => {
+  const timelineRows = classes.length === 0 ? [] : rows.map((r) => {
     const c = r.cls;
     const s = c.student;
     const slot = c.slot;
     const display = getStudentDisplay(s, 'teacher');
-    const avatar = s.avatar || getAvatarUrl(display.displayName);
+    const avatar = s.avatar || getAvatarUrl(s.firstName || display.displayName);
     const pktLabel = String(slot.pktTime || '').replace(/\s*PKT\s*$/i, '');
+    const durationMin = scheduleDurationMinutes(slot.duration);
+    const pktRange = r.start < 24 * 60
+      ? `${formatMinutesTo12h(r.start)} – ${formatMinutesTo12h(r.start + durationMin)}`
+      : pktLabel;
     const status = getTimelineClassStatus(s, selDay.iso, r.start, nowMinutes, isToday);
     const attLog = getAttendanceLogFor(s.id, selDay.iso);
-    const displayStatus = attendancePillLabel(attLog) || status;
-    const pill = displayStatus === 'Completed'
+    const session = getClassSessionFor(s.id, selDay.iso, r.start);
+    const liveSession = session && session.status === 'live' ? session : null;
+    const displayStatus = liveSession ? 'Live now' : (attendancePillLabel(attLog) || status);
+    const pill = displayStatus === 'Live now'
+      ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0E4D45] text-white text-[10px] font-bold whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-white"></span>Live now</span>`
+      : displayStatus === 'Completed'
       ? `<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-[#0E4D45] text-white text-[10px] font-bold">Completed</span>`
       : displayStatus === 'Late'
       ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>Late</span>`
@@ -6870,46 +6745,59 @@ function renderTeacherScheduleTimeline(teacher) {
     const swapCtl = (isToday && !isSubstitutedAway) ? familySwapControlHtml(s, r.start, selDay.iso, teacher) : '';
     if (swapCtl) footerParts.push(`<div class="flex flex-wrap gap-1.5">${swapCtl}</div>`);
     const cardFooter = footerParts.length ? `
-          <div class="mt-2.5 pt-2.5 border-t border-[#ECEAE4] space-y-2.5">${footerParts.join('')}</div>` : '';
-    const session = getClassSessionFor(s.id, selDay.iso, r.start);
-    const liveSession = session && session.status === 'live' ? session : null;
+          <div class="sm:col-span-3 pt-2.5 border-t border-[#ECEAE4] space-y-2.5">${footerParts.join('')}</div>` : '';
     const action = isSubstitutedAway ? '' : liveSession
-      ? `<button onclick="endClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">End Class</button>`
+      ? `<button onclick="endClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer whitespace-nowrap"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>End Class</button>`
       // Late start (Majid 2026-12-10 01:04 PKT): a class whose time
       // passed today with no lesson logged and no session yet can
       // still be started — the session records the lateness. A class
       // with a completed session keeps '+ Log Lesson' only.
       : isToday && (status === 'Scheduled' || (status === 'Not logged' && !session))
-      ? `<button onclick="startClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Start Class</button>`
+      ? `<button onclick="startClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer whitespace-nowrap"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Start Class</button>`
       : (status === 'Completed' || status === 'Not logged')
-      ? `<button onclick="openSabaqLoggerModal('${s.id}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">+ Log Lesson</button>`
+      ? `<button onclick="openSabaqLoggerModal('${s.id}')" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold rounded-full bg-white border border-[#CBD8D3] text-[#0E4D45] hover:bg-[#F1F6F4] transition-colors cursor-pointer whitespace-nowrap">Log Lesson</button>`
       : '';
     return `
-      <div class="flex gap-3 mb-3">
-        <div class="w-[64px] shrink-0 text-right pt-3">
-          <div class="text-xs font-bold text-[#141F1E] whitespace-nowrap">${pktLabel}</div>
+      <div class="grid grid-cols-1 sm:grid-cols-[168px_minmax(0,1fr)_auto] gap-x-4 gap-y-2.5 items-center px-4 py-3.5 bg-white border-t border-[#ECEAE4] first:border-t-0 hover:bg-[#FDFCFA]">
+        <div class="min-w-0">
+          <div class="text-[13px] font-extrabold text-[#141F1E] whitespace-nowrap">${pktRange}</div>
+          <div class="text-[11px] font-semibold text-[#7A8684] mt-0.5">Pakistan time</div>
         </div>
-        <div class="flex-1 min-w-0 bg-white border border-[#ECEAE4] rounded-2xl p-3">
-          <div class="flex items-start gap-2.5">
-            <img src="${avatar}" alt="${display.displayName}" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';" />
-            <div class="flex-1 min-w-0">
-              <div class="text-xs font-bold text-[#141F1E] truncate">${display.displayName}</div>
-              <div class="text-[11px] text-[#7A8684] mt-0.5">${s.course || 'Quran Class'} • ${slot.duration || '45m'}</div>
-              <div class="text-[11px] text-[#7A8684]">${slot.day ? slot.day + ' ' : ''}${format24hTo12h(slot.time)} student time</div>
-              ${slot.movedFromLabel ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Moved from ${slot.movedFromLabel}${(AppState.currentRole === 'admin' || AppState.currentRole === 'manager') && slot.overrideId ? ` <button onclick="cancelScheduleMove('${slot.overrideId}')" class="ml-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Cancel move</button>` : ''}</div>` : ''}
-              ${sub ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${isCovering ? `Covering for ${sub.teacherName}` : `Substitute: ${sub.substituteTeacherName}`}</div>` : ''}
-              ${slot.substitutedFrom ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Covering for ${slot.substitutedFrom}</div>` : ''}
-              ${session ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${classSessionLine(session)}</div>` : ''}
-            </div>
-            <div class="shrink-0 flex flex-col items-end gap-1.5">
-              ${pill}
-              ${action}
-            </div>
+        <div class="flex items-center gap-3 min-w-0">
+          <img src="${avatar}" alt="${display.displayName}" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(s.firstName || display.displayName)}';" />
+          <div class="flex-1 min-w-0">
+            <div class="text-sm font-extrabold text-[#141F1E] leading-snug break-words">${display.displayName}</div>
+            <div class="text-[11px] text-[#7A8684] mt-0.5 leading-relaxed">${s.course || 'Quran Class'} • ${durationMin} min • ${slot.day ? slot.day + ' ' : ''}${format24hTo12h(slot.time)} student time</div>
+            ${slot.movedFromLabel ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Moved from ${slot.movedFromLabel}${(AppState.currentRole === 'admin' || AppState.currentRole === 'manager') && slot.overrideId ? ` <button onclick="cancelScheduleMove('${slot.overrideId}')" class="ml-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Cancel move</button>` : ''}</div>` : ''}
+            ${sub ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${isCovering ? `Covering for ${sub.teacherName}` : `Substitute: ${sub.substituteTeacherName}`}</div>` : ''}
+            ${slot.substitutedFrom ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Covering for ${slot.substitutedFrom}</div>` : ''}
+            ${session ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${classSessionLine(session)}</div>` : ''}
           </div>
-          ${cardFooter}
         </div>
+        <div class="flex items-center justify-between sm:justify-end gap-2.5 flex-wrap">
+          ${pill}
+          ${action}
+        </div>
+        ${cardFooter}
       </div>`;
-  }).join('');
+  });
+  // "Now" divider for today: sits between the classes already past and
+  // the ones still ahead, so the teacher sees where the day stands.
+  const nowDivider = isToday && timelineRows.length ? `
+      <div class="flex items-center gap-2.5 px-4 py-1 bg-white" aria-label="Current time">
+        <span class="flex-1 h-px bg-[#F3C2C2]"></span>
+        <span class="text-[11px] font-extrabold text-[#991B1B] whitespace-nowrap">Now ${formatMinutesTo12h(nowMinutes)} PKT</span>
+        <span class="flex-1 h-px bg-[#F3C2C2]"></span>
+      </div>` : '';
+  const nowIndex = rows.findIndex((r) => r.start > nowMinutes);
+  const timelineBody = !nowDivider ? timelineRows.join('')
+    : nowIndex === -1 ? timelineRows.join('') + nowDivider
+    : timelineRows.slice(0, nowIndex).join('') + nowDivider + timelineRows.slice(nowIndex).join('');
+  const timeline = classes.length === 0 ? `
+    <div class="p-6 rounded-2xl border border-dashed border-[#ECEAE4] bg-[#F8F6F1]/50 text-center">
+      <p class="text-xs font-bold text-[#141F1E]">No classes on ${selLabel}.</p>
+      <p class="text-[11px] text-[#7A8684] mt-1">Classes appear here from each student's weekly schedule — Admin sets it in Edit Student → Weekly Timetable.</p>
+    </div>` : `<div class="border border-[#ECEAE4] rounded-2xl overflow-hidden bg-white">${timelineBody}</div>`;
 
   // Classes moved away from this day: a muted row shows where they went.
   const movedAway = getMovedAwayEntries(teacher, selDay.iso);
@@ -6919,39 +6807,35 @@ function renderTeacherScheduleTimeline(teacher) {
     const display = getStudentDisplay(s, 'teacher');
     const canCancel = AppState.currentRole === 'admin' || AppState.currentRole === 'manager';
     return `
-      <div class="flex gap-3 mb-3 opacity-80">
-        <div class="w-[64px] shrink-0 text-right pt-3">
-          <div class="text-xs font-bold text-[#7A8684] whitespace-nowrap">${String(ov.originalPktLabel || '').replace(/\s*PKT\s*$/i, '')}</div>
+      <div class="grid grid-cols-1 sm:grid-cols-[168px_minmax(0,1fr)] gap-x-4 gap-y-1 items-center px-4 py-3.5 mt-3 bg-[#F8F6F1] border border-dashed border-[#ECEAE4] rounded-2xl opacity-90">
+        <div class="min-w-0">
+          <div class="text-[13px] font-extrabold text-[#7A8684] whitespace-nowrap">${String(ov.originalPktLabel || '').replace(/\s*PKT\s*$/i, '')}</div>
+          <div class="text-[11px] font-semibold text-[#7A8684] mt-0.5">Pakistan time</div>
         </div>
-        <div class="flex-1 min-w-0 bg-[#F8F6F1] border border-dashed border-[#ECEAE4] rounded-2xl p-3">
-          <div class="text-xs font-bold text-[#141F1E] truncate">${display.displayName}</div>
+        <div class="min-w-0">
+          <div class="text-sm font-extrabold text-[#141F1E] leading-snug break-words">${display.displayName}</div>
           <div class="text-[11px] text-[#7A8684] mt-0.5">Moved to ${formatShortDate(ov.newDate)}, ${String(ov.newPktLabel || '').replace(/\s*PKT\s*$/i, '')} — the class will be held then.</div>
           ${canCancel ? `<button onclick="cancelScheduleMove('${ov.id}')" class="mt-1.5 px-2.5 py-1 text-[10px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Cancel move</button>` : ''}
         </div>
       </div>`;
   }).join('');
 
-  // Desktop time rail ("My Schedule"): same classes, positioned by PKT
-  // time. Phones keep the vertical list below (md:hidden).
-  const railHtml = classes.length === 0 ? '' : renderScheduleRail(classes, selDay, isToday, nowMinutes);
-
   return `
-      <!-- Schedule — Tours-style timeline -->
-      <div class="ts-card p-6">
+      <!-- Schedule — simple list, one row per class -->
+      <div class="ts-card p-4 sm:p-6">
         <div class="flex items-center justify-between gap-3 mb-4">
           <h3 class="text-base font-bold text-[#141F1E]">Schedule</h3>
           <span class="text-[11px] font-semibold text-[#7A8684] px-2.5 py-1 rounded-full bg-white border border-[#ECEAE4]">${selDay.monthShort} ${selDay.year}</span>
         </div>
-        <div class="flex gap-2 mb-5">
+        <div class="flex gap-1 sm:gap-2 mb-5">
           ${strip}
         </div>
         <div class="flex items-baseline justify-between gap-3 mb-3">
-          <h4 class="text-sm font-bold text-[#141F1E]">Daily Timetable</h4>
-          <span class="text-[11px] font-semibold text-[#7A8684]">${selLabel}</span>
+          <h4 class="text-sm font-bold text-[#141F1E] shrink-0 whitespace-nowrap">Daily Timetable</h4>
+          <span class="text-[11px] font-semibold text-[#7A8684] text-right">${selLabel} · Pakistan time (PKT)</span>
         </div>
         ${swapSuggestionsHtml}
-        ${railHtml ? `<div class="hidden md:block">${railHtml}</div>` : ''}
-        <div class="${railHtml ? 'md:hidden' : ''}">${timeline}</div>
+        ${timeline}
         ${movedAwayHtml}
         ${unscheduledCount > 0 ? `<p class="text-[11px] text-[#7A8684] mt-3">${unscheduledCount} student${unscheduledCount === 1 ? '' : 's'} have no weekly schedule set — Admin can set it in Edit Student → Weekly Timetable.</p>` : ''}
       </div>
@@ -8128,7 +8012,7 @@ function teacherHasClash(teacher, dateIso, startMinutes, durationMinutes, ignore
   return getTeacherClassesForDate(teacher, dateIso).some(c => {
     if (ignore && c.student.id === ignore.studentId && parsePktTimeToMinutes(c.slot.pktTime) === ignore.pktStart) return false;
     const s = parsePktTimeToMinutes(c.slot.pktTime);
-    const e = s + railMinutesForDuration(c.slot.duration);
+    const e = s + scheduleDurationMinutes(c.slot.duration);
     return startMinutes < e && s < end;
   });
 }
@@ -8170,7 +8054,7 @@ async function handleSaveTimeChange() {
   }
   const slots = getStudentScheduleSlots(student) || [];
   const origSlot = slots.find(x => parsePktTimeToMinutes(x.pktTime) === ctx.pktStart);
-  const duration = origSlot ? railMinutesForDuration(origSlot.duration) : 45;
+  const duration = origSlot ? scheduleDurationMinutes(origSlot.duration) : 45;
   const teacher = (AppState.teachers || []).find(t => t.id === student.teacherId) || (AppState.managers || []).find(m => m.id === student.teacherId) || null;
   if (teacherHasClash(teacher, newDate, newPktStart, duration, { studentId: student.id, pktStart: ctx.pktStart })) {
     showToastNotification('That time clashes with another class for this teacher. Please choose another time.');
@@ -25957,7 +25841,7 @@ function renderManagerClassesToCover() {
     const display = getStudentDisplay(r.student, 'manager');
     const avatar = r.student.avatar || getAvatarUrl(display.displayName);
     const pktLabel = String(r.slot.pktTime || '').replace(/\s*PKT\s*$/i, '');
-    const mins = railMinutesForDuration(r.slot.duration);
+    const mins = scheduleDurationMinutes(r.slot.duration);
     const sub = getSubstitutionForClass(r.student.id, todayIso, r.start, r.slot);
     return `
           <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-white flex flex-col sm:flex-row sm:items-center gap-3">
@@ -27172,7 +27056,7 @@ function renderStudentTodayTab(student, todayIso) {
     </div>` : classes.map(c => {
     const slot = c.slot;
     const start = parsePktTimeToMinutes(slot.pktTime);
-    const dur = railMinutesForDuration(slot.duration);
+    const dur = scheduleDurationMinutes(slot.duration);
     const session = getClassSessionFor(student.id, todayIso, start);
     const isLive = session && session.status === 'live';
     const isDone = session && session.status === 'completed';
@@ -27266,7 +27150,7 @@ function renderStudentTimetableTab(student) {
       <p class="text-[11px] text-[#7A8684]">No class</p>` : classes.map(c => {
       const slot = c.slot;
       const localTime = slot.time || formatMinutesTo12h(parsePktTimeToMinutes(slot.pktTime));
-      const dur = railMinutesForDuration(slot.duration);
+      const dur = scheduleDurationMinutes(slot.duration);
       return `
         <div>
           <p class="text-xs font-bold text-[#0E4D45]">${localTime}</p>
@@ -29122,7 +29006,7 @@ async function handleAssignSubstitute() {
   if (!student) return;
   const slots = getStudentScheduleSlots(student) || [];
   const origSlot = slots.find(x => parsePktTimeToMinutes(x.pktTime) === ctx.pktStart);
-  const duration = origSlot ? railMinutesForDuration(origSlot.duration) : 45;
+  const duration = origSlot ? scheduleDurationMinutes(origSlot.duration) : 45;
   // Combined Move + Substitute: the class moves as well. The move is
   // validated exactly like a plain Move Class, and the clash is checked
   // for the SUBSTITUTE at the NEW time — the assigned teacher's clash

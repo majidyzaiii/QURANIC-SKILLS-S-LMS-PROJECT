@@ -2890,6 +2890,16 @@
           <div class="space-y-2">
             <p class="text-[11px] text-[#7A8684]">Download a full copy of academy data — students, teachers, payment ledger and all settings — as one JSON file.</p>
             <button type="button" onclick="downloadFullBackup()" class="modal-btn-primary">Download Full Backup</button>
+            <p class="text-[11px] text-[#7A8684] pt-2">One-time import: first downloads a full backup, then adds the teachers timetable (Pakistan time, 23 Nov 2026) to 112 students. Each student gets their teacher and class days/times, so classes appear on the teacher schedule automatically. Students not in the timetable stay unassigned.</p>
+            <button type="button" id="timetable-import-20261219-btn" onclick="runTimetableImport20261219(this)" class="modal-btn-primary">Import Timetable</button>
+            <p id="timetable-import-20261219-status" class="text-[11px] text-[#7A8684]"></p>
+            <div id="timetable-import-20261219-confirm" class="hidden rounded-lg border border-[#E8E6DF] bg-[#F9F8F5] p-3 space-y-3">
+              <p id="timetable-import-20261219-confirm-text" class="text-[11px] leading-relaxed text-[#141F1E] whitespace-pre-line"></p>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" id="timetable-import-20261219-confirm-btn" class="modal-btn-primary">Confirm import</button>
+                <button type="button" id="timetable-import-20261219-cancel-btn" class="modal-btn-secondary">Cancel</button>
+              </div>
+            </div>
           </div>
 
           <h4 class="modal-section-title">Admin Profile</h4>
@@ -3628,7 +3638,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261219-per-student"></script>
+  <script src="app.js?v=20261219-timetable"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

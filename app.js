@@ -29955,6 +29955,162 @@ function downloadFullBackup() {
 }
 window.downloadFullBackup = downloadFullBackup;
 
+// One-time timetable import (19 Dec 2026) from "TIMETABLE FOR TEACHERS
+// 23RD NOV 2026" with the corrections confirmed afterwards (AM/PM fixes,
+// Safarov brothers 7:00-8:00 AM, missing end times added at 30 minutes
+// per student). All timetable times are Pakistan time (PKT). The LMS
+// stores each student's schedule in the student's own local time and
+// converts to PKT for teachers, so this import converts every PKT slot
+// into the student's local day/time using the same offset logic the app
+// converts back with — the teacher then sees the exact timetable PKT
+// day/time, and the student/parent see their local time. Assigning the
+// teacher on the student record (plus the per-slot teacher for the
+// Teninken group, Samiullah on weekdays and Majid Ur Rehman at the
+// weekend) is what puts the classes on each teacher's schedule and
+// payroll automatically. In a group class every student counts half an
+// hour (1 unit), so classDuration is set to 30 for every assigned
+// student; the stored time range is the full group window. Students in
+// the timetable who are not in the LMS yet (Djontan Keita, Elias Ameri,
+// Orosta Kuchakova, Saram Mirza, Shukrullo, Inaaya) are skipped, and
+// students not in the timetable are left unassigned. Running it again
+// rewrites the same teacher/schedule, so it is safe to repeat. Remove
+// this button and data once imported.
+// Slot format per student: [pktDay 0=Mon..6=Sun, pktStartMin, pktEndMin, teacherNumber]
+const TIMETABLE_IMPORT_20261219_TEACHERS = {
+  1: { id: 'QSK-EMP-001', name: 'Muallim Mufti Junaid Shams' },
+  2: { id: 'QSK-EMP-002', name: 'Muallim Aryan Jahangir' },
+  3: { id: 'QSK-EMP-003', name: 'Muallim Maulana Sami Ullah' },
+  4: { id: 'QSK-EMP-004', name: 'Muallim Muhammad Ibrar' },
+  5: { id: 'QSK-EMP-005', name: 'Muallim Maulana Inzimam ul Haq' },
+  6: { id: 'QSK-EMP-006', name: 'Muallim Salim' },
+  7: { id: 'QSK-EMP-007', name: 'Muallim Maulana Majid Ur Rehman' },
+  8: { id: 'QSK-EMP-008', name: 'Muallim Maulana Muhammad Afaq Ajmal' }
+};
+const TIMETABLE_IMPORT_20261219 = {"QSK-STU-001":[[0,1140,1170,1],[1,1140,1170,1],[2,1140,1170,1],[3,1140,1170,1],[4,1140,1170,1]],"QSK-STU-002":[[1,1320,1350,1],[2,1320,1350,1],[3,1320,1350,1],[4,1320,1350,1]],"QSK-STU-003":[[5,150,190,1],[5,1320,1380,1],[6,1320,1380,1]],"QSK-STU-005":[[1,120,180,2],[2,120,180,2],[3,120,180,2],[4,120,180,2],[5,120,180,2]],"QSK-STU-006":[[1,120,180,2],[2,120,180,2],[3,120,180,2],[4,120,180,2],[5,120,180,2]],"QSK-STU-007":[[1,180,240,2],[2,180,240,2],[3,180,240,2],[4,180,240,2],[5,180,240,2]],"QSK-STU-008":[[1,180,240,2],[2,180,240,2],[3,180,240,2],[4,180,240,2],[5,180,240,2]],"QSK-STU-009":[[1,240,300,2],[2,240,300,2],[4,240,300,2]],"QSK-STU-010":[[1,240,300,2],[2,240,300,2],[4,240,300,2]],"QSK-STU-011":[[1,240,300,2],[2,240,300,2],[4,240,300,2]],"QSK-STU-012":[[1,300,375,2],[2,300,375,2],[3,300,375,2],[4,300,375,2],[5,300,375,2]],"QSK-STU-013":[[1,300,375,2],[2,300,375,2],[3,300,375,2],[4,300,375,2],[5,300,375,2]],"QSK-STU-014":[[1,300,375,2],[2,300,375,2],[3,300,375,2],[4,300,375,2],[5,300,375,2]],"QSK-STU-160":[[1,330,390,2],[2,330,390,2],[3,330,390,2],[4,330,390,2],[5,330,390,2]],"QSK-STU-159":[[1,330,390,2],[2,330,390,2],[3,330,390,2],[4,330,390,2],[5,330,390,2]],"QSK-STU-017":[[1,1080,1140,3],[3,1080,1140,3],[5,1020,1080,3]],"QSK-STU-018":[[1,1080,1140,3],[3,1080,1140,3],[5,1020,1080,3]],"QSK-STU-022":[[1,1320,1380,3],[2,1320,1380,3],[3,1320,1380,3]],"QSK-STU-023":[[1,1320,1380,3],[2,1320,1380,3],[3,1320,1380,3]],"QSK-STU-024":[[4,1380,1470,3],[5,930,1020,3],[6,930,1020,3]],"QSK-STU-025":[[4,1380,1470,3],[5,930,1020,3],[6,930,1020,3]],"QSK-STU-026":[[4,1380,1470,3],[5,930,1020,3],[6,930,1020,3]],"QSK-STU-027":[[4,30,90,3],[5,30,90,3],[5,1020,1080,3]],"QSK-STU-028":[[4,30,90,3],[5,30,90,3],[5,1020,1080,3]],"QSK-STU-029":[[0,1380,1440,3],[1,1380,1440,3],[2,1380,1440,3],[3,1350,1380,3]],"QSK-STU-030":[[0,1380,1440,3],[1,1380,1440,3],[2,1380,1440,3],[3,1350,1380,3]],"QSK-STU-031":[[1,0,30,3],[2,0,30,3],[3,0,30,3],[4,1350,1380,3]],"QSK-STU-032":[[2,360,420,3],[4,360,420,3],[5,360,420,3]],"QSK-STU-033":[[2,360,420,3],[4,360,420,3],[5,360,420,3]],"QSK-STU-034":[[1,210,300,3],[3,210,300,3],[5,210,300,3],[5,1260,1350,7],[6,1260,1350,7]],"QSK-STU-035":[[1,210,300,3],[3,210,300,3],[5,210,300,3],[5,1260,1350,7],[6,1260,1350,7]],"QSK-STU-036":[[1,210,300,3],[3,210,300,3],[5,210,300,3],[5,1260,1350,7],[6,1260,1350,7]],"QSK-STU-037":[[1,210,300,3],[3,210,300,3],[5,210,300,3],[5,1260,1350,7],[6,1260,1350,7]],"QSK-STU-038":[[1,210,300,3],[3,210,300,3],[5,210,300,3],[5,1260,1350,7],[6,1260,1350,7]],"QSK-STU-039":[[1,210,300,3],[3,210,300,3],[5,210,300,3],[5,1260,1350,7],[6,1260,1350,7]],"QSK-STU-040":[[1,240,270,3],[2,240,270,3],[3,240,270,3],[4,240,270,3]],"QSK-STU-042":[[1,300,330,3],[2,300,330,3],[4,300,330,3],[5,300,330,3]],"QSK-STU-015":[[1,240,300,3],[2,240,300,3],[3,240,300,3],[4,240,300,3],[5,240,300,3]],"QSK-STU-016":[[1,240,300,3],[2,240,300,3],[3,240,300,3],[4,240,300,3],[5,240,300,3]],"QSK-STU-044":[[1,450,480,3],[2,450,480,3],[3,450,480,3],[4,450,480,3],[5,450,480,3]],"QSK-STU-045":[[0,1315,1355,4],[1,1315,1355,4],[2,1315,1355,4],[3,1315,1355,4],[4,1315,1355,4]],"QSK-STU-046":[[0,1315,1355,4],[1,1315,1355,4],[2,1315,1355,4],[3,1315,1355,4],[4,1315,1355,4],[5,930,1050,4],[6,990,1110,4]],"QSK-STU-047":[[0,1315,1355,4],[1,1315,1355,4],[2,1315,1355,4],[3,1315,1355,4],[4,1315,1355,4]],"QSK-STU-048":[[1,60,120,4],[2,60,120,4],[3,60,120,4],[4,60,120,4]],"QSK-STU-049":[[1,60,120,4],[2,60,120,4],[3,60,120,4],[4,60,120,4]],"QSK-STU-050":[[1,60,120,4],[2,60,120,4],[3,60,120,4],[4,60,120,4]],"QSK-STU-051":[[1,150,180,4],[2,150,180,4],[3,150,180,4],[4,150,180,4],[5,150,180,4]],"QSK-STU-052":[[1,330,390,4],[4,330,390,4],[5,330,390,4]],"QSK-STU-053":[[0,30,105,4],[4,260,335,4],[5,260,335,4],[6,30,105,4]],"QSK-STU-054":[[0,30,105,4],[4,260,335,4],[5,260,335,4],[6,30,105,4]],"QSK-STU-055":[[0,30,105,4],[4,260,335,4],[5,260,335,4],[6,30,105,4]],"QSK-STU-128":[[3,0,60,4]],"QSK-STU-067":[[5,930,1050,4],[6,990,1110,4]],"QSK-STU-068":[[5,930,1050,4],[6,990,1110,4]],"QSK-STU-056":[[5,1260,1320,4],[6,1260,1320,4]],"QSK-STU-057":[[5,1260,1320,4],[6,1260,1320,4]],"QSK-STU-058":[[5,1320,1380,4],[6,1320,1380,4]],"QSK-STU-060":[[5,1320,1380,4],[6,1320,1380,4]],"QSK-STU-061":[[5,210,280,4],[5,1380,1445,4],[6,1380,1445,4]],"QSK-STU-062":[[5,210,280,4],[5,1380,1445,4],[6,1380,1445,4]],"QSK-STU-063":[[5,210,280,4],[5,1380,1445,4],[6,1380,1445,4]],"QSK-STU-064":[[0,0,35,4],[6,60,100,4]],"QSK-STU-071":[[1,240,270,5],[2,240,270,5],[3,240,270,5],[4,240,270,5],[5,240,270,5]],"QSK-STU-072":[[1,180,240,5],[2,180,240,5],[3,180,240,5],[4,180,240,5],[5,180,240,5]],"QSK-STU-073":[[1,180,240,5],[2,180,240,5],[3,180,240,5],[4,180,240,5],[5,180,240,5]],"QSK-STU-092":[[1,270,330,5],[2,270,330,5],[3,270,330,5],[4,270,330,5],[5,270,330,5]],"QSK-STU-158":[[1,300,330,5],[2,300,330,5],[3,300,330,5],[4,300,330,5],[5,300,330,5]],"QSK-STU-121":[[1,420,450,5],[2,420,450,5],[3,420,450,5],[4,420,450,5],[5,420,450,5]],"QSK-STU-079":[[0,630,690,6],[1,630,690,6],[2,630,690,6],[3,630,690,6]],"QSK-STU-080":[[0,630,690,6],[1,630,690,6],[2,630,690,6],[3,630,690,6]],"QSK-STU-082":[[0,810,870,6],[1,810,870,6],[2,810,870,6],[3,810,870,6],[4,810,870,6]],"QSK-STU-083":[[0,810,870,6],[1,810,870,6],[2,810,870,6],[3,810,870,6],[4,810,870,6]],"QSK-STU-084":[[0,990,1020,6],[1,990,1020,6],[2,990,1020,6],[3,990,1020,6]],"QSK-STU-087":[[2,300,330,6],[3,300,330,6],[5,300,330,6]],"QSK-STU-126":[[1,330,360,6],[2,330,360,6],[3,330,360,6],[4,330,360,6],[5,330,360,6]],"QSK-STU-085":[[1,360,420,6],[4,360,420,6],[5,360,420,6]],"QSK-STU-086":[[1,360,420,6],[4,360,420,6],[5,360,420,6]],"QSK-STU-091":[[1,420,450,6],[2,420,450,6],[3,420,450,6],[4,420,450,6],[5,420,450,6]],"QSK-STU-123":[[0,1290,1320,7],[1,1290,1320,7],[2,1290,1320,7],[3,1290,1320,7]],"QSK-STU-004":[[5,1380,1410,7],[6,1380,1410,7]],"QSK-STU-093":[[0,1350,1380,7],[1,1350,1380,7],[2,1350,1380,7],[3,1350,1380,7]],"QSK-STU-094":[[1,150,210,7],[2,150,210,7],[3,150,210,7],[4,150,210,7],[5,150,210,7]],"QSK-STU-119":[[1,150,210,7],[2,150,210,7],[3,150,210,7],[4,150,210,7],[5,150,210,7]],"QSK-STU-095":[[2,210,270,7],[4,210,270,7],[5,210,270,7]],"QSK-STU-097":[[2,210,270,7],[4,210,270,7],[5,210,270,7]],"QSK-STU-103":[[1,0,30,7],[2,0,30,7],[3,0,30,7],[4,0,30,7],[5,0,30,7]],"QSK-STU-104":[[1,270,300,7],[2,270,300,7],[3,270,300,7]],"QSK-STU-105":[[1,270,300,7],[2,270,300,7],[3,270,300,7]],"QSK-STU-077":[[5,270,330,7],[5,1350,1470,7],[6,1350,1470,7]],"QSK-STU-124":[[5,270,330,7],[5,1350,1470,7],[6,1350,1470,7]],"QSK-STU-075":[[5,330,405,7],[5,1350,1470,7],[6,1350,1470,7]],"QSK-STU-076":[[5,330,405,7],[5,1350,1470,7],[6,1350,1470,7]],"QSK-STU-108":[[3,300,360,7],[4,330,360,7]],"QSK-STU-109":[[1,210,240,7],[3,300,360,7]],"QSK-STU-162":[[1,420,480,7],[4,420,480,7]],"QSK-STU-161":[[1,420,480,7],[4,420,480,7]],"QSK-STU-078":[[1,480,510,7],[2,480,510,7],[3,480,510,7],[4,480,510,7]],"QSK-STU-110":[[5,60,90,7],[5,960,990,7],[6,960,990,7]],"QSK-STU-111":[[5,390,450,7],[6,390,450,7]],"QSK-STU-166":[[2,360,420,7],[4,360,420,7],[6,30,90,7]],"QSK-STU-115":[[0,990,1080,8],[1,990,1080,8],[2,990,1080,8],[3,990,1080,8],[4,990,1080,8]],"QSK-STU-116":[[0,990,1080,8],[1,990,1080,8],[2,990,1080,8],[3,990,1080,8],[4,990,1080,8]],"QSK-STU-120":[[0,990,1080,8],[1,990,1080,8],[2,990,1080,8],[3,990,1080,8],[4,990,1080,8]],"QSK-STU-019":[[0,1200,1290,8],[1,1200,1290,8],[2,1200,1290,8],[3,1200,1290,8],[4,1200,1290,8]],"QSK-STU-020":[[0,1200,1290,8],[1,1200,1290,8],[2,1200,1290,8],[3,1200,1290,8],[4,1200,1290,8]],"QSK-STU-021":[[0,1200,1290,8],[1,1200,1290,8],[2,1200,1290,8],[3,1200,1290,8],[4,1200,1290,8]],"QSK-STU-157":[[1,210,240,8],[2,210,240,8],[3,210,240,8],[4,210,240,8]],"QSK-STU-113":[[1,270,340,8],[2,270,340,8],[3,270,340,8],[4,270,340,8],[5,270,340,8]],"QSK-STU-114":[[1,270,340,8],[2,270,340,8],[3,270,340,8],[4,270,340,8],[5,270,340,8]],"QSK-STU-112":[[1,360,390,8],[2,360,390,8],[3,360,390,8],[4,360,390,8]],"QSK-STU-125":[[1,390,420,8],[2,390,420,8],[3,390,420,8],[4,390,420,8]],"QSK-STU-043":[[1,450,480,8],[2,450,480,8],[3,450,480,8],[4,450,480,8],[5,450,480,8]]};
+let timetableImport20261219Running = false;
+function timetableImport20261219Status(text) {
+  const el = document.getElementById('timetable-import-20261219-status');
+  if (el) el.textContent = text;
+}
+function timetableImport20261219Clock(totalMin) {
+  const m = ((totalMin % 1440) + 1440) % 1440;
+  const h24 = Math.floor(m / 60);
+  const ap = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return String(h12).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + ' ' + ap;
+}
+// Build one student's weeklySchedule (student-local days/times) from
+// their PKT timetable slots.
+function timetableImport20261219Schedule(student, slots) {
+  const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  const diffMin = Math.round((parseTimezoneOffset(student.timezone || 'Asia/Karachi') - 5) * 60);
+  const byDay = {};
+  slots.forEach(function (slot) {
+    const localStart = slot[0] * 1440 + slot[1] + diffMin;
+    const localDay = ((Math.floor(localStart / 1440) % 7) + 7) % 7;
+    const startMin = ((localStart % 1440) + 1440) % 1440;
+    const durationMin = slot[2] - slot[1];
+    const entry = {
+      time: timetableImport20261219Clock(startMin) + ' - ' + timetableImport20261219Clock(startMin + durationMin),
+      duration: durationMin + 'm',
+      teacherId: TIMETABLE_IMPORT_20261219_TEACHERS[slot[3]].id,
+      startMin: startMin
+    };
+    if (!byDay[localDay]) byDay[localDay] = [];
+    byDay[localDay].push(entry);
+  });
+  const schedule = {};
+  dayKeys.forEach(function (key, idx) {
+    const list = (byDay[idx] || []).sort(function (a, b) { return a.startMin - b.startMin; });
+    if (!list.length) { schedule[key] = { active: false, time: '', duration: '30m', teacherId: '', extraSlots: [] }; return; }
+    schedule[key] = {
+      active: true, time: list[0].time, duration: list[0].duration, teacherId: list[0].teacherId,
+      extraSlots: list.slice(1).map(function (x) { return { time: x.time, duration: x.duration, teacherId: x.teacherId }; })
+    };
+  });
+  return schedule;
+}
+async function runTimetableImport20261219(btn) {
+  if (timetableImport20261219Running) return;
+  if (AppState.authRole !== 'admin') {
+    timetableImport20261219Status('Only the signed-in admin can run this import.');
+    return;
+  }
+  if (typeof db === 'undefined' || !db || !db.collection) {
+    timetableImport20261219Status('Firestore is not connected. Nothing was imported.');
+    return;
+  }
+  downloadFullBackup();
+  const panel = document.getElementById('timetable-import-20261219-confirm');
+  const text = document.getElementById('timetable-import-20261219-confirm-text');
+  const confirmBtn = document.getElementById('timetable-import-20261219-confirm-btn');
+  const cancelBtn = document.getElementById('timetable-import-20261219-cancel-btn');
+  if (!panel || !text || !confirmBtn || !cancelBtn) return;
+  const ids = Object.keys(TIMETABLE_IMPORT_20261219);
+  const found = ids.filter(function (id) { return (AppState.students || []).some(function (s) { return s.id === id; }); });
+  const slotCount = ids.reduce(function (n, id) { return n + TIMETABLE_IMPORT_20261219[id].length; }, 0);
+  text.textContent = 'Backup downloaded.\n'
+    + 'Confirm to add the teachers timetable (Pakistan time) to ' + found.length + ' students (' + slotCount + ' classes a week). '
+    + 'Each student gets their teacher and class days/times, so the classes appear on the teacher schedule automatically. '
+    + 'Students not in the timetable stay unassigned. Fees and all other details are not changed.';
+  panel.classList.remove('hidden');
+  timetableImport20261219Status('');
+  cancelBtn.onclick = function () {
+    panel.classList.add('hidden');
+    timetableImport20261219Status('Cancelled. Nothing imported. Backup file is downloaded.');
+  };
+  confirmBtn.onclick = async function () {
+    if (timetableImport20261219Running) return;
+    timetableImport20261219Running = true;
+    if (btn) btn.disabled = true;
+    confirmBtn.disabled = true;
+    try {
+      const staff = (AppState.teachers || []).concat(AppState.managers || []);
+      let updated = 0, failed = 0;
+      const perTeacher = {};
+      for (const id of ids) {
+        const student = (AppState.students || []).find(function (s) { return s.id === id; });
+        if (!student) continue;
+        const slots = TIMETABLE_IMPORT_20261219[id];
+        const counts = {};
+        slots.forEach(function (slot) { counts[slot[3]] = (counts[slot[3]] || 0) + 1; });
+        const primaryNum = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; })[0];
+        const primary = TIMETABLE_IMPORT_20261219_TEACHERS[primaryNum];
+        const staffRec = staff.find(function (x) { return String(x.id || '').trim().toLowerCase() === primary.id.toLowerCase(); });
+        const teacherName = (staffRec && staffRec.name) || primary.name;
+        const updatedStudent = Object.assign({}, student, {
+          teacherId: primary.id,
+          teacherName: teacherName,
+          assignedTeacher: teacherName,
+          classDuration: 30,
+          weeklySchedule: timetableImport20261219Schedule(student, slots),
+          scheduleSource: 'Timetable 23 Nov 2026 (PKT)'
+        });
+        updatedStudent.classSchedule = (typeof getSchedulePillSummary === 'function') ? getSchedulePillSummary(updatedStudent) : '';
+        const ok = await dbSaveStudent(updatedStudent);
+        if (ok) { updated++; perTeacher[primary.id] = (perTeacher[primary.id] || 0) + 1; } else failed++;
+        timetableImport20261219Status('Adding timetable... ' + (updated + failed) + ' of ' + found.length + ' students done.');
+      }
+      await db.collection('settings').doc('academy_meta').set(
+        { timetable_imported_20261219_at: new Date().toISOString(), timetable_imported_20261219_students: updated },
+        { merge: true }
+      );
+      panel.classList.add('hidden');
+      const summary = Object.keys(perTeacher).sort().map(function (tid) { return tid + ': ' + perTeacher[tid]; }).join(', ');
+      timetableImport20261219Status('Done. Timetable added to ' + updated + ' students' + (failed ? ' (' + failed + ' could not be saved to the cloud)' : '') + '. Students per teacher - ' + summary + '.');
+      showToastNotification('\u2713 Timetable imported for ' + updated + ' students');
+      renderApp();
+    } catch (err) {
+      timetableImport20261219Status('Import failed: ' + (err && err.message ? err.message : err));
+    } finally {
+      timetableImport20261219Running = false;
+      if (btn) btn.disabled = false;
+      confirmBtn.disabled = false;
+    }
+  };
+}
+window.runTimetableImport20261219 = runTimetableImport20261219;
+
 // Staff cleanup after the 19 Dec 2026 data reset. The import deleted
 // the dummy teachers/managers from Firestore, but every device kept its
 // old local cache (an empty cloud snapshot never wipes local data), so

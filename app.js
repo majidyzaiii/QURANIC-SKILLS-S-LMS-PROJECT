@@ -9459,11 +9459,25 @@ function openEditStudentModal(studentId) {
     courseSelect.value = targetCourse;
   }
 
-  // Class Duration (per-student; old records without one count as 30 min)
+  // Class Duration (per-student; old records without one count as 30 min).
+  // A split group class can be 20 or 25 minutes - show that exact length
+  // as its own option so saving the form does not reset it to 30.
   const durationSelect = document.getElementById('edit-schedule-class-duration');
   if (durationSelect) {
-    const d = Number(student.classDuration);
-    durationSelect.value = (d === 15 || d === 30 || d === 45 || d === 60) ? String(d) : '30';
+    const d = getStudentClassDurationMinutes(student);
+    let customOption = durationSelect.querySelector('option[data-custom-duration]');
+    if ([15, 30, 45, 60].includes(d)) {
+      if (customOption) customOption.remove();
+    } else {
+      if (!customOption) {
+        customOption = document.createElement('option');
+        customOption.setAttribute('data-custom-duration', 'true');
+        durationSelect.appendChild(customOption);
+      }
+      customOption.value = String(d);
+      customOption.textContent = d + ' Minutes (' + formatPayrollUnits(d / 30) + ' units)';
+    }
+    durationSelect.value = String(d);
   }
 
   // Tuition Fee & Currency
@@ -9687,8 +9701,8 @@ function handleSaveEditSchedule() {
   student.country = newCountry;
   student.timezone = newTimezone;
   student.course = newCourse;
-  const rawDuration = document.getElementById('edit-schedule-class-duration')?.value;
-  student.classDuration = (rawDuration === '15' || rawDuration === '45' || rawDuration === '60') ? Number(rawDuration) : 30;
+  const rawDuration = Number(document.getElementById('edit-schedule-class-duration')?.value);
+  student.classDuration = (isFinite(rawDuration) && rawDuration > 0 && rawDuration <= 240) ? rawDuration : 30;
   // Parent login follows the family (Majid 2026-12-11): moving a child
   // to another family attaches that family's parent login, and moving
   // them out of a family clears the old one — so a parent never sees a
@@ -10282,8 +10296,8 @@ async function handleSaveNewStudent() {
   const currencyCode = document.getElementById('add-student-currency')?.value;
   const rawFee = document.getElementById('add-student-fee')?.value;
   const monthlyFee = Number(rawFee);
-  const rawDuration = document.getElementById('add-student-class-duration')?.value;
-  const classDuration = (rawDuration === '15' || rawDuration === '45' || rawDuration === '60') ? Number(rawDuration) : 30;
+  const rawDuration = Number(document.getElementById('add-student-class-duration')?.value);
+  const classDuration = (isFinite(rawDuration) && rawDuration > 0 && rawDuration <= 240) ? rawDuration : 30;
 
   clearAllFormErrors('add-student-modal');
 
@@ -21945,8 +21959,10 @@ const DEFAULT_PAYROLL_SETTINGS = {
   advanceRequestsEnabled: true
 };
 const PAYROLL_SETTINGS_CACHE_KEY = 'lms_payroll_settings';
-// Class duration (minutes) -> student units for payroll weighting.
-const CLASS_DURATION_UNITS = { 15: 0.5, 30: 1, 45: 1.5, 60: 2 };
+// Payroll units come from the student's own class minutes: 30 minutes
+// is 1 unit, so a group window split between students adds up to the
+// window's units (three students sharing one hour get 20 minutes
+// each, 2/3 unit each, 2 units in total - never 1 unit each).
 let payrollSettingsLoaded = false;
 let payrollSettingsLoading = false;
 let legacyPayrollMigrated = false;
@@ -22070,11 +22086,13 @@ function getPayrollMonthKey(monthIndex) {
   return `${CURRENT_YEAR}-${String(idx + 1).padStart(2, '0')}`;
 }
 
-// Class duration in minutes for one student. Old records without the field
-// count as the standard 30-minute class (1.0 unit).
+// Class duration in minutes for one student. Old records without the
+// field count as the standard 30-minute class (1.0 unit). Split group
+// classes keep their real minutes (20, 25, 15 and so on), not a
+// rounded standard length.
 function getStudentClassDurationMinutes(student) {
   const d = Number(student && student.classDuration);
-  return (d === 15 || d === 30 || d === 45 || d === 60) ? d : 30;
+  return (isFinite(d) && d > 0 && d <= 240) ? d : 30;
 }
 
 // Teachers sharing one student, and each one's share of the student's
@@ -22117,7 +22135,7 @@ function getTeacherPayrollStudents(teacher) {
 }
 
 function getStudentClassUnits(student) {
-  return CLASS_DURATION_UNITS[getStudentClassDurationMinutes(student)] || 1;
+  return getStudentClassDurationMinutes(student) / 30;
 }
 
 // Manual per-student unit factor for one payroll month, from that month's
@@ -29941,8 +29959,11 @@ window.downloadFullBackup = downloadFullBackup;
 // payroll automatically. In a group class the window is split equally
 // between the students in the group, one after another (two students
 // in a one-hour window get half an hour each, never the full hour
-// both), and classDuration is set to 30 for every assigned student so
-// each counts 1 unit for payroll. Students in
+// both; three students get 20 minutes each). classDuration is the
+// student's own split minutes (the longest of their split classes
+// when lengths differ), so payroll units add up to the window's
+// units: three students in one hour are 2 units in total, not 3.
+// Students in
 // the timetable who are not in the LMS yet (Djontan Keita, Elias Ameri,
 // Orosta Kuchakova, Saram Mirza, Shukrullo, Inaaya) are skipped, and
 // students not in the timetable are left unassigned. Running it again
@@ -30062,7 +30083,7 @@ async function runTimetableImport20261219(btn) {
   text.textContent = 'Backup downloaded.\n'
     + 'Confirm to add the teachers timetable (Pakistan time) to ' + found.length + ' students (' + slotCount + ' classes a week). '
     + 'Each student gets their teacher and class days/times, so the classes appear on the teacher schedule automatically. '
-    + 'Group classes are split equally between the students in the group (two students in a one-hour window get half an hour each). '
+    + 'Group classes are split equally between the students in the group (two students in a one-hour window get half an hour each; three get 20 minutes each and count 2 units in total for payroll). '
     + 'Students not in the timetable stay unassigned. Fees and all other details are not changed.';
   panel.classList.remove('hidden');
   timetableImport20261219Status('');
@@ -30093,7 +30114,9 @@ async function runTimetableImport20261219(btn) {
           teacherId: primary.id,
           teacherName: teacherName,
           assignedTeacher: teacherName,
-          classDuration: 30,
+          // The student's own split minutes, so payroll units for the
+          // whole group add up to the window's units.
+          classDuration: Math.max.apply(null, slots.map(function (slot) { return slot[2] - slot[1]; })),
           weeklySchedule: timetableImport20261219Schedule(student, slots),
           scheduleSource: 'Timetable 23 Nov 2026 (PKT)'
         });

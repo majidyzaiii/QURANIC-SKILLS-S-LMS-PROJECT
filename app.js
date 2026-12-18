@@ -14998,6 +14998,13 @@ function libraryBarsZoomSync() {
   const side = document.getElementById('mushaf-side-bar');
   libraryBarsZoomVar(side);
   if (side) side.style.transform = librarySideBarTransform();
+  // Zoom/resize changes the side bar's layout width and place; the
+  // canvas clip and bitmap must follow at once, or the right side
+  // of the page stays clipped by the old measurements and pen /
+  // highlighter strokes there do nothing (Majid 2026-12-18). In
+  // slot mode placeBar is not called below, so this cannot rely on
+  // it re-homing the canvas.
+  if (typeof libraryEditorPlaceCanvas === 'function') libraryEditorPlaceCanvas();
   libraryPenFabSync();
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
   if (!bar) return;
@@ -15067,6 +15074,21 @@ function libraryEditorOverChrome(x, y) {
 function libraryEditorPlaceCanvas() {
   const c = document.getElementById('library-pen-canvas') || libraryEditorCanvasEl; if (!c) return;
   libraryEditorCanvasEl = c;
+  // Keep the bitmap matched to the current viewport. The canvas is
+  // created once at the size the window had then; after a browser
+  // zoom or window resize the old bitmap/clip left a dead strip on
+  // the right side of the Mushaf where pen and highlighter strokes
+  // never landed (Majid 2026-12-18). Marks are preserved across the
+  // resize, drawn back at the same coordinates.
+  if (c.width !== innerWidth || c.height !== innerHeight) {
+    const keep = document.createElement('canvas');
+    keep.width = c.width; keep.height = c.height;
+    keep.getContext('2d').drawImage(c, 0, 0);
+    c.width = innerWidth; c.height = innerHeight;
+    const ctx = c.getContext('2d');
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.drawImage(keep, 0, 0);
+  }
   const spot = document.getElementById('library-editor-spotlight') || libraryEditorSpotEl;
   if (spot) libraryEditorSpotEl = spot;
   const side = document.getElementById('mushaf-side-bar');
@@ -15080,9 +15102,13 @@ function libraryEditorPlaceCanvas() {
     if (c.parentNode !== root) root.appendChild(c);
     c.style.position = 'absolute'; c.style.inset = '0'; c.style.zIndex = '40';
     const head = root.firstElementChild;
-    const headH = head ? head.getBoundingClientRect().height : 0;
-    const sideW = side.getBoundingClientRect().width;
-    c.style.clipPath = 'inset(' + headH + 'px ' + sideW + 'px 0 0)';
+    // Clip from the actual rectangles, not assumed widths: the side
+    // bar counter-scales with zoom and shifts with pinch pan, so a
+    // width measured earlier clips a strip of page on the right.
+    const rootR = root.getBoundingClientRect();
+    const headH = head ? Math.max(0, head.getBoundingClientRect().bottom - rootR.top) : 0;
+    const sideInset = Math.max(0, rootR.right - side.getBoundingClientRect().left);
+    c.style.clipPath = 'inset(' + headH + 'px ' + sideInset + 'px 0 0)';
     if (spot) { if (spot.parentNode !== root) root.appendChild(spot); spot.style.position = 'absolute'; spot.style.inset = '0'; spot.style.zIndex = '39'; spot.style.clipPath = c.style.clipPath; }
     side.style.position = 'relative'; side.style.zIndex = '60'; side.style.pointerEvents = 'auto';
     if (head) { head.style.position = 'relative'; head.style.zIndex = '60'; head.style.background = '#fff'; head.style.pointerEvents = 'auto'; }
@@ -15543,7 +15569,10 @@ function libraryTogglePen() {
       ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(e.clientX, e.clientY); ctx.stroke();
       last = [e.clientX, e.clientY];
     });
-    ['pointerup', 'pointercancel'].forEach(ev => c.addEventListener(ev, () => { if (libraryPenDrawing) libraryEditorSave(); libraryPenDrawing = false; last = null; start = null; hlPoints = null; hlBefore = null; }));
+    // End the stroke on document, not only on the canvas: a stroke
+    // released over the right side bar never reaches the canvas, so
+    // it stayed "drawing" and unsaved (Majid 2026-12-18).
+    ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => { if (libraryPenDrawing) libraryEditorSave(); libraryPenDrawing = false; last = null; start = null; hlPoints = null; hlBefore = null; }));
     c.addEventListener('wheel', e => { const a = document.getElementById('mushaf-page-area'); if (a) { a.scrollTop += e.deltaY; a.scrollLeft += e.deltaX; } else { window.scrollBy(e.deltaX, e.deltaY); } }, { passive: true });
     document.addEventListener('pointerdown', e => {
       if (!libraryPenOn || !libraryEditorPanel) return;

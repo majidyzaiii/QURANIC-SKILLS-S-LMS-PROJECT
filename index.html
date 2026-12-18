@@ -2870,16 +2870,6 @@
           <div class="space-y-2">
             <p class="text-[11px] text-[#7A8684]">Download a full copy of academy data — students, teachers, payment ledger and all settings — as one JSON file.</p>
             <button type="button" onclick="downloadFullBackup()" class="modal-btn-primary">Download Full Backup</button>
-            <p class="text-[11px] text-[#7A8684] pt-2">One-time import: first downloads a full backup, then deletes all old dummy data (students, teachers and managers) and adds the 153 real students. Settings stay.</p>
-            <button type="button" id="student-reset-20261219-btn" onclick="runStudentDataReset20261219(this)" class="modal-btn-primary">Import 153 Real Students</button>
-            <p id="student-reset-20261219-status" class="text-[11px] text-[#7A8684]"></p>
-            <div id="student-reset-20261219-confirm" class="hidden rounded-lg border border-[#E8E6DF] bg-[#F9F8F5] p-3 space-y-3">
-              <p id="student-reset-20261219-confirm-text" class="text-[11px] leading-relaxed text-[#141F1E] whitespace-pre-line"></p>
-              <div class="flex flex-wrap gap-2">
-                <button type="button" id="student-reset-20261219-confirm-btn" class="modal-btn-primary">Confirm import</button>
-                <button type="button" id="student-reset-20261219-cancel-btn" class="modal-btn-secondary">Cancel</button>
-              </div>
-            </div>
           </div>
 
           <h4 class="modal-section-title">Admin Profile</h4>
@@ -3618,7 +3608,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261219-import2"></script>
+  <script src="app.js?v=20261219-clean"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

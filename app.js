@@ -2178,6 +2178,9 @@ function bootPortalAfterAuth() {
   // cloud copy again when it arrives.
   repairTeacherCountries();
   setupFirestoreRealtimeListeners();
+  if (typeof runStaffCleanup20261219 === 'function') {
+    runStaffCleanup20261219().catch((e) => console.warn('[StaffCleanup] Background cleanup failed:', e && e.message));
+  }
   if (typeof checkAndSeedInitialAcademyData === 'function') {
     checkAndSeedInitialAcademyData()
       .catch((e) => console.warn('[Seed] Background seed check failed:', e && e.message))
@@ -3017,6 +3020,16 @@ function setupFirestoreRealtimeListeners() {
       // (Basit/Saad saved as Pakistan) in the fresh cloud copy too, and
       // write the correction back to Firestore.
       repairTeacherCountries();
+    } else if (localStorage.getItem('lms_data_reset_20261219') === 'true') {
+      // After the 19 Dec 2026 data reset an empty teachers collection is
+      // the intended state (all dummy teachers deleted). Clear the stale
+      // local cache too, otherwise Staff Payroll keeps showing them.
+      AppState.teachers = [];
+      RoleDataDelivered.teachers = true;
+      RoleDataConfirmed.teachers = true;
+      markRoleDataSettled('teachers');
+      saveCache('lms_teachers', []);
+      if (!AuthState.awaitingRoleData || isRoleDataKnown()) scheduleRenderApp();
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
       console.warn('[Firestore] Teachers cloud snapshot is empty; keeping local data.');
@@ -3045,6 +3058,16 @@ function setupFirestoreRealtimeListeners() {
       RoleDataConfirmed.managers = true;
       markRoleDataSettled('managers');
       saveCache('lms_managers', liveList);
+      if (!AuthState.awaitingRoleData || isRoleDataKnown()) scheduleRenderApp();
+    } else if (localStorage.getItem('lms_data_reset_20261219') === 'true') {
+      // After the 19 Dec 2026 data reset an empty managers collection is
+      // the intended state (the dummy manager was deleted). Clear the
+      // stale local cache too, otherwise payroll keeps showing them.
+      AppState.managers = [];
+      RoleDataDelivered.managers = true;
+      RoleDataConfirmed.managers = true;
+      markRoleDataSettled('managers');
+      saveCache('lms_managers', []);
       if (!AuthState.awaitingRoleData || isRoleDataKnown()) scheduleRenderApp();
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
@@ -29833,170 +29856,66 @@ function downloadFullBackup() {
 }
 window.downloadFullBackup = downloadFullBackup;
 
-// One-time data reset (19 Dec 2026): replace all dummy data with the 153
-// real students. Backup downloads first; nothing is deleted until the
-// admin confirms the counts. Settings are kept. Remove this block and
-// its Settings button after the reset has run.
-const STUDENT_RESET_20261219_ROWS = [{"id":"QSK-STU-001","firstName":"Arzoo","lastName":"Wazir","guardianName":"Wazir Family Guardian","country":"Pakistan","timezone":"Asia/Karachi","familyId":"QSK-FM-048","guardianPlaceholder":true},{"id":"QSK-STU-002","firstName":"Abdulaziz","guardianName":"Abdulaziz's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-049","guardianPlaceholder":true},{"id":"QSK-STU-003","firstName":"Amina","lastName":"Shaibu","guardianName":"Shaibu Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-050","guardianPlaceholder":true},{"id":"QSK-STU-004","firstName":"Ayan","lastName":"Riaz","guardianName":"Riaz","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-051"},{"id":"QSK-STU-005","firstName":"Rana","guardianName":"Rana's Guardian","state":"Virginia","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-001","guardianPlaceholder":true},{"id":"QSK-STU-006","firstName":"Aryia","guardianName":"Aryia's Guardian","state":"Virginia","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-001","guardianPlaceholder":true},{"id":"QSK-STU-007","firstName":"Zayana","guardianName":"Zayana's Guardian","state":"Toronto","country":"Canada","timezone":"America/Toronto","familyId":"QSK-FM-002","guardianPlaceholder":true},{"id":"QSK-STU-008","firstName":"Izyan","guardianName":"Izyan's Guardian","state":"Toronto","country":"Canada","timezone":"America/Toronto","familyId":"QSK-FM-002","guardianPlaceholder":true},{"id":"QSK-STU-009","firstName":"Aymina","guardianName":"Aymina's Guardian","state":"New York","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-003","guardianPlaceholder":true},{"id":"QSK-STU-010","firstName":"Khadija","guardianName":"Khadija's Guardian","state":"New York","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-003","guardianPlaceholder":true},{"id":"QSK-STU-011","firstName":"Foulemitou","lastName":"Sylla","guardianName":"Sylla Family Guardian","state":"New York","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-003","guardianPlaceholder":true},{"id":"QSK-STU-012","firstName":"Ahmad","guardianName":"Rizwan","state":"New York","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-004"},{"id":"QSK-STU-013","firstName":"Arif","guardianName":"Rizwan","state":"New York","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-004"},{"id":"QSK-STU-014","firstName":"Amir","guardianName":"Rizwan","state":"New York","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-004"},{"id":"QSK-STU-015","firstName":"Arman","lastName":"ullah","guardianName":"ullah Family Guardian","state":"Kentucky","country":"United States","timezone":"America/Kentucky/Louisville","familyId":"QSK-FM-005","guardianPlaceholder":true},{"id":"QSK-STU-016","firstName":"Esmat","lastName":"ullah","guardianName":"ullah Family Guardian","state":"Kentucky","country":"United States","timezone":"America/Kentucky/Louisville","familyId":"QSK-FM-005","guardianPlaceholder":true},{"id":"QSK-STU-017","firstName":"Abdullah","lastName":"Khojaeva","guardianName":"Khojaeva Family Guardian","country":"Tajikistan","timezone":"Asia/Dushanbe","familyId":"QSK-FM-006","guardianPlaceholder":true},{"id":"QSK-STU-018","firstName":"Muhammad","lastName":"Khojaeva","guardianName":"Khojaeva Family Guardian","country":"Tajikistan","timezone":"Asia/Dushanbe","familyId":"QSK-FM-006","guardianPlaceholder":true},{"id":"QSK-STU-019","firstName":"Muez","guardianName":"Umar","country":"Oman","timezone":"Asia/Muscat","familyId":"QSK-FM-007"},{"id":"QSK-STU-020","firstName":"Muwwiz","guardianName":"Umar","country":"Oman","timezone":"Asia/Muscat","familyId":"QSK-FM-007"},{"id":"QSK-STU-021","firstName":"Fatima","lastName":"Umar","guardianName":"Umar","country":"Oman","timezone":"Asia/Muscat","familyId":"QSK-FM-007"},{"id":"QSK-STU-022","firstName":"Asma","guardianName":"Asma's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-008","guardianPlaceholder":true},{"id":"QSK-STU-023","firstName":"BS","lastName":"Maria","guardianName":"Maria Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-008","guardianPlaceholder":true},{"id":"QSK-STU-024","firstName":"Shafeen","guardianName":"Shafeen's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-009","guardianPlaceholder":true},{"id":"QSK-STU-025","firstName":"Saifan","guardianName":"Saifan's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-009","guardianPlaceholder":true},{"id":"QSK-STU-026","firstName":"Samihat","guardianName":"Samihat's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-009","guardianPlaceholder":true},{"id":"QSK-STU-027","firstName":"Zain","guardianName":"Imdad","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-010"},{"id":"QSK-STU-028","firstName":"Mehraz","guardianName":"Imdad","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-010"},{"id":"QSK-STU-029","firstName":"Teslim","guardianName":"Teslim's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-011","guardianPlaceholder":true},{"id":"QSK-STU-030","firstName":"Teslimat","guardianName":"Teslimat's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-011","guardianPlaceholder":true},{"id":"QSK-STU-031","firstName":"Ayaan","lastName":"Nafees","guardianName":"Nafees Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-012","guardianPlaceholder":true},{"id":"QSK-STU-032","firstName":"Amal","guardianName":"Amal's Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-013","guardianPlaceholder":true},{"id":"QSK-STU-033","firstName":"Asal","guardianName":"Asal's Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-013","guardianPlaceholder":true},{"id":"QSK-STU-034","firstName":"Teninken","lastName":"Mother","guardianName":"Mother Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-014","guardianPlaceholder":true},{"id":"QSK-STU-035","firstName":"Keita","guardianName":"Keita's Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-014","guardianPlaceholder":true},{"id":"QSK-STU-036","firstName":"Amadou","guardianName":"Amadou's Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-014","guardianPlaceholder":true},{"id":"QSK-STU-037","firstName":"Karamo","lastName":"Ko","guardianName":"Ko Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-014","guardianPlaceholder":true},{"id":"QSK-STU-038","firstName":"Mekem","guardianName":"Mekem's Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-014","guardianPlaceholder":true},{"id":"QSK-STU-039","firstName":"Aicha","guardianName":"Aicha's Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-014","guardianPlaceholder":true},{"id":"QSK-STU-040","firstName":"Sara","lastName":"Kargbo","guardianName":"Kargbo Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-052","guardianPlaceholder":true},{"id":"QSK-STU-042","firstName":"Sobit","guardianName":"Sobit's Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-015","guardianPlaceholder":true},{"id":"QSK-STU-043","firstName":"Rasul","guardianName":"Rasul's Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-016","guardianPlaceholder":true},{"id":"QSK-STU-044","firstName":"Zahra","lastName":"Haider","guardianName":"Haider Family Guardian","country":"UAE","timezone":"Asia/Dubai","familyId":"QSK-FM-053","guardianPlaceholder":true},{"id":"QSK-STU-045","firstName":"Hassan","lastName":"Mazafar","guardianName":"Mazafar Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-017","guardianPlaceholder":true},{"id":"QSK-STU-046","firstName":"Zayyan","guardianName":"Zayyan's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-017","guardianPlaceholder":true},{"id":"QSK-STU-047","firstName":"Inaya","guardianName":"Inaya's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-017","guardianPlaceholder":true},{"id":"QSK-STU-048","firstName":"Jamal","guardianName":"Dees","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-018"},{"id":"QSK-STU-049","firstName":"Muhammad","lastName":"(Jamal's Bro)","guardianName":"Dees","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-018"},{"id":"QSK-STU-050","firstName":"Zainab","lastName":"(Jamal's sis)","guardianName":"Dees","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-018"},{"id":"QSK-STU-051","firstName":"Kaif","guardianName":"Kaif's Guardian","state":"Dallas","country":"United States","timezone":"America/Chicago","familyId":"QSK-FM-054","guardianPlaceholder":true},{"id":"QSK-STU-052","firstName":"Iskandar","guardianName":"Adham","state":"Toronto","country":"Canada","timezone":"America/Toronto","familyId":"QSK-FM-055"},{"id":"QSK-STU-053","firstName":"Osiya","lastName":"(Aisha's sis)","guardianName":"Osiya's Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-019","guardianPlaceholder":true},{"id":"QSK-STU-054","firstName":"Aisha","guardianName":"Aisha's Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-019","guardianPlaceholder":true},{"id":"QSK-STU-055","firstName":"K","lastName":"Aliya","guardianName":"Aliya Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-019","guardianPlaceholder":true},{"id":"QSK-STU-056","firstName":"Mariam","lastName":"(Aminata's sis)","guardianName":"Mariam's Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-020","guardianPlaceholder":true},{"id":"QSK-STU-057","firstName":"Aminata","guardianName":"Aminata's Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-020","guardianPlaceholder":true},{"id":"QSK-STU-058","firstName":"Aliaa","guardianName":"Mariam Abubakar","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-021"},{"id":"QSK-STU-059","firstName":"Muna","lastName":"Abdi","guardianName":"Abdi Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-056","guardianPlaceholder":true},{"id":"QSK-STU-060","firstName":"Maria","guardianName":"Mariam Abubakar","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-021"},{"id":"QSK-STU-061","firstName":"Yussif","lastName":"Cisse","guardianName":"Cisse Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-022","guardianPlaceholder":true},{"id":"QSK-STU-062","firstName":"Isha","lastName":"Cisse","guardianName":"Cisse Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-022","guardianPlaceholder":true},{"id":"QSK-STU-063","firstName":"Sidiki","lastName":"Cisse","guardianName":"Cisse Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-022","guardianPlaceholder":true},{"id":"QSK-STU-064","firstName":"Ayan","lastName":"Hayat","guardianName":"Hayat Family Guardian","state":"Atlanta","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-057","guardianPlaceholder":true},{"id":"QSK-STU-067","firstName":"Aiza","guardianName":"Aiza's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-012","guardianPlaceholder":true},{"id":"QSK-STU-068","firstName":"Inaara","lastName":"(Urdu)","guardianName":"Inaara's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-012","guardianPlaceholder":true},{"id":"QSK-STU-071","firstName":"Hanna","guardianName":"Hanna's Guardian","state":"North Carolina","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-044","guardianPlaceholder":true},{"id":"QSK-STU-072","firstName":"Yasir","guardianName":"Yasir's Guardian","state":"Washington DC","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-023","guardianPlaceholder":true},{"id":"QSK-STU-073","firstName":"Barrez","guardianName":"Barrez's Guardian","state":"Washington DC","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-023","guardianPlaceholder":true},{"id":"QSK-STU-075","firstName":"Mustafa","lastName":"Kakar","guardianName":"Kakar Family Guardian","state":"Washington DC","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-024","guardianPlaceholder":true},{"id":"QSK-STU-076","firstName":"Ibrahim","lastName":"Kakar","guardianName":"Kakar Family Guardian","state":"Washington DC","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-024","guardianPlaceholder":true},{"id":"QSK-STU-077","firstName":"Eisa","lastName":"Kakar","guardianName":"Kakar Family Guardian","state":"Washington DC","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-024","guardianPlaceholder":true},{"id":"QSK-STU-078","firstName":"Muhammad","lastName":"Sharipov","guardianName":"Sharipov Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-040","guardianPlaceholder":true},{"id":"QSK-STU-079","firstName":"Arfan","guardianName":"Arfan's Guardian","state":"Hamilton","country":"New Zealand","timezone":"Pacific/Auckland","familyId":"QSK-FM-025","guardianPlaceholder":true},{"id":"QSK-STU-080","firstName":"Araf","guardianName":"Araf's Guardian","state":"Hamilton","country":"New Zealand","timezone":"Pacific/Auckland","familyId":"QSK-FM-025","guardianPlaceholder":true},{"id":"QSK-STU-081","firstName":"M","lastName":"Wali","guardianName":"Wali Family Guardian","state":"Hamilton (?)","country":"Australia","timezone":"Australia/Adelaide","familyId":"QSK-FM-058","guardianPlaceholder":true},{"id":"QSK-STU-082","firstName":"Khalid","guardianName":"Khalid's Guardian","state":"South Australia","country":"Australia","timezone":"Australia/Adelaide","familyId":"QSK-FM-026","guardianPlaceholder":true},{"id":"QSK-STU-083","firstName":"Meryem","lastName":"(Khalid's sis)","guardianName":"Meryem's Guardian","state":"South Australia","country":"Australia","timezone":"Australia/Adelaide","familyId":"QSK-FM-026","guardianPlaceholder":true},{"id":"QSK-STU-084","firstName":"Maryam","lastName":"Adam","guardianName":"Adam Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-059","guardianPlaceholder":true},{"id":"QSK-STU-085","firstName":"Omina","guardianName":"Omina's Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-027","guardianPlaceholder":true},{"id":"QSK-STU-086","firstName":"Osia","lastName":"(Omina's Sister)","guardianName":"Osia's Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-027","guardianPlaceholder":true},{"id":"QSK-STU-087","firstName":"Lafeef","guardianName":"Lafeef's Guardian","state":"Toronto","country":"Canada","timezone":"America/Toronto","familyId":"QSK-FM-060","guardianPlaceholder":true},{"id":"QSK-STU-088","firstName":"Abira","guardianName":"Abira's Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-028","guardianPlaceholder":true},{"id":"QSK-STU-089","firstName":"Raveen","guardianName":"Raveen's Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-028","guardianPlaceholder":true},{"id":"QSK-STU-091","firstName":"Shees","guardianName":"Shees's Guardian","state":"Vancouver","country":"Canada","timezone":"America/Vancouver","familyId":"QSK-FM-029","guardianPlaceholder":true},{"id":"QSK-STU-092","firstName":"Ali","lastName":"Raza","guardianName":"Raza Family Guardian","state":"Washington DC","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-061","guardianPlaceholder":true},{"id":"QSK-STU-093","firstName":"Marium","lastName":"Binti Imran","guardianName":"Binti Imran Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-062","guardianPlaceholder":true},{"id":"QSK-STU-094","firstName":"Arslan","guardianName":"Arslan's Guardian","state":"Washington DC","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-030","guardianPlaceholder":true},{"id":"QSK-STU-095","firstName":"Quvatova","lastName":"Malika","guardianName":"Malika Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-031","guardianPlaceholder":true},{"id":"QSK-STU-097","firstName":"Quvatova","lastName":"Abubakr","guardianName":"Abubakr Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-031","guardianPlaceholder":true},{"id":"QSK-STU-098","firstName":"Muhammad","lastName":"Abdullan Saqib","guardianName":"Abdullan Saqib Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-028","guardianPlaceholder":true},{"id":"QSK-STU-099","firstName":"Mah","lastName":"Noor Saqib","guardianName":"Noor Saqib Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-028","guardianPlaceholder":true},{"id":"QSK-STU-103","firstName":"Rashud","guardianName":"Rashud's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-063","guardianPlaceholder":true},{"id":"QSK-STU-104","firstName":"Bushro","lastName":"Adewumi","guardianName":"Adewumi Family Guardian","state":"Toronto","country":"Canada","timezone":"America/Toronto","familyId":"QSK-FM-032","guardianPlaceholder":true},{"id":"QSK-STU-105","firstName":"Mistura","lastName":"Adewumi","guardianName":"Adewumi Family Guardian","state":"Toronto","country":"Canada","timezone":"America/Toronto","familyId":"QSK-FM-032","guardianPlaceholder":true},{"id":"QSK-STU-106","firstName":"Farah","lastName":"Ullah","guardianName":"Ullah Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-033","guardianPlaceholder":true},{"id":"QSK-STU-107","firstName":"Fahem","lastName":"Ullah","guardianName":"Ullah Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-033","guardianPlaceholder":true},{"id":"QSK-STU-108","firstName":"Mumtaha","lastName":"Waziha","guardianName":"Waziha Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-034","guardianPlaceholder":true},{"id":"QSK-STU-109","firstName":"Raksan","lastName":"Wafi","guardianName":"Wafi Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-034","guardianPlaceholder":true},{"id":"QSK-STU-110","firstName":"Zaria","guardianName":"Zaria's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-064","guardianPlaceholder":true},{"id":"QSK-STU-111","firstName":"Zariab","guardianName":"Zariab's Guardian","state":"Toronto","country":"Canada","timezone":"America/Toronto","familyId":"QSK-FM-065","guardianPlaceholder":true},{"id":"QSK-STU-112","firstName":"Mutasim","lastName":"Mehmood","guardianName":"Mehmood Family Guardian","state":"Toronto","country":"Canada","timezone":"America/Toronto","familyId":"QSK-FM-066","guardianPlaceholder":true},{"id":"QSK-STU-113","firstName":"Ayan","lastName":"Ahmad","guardianName":"Ahmad Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-035","guardianPlaceholder":true},{"id":"QSK-STU-114","firstName":"Aima","lastName":"Ahmad","guardianName":"Ahmad Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-035","guardianPlaceholder":true},{"id":"QSK-STU-115","firstName":"Adeena","guardianName":"Adeena's Guardian","country":"UAE","timezone":"Asia/Dubai","familyId":"QSK-FM-036","guardianPlaceholder":true},{"id":"QSK-STU-116","firstName":"Nureen","guardianName":"Nureen's Guardian","country":"UAE","timezone":"Asia/Dubai","familyId":"QSK-FM-036","guardianPlaceholder":true},{"id":"QSK-STU-117","firstName":"Faaiz","lastName":"Abdulla","guardianName":"Abdulla Family Guardian","state":"Maryland","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-067","guardianPlaceholder":true},{"id":"QSK-STU-118","firstName":"Zarrar","lastName":"Abdin","guardianName":"Abdin Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-068","guardianPlaceholder":true},{"id":"QSK-STU-119","firstName":"Farhan","guardianName":"Farhan's Guardian","state":"Washington DC","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-030","guardianPlaceholder":true},{"id":"QSK-STU-120","firstName":"Ayad","guardianName":"Ayad's Guardian","country":"UAE","timezone":"Asia/Dubai","familyId":"QSK-FM-036","guardianPlaceholder":true},{"id":"QSK-STU-121","firstName":"Roukaya","lastName":"Ousmane","guardianName":"Ousmane Family Guardian","state":"Toronto","country":"Canada","timezone":"America/Toronto","familyId":"QSK-FM-069","guardianPlaceholder":true},{"id":"QSK-STU-123","firstName":"Aairah","lastName":"Hasan","guardianName":"Hasan Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-070","guardianPlaceholder":true},{"id":"QSK-STU-124","firstName":"Aqsa","lastName":"Kakar","guardianName":"Kakar Family Guardian","state":"Washington DC","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-024","guardianPlaceholder":true},{"id":"QSK-STU-125","firstName":"ASMIRA","lastName":"ASHUROVA","guardianName":"ASHUROVA Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-071","guardianPlaceholder":true},{"id":"QSK-STU-126","firstName":"Yafis","guardianName":"Yafis's Guardian","state":"Vancouver","country":"Canada","timezone":"America/Vancouver","familyId":"QSK-FM-029","guardianPlaceholder":true},{"id":"QSK-STU-127","firstName":"Aliya","lastName":"(Omina's Sister)","guardianName":"Aliya's Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-027","guardianPlaceholder":true},{"id":"QSK-STU-128","firstName":"Cindy","lastName":"MCSMITH","guardianName":"MCSMITH Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-072","guardianPlaceholder":true},{"id":"QSK-STU-130","firstName":"Rohan","lastName":"Asefi","guardianName":"Asefi Family Guardian","state":"Washington DC","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-030","guardianPlaceholder":true},{"id":"QSK-STU-131","firstName":"Anees","lastName":"Rafiq","guardianName":"Rafiq Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-037","guardianPlaceholder":true},{"id":"QSK-STU-132","firstName":"Aleeza","lastName":"Rafiq","guardianName":"Rafiq Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-037","guardianPlaceholder":true},{"id":"QSK-STU-133","firstName":"Anaya","lastName":"FTF","guardianName":"FTF Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-038","guardianPlaceholder":true},{"id":"QSK-STU-134","firstName":"Ayza","lastName":"FTF","guardianName":"FTF Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-038","guardianPlaceholder":true},{"id":"QSK-STU-135","firstName":"Ayla","lastName":"FTF","guardianName":"FTF Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-038","guardianPlaceholder":true},{"id":"QSK-STU-136","firstName":"Ayesha","lastName":"FTF","guardianName":"FTF Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-017","guardianPlaceholder":true},{"id":"QSK-STU-137","firstName":"ANAYA","lastName":"FTS","guardianName":"FTS Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-039","guardianPlaceholder":true},{"id":"QSK-STU-138","firstName":"AIMA","lastName":"FTS","guardianName":"FTS Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-039","guardianPlaceholder":true},{"id":"QSK-STU-139","firstName":"SUMAYAH","lastName":"YOSUMAN","guardianName":"YOSUMAN Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-016","guardianPlaceholder":true},{"id":"QSK-STU-140","firstName":"HABIBA","lastName":"FTS","guardianName":"FTS Family Guardian","state":"Alberta","country":"Canada","timezone":"America/Edmonton","familyId":"QSK-FM-043","guardianPlaceholder":true},{"id":"QSK-STU-141","firstName":"SOFIA","lastName":"FTS","guardianName":"FTS Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-015","guardianPlaceholder":true},{"id":"QSK-STU-142","firstName":"OSENAT","guardianName":"OSENAT's Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-040","guardianPlaceholder":true},{"id":"QSK-STU-143","firstName":"FIZA","lastName":"BATOOL","guardianName":"BATOOL Family Guardian","state":"South Australia","country":"Australia","timezone":"Australia/Adelaide","familyId":"QSK-FM-073","guardianPlaceholder":true},{"id":"QSK-STU-144","firstName":"AMELIA","lastName":"(Zain's Sister)","guardianName":"AMELIA's Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-041","guardianPlaceholder":true},{"id":"QSK-STU-145","firstName":"ZAIN","lastName":"FTZ","guardianName":"FTZ Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-041","guardianPlaceholder":true},{"id":"QSK-STU-146","firstName":"Rehan","lastName":"FTZ","guardianName":"FTZ Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-042","guardianPlaceholder":true},{"id":"QSK-STU-147","firstName":"Feezan","lastName":"FTZ","guardianName":"FTZ Family Guardian","country":"United Kingdom","timezone":"Europe/London","familyId":"QSK-FM-042","guardianPlaceholder":true},{"id":"QSK-STU-148","firstName":"Aryana","guardianName":"Aryana's Guardian","state":"Kentucky","country":"United States","timezone":"America/Kentucky/Louisville","familyId":"QSK-FM-005","guardianPlaceholder":true},{"id":"QSK-STU-149","firstName":"Marwa","guardianName":"Marwa's Guardian","state":"Kentucky","country":"United States","timezone":"America/Kentucky/Louisville","familyId":"QSK-FM-005","guardianPlaceholder":true},{"id":"QSK-STU-150","firstName":"Zarghuna","guardianName":"Zarghuna's Guardian","state":"Kentucky","country":"United States","timezone":"America/Kentucky/Louisville","familyId":"QSK-FM-005","guardianPlaceholder":true},{"id":"QSK-STU-151","firstName":"Wrisha","guardianName":"Wrisha's Guardian","state":"Toronto","country":"Canada","timezone":"America/Toronto","familyId":"QSK-FM-074","guardianPlaceholder":true},{"id":"QSK-STU-152","firstName":"Quvatova","lastName":"Rano","guardianName":"Rano Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-031","guardianPlaceholder":true},{"id":"QSK-STU-153","firstName":"Fatima","lastName":"Shareen","guardianName":"Shareen Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-075","guardianPlaceholder":true},{"id":"QSK-STU-154","firstName":"Ganjina","guardianName":"Ganjina's Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-013","guardianPlaceholder":true},{"id":"QSK-STU-155","firstName":"Habiba's","lastName":"Mom","guardianName":"Mom Family Guardian","state":"Alberta","country":"Canada","timezone":"America/Edmonton","familyId":"QSK-FM-043","guardianPlaceholder":true},{"id":"QSK-STU-156","firstName":"Asbah","guardianName":"Asbah's Guardian","country":"Pakistan","timezone":"Asia/Karachi","familyId":"QSK-FM-076","guardianPlaceholder":true},{"id":"QSK-STU-157","firstName":"Zohan","lastName":"Qasim","guardianName":"Qasim Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-077","guardianPlaceholder":true},{"id":"QSK-STU-158","firstName":"Maryam","lastName":"Hasan","guardianName":"Hasan Family Guardian","state":"NY","country":"United States","timezone":"America/New_York","familyId":"QSK-FM-044","guardianPlaceholder":true},{"id":"QSK-STU-159","firstName":"Mohamed","lastName":"Abba","guardianName":"Abba Family Guardian","state":"Toronto","country":"Canada","timezone":"America/Toronto","familyId":"QSK-FM-045","guardianPlaceholder":true},{"id":"QSK-STU-160","firstName":"Zahra","lastName":"Abdoulahi","guardianName":"Abdoulahi Family Guardian","state":"Toronto","country":"Canada","timezone":"America/Toronto","familyId":"QSK-FM-045","guardianPlaceholder":true},{"id":"QSK-STU-161","firstName":"Komron","lastName":"Safarov","guardianName":"Safarov Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-046","guardianPlaceholder":true},{"id":"QSK-STU-162","firstName":"Muhammad","lastName":"Safarov","guardianName":"Safarov Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-046","guardianPlaceholder":true},{"id":"QSK-STU-163","firstName":"Orosta","lastName":"Sharipova","guardianName":"Sharipova Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-040","guardianPlaceholder":true},{"id":"QSK-STU-164","firstName":"Abdullah","lastName":"Davlatbekzoda","guardianName":"Davlatbekzoda Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-040","guardianPlaceholder":true},{"id":"QSK-STU-166","firstName":"Abdulhamid","lastName":"Habibov","guardianName":"Habibov Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-047","guardianPlaceholder":true},{"id":"QSK-STU-167","firstName":"Anisa","lastName":"Habibova","guardianName":"Habibova Family Guardian","state":"Colorado","country":"United States","timezone":"America/Denver","familyId":"QSK-FM-047","guardianPlaceholder":true}];
-let studentReset20261219Running = false;
-
-function studentReset20261219Expand(row) {
-  const weeklySchedule = {};
-  ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].forEach(function (day) {
-    weeklySchedule[day] = { active: false, time: '' };
-  });
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map(function (month, i) {
-    return { month: month, status: i === 11 ? 'upcoming' : 'not_enrolled', feeDue: 0, amountPaid: 0, remainingDue: 0 };
-  });
-  const student = {
-    id: row.id,
-    firstName: row.firstName,
-    lastName: row.lastName || '',
-    academicStatus: 'Active',
-    guardianName: row.guardianName,
-    phone: '+923155060070',
-    whatsapp: '+923155060070',
-    email: 'majidyzaiiii@gmail.com',
-    address: row.state || '',
-    state: row.state || '',
-    country: row.country,
-    timezone: row.timezone,
-    familyId: row.familyId,
-    familyTag: row.familyId,
-    teacherId: 'T-UNASSIGNED',
-    teacherName: 'Unassigned',
-    assignedTeacher: 'Unassigned',
-    course: '',
-    classDuration: 30,
-    meetingLink: '',
-    weeklySchedule: weeklySchedule,
-    classSchedule: '',
-    currency: '$',
-    currencyCode: 'USD',
-    monthlyFee: 0,
-    enrollmentDate: '2026-12-19',
-    months: months,
-    loginEmail: row.id.toLowerCase() + '@quranicskills.com',
-    parentLoginEmail: row.familyId.toLowerCase() + '@quranicskills.com'
-  };
-  if (row.guardianPlaceholder) student.guardianPlaceholder = true;
-  return student;
-}
-
-async function runStudentDataReset20261219(btn) {
-  if (studentReset20261219Running) return;
-  const statusEl = document.getElementById('student-reset-20261219-status');
-  const setStatus = function (text) { if (statusEl) statusEl.textContent = text; };
-  const auth = (typeof getAuth === 'function') ? getAuth() : null;
-  const user = auth && auth.currentUser;
-  if (!user) { alert('Not signed in. Sign in as admin first, then try again.'); return; }
-  if (AppState.authRole !== 'admin') { alert('Only the admin can run this import.'); return; }
-  if (typeof db === 'undefined' || !db || !db.collection) { alert('Cloud database is not connected. Check the internet connection and try again.'); return; }
-
-  const BACKUP_COLLECTIONS = ['students', 'teachers', 'managers', 'payment_ledger', 'notices', 'trial_pipeline', 'attendance_logs', 'class_sessions', 'leave_requests', 'advance_requests', 'live_classes', 'schedule_overrides', 'student_joins', 'time_change_requests', 'substitutions', 'settings'];
-  const DELETE_COLLECTIONS = ['teachers', 'managers', 'payment_ledger', 'notices', 'trial_pipeline', 'attendance_logs', 'class_sessions', 'leave_requests', 'advance_requests', 'live_classes', 'schedule_overrides', 'student_joins', 'time_change_requests', 'substitutions'];
-  const newStudents = STUDENT_RESET_20261219_ROWS.map(studentReset20261219Expand);
-
-  studentReset20261219Running = true;
-  if (btn) btn.disabled = true;
+// Staff cleanup after the 19 Dec 2026 data reset. The import deleted
+// the dummy teachers/managers from Firestore, but every device kept its
+// old local cache (an empty cloud snapshot never wipes local data), so
+// Staff Payroll kept showing 7 teachers and 1 manager. On admin sign-in
+// this finishes the job once: any teacher/manager (and related dummy
+// collection) still in the cloud is deleted, the stale local caches are
+// cleared, and a flag in settings/academy_meta stops it running again,
+// so real teachers added later are never touched.
+let staffCleanup20261219Running = false;
+async function runStaffCleanup20261219() {
+  if (staffCleanup20261219Running) return;
+  if (AppState.authRole !== 'admin') return;
+  if (typeof db === 'undefined' || !db || !db.collection) return;
+  staffCleanup20261219Running = true;
   try {
-    // 1. Backup everything first and download it.
-    setStatus('Downloading backup of current data...');
-    const backup = { exportedAt: new Date().toISOString(), exportedBy: user.email, collections: {} };
-    for (const col of BACKUP_COLLECTIONS) {
-      const snap = await db.collection(col).get();
-      backup.collections[col] = snap.docs.map(function (d) { return Object.assign({ _docId: d.id }, d.data()); });
-    }
-    const blob = new Blob([JSON.stringify(backup, null, 1)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'lms-backup-before-reset-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.json';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-    try { localStorage.setItem('lms_backup_before_reset_20261219', JSON.stringify(backup)); } catch (e) {}
+    const metaSnap = await db.collection('settings').doc('academy_meta').get();
+    const meta = (metaSnap && metaSnap.exists && metaSnap.data()) || {};
+    if (!meta.data_reset_at) return; // reset never ran; nothing to clean
+    try { localStorage.setItem('lms_data_reset_20261219', 'true'); } catch (e) {}
 
-    const counts = BACKUP_COLLECTIONS.map(function (c) { return c + ': ' + backup.collections[c].length; }).join('\n');
-    const ok = await new Promise(function (resolve) {
-      const panel = document.getElementById('student-reset-20261219-confirm');
-      const textEl = document.getElementById('student-reset-20261219-confirm-text');
-      const confirmBtn = document.getElementById('student-reset-20261219-confirm-btn');
-      const cancelBtn = document.getElementById('student-reset-20261219-cancel-btn');
-      if (!panel || !textEl || !confirmBtn || !cancelBtn) { resolve(false); return; }
-      textEl.textContent = 'Backup downloaded.\n\nCurrent counts:\n' + counts + '\n\nDelete ALL old students, teachers, managers and related dummy data, then add ' + newStudents.length + ' real students? Settings stay. This cannot be undone except from the backup file.';
-      panel.classList.remove('hidden');
-      setStatus('Backup downloaded. Press Confirm import below to continue, or Cancel.');
-      panel.scrollIntoView({ block: 'nearest' });
-      const finish = function (value) {
-        confirmBtn.onclick = null;
-        cancelBtn.onclick = null;
-        panel.classList.add('hidden');
-        resolve(value);
-      };
-      confirmBtn.onclick = function () { finish(true); };
-      cancelBtn.onclick = function () { finish(false); };
-    });
-    if (!ok) {
-      setStatus('Cancelled. Nothing deleted. Backup file is downloaded.');
-      return;
-    }
-
-    const runBatch = async function (ops) {
-      for (let i = 0; i < ops.length; i += 400) {
-        const batch = db.batch();
-        ops.slice(i, i + 400).forEach(function (fn) { fn(batch); });
-        await batch.commit();
+    if (!meta.staff_cleanup_20261219_done) {
+      const DELETE_COLLECTIONS = ['teachers', 'managers', 'payment_ledger', 'notices', 'trial_pipeline', 'attendance_logs', 'class_sessions', 'leave_requests', 'advance_requests', 'live_classes', 'schedule_overrides', 'student_joins', 'time_change_requests', 'substitutions'];
+      for (const col of DELETE_COLLECTIONS) {
+        const snap = await db.collection(col).get();
+        const docs = snap.docs || [];
+        for (let i = 0; i < docs.length; i += 400) {
+          const batch = db.batch();
+          docs.slice(i, i + 400).forEach(function (d) { batch.delete(db.collection(col).doc(d.id)); });
+          await batch.commit();
+        }
       }
-    };
-
-    // 2. Write the new students first so the cloud is never empty.
-    setStatus('Adding ' + newStudents.length + ' real students...');
-    await runBatch(newStudents.map(function (s) {
-      return function (b) { b.set(db.collection('students').doc(s.id), s); };
-    }));
-
-    // 3. Delete every old student that is not in the new set.
-    setStatus('Removing old dummy students...');
-    const newIds = new Set(newStudents.map(function (s) { return s.id; }));
-    const oldStudents = backup.collections.students.filter(function (d) { return !newIds.has(d._docId); });
-    await runBatch(oldStudents.map(function (d) {
-      return function (b) { b.delete(db.collection('students').doc(d._docId)); };
-    }));
-
-    // 4. Delete teachers, managers and the related dummy collections.
-    for (const col of DELETE_COLLECTIONS) {
-      setStatus('Removing old ' + col.replace(/_/g, ' ') + '...');
-      const docs = backup.collections[col];
-      await runBatch(docs.map(function (d) {
-        return function (b) { b.delete(db.collection(col).doc(d._docId)); };
-      }));
+      await db.collection('settings').doc('academy_meta').set(
+        { staff_cleanup_20261219_done: true, staff_cleanup_20261219_at: new Date().toISOString() },
+        { merge: true }
+      );
     }
-    await db.collection('settings').doc('academy_meta').set(
-      { is_seeded: true, seeded_at: new Date().toISOString(), data_reset_at: new Date().toISOString() },
-      { merge: true }
-    );
 
-    // 5. Verify the final counts.
-    const verify = {};
-    for (const col of ['students', 'teachers', 'managers']) {
+    // Clear stale local caches wherever the cloud is now empty, so this
+    // device stops showing the deleted dummy records.
+    let changed = false;
+    const clearIfEmpty = async function (col, apply) {
       const snap = await db.collection(col).get();
-      verify[col] = snap.size;
+      if (snap.empty) { apply(); changed = true; }
+    };
+    await clearIfEmpty('teachers', function () { AppState.teachers = []; saveCache('lms_teachers', []); });
+    await clearIfEmpty('managers', function () { AppState.managers = []; saveCache('lms_managers', []); });
+    await clearIfEmpty('payment_ledger', function () { PAYMENT_LEDGER.length = 0; saveCache('lms_payment_ledger', []); });
+    await clearIfEmpty('notices', function () { ACADEMY_NOTICES.length = 0; saveCache('lms_notices', []); });
+    await clearIfEmpty('trial_pipeline', function () { TRIAL_PIPELINE.length = 0; saveCache('lms_trial_pipeline', []); });
+    if (changed) {
+      reconcileStudentsWithPaymentLedger();
+      renderApp();
     }
-    setStatus('Done. Students: ' + verify.students + ', Teachers: ' + verify.teachers + ', Managers: ' + verify.managers + '.');
-    alert('Done. Students: ' + verify.students + ' (expected ' + newStudents.length + '), Teachers: ' + verify.teachers + ', Managers: ' + verify.managers + '. The page will now refresh.');
-    window.location.reload();
   } catch (err) {
-    console.error('[StudentReset] Failed:', err);
-    setStatus('Import failed: ' + ((err && err.message) || err) + ' — nothing more was changed. The backup file is downloaded.');
-    alert('Import failed: ' + ((err && err.message) || err) + '\n\nCheck the internet connection and try again. The backup file is downloaded.');
+    console.warn('[StaffCleanup] Failed:', err && err.message);
   } finally {
-    studentReset20261219Running = false;
-    if (btn) btn.disabled = false;
+    staffCleanup20261219Running = false;
   }
 }
-window.runStudentDataReset20261219 = runStudentDataReset20261219;
+window.runStaffCleanup20261219 = runStaffCleanup20261219;
 
 
 function getNotificationIconHtml(type) {

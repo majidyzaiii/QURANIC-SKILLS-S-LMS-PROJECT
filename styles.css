@@ -1188,6 +1188,51 @@ html, body {
 #full-activity-log-modal .modal-content { max-width: 896px; }
 #image-cropper-modal .modal-content { max-width: 480px; }
 
+/* Weekly timetable modal (2026-12-19): the five-column schedule table
+   overflowed its card and the Duration column was clipped on the right.
+   The modal is wider, and the table uses a fixed layout with explicit
+   column shares so every column always fits inside the card. The PKT
+   pill may wrap instead of forcing the column wider than its share. */
+#view-weekly-schedule-modal .modal-content {
+  max-width: min(920px, calc(100vw - 32px));
+}
+#view-weekly-schedule-body table {
+  table-layout: fixed;
+  width: 100%;
+}
+#view-weekly-schedule-body th:nth-child(1),
+#view-weekly-schedule-body td:nth-child(1) { width: 16%; }
+#view-weekly-schedule-body th:nth-child(2),
+#view-weekly-schedule-body td:nth-child(2) { width: 19%; }
+#view-weekly-schedule-body th:nth-child(3),
+#view-weekly-schedule-body td:nth-child(3) { width: 25%; }
+#view-weekly-schedule-body th:nth-child(4),
+#view-weekly-schedule-body td:nth-child(4) { width: 27%; }
+#view-weekly-schedule-body th:nth-child(5),
+#view-weekly-schedule-body td:nth-child(5) { width: 13%; }
+#view-weekly-schedule-body th,
+#view-weekly-schedule-body td {
+  padding-left: 10px;
+  padding-right: 10px;
+  overflow-wrap: break-word;
+}
+#view-weekly-schedule-body td span {
+  white-space: normal !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+#view-weekly-schedule-body td:first-child > div {
+  flex-wrap: wrap;
+}
+@media (max-width: 768px) {
+  #view-weekly-schedule-modal .modal-content {
+    max-width: calc(100vw - 20px);
+  }
+  #view-weekly-schedule-body {
+    padding: 16px;
+  }
+}
+
 /* Exceptions: keep the command-palette search borderless, the rates-table
    inputs compact, and the initials input small. */
 #command-palette input {

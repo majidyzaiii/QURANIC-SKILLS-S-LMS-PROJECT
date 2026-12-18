@@ -2941,6 +2941,20 @@ function attendanceLogsCutoffISO() {
 // a beat later; further snapshots in the same burst reuse it. The
 // data itself is already in AppState, so nothing is lost.
 let scheduledRenderTimer = null;
+// Smoothness fix (Majid 2026-12-19: buttons freeze): Firestore also
+// delivers snapshots for this device's own writes and reconnects.
+// Rebuilding state, reconciling fees and re-rendering the whole page
+// for data that did not change kept the main thread busy and ate
+// taps. Remember the last cloud payload per collection and skip the
+// work when it is identical.
+const _lastSnapshotJson = {};
+function snapshotUnchanged(key, list) {
+  let json = '';
+  try { json = JSON.stringify(list); } catch (e) { return false; }
+  if (_lastSnapshotJson[key] === json) return true;
+  _lastSnapshotJson[key] = json;
+  return false;
+}
 function scheduleRenderApp() {
   if (scheduledRenderTimer) return;
   scheduledRenderTimer = setTimeout(() => {
@@ -2971,6 +2985,13 @@ function setupFirestoreRealtimeListeners() {
         if (!item.id) item.id = doc.id;
         liveList.push(item);
       });
+      const studentsUnchanged = snapshotUnchanged('students', liveList);
+      if (studentsUnchanged && AppState.students && AppState.students.length) {
+        RoleDataDelivered.students = true;
+        RoleDataConfirmed.students = true;
+        markRoleDataSettled('students');
+        return;
+      }
       AppState.students = liveList;
       RoleDataDelivered.students = true;
       RoleDataConfirmed.students = true;
@@ -3010,6 +3031,12 @@ function setupFirestoreRealtimeListeners() {
         if (!item.id) item.id = doc.id;
         liveList.push(item);
       });
+      if (snapshotUnchanged('teachers', liveList) && AppState.teachers && AppState.teachers.length) {
+        RoleDataDelivered.teachers = true;
+        RoleDataConfirmed.teachers = true;
+        markRoleDataSettled('teachers');
+        return;
+      }
       AppState.teachers = liveList;
       RoleDataDelivered.teachers = true;
       RoleDataConfirmed.teachers = true;
@@ -3056,6 +3083,12 @@ function setupFirestoreRealtimeListeners() {
       // Mufti Aamir Mahmood is admin only, not a manager: his CEO
       // manager record (QSK-CEO-001) is never shown; Junaid is the
       // sole manager. The cleanup below deletes the cloud record.
+      if (snapshotUnchanged('managers', liveList) && AppState.managers && AppState.managers.length) {
+        RoleDataDelivered.managers = true;
+        RoleDataConfirmed.managers = true;
+        markRoleDataSettled('managers');
+        return;
+      }
       AppState.managers = liveList.filter(m => m.id !== 'QSK-CEO-001');
       RoleDataDelivered.managers = true;
       RoleDataConfirmed.managers = true;
@@ -5777,13 +5810,23 @@ const WEEK_DAY_LABELS = {
 
 // UTC offset of an IANA timezone in hours, for today (DST-aware).
 // Returns null when the zone is not a valid IANA name.
+const _ianaOffsetCache = {};
 function getIanaOffsetHours(timeZone) {
+  // Smoothness fix (Majid 2026-12-19: buttons freeze): constructing an
+  // Intl.DateTimeFormat is slow, and this ran for every class slot of
+  // every student on every render (payroll alone: thousands of times).
+  // A zone's offset only changes at DST switches, so cache it for 6
+  // hours per zone.
+  const cached = _ianaOffsetCache[timeZone];
+  if (cached && Date.now() - cached.at < 6 * 60 * 60 * 1000) return cached.offset;
   try {
     const dtf = new Intl.DateTimeFormat('en-US', { timeZone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const parts = dtf.formatToParts(new Date());
     const get = (t) => Number(parts.find(p => p.type === t).value);
     const asUTC = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'));
-    return Math.round((asUTC - Date.now()) / 60000) / 60;
+    const offset = Math.round((asUTC - Date.now()) / 60000) / 60;
+    _ianaOffsetCache[timeZone] = { offset, at: Date.now() };
+    return offset;
   } catch (e) {
     return null;
   }
@@ -6010,7 +6053,28 @@ function getStudentWeeklySchedule(student) {
   return fallback;
 }
 
+const _scheduleSlotsCache = new WeakMap();
 function getStudentScheduleSlots(student) {
+  if (!student) return [];
+  // Smoothness fix (Majid 2026-12-19): payroll, directory and schedule
+  // each rebuild every student's slots (with timezone conversion) on
+  // every render and every button tap. Cache per student record; the
+  // signature catches edits to the same record object.
+  let signature = '';
+  try {
+    signature = (student.timezone || '') + '|' + (student.teacherId || '') + '|' +
+      JSON.stringify(student.weeklySchedule || null);
+  } catch (e) { signature = ''; }
+  if (signature) {
+    const hit = _scheduleSlotsCache.get(student);
+    if (hit && hit.signature === signature) return hit.slots;
+  }
+  const slots = computeStudentScheduleSlots(student);
+  if (signature) _scheduleSlotsCache.set(student, { signature, slots });
+  return slots;
+}
+
+function computeStudentScheduleSlots(student) {
   if (!student) return [];
   
   if (Array.isArray(student.weeklySchedule)) {
@@ -19935,6 +19999,12 @@ function renderLedgerStudentPill(student) {
   `;
 }
 
+function showMoreFeeLedger() {
+  AppState.feeLedgerVisibleCount = (AppState.feeLedgerVisibleCount || 20) + 20;
+  renderApp();
+}
+window.showMoreFeeLedger = showMoreFeeLedger;
+
 function renderAdminFeeMatrixView() {
   const isFamilyGrouped = Boolean(AppState.groupByFamily || AppState.selectedFilter === 'family');
 
@@ -20267,7 +20337,7 @@ function renderAdminFeeMatrixView() {
                   `;
                 }
 
-                return familyList.map(fam => {
+                return familyList.slice(0, AppState.feeLedgerVisibleCount || 20).map(fam => {
                   const isCollapsed = Boolean(AppState.collapsedFamilies && AppState.collapsedFamilies[fam.familyId]);
                   return renderFamilyLedgerPill(fam, isCollapsed);
                 }).join('');
@@ -20292,7 +20362,7 @@ function renderAdminFeeMatrixView() {
                   </div>
                 `;
               }
-                return filtered.map(student => renderLedgerStudentPill(student)).join('');
+                return filtered.slice(0, AppState.feeLedgerVisibleCount || 20).map(student => renderLedgerStudentPill(student)).join('');
               }
             })()}
         </div>
@@ -20302,18 +20372,25 @@ function renderAdminFeeMatrixView() {
       <div class="block md:hidden space-y-3.5 w-full pb-28">
         ${renderMobileFeeLedgerContent(filtered, isFamilyGrouped)}
       </div>
+      ${filtered.length > (AppState.feeLedgerVisibleCount || 20) ? `
+      <div class="flex items-center justify-center gap-3 pt-2 pb-6">
+        <span class="text-xs text-[#7A8684] font-medium">Showing first ${AppState.feeLedgerVisibleCount || 20} — ${filtered.length} students match</span>
+        <button type="button" onclick="showMoreFeeLedger()" class="px-4 py-2 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] border border-[#ECEAE4] text-xs font-bold text-[#0E4D45] cursor-pointer">Show more</button>
+      </div>` : ''}
 
     </div>
   `;
 }
 
 function setFeeFilter(filter) {
+  AppState.feeLedgerVisibleCount = 20;
   AppState.selectedFilter = filter;
   closeFeeFilterDropdown();
   renderApp();
 }
 
 function toggleGroupByFamily() {
+  AppState.feeLedgerVisibleCount = 20;
   AppState.groupByFamily = !AppState.groupByFamily;
   if (!AppState.groupByFamily && AppState.selectedFilter === 'family') {
     AppState.selectedFilter = 'all';
@@ -20330,12 +20407,14 @@ function toggleFamilyCollapse(familyId, event) {
 }
 
 function setCurrencyFilter(curr) {
+  AppState.feeLedgerVisibleCount = 20;
   AppState.selectedCurrency = curr;
   closeFeeFilterDropdown();
   renderApp();
 }
 
 const debouncedApplyFeeSearch = debounce((q, isMobileActive, cursorPos) => {
+  AppState.feeLedgerVisibleCount = 20;
   AppState.searchQuery = q;
   renderApp();
   const refreshedInput = document.getElementById(isMobileActive ? 'fee-matrix-mobile-search-input' : 'fee-matrix-search-input');
@@ -20414,10 +20493,10 @@ function renderMobileFeeLedgerContent(filtered, isFamilyGrouped) {
         </div>
       `;
     }
-    return familyList.map(fam => renderMobileFamilyLedgerGroup(fam)).join('');
+    return familyList.slice(0, AppState.feeLedgerVisibleCount || 20).map(fam => renderMobileFamilyLedgerGroup(fam)).join('');
   }
 
-  return filtered.map(student => renderMobileStudentFeeCard(student, false)).join('');
+  return filtered.slice(0, AppState.feeLedgerVisibleCount || 20).map(student => renderMobileStudentFeeCard(student, false)).join('');
 }
 
 function renderMobileStudentFeeCard(student, isChildOfFamily = false) {
@@ -21408,7 +21487,7 @@ function updateStudentDirectoryRowsOnly() {
     return;
   }
   const filtered = getFilteredStudentsForDirectory();
-  tbody.innerHTML = renderStudentDirectoryRows(filtered);
+  tbody.innerHTML = renderStudentDirectoryRows(filtered.slice(0, AppState.directoryVisibleCount || 50));
   positionStudentDirectoryPopovers();
 }
 
@@ -21464,11 +21543,18 @@ window.positionStudentDirectoryPopovers = positionStudentDirectoryPopovers;
 if (typeof window !== 'undefined' && !window.__studentDirectoryPopoverRepositionAttached) {
   window.__studentDirectoryPopoverRepositionAttached = true;
   window.addEventListener('resize', positionStudentDirectoryPopovers);
-  window.addEventListener('scroll', positionStudentDirectoryPopovers, true);
+  let popoverScrollQueued = false;
+  window.addEventListener('scroll', () => {
+    if (popoverScrollQueued) return;
+    if (!document.querySelector('.student-directory-popover')) return;
+    popoverScrollQueued = true;
+    requestAnimationFrame(() => { popoverScrollQueued = false; positionStudentDirectoryPopovers(); });
+  }, true);
 }
 
 const debouncedStudentDirectorySearch = debounce(function(q) {
   AppState.studentDirectorySearchQuery = q;
+  AppState.directoryVisibleCount = 50;
   updateStudentDirectoryRowsOnly();
 }, 200);
 
@@ -21479,6 +21565,7 @@ window.handleStudentDirectorySearch = handleStudentDirectorySearch;
 
 function clearStudentDirectorySearch() {
   AppState.studentDirectorySearchQuery = '';
+  AppState.directoryVisibleCount = 50;
   const input = document.getElementById('student-directory-search-input');
   if (input) input.value = '';
   renderApp();
@@ -21487,29 +21574,34 @@ window.clearStudentDirectorySearch = clearStudentDirectorySearch;
 
 function setStudentDirectoryStatusFilter(status) {
   AppState.studentDirectoryStatusFilter = status;
+  AppState.directoryVisibleCount = 50;
   renderApp();
 }
 window.setStudentDirectoryStatusFilter = setStudentDirectoryStatusFilter;
 
 function setStudentDirectoryCourseFilter(course) {
   AppState.studentDirectoryCourseFilter = course;
+  AppState.directoryVisibleCount = 50;
   renderApp();
 }
 window.setStudentDirectoryCourseFilter = setStudentDirectoryCourseFilter;
 
 function setStudentDirectoryTeacherFilter(teacherName) {
   AppState.studentDirectoryTeacherFilter = teacherName;
+  AppState.directoryVisibleCount = 50;
   renderApp();
 }
 window.setStudentDirectoryTeacherFilter = setStudentDirectoryTeacherFilter;
 
 function setStudentDirectoryFeeFilter(status) {
   AppState.studentDirectoryFeeFilter = status;
+  AppState.directoryVisibleCount = 50;
   renderApp();
 }
 window.setStudentDirectoryFeeFilter = setStudentDirectoryFeeFilter;
 
 function resetStudentDirectoryAdvancedFilters() {
+  AppState.directoryVisibleCount = 50;
   AppState.studentDirectoryCourseFilter = 'all';
   AppState.studentDirectoryTeacherFilter = 'all';
   AppState.studentDirectoryFeeFilter = 'all';
@@ -21519,10 +21611,12 @@ window.resetStudentDirectoryAdvancedFilters = resetStudentDirectoryAdvancedFilte
 
 function handleStudentDirectoryCountryFilter(country) {
   AppState.studentDirectoryCountryFilter = country;
+  AppState.directoryVisibleCount = 50;
   renderApp();
 }
 
 function resetStudentDirectoryFilters() {
+  AppState.directoryVisibleCount = 50;
   AppState.studentDirectoryStatusFilter = 'all';
   AppState.studentDirectoryCountryFilter = 'all';
   AppState.studentDirectoryCourseFilter = 'all';
@@ -21745,8 +21839,19 @@ if (typeof window !== 'undefined' && !window.__studentDirectoryListenerAttached)
   });
 }
 
+function showMoreDirectoryStudents() {
+  AppState.directoryVisibleCount = (AppState.directoryVisibleCount || 50) + 50;
+  renderApp();
+}
+window.showMoreDirectoryStudents = showMoreDirectoryStudents;
+
 function renderAdminStudentsDirectory() {
   const filteredStudents = getFilteredStudentsForDirectory();
+  // Smoothness fix (Majid 2026-12-19): with 153 students the directory
+  // built 153 rows (about 7,000 DOM nodes) on every render and every
+  // row-button tap, freezing the page. Show the first 50 and let
+  // Show more reveal the rest; search and filters still see everyone.
+  const directoryVisible = Math.min(filteredStudents.length, AppState.directoryVisibleCount || 50);
   const totalStudents = AppState.students.length;
 
   // Status Filter Counts
@@ -21919,10 +22024,15 @@ function renderAdminStudentsDirectory() {
             </tr>
           </thead>
           <tbody id="student-directory-table-body" class="divide-y divide-[#F1EFEA] text-xs">
-            ${renderStudentDirectoryRows(filteredStudents)}
+            ${renderStudentDirectoryRows(filteredStudents.slice(0, directoryVisible))}
           </tbody>
         </table>
       </div>
+      ${filteredStudents.length > directoryVisible ? `
+      <div class="flex items-center justify-center gap-3 pt-4">
+        <span class="text-xs text-[#7A8684] font-medium">Showing ${directoryVisible} of ${filteredStudents.length} students</span>
+        <button type="button" id="directory-show-more" onclick="showMoreDirectoryStudents()" class="px-4 py-2 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] border border-[#ECEAE4] text-xs font-bold text-[#0E4D45] cursor-pointer">Show more</button>
+      </div>` : ''}
     </div>
   `;
 }
@@ -22001,7 +22111,29 @@ function formatPayrollCount(value, singular, plural) {
 // Missing records never count as taught and never invent a class: a
 // class with no session and no attendance log is simply untaught.
 // "Today" is the PKT date (getPktTodayIso), as for the schedule itself.
+const _absentDaysCache = {};
 function getTeacherAbsentDays(teacherId, monthKey) {
+  if (!teacherId || !monthKey) return 0;
+  // Smoothness fix (Majid 2026-12-19): this scans every day of the
+  // month against every student's schedule, and payroll asked for it
+  // twice per teacher (desktop table + mobile cards) on every render.
+  // Cache it; the key changes when logs, sessions, leave, cover or
+  // the student list change, and entries expire after a minute.
+  const cacheKey = teacherId + '|' + monthKey + '|' +
+    (AppState.students || []).length + '|' +
+    (AppState.attendanceLogs || []).length + '|' +
+    (AppState.classSessions || []).length + '|' +
+    (AppState.leaveRequests || []).length + '|' +
+    (AppState.substitutions || []).length + '|' +
+    (AppState.scheduleOverrides || []).length;
+  const hit = _absentDaysCache[cacheKey];
+  if (hit && Date.now() - hit.at < 60000) return hit.days;
+  const days = computeTeacherAbsentDays(teacherId, monthKey);
+  _absentDaysCache[cacheKey] = { days, at: Date.now() };
+  return days;
+}
+
+function computeTeacherAbsentDays(teacherId, monthKey) {
   if (!teacherId || !monthKey) return 0;
   const person = (AppState.teachers || []).find(t => t.id === teacherId)
     || (AppState.managers || []).find(m => m.id === teacherId)

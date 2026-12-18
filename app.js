@@ -29919,7 +29919,25 @@ async function runStudentDataReset20261219(btn) {
     try { localStorage.setItem('lms_backup_before_reset_20261219', JSON.stringify(backup)); } catch (e) {}
 
     const counts = BACKUP_COLLECTIONS.map(function (c) { return c + ': ' + backup.collections[c].length; }).join('\n');
-    const ok = confirm('Backup downloaded.\n\nCurrent counts:\n' + counts + '\n\nDelete ALL old students, teachers, managers and related dummy data, then add ' + newStudents.length + ' real students? Settings stay. This cannot be undone except from the backup file.');
+    const ok = await new Promise(function (resolve) {
+      const panel = document.getElementById('student-reset-20261219-confirm');
+      const textEl = document.getElementById('student-reset-20261219-confirm-text');
+      const confirmBtn = document.getElementById('student-reset-20261219-confirm-btn');
+      const cancelBtn = document.getElementById('student-reset-20261219-cancel-btn');
+      if (!panel || !textEl || !confirmBtn || !cancelBtn) { resolve(false); return; }
+      textEl.textContent = 'Backup downloaded.\n\nCurrent counts:\n' + counts + '\n\nDelete ALL old students, teachers, managers and related dummy data, then add ' + newStudents.length + ' real students? Settings stay. This cannot be undone except from the backup file.';
+      panel.classList.remove('hidden');
+      setStatus('Backup downloaded. Press Confirm import below to continue, or Cancel.');
+      panel.scrollIntoView({ block: 'nearest' });
+      const finish = function (value) {
+        confirmBtn.onclick = null;
+        cancelBtn.onclick = null;
+        panel.classList.add('hidden');
+        resolve(value);
+      };
+      confirmBtn.onclick = function () { finish(true); };
+      cancelBtn.onclick = function () { finish(false); };
+    });
     if (!ok) {
       setStatus('Cancelled. Nothing deleted. Backup file is downloaded.');
       return;

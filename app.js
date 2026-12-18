@@ -3053,11 +3053,14 @@ function setupFirestoreRealtimeListeners() {
         if (!item.id) item.id = doc.id;
         liveList.push(item);
       });
-      AppState.managers = liveList;
+      // Mufti Aamir Mahmood is admin only, not a manager: his CEO
+      // manager record (QSK-CEO-001) is never shown; Junaid is the
+      // sole manager. The cleanup below deletes the cloud record.
+      AppState.managers = liveList.filter(m => m.id !== 'QSK-CEO-001');
       RoleDataDelivered.managers = true;
       RoleDataConfirmed.managers = true;
       markRoleDataSettled('managers');
-      saveCache('lms_managers', liveList);
+      saveCache('lms_managers', AppState.managers);
       if (!AuthState.awaitingRoleData || isRoleDataKnown()) scheduleRenderApp();
     } else if (localStorage.getItem('lms_data_reset_20261219') === 'true') {
       // After the 19 Dec 2026 data reset an empty managers collection is
@@ -3142,6 +3145,18 @@ function setupFirestoreRealtimeListeners() {
 
   // 6. ATTENDANCE LOGS REAL-TIME SYNC (last 90 days only — read-quota bound)
   firestoreUnsubscribers.push(db.collection('attendance_logs').where('date', '>=', attendanceLogsCutoffISO()).onSnapshot((snapshot) => {
+    if (snapshot.empty) {
+      // After the data reset an empty cloud means the dummy logs are
+      // gone; clear this device's stale cache so they stop counting.
+      let resetDone = false;
+      try { resetDone = localStorage.getItem('lms_data_reset_20261219') === 'true'; } catch (e) {}
+      if (resetDone && (AppState.attendanceLogs || []).length) {
+        AppState.attendanceLogs = [];
+        saveCache('lms_attendance_logs', []);
+        if (typeof updateAttendanceVsPassChartSmoothly === 'function') updateAttendanceVsPassChartSmoothly();
+        scheduleRenderApp();
+      }
+    }
     if (!snapshot.empty) {
       const liveLogs = [];
       snapshot.forEach(doc => liveLogs.push(doc.data()));
@@ -4094,6 +4109,16 @@ function isMonthDue(monthIndex) {
   return isCurrentMonthDue();
 }
 
+// A monthly fee of 0 is a real fee (not set yet / free), not a missing
+// value: only a missing or invalid fee falls back to the $50 default.
+function studentMonthlyFee(student) {
+  const raw = student ? student.monthlyFee : null;
+  if (raw === null || raw === undefined || raw === '') return 50;
+  const n = Number(raw);
+  return isNaN(n) || n < 0 ? 50 : n;
+}
+window.studentMonthlyFee = studentMonthlyFee;
+
 function reconcileStudentsWithPaymentLedger() {
   if (!AppState || !Array.isArray(AppState.students)) return;
 
@@ -4142,14 +4167,14 @@ function reconcileStudentsWithPaymentLedger() {
       student.months = MONTHS_LIST.map((m, idx) => ({
         month: m,
         status: idx < enrollMonth ? 'not_enrolled' : (isMonthDue(idx) ? 'defaulter' : 'upcoming'),
-        feeDue: idx < enrollMonth ? 0 : (Number(student.monthlyFee) || 50),
+        feeDue: idx < enrollMonth ? 0 : studentMonthlyFee(student),
         amountPaid: 0,
-        remainingDue: idx < enrollMonth ? 0 : (idx === CURRENT_MONTH_INDEX && !isCurrentMonthDue() ? 0 : (Number(student.monthlyFee) || 50))
+        remainingDue: idx < enrollMonth ? 0 : (idx === CURRENT_MONTH_INDEX && !isCurrentMonthDue() ? 0 : studentMonthlyFee(student))
       }));
     }
 
     student.months.forEach((m, idx) => {
-      const monthlyFee = Number(student.monthlyFee || 50);
+      const monthlyFee = studentMonthlyFee(student);
 
       // What this student paid on their own, plus their share of the
       // family's received pool for this month (capped at what was received;
@@ -4173,6 +4198,16 @@ function reconcileStudentsWithPaymentLedger() {
         m.receiptNo = null;
         m.paymentDate = null;
         m.paymentMethod = null;
+      } else if (monthlyFee === 0) {
+        // No fee set: nothing is due, so the student is never a
+        // defaulter and no balance is shown.
+        m.status = 'upcoming';
+        m.feeDue = 0;
+        m.amountPaid = totalPaidForMonth;
+        m.remainingDue = 0;
+        m.receiptNo = matchedPayDoc ? matchedPayDoc.id : null;
+        m.paymentDate = matchedPayDoc ? matchedPayDoc.date : null;
+        m.paymentMethod = matchedPayDoc ? matchedPayDoc.method : null;
       } else if (totalPaidForMonth >= monthlyFee && monthlyFee > 0) {
         m.status = idx > CURRENT_MONTH_INDEX ? 'advance' : 'paid';
         m.feeDue = monthlyFee;
@@ -4287,7 +4322,7 @@ const AppState = {
   substitutions: loadFromStorage('lms_substitutions', []),
   students: loadFromStorage('lms_students', []),
   teachers: loadFromStorage('lms_teachers', []),
-  managers: loadFromStorage('lms_managers', []),
+  managers: loadFromStorage('lms_managers', []).filter(m => m && m.id !== 'QSK-CEO-001'),
   liveClasses: loadFromStorage('lms_live_classes', []),
   liveClassSearch: '',
   liveClassDate: getTodayYMD(),
@@ -17326,10 +17361,9 @@ function renderAdminDashboardView() {
         <div>
           <div class="flex flex-nowrap items-center gap-2 mb-1">
             <span class="kpi-amount text-[#141F1E]">${attendanceRateStr}</span>
-            ${hasAttendanceLogs ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-[#E0F2F1] text-[#0E4D45] tabular-nums">+1.5%</span>` : ''}
           </div>
           <div class="kpi-labels">
-            <p class="text-xs font-medium text-[#7A8684]">Class Attendance Rate</p>
+            <p class="text-xs font-medium text-[#7A8684]">Class Passing Rate</p>
           </div>
         </div>
       </div>
@@ -18784,7 +18818,11 @@ function getDayWithOrdinal(d) {
 function getAttendanceVsPassData(targetTimeframe) {
   const timeframe = targetTimeframe || AppState.attendanceTimeframe || 'month';
   const students = (AppState.students && Array.isArray(AppState.students)) ? AppState.students : [];
-  const logs = (AppState.attendanceLogs && Array.isArray(AppState.attendanceLogs)) ? AppState.attendanceLogs : [];
+  const studentIds = new Set(students.map(st => String(st.id)));
+  // Ignore logs for students who no longer exist (dummy data left in a
+  // device cache after the reset must not count as attendance).
+  const logs = ((AppState.attendanceLogs && Array.isArray(AppState.attendanceLogs)) ? AppState.attendanceLogs : [])
+    .filter(log => log && studentIds.has(String(log.studentId)));
   const now = new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth(); // 0-indexed: 0=Jan, 10=Nov
@@ -29856,119 +29894,6 @@ function downloadFullBackup() {
 }
 window.downloadFullBackup = downloadFullBackup;
 
-// One-time import of the 8 real teachers (19 Dec 2026), after the dummy
-// staff were deleted in the data reset. Muallim Mufti Junaid Shams
-// (QSK-EMP-001) is both a teacher and the manager: he gets a teacher
-// record and a manager record with the SAME id, so students assigned to
-// QSK-EMP-001 show in his Teacher Portal while his sign-in still
-// resolves to the Manager Portal (two hats). His teacher record carries
-// no email on purpose — resolveAuthRole matches teachers first, so a
-// teacher email would hide the Manager Portal. Mufti Aamir Mahmood
-// (QSK-CEO-001) is added as a manager record with designation CEO.
-// Only Majid Ur Rehman's email is known; the rest are left blank for
-// Edit Teacher / Edit Manager to fill in. Nothing is deleted and
-// records that already exist are never overwritten, so running the
-// import again is safe. Remove this button and data once imported.
-const TEACHER_IMPORT_20261219_TEACHERS = [
-  { id: 'QSK-EMP-001', name: 'Muallim Mufti Junaid Shams', teacherType: 'resident', email: '' },
-  { id: 'QSK-EMP-002', name: 'Muallim Aryan Jahangir', teacherType: 'commuting', email: '' },
-  { id: 'QSK-EMP-003', name: 'Muallim Maulana Sami Ullah', teacherType: 'resident', email: '' },
-  { id: 'QSK-EMP-004', name: 'Muallim Muhammad Ibrar', teacherType: 'resident', email: '' },
-  { id: 'QSK-EMP-005', name: 'Muallim Maulana Inzimam ul Haq', teacherType: 'commuting', email: '' },
-  { id: 'QSK-EMP-006', name: 'Muallim Salim', teacherType: 'resident', email: '' },
-  { id: 'QSK-EMP-007', name: 'Muallim Maulana Majid Ur Rehman', teacherType: 'commuting', email: 'majydrehman@gmail.com' },
-  { id: 'QSK-EMP-008', name: 'Muallim Maulana Muhammad Afaq Ajmal', teacherType: 'resident', email: '' }
-];
-const TEACHER_IMPORT_20261219_MANAGERS = [
-  { id: 'QSK-EMP-001', name: 'Muallim Mufti Junaid Shams', designation: 'Manager' },
-  { id: 'QSK-CEO-001', name: 'Mufti Aamir Mahmood', designation: 'CEO' }
-];
-let teacherImport20261219Running = false;
-function teacherImport20261219Status(text) {
-  const el = document.getElementById('teacher-import-20261219-status');
-  if (el) el.textContent = text;
-}
-async function runTeacherImport20261219(btn) {
-  if (teacherImport20261219Running) return;
-  if (AppState.authRole !== 'admin') {
-    teacherImport20261219Status('Only the signed-in admin can run this import.');
-    return;
-  }
-  if (typeof db === 'undefined' || !db || !db.collection) {
-    teacherImport20261219Status('Firestore is not connected. Nothing was imported.');
-    return;
-  }
-  downloadFullBackup();
-  const panel = document.getElementById('teacher-import-20261219-confirm');
-  const text = document.getElementById('teacher-import-20261219-confirm-text');
-  const confirmBtn = document.getElementById('teacher-import-20261219-confirm-btn');
-  const cancelBtn = document.getElementById('teacher-import-20261219-cancel-btn');
-  if (!panel || !text || !confirmBtn || !cancelBtn) return;
-  text.textContent = 'Backup downloaded.\n'
-    + 'Teachers now: ' + (AppState.teachers || []).length + ', managers now: ' + (AppState.managers || []).length + '.\n'
-    + 'Confirm to add the 8 teachers (QSK-EMP-001 to QSK-EMP-008), Muallim Mufti Junaid Shams as Manager, and Mufti Aamir Mahmood (QSK-CEO-001) as CEO. Nothing will be deleted, and records that already exist will not be changed.';
-  panel.classList.remove('hidden');
-  teacherImport20261219Status('');
-  cancelBtn.onclick = function () {
-    panel.classList.add('hidden');
-    teacherImport20261219Status('Cancelled. Nothing imported. Backup file is downloaded.');
-  };
-  confirmBtn.onclick = async function () {
-    if (teacherImport20261219Running) return;
-    teacherImport20261219Running = true;
-    if (btn) btn.disabled = true;
-    confirmBtn.disabled = true;
-    try {
-      // Mark the dummy-staff cleanup done first, so it can never delete
-      // these real teachers on a later admin sign-in.
-      await db.collection('settings').doc('academy_meta').set(
-        { staff_cleanup_20261219_done: true, teachers_imported_20261219_at: new Date().toISOString() },
-        { merge: true }
-      );
-      let addedTeachers = 0, addedManagers = 0;
-      for (const row of TEACHER_IMPORT_20261219_TEACHERS) {
-        const snap = await db.collection('teachers').doc(row.id).get();
-        if (snap && snap.exists) continue;
-        const ok = await dbSaveTeacher({
-          id: row.id, name: row.name, fatherName: '', cnic: '', country: 'Pakistan',
-          isHafiz: false, activeStudents: 0, rating: 5.0, status: 'Available',
-          salaryStatus: 'Pending', phone: '', whatsapp: '', email: row.email,
-          meetingLink: '', joiningDate: '', teacherType: row.teacherType,
-          avatar: getAvatarUrl(row.name)
-        });
-        if (!ok) throw new Error('Could not save teacher ' + row.id + ' to the cloud.');
-        addedTeachers++;
-      }
-      for (const row of TEACHER_IMPORT_20261219_MANAGERS) {
-        const snap = await db.collection('managers').doc(row.id).get();
-        if (snap && snap.exists) continue;
-        const ok = await dbSaveManager({
-          id: row.id, name: row.name, designation: row.designation, country: 'Pakistan',
-          activeStudents: 0, rating: 5.0, status: 'Available', salaryStatus: 'Pending',
-          phone: '', whatsapp: '', email: '', meetingLink: '',
-          avatar: getAvatarUrl(row.name)
-        });
-        if (!ok) throw new Error('Could not save manager ' + row.id + ' to the cloud.');
-        addedManagers++;
-      }
-      const teachersSnap = await db.collection('teachers').get();
-      const managersSnap = await db.collection('managers').get();
-      panel.classList.add('hidden');
-      teacherImport20261219Status('Done. Added ' + addedTeachers + ' teachers and ' + addedManagers
-        + ' managers. Teachers: ' + teachersSnap.size + ', Managers: ' + managersSnap.size + '.');
-      showToastNotification('\u2713 Teachers imported. Teachers: ' + teachersSnap.size + ', Managers: ' + managersSnap.size);
-      renderApp();
-    } catch (err) {
-      teacherImport20261219Status('Import failed: ' + (err && err.message ? err.message : err));
-    } finally {
-      teacherImport20261219Running = false;
-      if (btn) btn.disabled = false;
-      confirmBtn.disabled = false;
-    }
-  };
-}
-window.runTeacherImport20261219 = runTeacherImport20261219;
-
 // Staff cleanup after the 19 Dec 2026 data reset. The import deleted
 // the dummy teachers/managers from Firestore, but every device kept its
 // old local cache (an empty cloud snapshot never wipes local data), so
@@ -30006,6 +29931,16 @@ async function runStaffCleanup20261219() {
       );
     }
 
+    if (!meta.ceo_manager_removed_20261219) {
+      await db.collection('managers').doc('QSK-CEO-001').delete();
+      AppState.managers = (AppState.managers || []).filter(m => m.id !== 'QSK-CEO-001');
+      saveCache('lms_managers', AppState.managers);
+      await db.collection('settings').doc('academy_meta').set(
+        { ceo_manager_removed_20261219: true, ceo_manager_removed_20261219_at: new Date().toISOString() },
+        { merge: true }
+      );
+    }
+
     // Clear stale local caches wherever the cloud is now empty, so this
     // device stops showing the deleted dummy records.
     let changed = false;
@@ -30018,6 +29953,7 @@ async function runStaffCleanup20261219() {
     await clearIfEmpty('payment_ledger', function () { PAYMENT_LEDGER.length = 0; saveCache('lms_payment_ledger', []); });
     await clearIfEmpty('notices', function () { ACADEMY_NOTICES.length = 0; saveCache('lms_notices', []); });
     await clearIfEmpty('trial_pipeline', function () { TRIAL_PIPELINE.length = 0; saveCache('lms_trial_pipeline', []); });
+    await clearIfEmpty('attendance_logs', function () { AppState.attendanceLogs = []; saveCache('lms_attendance_logs', []); });
     if (changed) {
       reconcileStudentsWithPaymentLedger();
       renderApp();

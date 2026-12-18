@@ -2104,8 +2104,9 @@
             >
               <option value="resident">Resident — lives at the academy</option>
               <option value="commuting">Commuting — travels in for classes</option>
+              <option value="per-student">Per Student — no basic salary</option>
             </select>
-            <p class="text-[11px] text-[#7A8684] mt-1">Commuting teachers use the separate payroll rules in Payroll Settings.</p>
+            <p class="text-[11px] text-[#7A8684] mt-1">Commuting and Per Student teachers use the separate payroll rules in Payroll Settings. Per Student has no Basic Salary — pay is student units × rate.</p>
           </div>
 
           <!-- Hafiz-e-Quran -->
@@ -2313,8 +2314,9 @@
             >
               <option value="resident">Resident — lives at the academy</option>
               <option value="commuting">Commuting — travels in for classes</option>
+              <option value="per-student">Per Student — no basic salary</option>
             </select>
-            <p class="text-[11px] text-[#7A8684] mt-1">Commuting teachers use the separate payroll rules in Payroll Settings.</p>
+            <p class="text-[11px] text-[#7A8684] mt-1">Commuting and Per Student teachers use the separate payroll rules in Payroll Settings. Per Student has no Basic Salary — pay is student units × rate.</p>
           </div>
 
           <!-- Hafiz-e-Quran -->
@@ -2678,6 +2680,24 @@
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Fund Contribution (PKR)</label>
               <input type="number" id="payroll-setting-commuter-deduction" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+            </div>
+          </div>
+        </div>
+        <div class="pt-4 mt-2 border-t border-[#ECEAE4]">
+          <h4 class="text-xs font-bold text-[#141F1E]">Per-Student Teachers</h4>
+          <p class="text-[11px] text-[#7A8684] mt-1 mb-3">No Basic Salary — pay is student units × rate, with the same unit rules as Extra Pay (30 min class = 1 unit, 60 min = 2 units, shared students split, Full/Half/None per student). Bonus and Extra stay editable per month.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1 whitespace-nowrap">Per-Student Rate (PKR, 30-min unit)</label>
+              <input type="number" id="payroll-setting-per-student-rate" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Allowance (PKR)</label>
+              <input type="number" id="payroll-setting-per-student-allowance" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Monthly Fund Contribution (PKR)</label>
+              <input type="number" id="payroll-setting-per-student-deduction" min="0" step="any" class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
             </div>
           </div>
         </div>
@@ -3608,7 +3628,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261219-fee-fix"></script>
+  <script src="app.js?v=20261219-per-student"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

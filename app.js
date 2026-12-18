@@ -14479,19 +14479,22 @@ function libraryOpenTafsir() {
 window.libraryOpenTafsir = libraryOpenTafsir;
 function libraryLoadTafsir() {
   const n = LibraryState.tafsirSurah;
+  const req = (LibraryState.tafsirReq = (LibraryState.tafsirReq || 0) + 1);
   LibraryState.tafsirLoading = true;
   LibraryState.tafsirData = null;
   LibraryState.tafsirInfo = null;
   renderApp();
   Promise.all([
-    fetch('https://api.quran.com/api/v4/tafsirs/' + LibraryState.tafsirId + '/by_chapter/' + n).then(r => r.json()),
-    fetch('https://api.quran.com/api/v4/chapters/' + n + '/info?language=' + ((LIBRARY_TAFSIRS.find(t => t.id === LibraryState.tafsirId) || {}).lang === 'ur' ? 'ur' : 'en')).then(r => r.json()).catch(() => null)
+    fetch('https://api.quran.com/api/v4/tafsirs/' + LibraryState.tafsirId + '/by_chapter/' + n).then(r => { if (!r.ok) throw new Error('tafsir load failed'); return r.json(); }),
+    fetch('https://api.quran.com/api/v4/chapters/' + n + '/info?language=' + ((LIBRARY_TAFSIRS.find(t => t.id === LibraryState.tafsirId) || {}).lang === 'ur' ? 'ur' : 'en')).then(r => r.ok ? r.json() : null).catch(() => null)
   ]).then(([tafsir, info]) => {
+    if (req !== LibraryState.tafsirReq) return;
     LibraryState.tafsirData = tafsir.tafsirs || [];
     LibraryState.tafsirInfo = info && info.chapter_info ? info.chapter_info : null;
     LibraryState.tafsirLoading = false;
     renderApp();
   }).catch(() => {
+    if (req !== LibraryState.tafsirReq) return;
     LibraryState.tafsirLoading = false;
     LibraryState.tafsirData = [];
     renderApp();
@@ -14524,6 +14527,18 @@ function libraryChooseTafsir(id) {
   window.scrollTo({ top: 0 });
 }
 window.libraryChooseTafsir = libraryChooseTafsir;
+function libraryShowTafsirList() {
+  LibraryState.view = 'tafsir-list';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryShowTafsirList = libraryShowTafsirList;
+function libraryShowTafsirChoose() {
+  LibraryState.view = 'tafsir-choose';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryShowTafsirChoose = libraryShowTafsirChoose;
 function librarySetTafsir(id) {
   LibraryState.tafsirId = Number(id);
   libraryLoadTafsir();
@@ -15979,13 +15994,23 @@ function libraryEscape(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function libraryViewNeedsQuranData() {
+  return ['list', 'surah', 'juz', 'tafsir-list', 'tafsir'].includes(LibraryState.view);
+}
 function loadQuranData() {
   if (LibraryState.data || LibraryState.loading) return;
   LibraryState.loading = true;
   LibraryState.loadError = false;
-  Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => fetch('quran-data-' + n + '.json').then(r => { if (!r.ok) throw new Error('load failed'); return r.json(); })))
-    .then(parts => { LibraryState.data = { surahs: parts.flatMap(p => p.surahs) }; LibraryState.loading = false; renderApp(); })
-    .catch(() => { LibraryState.loading = false; LibraryState.loadError = true; renderApp(); });
+  const fetchPart = n => {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 25000) : null;
+    return fetch('quran-data-' + n + '.json', ctrl ? { signal: ctrl.signal } : undefined)
+      .then(r => { if (!r.ok) throw new Error('load failed'); return r.json(); })
+      .finally(() => { if (timer) clearTimeout(timer); });
+  };
+  Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(fetchPart))
+    .then(parts => { LibraryState.data = { surahs: parts.flatMap(p => p.surahs) }; LibraryState.loading = false; if (libraryViewNeedsQuranData()) renderApp(); })
+    .catch(() => { LibraryState.loading = false; LibraryState.loadError = true; if (libraryViewNeedsQuranData()) renderApp(); });
 }
 
 function libraryOpenFolder() {
@@ -16219,7 +16244,7 @@ function renderQuranLibraryView() {
       <div class="max-w-5xl mx-auto">
         <button type="button" onclick="setNavTab('dashboard')" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center mb-3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E]" style="font-family:Georgia,serif">Read, listen, and learn</h1>
-        <p class="text-sm text-[#7A8684] mt-1">The Noble Quran with translation and recitation, the 16-line mushaf for Nazra and Hifz, and tafsir in English and Urdu.</p>
+        <p class="text-sm text-[#7A8684] mt-1">The Noble Quran, Mushaf and Qaida Noorania, tafsir, the Six Kalimas, Forty Hadith, Daily Duas, and the methods of Wudu and Salah.</p>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-5">
           <button type="button" onclick="libraryOpenFolder()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">القرآن الكريم</div>
@@ -16231,7 +16256,7 @@ function renderQuranLibraryView() {
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">المصحف</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">Mushaf (16 Lines)</div>
             <div class="text-[13px] text-[#8A948F] mt-1">The exact Taj Company layout, page by page, for Nazra and Hifz practice.</div>
-            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">548 PAGES</div>
+            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">549 PAGES</div>
           </button>
           <button type="button" onclick="libraryOpenQaida()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">القاعدة النورانية</div>
@@ -16515,14 +16540,19 @@ function renderQuranLibraryView() {
     </div>`;
   }
 
-  if (!LibraryState.data && LibraryState.view !== 'mushaf' && LibraryState.view !== 'qaida') {
+  if (!LibraryState.data && libraryViewNeedsQuranData()) {
     loadQuranData();
+    const isTafsir = LibraryState.view === 'tafsir-list' || LibraryState.view === 'tafsir';
+    const backFn = isTafsir ? 'libraryShowTafsirChoose()' : 'libraryShowHome()';
     return `
     <div class="p-4 sm:p-6">
-      <div class="max-w-3xl mx-auto text-center bg-white border border-[#E8E6DF] rounded-2xl px-6 py-14">
-        <h1 class="text-xl font-bold text-[#141F1E]">The Noble Quran</h1>
-        <p class="text-sm text-[#7A8684] mt-3">${LibraryState.loadError ? 'The Quran could not be loaded. Check your internet connection and try again.' : 'Loading the Quran…'}</p>
-        ${LibraryState.loadError ? '<button type="button" onclick="LibraryState.loadError=false;loadQuranData();renderApp()" class="mt-5 px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">Try again</button>' : ''}
+      <div class="max-w-3xl mx-auto">
+        <button type="button" onclick="${backFn}" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center mb-3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="text-center bg-white border border-[#E8E6DF] rounded-2xl px-6 py-14">
+          <h1 class="text-xl font-bold text-[#141F1E]">${isTafsir ? 'Tafsir' : 'The Noble Quran'}</h1>
+          <p class="text-sm text-[#7A8684] mt-3">${LibraryState.loadError ? 'The Quran could not be loaded. Check your internet connection and try again.' : 'Loading the Quran…'}</p>
+          ${LibraryState.loadError ? '<button type="button" onclick="LibraryState.loadError=false;loadQuranData();renderApp()" class="mt-5 px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">Try again</button>' : ''}
+        </div>
       </div>
     </div>`;
   }
@@ -16629,7 +16659,7 @@ function renderQuranLibraryView() {
     return `
     <div class="p-4 sm:p-6">
       <div class="max-w-3xl mx-auto">
-        <button type="button" onclick="libraryOpenTafsir()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" onclick="libraryShowTafsirChoose()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[24px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">${(LIBRARY_TAFSIRS.find(t => t.id === LibraryState.tafsirId) || LIBRARY_TAFSIRS[0]).name}</h1>
         <p class="text-sm text-[#7A8684] mt-1">Choose a surah to read.</p>
         <div class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mt-4">
@@ -16674,7 +16704,7 @@ function renderQuranLibraryView() {
     return `
     <div class="p-4 sm:p-6">
       <div class="max-w-3xl mx-auto">
-        <button type="button" onclick="libraryOpenTafsir()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" onclick="libraryShowTafsirList()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="text-center mt-3">
           <div dir="rtl" class="text-[34px] leading-relaxed text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${libraryEscape(surah.ar)}</div>
           <div class="text-sm text-[#5C6B66]">${libraryEscape(surah.en)} · ${libraryEscape(surah.meaning)} · ${surah.ayahs.length} ayahs · ${libraryEscape(surah.rev)}</div>
@@ -29917,7 +29947,8 @@ document.addEventListener('DOMContentLoaded', () => {
 function __lmsLibraryBackOne() {
   const v = LibraryState.view;
   if (v === 'surah' || v === 'juz') libraryShowList();
-  else if (v === 'tafsir') libraryOpenTafsir();
+  else if (v === 'tafsir') libraryShowTafsirList();
+  else if (v === 'tafsir-list') libraryShowTafsirChoose();
   else libraryShowHome();
 }
 function __lmsRearmBack() {

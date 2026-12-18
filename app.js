@@ -8320,8 +8320,9 @@ function minutesForTimeRange(timeStr) {
     if ((p2[3] || '').toUpperCase() === 'PM' && h2 < 12) h2 += 12;
     if ((p2[3] || '').toUpperCase() === 'AM' && h2 === 12) h2 = 0;
     let m2 = h2 * 60 + parseInt(p2[2], 10);
-    if (m2 > m1) return m2 - m1;
-    return 45;
+    // A class can run past midnight (11:30 PM - 12:00 AM = 30).
+    if (m2 <= m1) m2 += 1440;
+    return m2 - m1;
   }
   return 45;
 }
@@ -8733,7 +8734,7 @@ function openViewWeeklyScheduleModal(studentId) {
             const label = WEEK_DAY_LABELS[dayKey];
             // Every class on the day: the main time plus any extra slots.
             const daySlots = day.active
-              ? [{ time: day.time }].concat((day.extraSlots || []).map(x => ({ time: x.time || '' }))).filter(s => s.time)
+              ? [{ time: day.time, duration: day.duration }].concat((day.extraSlots || []).map(x => ({ time: x.time || '', duration: x.duration }))).filter(s => s.time)
               : [];
 
             return `
@@ -8768,7 +8769,7 @@ function openViewWeeklyScheduleModal(studentId) {
                     </span></div>`).join('') : `<span class="text-[#94A3B8]">—</span>`}
                 </td>
                 <td class="py-3 px-4 text-right font-medium text-[#7A8684]" data-label="Duration">
-                  ${daySlots.length ? daySlots.map(() => `<div>45 mins</div>`).join('') : '—'}
+                  ${daySlots.length ? daySlots.map(s => `<div>${minutesForTimeRange(s.time) || scheduleDurationMinutes(s.duration)} mins</div>`).join('') : '—'}
                 </td>
               </tr>
             `;
@@ -29937,9 +29938,11 @@ window.downloadFullBackup = downloadFullBackup;
 // teacher on the student record (plus the per-slot teacher for the
 // Teninken group, Samiullah on weekdays and Majid Ur Rehman at the
 // weekend) is what puts the classes on each teacher's schedule and
-// payroll automatically. In a group class every student counts half an
-// hour (1 unit), so classDuration is set to 30 for every assigned
-// student; the stored time range is the full group window. Students in
+// payroll automatically. In a group class the window is split equally
+// between the students in the group, one after another (two students
+// in a one-hour window get half an hour each, never the full hour
+// both), and classDuration is set to 30 for every assigned student so
+// each counts 1 unit for payroll. Students in
 // the timetable who are not in the LMS yet (Djontan Keita, Elias Ameri,
 // Orosta Kuchakova, Saram Mirza, Shukrullo, Inaaya) are skipped, and
 // students not in the timetable are left unassigned. Running it again
@@ -29968,6 +29971,43 @@ function timetableImport20261219Clock(totalMin) {
   const ap = h24 >= 12 ? 'PM' : 'AM';
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   return String(h12).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + ' ' + ap;
+}
+// Group windows are shared: the same day/start/end/teacher slot on
+// several students is one group class, so the window is divided
+// equally between them in timetable order. Two students in a
+// 2:30-3:30 window get 2:30-3:00 and 3:00-3:30, not 2:30-3:30 both.
+// Cumulative rounding keeps the parts contiguous and the total exact
+// when the window does not divide evenly.
+const TIMETABLE_IMPORT_20261219_SPLIT = (function () {
+  const groups = {};
+  Object.keys(TIMETABLE_IMPORT_20261219).forEach(function (id) {
+    TIMETABLE_IMPORT_20261219[id].forEach(function (slot, idx) {
+      const key = slot.join('|');
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(id + '|' + idx);
+    });
+  });
+  const split = {};
+  Object.keys(groups).forEach(function (key) {
+    const members = groups[key];
+    if (members.length < 2) return;
+    const parts = key.split('|').map(Number);
+    const windowMin = parts[2] - parts[1];
+    members.forEach(function (member, i) {
+      const startOffset = Math.round(i * windowMin / members.length);
+      const endOffset = Math.round((i + 1) * windowMin / members.length);
+      // A part starting at or past midnight belongs to the next day.
+      let partDay = parts[0], partStart = parts[1] + startOffset, partEnd = parts[1] + endOffset;
+      while (partStart >= 1440) { partDay = (partDay + 1) % 7; partStart -= 1440; partEnd -= 1440; }
+      split[member] = [partDay, partStart, partEnd, parts[3]];
+    });
+  });
+  return split;
+})();
+function timetableImport20261219SlotsFor(id) {
+  return TIMETABLE_IMPORT_20261219[id].map(function (slot, idx) {
+    return TIMETABLE_IMPORT_20261219_SPLIT[id + '|' + idx] || slot;
+  });
 }
 // Build one student's weeklySchedule (student-local days/times) from
 // their PKT timetable slots.
@@ -30022,6 +30062,7 @@ async function runTimetableImport20261219(btn) {
   text.textContent = 'Backup downloaded.\n'
     + 'Confirm to add the teachers timetable (Pakistan time) to ' + found.length + ' students (' + slotCount + ' classes a week). '
     + 'Each student gets their teacher and class days/times, so the classes appear on the teacher schedule automatically. '
+    + 'Group classes are split equally between the students in the group (two students in a one-hour window get half an hour each). '
     + 'Students not in the timetable stay unassigned. Fees and all other details are not changed.';
   panel.classList.remove('hidden');
   timetableImport20261219Status('');
@@ -30041,7 +30082,7 @@ async function runTimetableImport20261219(btn) {
       for (const id of ids) {
         const student = (AppState.students || []).find(function (s) { return s.id === id; });
         if (!student) continue;
-        const slots = TIMETABLE_IMPORT_20261219[id];
+        const slots = timetableImport20261219SlotsFor(id);
         const counts = {};
         slots.forEach(function (slot) { counts[slot[3]] = (counts[slot[3]] || 0) + 1; });
         const primaryNum = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; })[0];

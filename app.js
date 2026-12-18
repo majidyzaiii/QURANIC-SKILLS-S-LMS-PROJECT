@@ -734,7 +734,7 @@ function setPreviewStudent(studentId) {
   AppState.previewStudentId = studentId || null;
   savePreviewSession();
   if (typeof updateRolePillUI === 'function') updateRolePillUI();
-  renderApp();
+  scheduleRenderApp();
 }
 window.setPreviewStudent = setPreviewStudent;
 
@@ -5447,8 +5447,8 @@ function handleRouteHash() {
       AppState.activeNav = nav.tab;
       if (nav.tab === 'library' && typeof LibraryState !== 'undefined') LibraryState.view = 'home';
       updateRolePillUI();
-      renderApp();
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      renderNavLinks();
+      scheduleRenderApp(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     } else if (raw) {
       AppState.activeNav = '404';
       const container = document.getElementById('main-dynamic-content');
@@ -13148,7 +13148,7 @@ function setPreviewTeacher(teacherId) {
   // the greeting on the previous teacher, because renderApp only
   // refreshes the shell when the role changes.
   if (typeof updateRolePillUI === 'function') updateRolePillUI();
-  renderApp();
+  scheduleRenderApp();
 }
 window.setPreviewTeacher = setPreviewTeacher;
 
@@ -13179,7 +13179,7 @@ function setPreviewManager(managerId) {
   AppState.previewManagerId = managerId || null;
   savePreviewSession();
   if (typeof updateRolePillUI === 'function') updateRolePillUI();
-  renderApp();
+  scheduleRenderApp();
 }
 window.setPreviewManager = setPreviewManager;
 
@@ -13347,7 +13347,8 @@ function switchRole(role) {
   }
 
   updateRolePillUI();
-  renderApp();
+  renderNavLinks();
+  scheduleRenderApp(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 }
 
 function updateRolePillUI() {
@@ -13512,7 +13513,57 @@ function playDashboardAnimations() {
   requestAnimationFrame(frame);
 }
 
+// Portal-switch smoothness (Majid 2026-12-19: switching from one portal
+// to another, and switching inside a portal, had become hard). Almost
+// every portal switch rendered twice: switchRole() rendered the new
+// portal's default tab, then the setNavTab() right after it rendered
+// the target tab again — and both renders blocked the tap's paint, so
+// the dropdown/nav feedback froze until the heavy page was built.
+// Switches now update the shell and nav at once (the tap is felt
+// immediately) and schedule the main render for the next frame;
+// repeated schedule requests in the same frame coalesce into ONE
+// render of the latest state. A direct renderApp() call renders the
+// current state itself, so it cancels any pending scheduled render.
+let _scheduledRenderToken = 0;
+let _scheduledRenderAfter = null;
+function scheduleRenderApp(after) {
+  const token = ++_scheduledRenderToken;
+  _scheduledRenderAfter = after || null;
+  requestAnimationFrame(() => {
+    if (token !== _scheduledRenderToken) return;
+    const cb = _scheduledRenderAfter;
+    _scheduledRenderAfter = null;
+    renderApp();
+    if (cb) cb();
+  });
+}
+window.scheduleRenderApp = scheduleRenderApp;
+
+// True on phone-width screens (below Tailwind's md breakpoint). Heavy
+// list views render only the list for the current width — desktop
+// table OR mobile cards — instead of both into the DOM with one
+// hidden: the hidden copy still cost layout and Tailwind's runtime
+// class scan on every switch (Fee Ledger carried ~7,000 nodes).
+function isMobileViewport() {
+  return typeof window !== 'undefined' && !!window.matchMedia &&
+    window.matchMedia('(max-width: 767px)').matches;
+}
+window.isMobileViewport = isMobileViewport;
+// Crossing the breakpoint (rotation, window resize) swaps which list
+// those views need, so re-render them once when the width class flips.
+let _wasMobileViewport = isMobileViewport();
+window.addEventListener('resize', () => {
+  const nowMobile = isMobileViewport();
+  if (nowMobile === _wasMobileViewport) return;
+  _wasMobileViewport = nowMobile;
+  if (AppState.currentRole === 'admin' &&
+      (AppState.activeNav === 'fee-matrix' || AppState.activeNav === 'teachers')) {
+    scheduleRenderApp();
+  }
+});
+
 function renderApp() {
+  _scheduledRenderToken++; // a direct render supersedes a pending one
   if (typeof LibraryState !== 'undefined' && LibraryState.shareMode) {
     const shareContainer = document.getElementById('main-dynamic-content');
     if (shareContainer) {
@@ -13861,8 +13912,8 @@ function setNavTab(tabId) {
     // Already on this tab (e.g. tapped the active pill): no duplicate
     // history entry, just re-render in place.
     AppState.activeNav = tabId;
-    renderApp();
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    renderNavLinks();
+    scheduleRenderApp(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     return;
   }
   // Render now (same as before) so callers that open a modal right after
@@ -13877,10 +13928,7 @@ function setNavTab(tabId) {
   window.__histIdx = (window.__histIdx || 0) + 1;
   try { history.pushState({ lmsIdx: window.__histIdx, lmsTab: tabId }, '', '#' + tabId); }
   catch (e) { window.location.hash = tabId; }
-  requestAnimationFrame(() => {
-    renderApp();
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  });
+  scheduleRenderApp(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 }
 
 function handleKpiCardClick(type) {
@@ -20001,8 +20049,13 @@ function renderLedgerStudentPill(student) {
 
 function showMoreFeeLedger() {
   AppState.feeLedgerVisibleCount = (AppState.feeLedgerVisibleCount || 20) + 20;
-  renderApp();
+  scheduleRenderApp();
 }
+function showMoreManagerStudents() {
+  AppState.managerStudentsVisibleCount = (AppState.managerStudentsVisibleCount || 50) + 50;
+  scheduleRenderApp();
+}
+window.showMoreManagerStudents = showMoreManagerStudents;
 window.showMoreFeeLedger = showMoreFeeLedger;
 
 function renderAdminFeeMatrixView() {
@@ -20058,6 +20111,107 @@ function renderAdminFeeMatrixView() {
   });
   const monthTotalExcludedList = Object.keys(monthTotalExcludedCodes);
 
+  // Only the current width's list goes into the DOM (see
+  // isMobileViewport): desktop pills OR mobile cards, never both.
+  const feeMobileViewport = isMobileViewport();
+  const desktopFeeHtml = feeMobileViewport ? '' : `
+      <!-- Desktop: Family Pills (Hidden on Mobile) -->
+      <div class="hidden md:block w-full">
+        <!-- Month switcher strip: same navigation the old table header had -->
+        <div class="flex items-center gap-1 flex-wrap mb-3">
+          <span class="text-[11px] font-semibold text-[#7A8684] mr-1">Month:</span>
+          ${MONTHS_LIST.map((m, idx) => `
+            <button type="button" onclick="setAcademyMonthYear(${idx}, CURRENT_YEAR)" title="Switch academic period to ${FULL_MONTHS_LIST[idx]} ${CURRENT_YEAR}" class="inline-block px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${idx === CURRENT_MONTH_INDEX ? 'bg-[#0E4D45] text-white shadow-xs' : 'text-[#7A8684] hover:bg-[#E8EFEE] hover:text-[#0E4D45]'}">
+              ${m}
+            </button>
+          `).join('')}
+        </div>
+        <div class="space-y-3">
+            ${(() => {
+              if (!AppState.students || AppState.students.length === 0) {
+                return `
+                  <div class="py-16 text-center bg-[#F8F6F1]/50 rounded-2xl border border-[#ECEAE4]">
+                      <div class="max-w-md mx-auto flex flex-col items-center">
+                        <div class="w-12 h-12 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-3">
+                          <svg class="w-6 h-6 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z"/></svg>
+                        </div>
+                        <p class="text-xs font-bold text-[#141F1E]">No active students found in fee ledger.</p>
+                        <p class="text-[11px] text-[#7A8684] mt-1">Enroll your first student in the directory to activate the 12-month billing matrix and fee ledger.</p>
+                        <button onclick="setNavTab('students')" class="mt-4 px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-sm flex items-center gap-1.5 cursor-pointer">
+                          <span>Go to Student Directory →</span>
+                        </button>
+                      </div>
+                  </div>
+                `;
+              }
+              if (isFamilyGrouped) {
+                const famMap = {};
+                filtered.forEach(s => {
+                  const famId = s.familyId || s.familyTag || 'FAM-101';
+                  if (!famMap[famId]) {
+                    famMap[famId] = {
+                      familyId: famId,
+                      guardianName: s.guardianName || 'Guardian',
+                      email: s.email || '—',
+                      phone: s.phone || '—',
+                      country: s.country || 'Global',
+                      currency: s.currency || '$',
+                      students: [],
+                      totalMonthlyFee: 0,
+                      totalDue: 0
+                    };
+                  }
+                  famMap[famId].students.push(s);
+                  famMap[famId].totalMonthlyFee += s.monthlyFee || 0;
+                  famMap[famId].totalDue += getStudentBalanceDue(s);
+                });
+
+                const familyList = Object.values(famMap);
+                if (familyList.length === 0) {
+                  return `
+                    <div class="py-12 text-center text-[#7A8684]">
+                      No family records match the selected filter.
+                    </div>
+                  `;
+                }
+
+                return familyList.slice(0, AppState.feeLedgerVisibleCount || 20).map(fam => {
+                  const isCollapsed = Boolean(AppState.collapsedFamilies && AppState.collapsedFamilies[fam.familyId]);
+                  return renderFamilyLedgerPill(fam, isCollapsed);
+                }).join('');
+              } else {
+              if (AppState.students.length === 0) {
+                return `
+                  <div class="py-14 text-center">
+                      ${renderSharedEmptyState({
+                        icon: 'ledger',
+                        title: 'No student accounts in ledger',
+                        description: 'Enroll a student from the Student Directory to start generating automated 12-month fee ledgers.',
+                        actionText: '+ Add Student',
+                        actionFn: 'openAddStudentModal()'
+                      })}
+                  </div>
+                `;
+              }
+              if (filtered.length === 0) {
+                return `
+                  <div class="py-12 text-center text-[#7A8684]">
+                    No student records match the selected filter.
+                  </div>
+                `;
+              }
+                return filtered.slice(0, AppState.feeLedgerVisibleCount || 20).map(student => renderLedgerStudentPill(student)).join('');
+              }
+            })()}
+        </div>
+      </div>
+  `;
+  const mobileFeeHtml = feeMobileViewport ? `
+      <!-- Mobile: Stacked Responsive Cards View (Requirement 2, 3, 4, 5) -->
+      <div class="block md:hidden space-y-3.5 w-full pb-28">
+        ${renderMobileFeeLedgerContent(filtered, isFamilyGrouped)}
+      </div>
+  ` : '';
   return `
     <div class="ts-card p-3.5 sm:p-6 mb-8 overflow-hidden">
       
@@ -20277,101 +20431,8 @@ function renderAdminFeeMatrixView() {
         </div>
       </div>
 
-      <!-- Desktop: Family Pills (Hidden on Mobile) -->
-      <div class="hidden md:block w-full">
-        <!-- Month switcher strip: same navigation the old table header had -->
-        <div class="flex items-center gap-1 flex-wrap mb-3">
-          <span class="text-[11px] font-semibold text-[#7A8684] mr-1">Month:</span>
-          ${MONTHS_LIST.map((m, idx) => `
-            <button type="button" onclick="setAcademyMonthYear(${idx}, CURRENT_YEAR)" title="Switch academic period to ${FULL_MONTHS_LIST[idx]} ${CURRENT_YEAR}" class="inline-block px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${idx === CURRENT_MONTH_INDEX ? 'bg-[#0E4D45] text-white shadow-xs' : 'text-[#7A8684] hover:bg-[#E8EFEE] hover:text-[#0E4D45]'}">
-              ${m}
-            </button>
-          `).join('')}
-        </div>
-        <div class="space-y-3">
-            ${(() => {
-              if (!AppState.students || AppState.students.length === 0) {
-                return `
-                  <div class="py-16 text-center bg-[#F8F6F1]/50 rounded-2xl border border-[#ECEAE4]">
-                      <div class="max-w-md mx-auto flex flex-col items-center">
-                        <div class="w-12 h-12 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-3">
-                          <svg class="w-6 h-6 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z"/></svg>
-                        </div>
-                        <p class="text-xs font-bold text-[#141F1E]">No active students found in fee ledger.</p>
-                        <p class="text-[11px] text-[#7A8684] mt-1">Enroll your first student in the directory to activate the 12-month billing matrix and fee ledger.</p>
-                        <button onclick="setNavTab('students')" class="mt-4 px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-sm flex items-center gap-1.5 cursor-pointer">
-                          <span>Go to Student Directory →</span>
-                        </button>
-                      </div>
-                  </div>
-                `;
-              }
-              if (isFamilyGrouped) {
-                const famMap = {};
-                filtered.forEach(s => {
-                  const famId = s.familyId || s.familyTag || 'FAM-101';
-                  if (!famMap[famId]) {
-                    famMap[famId] = {
-                      familyId: famId,
-                      guardianName: s.guardianName || 'Guardian',
-                      email: s.email || '—',
-                      phone: s.phone || '—',
-                      country: s.country || 'Global',
-                      currency: s.currency || '$',
-                      students: [],
-                      totalMonthlyFee: 0,
-                      totalDue: 0
-                    };
-                  }
-                  famMap[famId].students.push(s);
-                  famMap[famId].totalMonthlyFee += s.monthlyFee || 0;
-                  famMap[famId].totalDue += getStudentBalanceDue(s);
-                });
-
-                const familyList = Object.values(famMap);
-                if (familyList.length === 0) {
-                  return `
-                    <div class="py-12 text-center text-[#7A8684]">
-                      No family records match the selected filter.
-                    </div>
-                  `;
-                }
-
-                return familyList.slice(0, AppState.feeLedgerVisibleCount || 20).map(fam => {
-                  const isCollapsed = Boolean(AppState.collapsedFamilies && AppState.collapsedFamilies[fam.familyId]);
-                  return renderFamilyLedgerPill(fam, isCollapsed);
-                }).join('');
-              } else {
-              if (AppState.students.length === 0) {
-                return `
-                  <div class="py-14 text-center">
-                      ${renderSharedEmptyState({
-                        icon: 'ledger',
-                        title: 'No student accounts in ledger',
-                        description: 'Enroll a student from the Student Directory to start generating automated 12-month fee ledgers.',
-                        actionText: '+ Add Student',
-                        actionFn: 'openAddStudentModal()'
-                      })}
-                  </div>
-                `;
-              }
-              if (filtered.length === 0) {
-                return `
-                  <div class="py-12 text-center text-[#7A8684]">
-                    No student records match the selected filter.
-                  </div>
-                `;
-              }
-                return filtered.slice(0, AppState.feeLedgerVisibleCount || 20).map(student => renderLedgerStudentPill(student)).join('');
-              }
-            })()}
-        </div>
-      </div>
-
-      <!-- Mobile: Stacked Responsive Cards View (Requirement 2, 3, 4, 5) -->
-      <div class="block md:hidden space-y-3.5 w-full pb-28">
-        ${renderMobileFeeLedgerContent(filtered, isFamilyGrouped)}
-      </div>
+      ${desktopFeeHtml}
+      ${mobileFeeHtml}
       ${filtered.length > (AppState.feeLedgerVisibleCount || 20) ? `
       <div class="flex items-center justify-center gap-3 pt-2 pb-6">
         <span class="text-xs text-[#7A8684] font-medium">Showing first ${AppState.feeLedgerVisibleCount || 20} — ${filtered.length} students match</span>
@@ -25143,7 +25204,7 @@ function renderAdminTeacherPayrollView() {
     actionFn: isFiltered ? 'resetTeacherPayrollFilters()' : 'openAddTeacherModal()'
   });
 
-  const rowsHtml = displayedTeachers.length === 0 ? `
+  const rowsHtml = isMobileViewport() ? '' : displayedTeachers.length === 0 ? `
     <tr>
       <td colspan="12" class="py-12 text-center">${emptyStateHtml}</td>
     </tr>
@@ -25205,7 +25266,7 @@ ${renderPayrollActionCell('teacher', t, isPaid, tIdx >= displayedTeachers.length
     ` : '');
   }).join('');
 
-  const cardsHtml = displayedTeachers.length === 0 ? `
+  const cardsHtml = !isMobileViewport() ? '' : displayedTeachers.length === 0 ? `
     <div class="py-6 text-center">${emptyStateHtml}</div>
   ` : displayedTeachers.map((t, tIdx) => {
     const c = computeTeacherPayroll(t);
@@ -25473,7 +25534,7 @@ function renderAdminManagerPayrollSection() {
     </div>
   `;
 
-  const rowsHtml = displayedManagers.length === 0 ? `
+  const rowsHtml = isMobileViewport() ? '' : displayedManagers.length === 0 ? `
     <tr>
       <td colspan="12" class="py-12 text-center">${emptyStateHtml}</td>
     </tr>
@@ -25535,7 +25596,7 @@ ${renderPayrollActionCell('manager', m, isPaid, mIdx >= displayedManagers.length
     ` : '');
   }).join('');
 
-  const cardsHtml = displayedManagers.length === 0 ? `
+  const cardsHtml = !isMobileViewport() ? '' : displayedManagers.length === 0 ? `
     <div class="py-6 text-center">${emptyStateHtml}</div>
   ` : displayedManagers.map((m, mIdx) => {
     const c = computeManagerPayroll(m);
@@ -26321,7 +26382,7 @@ function renderManagerPortalView() {
               </tr>
             </thead>
             <tbody class="divide-y divide-[#ECEAE4] text-xs">
-              ${AppState.students.map(s => {
+              ${AppState.students.slice(0, AppState.managerStudentsVisibleCount || 50).map(s => {
                 const display = getStudentDisplay(s, 'manager');
                 const feeStatus = getStudentFeeStatus(s);
                 return `
@@ -26356,6 +26417,11 @@ function renderManagerPortalView() {
             </tbody>
           </table>
         </div>
+        ${AppState.students.length > (AppState.managerStudentsVisibleCount || 50) ? `
+        <div class="flex items-center justify-center gap-3 pt-4">
+          <span class="text-xs text-[#7A8684] font-medium">Showing first ${AppState.managerStudentsVisibleCount || 50} — ${AppState.students.length} students</span>
+          <button type="button" onclick="showMoreManagerStudents()" class="px-4 py-2 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] border border-[#ECEAE4] text-xs font-bold text-[#0E4D45] cursor-pointer">Show more</button>
+        </div>` : ''}
       </div>
     `;
   } else if (activeNav === 'manager-salary') {

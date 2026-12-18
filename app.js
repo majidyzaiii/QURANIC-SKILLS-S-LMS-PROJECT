@@ -29856,6 +29856,119 @@ function downloadFullBackup() {
 }
 window.downloadFullBackup = downloadFullBackup;
 
+// One-time import of the 8 real teachers (19 Dec 2026), after the dummy
+// staff were deleted in the data reset. Muallim Mufti Junaid Shams
+// (QSK-EMP-001) is both a teacher and the manager: he gets a teacher
+// record and a manager record with the SAME id, so students assigned to
+// QSK-EMP-001 show in his Teacher Portal while his sign-in still
+// resolves to the Manager Portal (two hats). His teacher record carries
+// no email on purpose — resolveAuthRole matches teachers first, so a
+// teacher email would hide the Manager Portal. Mufti Aamir Mahmood
+// (QSK-CEO-001) is added as a manager record with designation CEO.
+// Only Majid Ur Rehman's email is known; the rest are left blank for
+// Edit Teacher / Edit Manager to fill in. Nothing is deleted and
+// records that already exist are never overwritten, so running the
+// import again is safe. Remove this button and data once imported.
+const TEACHER_IMPORT_20261219_TEACHERS = [
+  { id: 'QSK-EMP-001', name: 'Muallim Mufti Junaid Shams', teacherType: 'resident', email: '' },
+  { id: 'QSK-EMP-002', name: 'Muallim Aryan Jahangir', teacherType: 'commuting', email: '' },
+  { id: 'QSK-EMP-003', name: 'Muallim Maulana Sami Ullah', teacherType: 'resident', email: '' },
+  { id: 'QSK-EMP-004', name: 'Muallim Muhammad Ibrar', teacherType: 'resident', email: '' },
+  { id: 'QSK-EMP-005', name: 'Muallim Maulana Inzimam ul Haq', teacherType: 'commuting', email: '' },
+  { id: 'QSK-EMP-006', name: 'Muallim Salim', teacherType: 'resident', email: '' },
+  { id: 'QSK-EMP-007', name: 'Muallim Maulana Majid Ur Rehman', teacherType: 'commuting', email: 'majydrehman@gmail.com' },
+  { id: 'QSK-EMP-008', name: 'Muallim Maulana Muhammad Afaq Ajmal', teacherType: 'resident', email: '' }
+];
+const TEACHER_IMPORT_20261219_MANAGERS = [
+  { id: 'QSK-EMP-001', name: 'Muallim Mufti Junaid Shams', designation: 'Manager' },
+  { id: 'QSK-CEO-001', name: 'Mufti Aamir Mahmood', designation: 'CEO' }
+];
+let teacherImport20261219Running = false;
+function teacherImport20261219Status(text) {
+  const el = document.getElementById('teacher-import-20261219-status');
+  if (el) el.textContent = text;
+}
+async function runTeacherImport20261219(btn) {
+  if (teacherImport20261219Running) return;
+  if (AppState.authRole !== 'admin') {
+    teacherImport20261219Status('Only the signed-in admin can run this import.');
+    return;
+  }
+  if (typeof db === 'undefined' || !db || !db.collection) {
+    teacherImport20261219Status('Firestore is not connected. Nothing was imported.');
+    return;
+  }
+  downloadFullBackup();
+  const panel = document.getElementById('teacher-import-20261219-confirm');
+  const text = document.getElementById('teacher-import-20261219-confirm-text');
+  const confirmBtn = document.getElementById('teacher-import-20261219-confirm-btn');
+  const cancelBtn = document.getElementById('teacher-import-20261219-cancel-btn');
+  if (!panel || !text || !confirmBtn || !cancelBtn) return;
+  text.textContent = 'Backup downloaded.\n'
+    + 'Teachers now: ' + (AppState.teachers || []).length + ', managers now: ' + (AppState.managers || []).length + '.\n'
+    + 'Confirm to add the 8 teachers (QSK-EMP-001 to QSK-EMP-008), Muallim Mufti Junaid Shams as Manager, and Mufti Aamir Mahmood (QSK-CEO-001) as CEO. Nothing will be deleted, and records that already exist will not be changed.';
+  panel.classList.remove('hidden');
+  teacherImport20261219Status('');
+  cancelBtn.onclick = function () {
+    panel.classList.add('hidden');
+    teacherImport20261219Status('Cancelled. Nothing imported. Backup file is downloaded.');
+  };
+  confirmBtn.onclick = async function () {
+    if (teacherImport20261219Running) return;
+    teacherImport20261219Running = true;
+    if (btn) btn.disabled = true;
+    confirmBtn.disabled = true;
+    try {
+      // Mark the dummy-staff cleanup done first, so it can never delete
+      // these real teachers on a later admin sign-in.
+      await db.collection('settings').doc('academy_meta').set(
+        { staff_cleanup_20261219_done: true, teachers_imported_20261219_at: new Date().toISOString() },
+        { merge: true }
+      );
+      let addedTeachers = 0, addedManagers = 0;
+      for (const row of TEACHER_IMPORT_20261219_TEACHERS) {
+        const snap = await db.collection('teachers').doc(row.id).get();
+        if (snap && snap.exists) continue;
+        const ok = await dbSaveTeacher({
+          id: row.id, name: row.name, fatherName: '', cnic: '', country: 'Pakistan',
+          isHafiz: false, activeStudents: 0, rating: 5.0, status: 'Available',
+          salaryStatus: 'Pending', phone: '', whatsapp: '', email: row.email,
+          meetingLink: '', joiningDate: '', teacherType: row.teacherType,
+          avatar: getAvatarUrl(row.name)
+        });
+        if (!ok) throw new Error('Could not save teacher ' + row.id + ' to the cloud.');
+        addedTeachers++;
+      }
+      for (const row of TEACHER_IMPORT_20261219_MANAGERS) {
+        const snap = await db.collection('managers').doc(row.id).get();
+        if (snap && snap.exists) continue;
+        const ok = await dbSaveManager({
+          id: row.id, name: row.name, designation: row.designation, country: 'Pakistan',
+          activeStudents: 0, rating: 5.0, status: 'Available', salaryStatus: 'Pending',
+          phone: '', whatsapp: '', email: '', meetingLink: '',
+          avatar: getAvatarUrl(row.name)
+        });
+        if (!ok) throw new Error('Could not save manager ' + row.id + ' to the cloud.');
+        addedManagers++;
+      }
+      const teachersSnap = await db.collection('teachers').get();
+      const managersSnap = await db.collection('managers').get();
+      panel.classList.add('hidden');
+      teacherImport20261219Status('Done. Added ' + addedTeachers + ' teachers and ' + addedManagers
+        + ' managers. Teachers: ' + teachersSnap.size + ', Managers: ' + managersSnap.size + '.');
+      showToastNotification('\u2713 Teachers imported. Teachers: ' + teachersSnap.size + ', Managers: ' + managersSnap.size);
+      renderApp();
+    } catch (err) {
+      teacherImport20261219Status('Import failed: ' + (err && err.message ? err.message : err));
+    } finally {
+      teacherImport20261219Running = false;
+      if (btn) btn.disabled = false;
+      confirmBtn.disabled = false;
+    }
+  };
+}
+window.runTeacherImport20261219 = runTeacherImport20261219;
+
 // Staff cleanup after the 19 Dec 2026 data reset. The import deleted
 // the dummy teachers/managers from Firestore, but every device kept its
 // old local cache (an empty cloud snapshot never wipes local data), so

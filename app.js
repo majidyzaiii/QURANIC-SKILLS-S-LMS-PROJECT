@@ -6604,9 +6604,24 @@ function getTimelineClassStatus(student, dayIso, startMinutes, nowMinutes, isTod
 
 function setScheduleDay(iso) {
   AppState.selectedScheduleDay = iso;
+  // Remember which PKT day the pick was made on: a pick from a previous
+  // day must never keep the Schedule stuck on that old date (Majid
+  // 2026-12-19: the strip sat on Wed 16 while today was Sat 19).
+  AppState.selectedScheduleDaySetOn = getPktTodayIso();
   renderApp();
 }
 window.setScheduleDay = setScheduleDay;
+
+// The Schedule always opens on today (PKT). Entering the Schedule tab,
+// switching into the Teacher Portal, or previewing another teacher
+// clears any earlier day pick, so today is auto-selected every time;
+// tapping another day in the strip still shows that day until the
+// Schedule is opened again.
+function resetScheduleDayToToday() {
+  AppState.selectedScheduleDay = null;
+  AppState.selectedScheduleDaySetOn = null;
+}
+window.resetScheduleDayToToday = resetScheduleDayToToday;
 
 // ---------- Teacher schedule — simple list ("My Schedule") ----------
 // One clean row per class on every screen size, in PKT time order:
@@ -6626,7 +6641,12 @@ function renderTeacherScheduleTimeline(teacher) {
   const weekClasses = getTeacherWeekClasses(teacher);
   const todayIso = getPktTodayIso();
   const days = getPktWeekDays();
-  const selIso = AppState.selectedScheduleDay || todayIso;
+  // Auto-select today unless a day was picked today itself: a stale
+  // pick (made on an earlier PKT day, or left over from a previous
+  // visit) falls back to today instead of sticking on the old date.
+  const pickedDay = AppState.selectedScheduleDay;
+  const pickedFresh = pickedDay && (!AppState.selectedScheduleDaySetOn || AppState.selectedScheduleDaySetOn === todayIso);
+  const selIso = pickedFresh ? pickedDay : todayIso;
   const selDay = days.find((d) => d.iso === selIso) || days.find((d) => d.iso === todayIso) || days[0];
   // One row per class: the same student at the same PKT time is never
   // shown twice (the Gemini mockup showed Amina twice at 06:00 AM).
@@ -6657,7 +6677,7 @@ function renderTeacherScheduleTimeline(teacher) {
     const sel = d.iso === selDay.iso;
     const isTodayCell = d.iso === todayIso;
     return `
-      <button onclick="setScheduleDay('${d.iso}')" class="flex-1 min-w-0 rounded-2xl px-1 py-2.5 cursor-pointer transition-colors ${sel ? 'bg-[#0E4D45] text-white' : 'bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1]'}">
+      <button type="button" data-schedule-day="${d.iso}" aria-pressed="${sel ? 'true' : 'false'}" aria-label="${d.label} ${d.dateNum}${isTodayCell ? ' (today)' : ''}" onclick="setScheduleDay('${d.iso}')" class="flex-1 min-w-0 rounded-2xl px-1 py-2.5 cursor-pointer transition-colors ${sel ? 'bg-[#0E4D45] text-white' : 'bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1]'}">
         <div class="text-[11px] font-semibold ${sel ? 'text-white/75' : 'text-[#7A8684]'}">${d.label}</div>
         <div class="text-base font-extrabold leading-tight">${d.dateNum}</div>
         <div class="text-xs font-bold ${sel ? 'text-white' : count === 0 ? 'text-[#B9BCBB]' : 'text-[#0E4D45]'}">${count}</div>
@@ -13037,6 +13057,9 @@ function getCurrentTeacher() {
 function setPreviewTeacher(teacherId) {
   if (AppState.authRole === 'teacher' || AppState.authRole === 'manager') return;
   AppState.previewTeacherId = teacherId || null;
+  // Previewing another teacher opens their Schedule on today, not on a
+  // day picked while viewing the previous teacher.
+  if (typeof resetScheduleDayToToday === 'function') resetScheduleDayToToday();
   savePreviewSession();
   // Refresh the shell too (Majid 2026-12-11): switching teachers via
   // "Preview as" re-rendered the portal but left the top-bar photo and
@@ -13186,7 +13209,7 @@ function switchRole(role) {
   // Set default nav for each role
   if (role === 'admin') AppState.activeNav = 'dashboard';
   if (role === 'manager') AppState.activeNav = 'manager-radar';
-  if (role === 'teacher') AppState.activeNav = 'teacher-schedule';
+  if (role === 'teacher') { AppState.activeNav = 'teacher-schedule'; if (typeof resetScheduleDayToToday === 'function') resetScheduleDayToToday(); }
   if (role === 'student') AppState.activeNav = 'student-portal';
   if (role === 'parent') AppState.activeNav = 'parent-portal';
 
@@ -13747,6 +13770,9 @@ function setNavTab(tabId) {
   // the nav tap lands on the folder that rendered under the finger
   // (Qaida Noorania, Majid 2026-12-18) and opened it straight away.
   if (tabId === 'library' && typeof LibraryState !== 'undefined') { LibraryState.view = 'home'; window.__libraryNavAt = Date.now(); }
+  // The Schedule always opens on today (PKT), never on a day picked on
+  // an earlier visit (Majid 2026-12-19: it sat on Wed 16, today Sat 19).
+  if (tabId === 'teacher-schedule' && typeof resetScheduleDayToToday === 'function') resetScheduleDayToToday();
   const currentHash = (window.location.hash || '').replace('#/', '').replace('#', '').trim();
   if (currentHash === tabId) {
     // Already on this tab (e.g. tapped the active pill): no duplicate

@@ -9540,7 +9540,10 @@ function handleSaveEditSchedule() {
   const newTeacherId = document.getElementById('edit-schedule-teacher')?.value;
   const newCourse = document.getElementById('edit-schedule-course')?.value;
   const currencyCode = document.getElementById('edit-schedule-currency')?.value || student.currencyCode || 'USD';
-  const monthlyFee = Number(document.getElementById('edit-schedule-fee')?.value) || student.monthlyFee || 50;
+  const rawEditFee = document.getElementById('edit-schedule-fee')?.value;
+  const monthlyFee = (rawEditFee === '' || rawEditFee === null || rawEditFee === undefined)
+    ? studentMonthlyFee(student)
+    : Number(rawEditFee);
   const familyId = document.getElementById('edit-schedule-family-id')?.value?.trim() || student.familyId;
   const newWeeklySchedule = getMatrixScheduleData('edit-schedule-matrix-container', newTeacherId);
 
@@ -9563,7 +9566,7 @@ function handleSaveEditSchedule() {
     { id: 'edit-schedule-fee', label: 'Monthly Fee', customValidator: (val) => {
       if (!val) return null;
       const n = Number(val);
-      if (isNaN(n) || n < 0.01) return 'Monthly Fee must be at least 0.01.';
+      if (isNaN(n) || n < 0) return 'Monthly Fee cannot be negative. Enter 0 for no fee.';
       return null;
     } }
   ]);
@@ -10299,7 +10302,7 @@ async function handleSaveNewStudent() {
     { id: 'add-student-family-id', required: true, label: 'Family ID Tag' },
     { id: 'add-student-course', required: true, label: 'Course / Track' },
     { id: 'add-student-currency', required: true, label: 'Currency' },
-    { id: 'add-student-fee', required: true, minNumber: 0.01, label: 'Monthly Fee' } // 0.01: Family Package shares can be below $1 (e.g. $50 / 6 children)
+    { id: 'add-student-fee', required: true, minNumber: 0, label: 'Monthly Fee' } // 0 is allowed: no fee set yet / free student
   ];
 
   if (!validateSharedForm(validationRules)) {
@@ -10335,7 +10338,7 @@ async function handleSaveNewStudent() {
     const notYetDue = idx === CURRENT_MONTH_INDEX && !isCurrentMonthDue();
     return {
       month: m,
-      status: idx < currentEnrollMonth ? 'not_enrolled' : ((idx > CURRENT_MONTH_INDEX || notYetDue) ? 'upcoming' : 'defaulter'),
+      status: idx < currentEnrollMonth ? 'not_enrolled' : ((monthlyFee === 0 || idx > CURRENT_MONTH_INDEX || notYetDue) ? 'upcoming' : 'defaulter'),
       feeDue: idx < currentEnrollMonth ? 0 : monthlyFee,
       amountPaid: 0,
       remainingDue: idx < currentEnrollMonth ? 0 : (notYetDue ? 0 : monthlyFee)
@@ -13507,6 +13510,7 @@ function renderApp() {
     if (typeof libraryEditorPlaceBar === 'function') requestAnimationFrame(libraryEditorPlaceBar);
     if (isDashboardView) initAttendanceDotMatrix();
     if (showingDashboard) playDashboardAnimations();
+    if (typeof positionStudentDirectoryPopovers === 'function') positionStudentDirectoryPopovers();
   }
   if (!showingDashboard) {
     dashboardAnimationsPlayed = false;
@@ -21136,7 +21140,7 @@ function renderStudentDirectoryRows(students) {
             </button>
 
             ${isContactOpen ? `
-              <div class="absolute left-0 ${isLowerRow ? 'bottom-9' : 'top-9'} rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-72 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
+              <div class="student-directory-popover absolute left-0 ${isLowerRow ? 'bottom-9' : 'top-9'} rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-72 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
                 <!-- Popover Header -->
                 <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#F1EFEA]">
                   <div>
@@ -21227,7 +21231,7 @@ function renderStudentDirectoryRows(students) {
             </button>
 
             ${isSchedOpen ? `
-              <div class="absolute right-0 ${isLowerRow ? 'bottom-9' : 'top-9'} rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-72 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
+              <div class="student-directory-popover absolute right-0 ${isLowerRow ? 'bottom-9' : 'top-9'} rounded-xl shadow-lg border border-[#E8E6DF] p-4 w-72 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150">
                 <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#F1EFEA]">
                   <div>
                     <h4 class="text-xs font-bold text-[#141F1E]">${s.firstName}'s Timetable</h4>
@@ -21275,7 +21279,7 @@ function renderStudentDirectoryRows(students) {
           </button>
 
           ${isMenuOpen ? `
-            <div class="absolute right-0 ${isLowerRow ? 'bottom-10' : 'top-11'} rounded-xl shadow-lg border border-[#E8E6DF] p-1.5 w-48 bg-white z-50 text-left animate-in fade-in zoom-in-95 duration-150">
+            <div class="student-directory-popover absolute right-0 ${isLowerRow ? 'bottom-10' : 'top-11'} rounded-xl shadow-lg border border-[#E8E6DF] p-1.5 w-48 bg-white z-50 text-left animate-in fade-in zoom-in-95 duration-150">
               <button onclick="closeStudentActionMenu(); openStudentDetailModal('${s.id}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer whitespace-nowrap">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
                 <span>View Details</span>
@@ -21390,6 +21394,62 @@ function updateStudentDirectoryRowsOnly() {
   }
   const filtered = getFilteredStudentsForDirectory();
   tbody.innerHTML = renderStudentDirectoryRows(filtered);
+  positionStudentDirectoryPopovers();
+}
+
+// Directory popovers (contact, timetable, row actions) live inside the
+// table's horizontal-scroll wrapper inside an overflow-hidden card, so
+// absolute positioning gets clipped at the card edges -- worst when the
+// filtered list is short and the popover flips upward past the table
+// header (Majid 2026-12-19). Pin the open popover to the viewport
+// instead: below its button when it fits, above when it does not, and
+// always clamped inside the screen.
+function positionStudentDirectoryPopovers() {
+  document.querySelectorAll('.student-directory-popover').forEach(pop => {
+    const container = pop.parentElement;
+    const anchor = container ? container.querySelector('button') : null;
+    if (!anchor) return;
+    const a = anchor.getBoundingClientRect();
+    pop.style.position = 'fixed';
+    pop.style.right = 'auto';
+    pop.style.bottom = 'auto';
+    pop.style.maxWidth = 'calc(100vw - 16px)';
+    pop.style.maxHeight = 'calc(100vh - 16px)';
+    // Visible by default so the Toggle Status sub-menu can fly out to
+    // the left; scroll only when the popover itself is taller than
+    // the screen.
+    pop.style.overflowY = pop.scrollHeight > window.innerHeight - 16 ? 'auto' : 'visible';
+    pop.style.zIndex = '90';
+    const w = pop.offsetWidth;
+    const h = pop.offsetHeight;
+    const rightAligned = container.classList.contains('student-schedule-popover-container') ||
+      container.classList.contains('student-action-menu-container');
+    let left = rightAligned ? a.right - w : a.left;
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+    // Keep clear of the floating mobile bottom nav, which would
+    // otherwise cover the menu's last items (Toggle Status / Delete).
+    let limitBottom = window.innerHeight - 8;
+    const bottomNav = document.getElementById('mobile-bottom-nav');
+    if (bottomNav) {
+      const navRect = bottomNav.getBoundingClientRect();
+      if (navRect.height > 0 && navRect.top < window.innerHeight && navRect.bottom > window.innerHeight - 120) {
+        limitBottom = Math.min(limitBottom, navRect.top - 8);
+      }
+    }
+    let top = a.bottom + 6;
+    if (top + h > limitBottom && a.top - h - 6 >= 8) {
+      top = a.top - h - 6;
+    }
+    top = Math.max(8, Math.min(top, limitBottom - h));
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+  });
+}
+window.positionStudentDirectoryPopovers = positionStudentDirectoryPopovers;
+if (typeof window !== 'undefined' && !window.__studentDirectoryPopoverRepositionAttached) {
+  window.__studentDirectoryPopoverRepositionAttached = true;
+  window.addEventListener('resize', positionStudentDirectoryPopovers);
+  window.addEventListener('scroll', positionStudentDirectoryPopovers, true);
 }
 
 const debouncedStudentDirectorySearch = debounce(function(q) {

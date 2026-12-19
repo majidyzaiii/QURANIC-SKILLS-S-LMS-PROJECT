@@ -1549,3 +1549,19 @@ div:has(> [data-library-card])::-webkit-scrollbar { display: none; }
   width: calc(18px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
   height: calc(18px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
 }
+/* On a phone the card itself is scaled right down, so a 38px button
+   dwarfs it. Keep the on-screen button smaller there; desktop is
+   unchanged. */
+@media (max-width: 768px) {
+  [data-library-card] .qs-copy-card-btn {
+    width: calc(26px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+    height: calc(26px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+    top: calc(42px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+    right: calc(8px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+    border-width: calc(1.5px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+  }
+  [data-library-card] .qs-copy-card-btn svg {
+    width: calc(13px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+    height: calc(13px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+  }
+}

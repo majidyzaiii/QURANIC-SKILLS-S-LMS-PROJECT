@@ -16914,8 +16914,8 @@ function renderQuranLibraryViewInner() {
               <button type="button" onclick="libraryToggleDuaPic(${d[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowPic[d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Picture</span></button>
             </div>
             ${LibraryState.duaShowTr[d[0]] ? (lang === 'ur'
-              ? `<div dir="rtl" class="text-right text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${d[4]}</div>`
-              : `<div class="text-[15px] leading-relaxed text-[#37473F] mt-3">${d[3]}</div>`) : ''}
+              ? `<div dir="rtl" class="text-center text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${d[4]}</div>`
+              : `<div class="text-center text-[15px] leading-relaxed text-[#37473F] mt-3">${d[3]}</div>`) : ''}
             ${LibraryState.duaShowWhen[d[0]] ? `<div class="bg-[#F4F7F5] border border-[#E8E6DF] rounded-[10px] p-4 mt-4">
               ${lang === 'ur' ? '<div dir="rtl" class="text-right text-[15px] font-bold text-[#0E4D45]" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2.2">یہ دعا کب پڑھیں</div>' : '<div class="text-[11px] font-bold tracking-[0.12em] text-[#0E4D45]">WHEN TO RECITE THIS DUA</div>'}
               ${lang === 'ur'
@@ -17035,8 +17035,8 @@ function renderQuranLibraryViewInner() {
               <button type="button" onclick="libraryToggleSalahPic(${d[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowPic[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Picture</span></button>
             </div>
             ${LibraryState.salahShowTr[LibraryState.salahTab + '-' + d[0]] && (d[7] || d[8]) ? (lang === 'ur'
-              ? `<div dir="rtl" class="text-right text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${d[8]}</div>`
-              : `<div class="text-[15px] leading-relaxed text-[#37473F] mt-3">${d[7]}</div>`) : ''}
+              ? `<div dir="rtl" class="text-center text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${d[8]}</div>`
+              : `<div class="text-center text-[15px] leading-relaxed text-[#37473F] mt-3">${d[7]}</div>`) : ''}
             ${LibraryState.salahShowHow[LibraryState.salahTab + '-' + d[0]] ? `<div class="bg-[#F4F7F5] border border-[#E8E6DF] rounded-[10px] p-4 mt-4">
               ${lang === 'ur' ? '<div dir="rtl" class="text-right text-[15px] font-bold text-[#0E4D45]" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2.2">طریقہ</div>' : '<div class="text-[11px] font-bold tracking-[0.12em] text-[#0E4D45]">HOW TO DO IT</div>'}
               ${lang === 'ur'
@@ -17089,10 +17089,10 @@ function renderQuranLibraryViewInner() {
               <button type="button" onclick="libraryToggleHadithExplain(${h[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.hadithShowExplain[h[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Explanation</span></button>
             </div>
             ${LibraryState.hadithShowTr[h[0]] ? (lang === 'ur'
-              ? `<div dir="rtl" class="text-right text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${h[4]}</div>
-              <div dir="rtl" class="text-right text-[12.5px] text-[#8A948F] mt-1" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.2">ماخذ: ${libraryHadithSourceUr(h[5])}</div>`
-              : `<div class="text-[15px] leading-relaxed text-[#37473F] mt-3">${h[3]}</div>
-              <div class="text-[12.5px] text-[#8A948F] mt-1">Source: ${h[5]}</div>`) : ''}
+              ? `<div dir="rtl" class="text-center text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${h[4]}</div>
+              <div dir="rtl" class="text-center text-[12.5px] text-[#8A948F] mt-1" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.2">ماخذ: ${libraryHadithSourceUr(h[5])}</div>`
+              : `<div class="text-center text-[15px] leading-relaxed text-[#37473F] mt-3">${h[3]}</div>
+              <div class="text-center text-[12.5px] text-[#8A948F] mt-1">Source: ${h[5]}</div>`) : ''}
             ${LibraryState.hadithShowExplain[h[0]] ? `<div class="bg-[#F4F7F5] border border-[#E8E6DF] rounded-[10px] p-4 mt-4">
               ${lang === 'ur' ? '<div dir="rtl" class="text-right text-[15px] font-bold text-[#0E4D45]" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2.2">اس حدیث کی تشریح</div>' : '<div class="text-[11px] font-bold tracking-[0.12em] text-[#0E4D45]">EXPLANATION OF THIS HADITH</div>'}
               ${lang === 'ur'
@@ -17188,8 +17188,8 @@ function renderQuranLibraryViewInner() {
               <button type="button" onclick="libraryToggleKalimaPurpose(${k.n})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.kalimaShowPurpose[k.n] ? 'underline underline-offset-4 font-bold' : ''}"><span>Purpose of this kalima</span></button>
             </div>
             ${LibraryState.kalimaShowTr[k.n] ? (lang === 'ur'
-              ? `<div dir="rtl" class="text-right text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${k.ur}</div>`
-              : `<div class="text-[15px] leading-relaxed text-[#37473F] mt-3">${k.en}</div>`) : ''}
+              ? `<div dir="rtl" class="text-center text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${k.ur}</div>`
+              : `<div class="text-center text-[15px] leading-relaxed text-[#37473F] mt-3">${k.en}</div>`) : ''}
             ${LibraryState.kalimaShowPurpose[k.n] ? `<div class="bg-[#F4F7F5] border border-[#E8E6DF] rounded-[10px] p-4 mt-4">
               ${lang === 'ur' ? '<div dir="rtl" class="text-right text-[15px] font-bold text-[#0E4D45]" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2.2">اس کلمے کا مقصد</div>' : '<div class="text-[11px] font-bold tracking-[0.12em] text-[#0E4D45]">PURPOSE OF THIS KALIMA</div>'}
               ${lang === 'ur'

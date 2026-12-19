@@ -1536,6 +1536,9 @@ div:has(> [data-library-card])::-webkit-scrollbar { display: none; }
   margin-bottom: -30px !important;
 }
 [data-library-card] img.h-10 { height: 44px !important; }
+/* The bordered name box always holds the whole name on one line, on
+   screen and in the copied image, whatever serif a phone falls back to. */
+[data-library-card] .qs-card-name-box { white-space: nowrap; }
 /* The copy button is chrome, not card content: counter-scale it so it
    stays a 38px tap target on screen at any card scale. It is removed
    from the copied image, so this never shows in the PNG. */

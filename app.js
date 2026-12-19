@@ -16555,15 +16555,35 @@ async function libraryCardToPngBlob(card) {
       'animation', 'animation-name', 'animation-duration', 'animation-delay',
       'animation-timing-function', 'animation-iteration-count', 'animation-direction',
       'animation-fill-mode', 'animation-play-state']);
+    // Do not freeze text boxes at their on-screen pixel size. Inside the
+    // SVG image a font can render wider than on screen (Georgia is not
+    // present on Android phones, so the name box fell back to a wider
+    // serif there), and a frozen shrink-to-fit width then wrapped the
+    // last word of the name out of its bordered box while the frozen
+    // height kept the box one line tall. Let the name box, the toggle
+    // buttons and the bottom-strip labels size to their text again in
+    // the image, and let text blocks grow taller instead of spilling
+    // over the next line if their words re-wrap. Images, icons and the
+    // top strip keep their exact size.
+    const stripSpans = clone.lastElementChild
+      ? Array.from(clone.lastElementChild.querySelectorAll('span')) : [];
     [clone].concat(Array.from(clone.querySelectorAll('*'))).forEach(el => {
       const cs = getComputedStyle(el);
+      const keepHeight = el === clone || el === clone.firstElementChild
+        || el.tagName === 'IMG' || el.tagName === 'svg';
+      const autoWidth = el.classList.contains('qs-card-name-box')
+        || el.tagName === 'BUTTON' || stripSpans.includes(el);
       let css = '';
       for (const prop of cs) {
         if (skip.has(prop) || prop.startsWith('--')) continue;
+        if (!keepHeight && (prop === 'height' || prop === 'block-size')) continue;
+        if (autoWidth && (prop === 'width' || prop === 'inline-size'
+          || prop === 'flex-basis')) continue;
         const value = cs.getPropertyValue(prop);
         if (value) css += prop + ':' + value + ';';
       }
       el.setAttribute('style', css);
+      if (autoWidth) el.style.whiteSpace = 'nowrap';
       el.removeAttribute('onclick');
       el.removeAttribute('oninput');
       el.removeAttribute('onchange');
@@ -16912,7 +16932,7 @@ function renderQuranLibraryViewInner() {
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">DUA ${d[0]}</div>
-            <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${LIBRARY_DUA_NAMES_UR[d[0] - 1]}</span>` : `<span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
+            <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${LIBRARY_DUA_NAMES_UR[d[0] - 1]}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
             <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${d[2]}</div>
             ${LibraryState.duaShowPic[d[0]] && d[7] ? `<img src="${d[7]}" alt="${d[1]}" loading="lazy" onerror="this.style.display='none'" class="w-[260px] h-[260px] max-w-full object-cover rounded-full mx-auto mt-4 border-4 border-[#F3EEDF]">` : ''}
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
@@ -16975,7 +16995,7 @@ function renderQuranLibraryViewInner() {
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">STEP ${d[0]}</div>
-            <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${d[2]}</span>` : `<span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
+            <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${d[2]}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
             ${d[3] ? `<div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${d[3]}</div>` : ''}
             ${LibraryState.wuduShowPic[LibraryState.wuduTab + '-' + d[0]] && d[6] ? `<img src="${d[6]}" alt="${libraryEscape(d[1])}" loading="lazy" onerror="this.style.display='none'" class="w-[260px] h-[260px] max-w-full object-cover rounded-full mx-auto mt-4 border-4 border-[#F3EEDF]">` : ''}
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
@@ -17033,7 +17053,7 @@ function renderQuranLibraryViewInner() {
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">STEP ${d[0]}</div>
-            <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${d[2]}</span>` : `<span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
+            <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${d[2]}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
             ${d[3] ? `<div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${d[3]}</div>` : ''}
             ${LibraryState.salahShowPic[LibraryState.salahTab + '-' + d[0]] && d[6] ? `<img src="${d[6]}" alt="${libraryEscape(d[1])}" loading="lazy" onerror="this.style.display='none'" class="w-[260px] h-[260px] max-w-full object-cover rounded-full mx-auto mt-4 border-4 border-[#F3EEDF]">` : ''}
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
@@ -17089,7 +17109,7 @@ function renderQuranLibraryViewInner() {
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">HADITH ${h[0]}</div>
-            <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${LIBRARY_HADITH_TITLES_UR[h[0] - 1]}</span>` : `<span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${h[1]}</span>`}</div>
+            <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${LIBRARY_HADITH_TITLES_UR[h[0] - 1]}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${h[1]}</span>`}</div>
             <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${h[2]}</div>
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
               <button type="button" onclick="libraryToggleHadithTr(${h[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.hadithShowTr[h[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
@@ -17186,7 +17206,7 @@ function renderQuranLibraryViewInner() {
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">KALIMA ${k.n}</div>
-            <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${k.arName}</span>` : `<span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][k.n - 1]} ${k.name}</span>`}</div>
+            <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${k.arName}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][k.n - 1]} ${k.name}</span>`}</div>
             ${lang === 'ur' ? '' : `<div dir="rtl" class="text-center text-[26px] leading-[1.8] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">${k.arName}</div>`}
             <div dir="rtl" class="text-center text-[32px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${k.ar}</div>
             <div class="text-center text-[13.5px] italic text-[#7A8684] mt-2">${k.translit}</div>

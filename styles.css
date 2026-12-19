@@ -315,6 +315,7 @@ body {
   max-width: 640px;
   width: 100%;
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
   margin: auto;
   box-sizing: border-box !important;
@@ -365,6 +366,30 @@ body {
   flex-direction: column;
   max-height: 88vh;
   max-height: 88dvh;
+}
+
+/* Receive Fee modal: header and footer pinned, only the body scrolls
+   (Majid 2026-12-19: on the phone the popup ran below the screen and
+   the Confirm button was hidden under the fold — the whole card
+   scrolled as one block, 1181px of content in a 754px card). Same
+   treatment as Student Detail above. 36px = the mobile backdrop
+   padding (12px top + 24px bottom), so the card never exceeds the
+   visible viewport; dvh keeps it clear of the mobile browser chrome. */
+#receive-fee-modal .modal-content {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 36px) !important;
+}
+#receive-fee-modal .modal-content > div:first-child,
+#receive-fee-modal .modal-content > div:last-child {
+  flex: none;
+}
+#receive-fee-modal .modal-content > div:nth-child(2) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Notifications list: sized to whole items (measured 65px plain /
@@ -476,7 +501,10 @@ html, body {
   }
   .modal-content {
     border-radius: 20px !important;
-    max-height: calc(100vh - 24px) !important;
+    /* Backdrop padding is 12px top + 24px bottom; dvh is the visible
+       height under the mobile browser chrome, so the card bottom can
+       no longer hide below the screen. */
+    max-height: calc(100dvh - 36px) !important;
     margin: auto !important;
   }
 

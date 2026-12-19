@@ -2123,29 +2123,28 @@ function bootPortalAfterAuth() {
       }
     }
   }
-  // Role gate: on a fresh device the teachers/managers lists are still
-  // empty here, so rendering now would show the Admin Dashboard for a
-  // teacher until the first snapshot arrives. Data already in the local
-  // cache counts as settled, so a returning device still renders at once.
-  RoleDataSettled = { teachers: false, managers: false, students: false };
+  // First-render gate: rendering from the local cache flashed stale
+  // dummy figures on open (23 dummy students, Rs. 365,525 overdue,
+  // 100% passing) for a few seconds until the cloud snapshots replaced
+  // them with the real 153 students (Majid 2026-12-19). The cache can
+  // lag the cloud by a whole data reset, so it no longer counts as
+  // settled or confirmed: the first portal render waits for the cloud
+  // to confirm students, teachers, managers, the payment ledger and
+  // attendance, and shows the skeleton meanwhile. The Library needs
+  // none of that data, so it still opens at once. With no Firestore
+  // at all there is no cloud to wait for, so the cache renders as
+  // before.
+  RoleDataSettled = { teachers: false, managers: false, students: false, ledger: false, attendance: false };
+  RoleDataDelivered = { teachers: false, managers: false, students: false, ledger: false, attendance: false };
+  RoleDataConfirmed = { teachers: false, managers: false, students: false, ledger: false, attendance: false };
   RoleGateFallbackTried = false;
-  AuthState.awaitingRoleData = false;
-  try {
-    const cachedT = loadFromStorage('lms_teachers', []);
-    if (Array.isArray(cachedT) && cachedT.length > 0) { RoleDataSettled.teachers = true; RoleDataDelivered.teachers = true; }
-    if (Array.isArray(cachedT) && cachedT.length > 0) { RoleDataConfirmed.teachers = true; }
-    const cachedM = loadFromStorage('lms_managers', []);
-    if (Array.isArray(cachedM) && cachedM.length > 0) { RoleDataSettled.managers = true; RoleDataDelivered.managers = true; }
-    if (Array.isArray(cachedM) && cachedM.length > 0) { RoleDataConfirmed.managers = true; }
-    const cachedS = loadFromStorage('lms_students', []);
-    if (Array.isArray(cachedS) && cachedS.length > 0) { RoleDataSettled.students = true; RoleDataDelivered.students = true; }
-    if (Array.isArray(cachedS) && cachedS.length > 0) { RoleDataConfirmed.students = true; }
-  } catch (e) {}
-  if (!isRoleDataSettled()) {
+  if (db) {
     AuthState.awaitingRoleData = true;
-    renderRoleLoadingState();
+    if (AppState.activeNav === 'library') renderApp();
+    else renderRoleLoadingState();
     RoleGateTimer = setTimeout(function () { handleRoleGateTimeout(); }, 8000);
   } else {
+    AuthState.awaitingRoleData = false;
     renderApp();
   }
   // Load exchange rates (local cache, then Firestore settings/currency)
@@ -3119,6 +3118,7 @@ function setupFirestoreRealtimeListeners() {
 
   // 3. PAYMENT LEDGER REAL-TIME SYNC
   firestoreUnsubscribers.push(db.collection('payment_ledger').onSnapshot((snapshot) => {
+    RoleDataConfirmed.ledger = true;
     if (!snapshot.empty) {
       PAYMENT_LEDGER.length = 0;
       snapshot.forEach(doc => {
@@ -3126,16 +3126,21 @@ function setupFirestoreRealtimeListeners() {
         if (!item.id) item.id = doc.id;
         PAYMENT_LEDGER.push(item);
       });
+      RoleDataDelivered.ledger = true;
       saveCache('lms_payment_ledger', PAYMENT_LEDGER);
       reconcileStudentsWithPaymentLedger();
-      if (AppState.activeNav === 'fee-matrix') scheduleRenderApp();
-      else if (AppState.activeNav === 'dashboard') scheduleRenderApp();
+      if (!AuthState.awaitingRoleData || isRoleDataKnown()) {
+        if (AppState.activeNav === 'fee-matrix') scheduleRenderApp();
+        else if (AppState.activeNav === 'dashboard') scheduleRenderApp();
+      }
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
       console.warn('[Firestore] Payment ledger cloud snapshot is empty; keeping local data.');
     }
+    markRoleDataSettled('ledger');
   }, (err) => {
     console.warn('[Firestore] Ledger listener warning:', err.code, err.message);
+    markRoleDataSettled('ledger');
     handleListenerError(err);
   }));
 
@@ -3178,6 +3183,7 @@ function setupFirestoreRealtimeListeners() {
 
   // 6. ATTENDANCE LOGS REAL-TIME SYNC (last 90 days only — read-quota bound)
   firestoreUnsubscribers.push(db.collection('attendance_logs').where('date', '>=', attendanceLogsCutoffISO()).onSnapshot((snapshot) => {
+    RoleDataConfirmed.attendance = true;
     if (snapshot.empty) {
       // After the data reset an empty cloud means the dummy logs are
       // gone; clear this device's stale cache so they stop counting.
@@ -3194,13 +3200,16 @@ function setupFirestoreRealtimeListeners() {
       const liveLogs = [];
       snapshot.forEach(doc => liveLogs.push(doc.data()));
       AppState.attendanceLogs = liveLogs;
+      RoleDataDelivered.attendance = true;
       saveCache('lms_attendance_logs', liveLogs);
       if (typeof updateAttendanceVsPassChartSmoothly === 'function') {
         updateAttendanceVsPassChartSmoothly();
       }
     }
+    markRoleDataSettled('attendance');
   }, (err) => {
     console.warn('[Firestore] Attendance logs listener warning:', err.code, err.message);
+    markRoleDataSettled('attendance');
     handleListenerError(err);
   }));
 
@@ -12915,7 +12924,7 @@ function renderProfileDropdownContent() {
 // the local cache) and shows a neutral loading state meanwhile. A safety
 // timer releases the gate after 8s so a slow network can never leave the
 // app stuck on the loading state.
-let RoleDataSettled = { teachers: false, managers: false, students: false };
+let RoleDataSettled = { teachers: false, managers: false, students: false, ledger: false, attendance: false };
 let RoleGateTimer = null;
 // Whether a collection has ever delivered real records on this device
 // (a non-empty live snapshot, or a non-empty local cache at boot).
@@ -12925,7 +12934,7 @@ let RoleGateTimer = null;
 // empty" and never present a demo persona as a real person (Majid
 // 2026-12-10: after sign-in the shell showed the demo teacher name
 // while the teachers list was still empty).
-let RoleDataDelivered = { teachers: false, managers: false, students: false };
+let RoleDataDelivered = { teachers: false, managers: false, students: false, ledger: false, attendance: false };
 // Whether a collection has confirmed its state with a clean read (a live
 // snapshot that arrived, a one-time fetch that returned without error, or
 // a non-empty local cache at boot). Unlike RoleDataSettled — which also
@@ -12934,12 +12943,14 @@ let RoleDataDelivered = { teachers: false, managers: false, students: false };
 // confirmed; until then the app must keep showing the skeleton, never
 // another portal's data (Majid 2026-12-10: while loading on a slow net,
 // show the skeleton, never another portal's data).
-let RoleDataConfirmed = { teachers: false, managers: false, students: false };
+let RoleDataConfirmed = { teachers: false, managers: false, students: false, ledger: false, attendance: false };
 function isRoleDataKnown() {
-  return RoleDataConfirmed.teachers && RoleDataConfirmed.managers && RoleDataConfirmed.students;
+  return RoleDataConfirmed.teachers && RoleDataConfirmed.managers && RoleDataConfirmed.students &&
+    RoleDataConfirmed.ledger && RoleDataConfirmed.attendance;
 }
 function isRoleDataSettled() {
-  return RoleDataSettled.teachers && RoleDataSettled.managers && RoleDataSettled.students;
+  return RoleDataSettled.teachers && RoleDataSettled.managers && RoleDataSettled.students &&
+    RoleDataSettled.ledger && RoleDataSettled.attendance;
 }
 function markRoleDataSettled(which) {
   RoleDataSettled[which] = true;
@@ -13000,13 +13011,23 @@ async function handleRoleGateTimeout() {
 async function fetchRoleDataOnce() {
   const cols = [
     { key: 'teachers', state: 'teachers', cache: 'lms_teachers' },
-    { key: 'managers', state: 'managers', cache: 'lms_managers' },
-    { key: 'students', state: 'students', cache: 'lms_students' }
+    { key: 'managers', state: 'managers', cache: 'lms_managers',
+      apply: function (liveList) { AppState.managers = liveList.filter(m => m.id !== 'QSK-CEO-001'); } },
+    { key: 'students', state: 'students', cache: 'lms_students' },
+    { key: 'payment_ledger', state: 'ledger', cache: 'lms_payment_ledger',
+      apply: function (liveList) {
+        PAYMENT_LEDGER.length = 0;
+        liveList.forEach(function (item) { PAYMENT_LEDGER.push(item); });
+        reconcileStudentsWithPaymentLedger();
+      } },
+    { key: 'attendance_logs', state: 'attendance', cache: 'lms_attendance_logs',
+      query: function () { return db.collection('attendance_logs').where('date', '>=', attendanceLogsCutoffISO()); },
+      apply: function (liveList) { AppState.attendanceLogs = liveList; } }
   ];
   let deliveredAny = false;
   for (const c of cols) {
     try {
-      const snap = await db.collection(c.key).get();
+      const snap = await (c.query ? c.query() : db.collection(c.key)).get();
       RoleDataConfirmed[c.state] = true;
       if (!snap.empty) {
         const liveList = [];
@@ -13015,7 +13036,8 @@ async function fetchRoleDataOnce() {
           if (!item.id) item.id = doc.id;
           liveList.push(item);
         });
-        AppState[c.state] = liveList;
+        if (c.apply) c.apply(liveList);
+        else AppState[c.state] = liveList;
         RoleDataDelivered[c.state] = true;
         deliveredAny = true;
         saveCache(c.cache, liveList);
@@ -13584,7 +13606,7 @@ function renderApp() {
   // KNOWN, not merely settled: a listener error settles a collection
   // without delivering anything, and rendering from empty lists would
   // guess a portal (Majid 2026-12-10: skeleton, never another portal).
-  if (AuthState.awaitingRoleData && !isRoleDataKnown()) { renderRoleLoadingState(); return; }
+  if (AuthState.awaitingRoleData && !isRoleDataKnown() && AppState.activeNav !== 'library') { renderRoleLoadingState(); return; }
   resolveAuthRole(); // Derive the signed-in account's real role (teacher vs admin) before rendering.
   const container = document.getElementById('main-dynamic-content');
   if (!container) return;

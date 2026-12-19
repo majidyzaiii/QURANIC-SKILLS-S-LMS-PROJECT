@@ -13660,6 +13660,7 @@ function renderApp() {
     if (typeof libraryFitMushaf === 'function') requestAnimationFrame(libraryFitMushaf);
     if (typeof libraryMushafScrollInit === 'function') requestAnimationFrame(libraryMushafScrollInit);
     if (typeof libraryEditorPlaceBar === 'function') requestAnimationFrame(libraryEditorPlaceBar);
+    if (AppState.activeNav === 'library' && typeof libraryEditorAfterPage === 'function') requestAnimationFrame(() => { if (libraryEditorKey() !== libraryEditorCurrentKey) libraryEditorAfterPage(); });
     if (isDashboardView) initAttendanceDotMatrix();
     if (showingDashboard) playDashboardAnimations();
     if (typeof positionStudentDirectoryPopovers === 'function') positionStudentDirectoryPopovers();
@@ -13669,7 +13670,7 @@ function renderApp() {
   }
 
   // Update Top Navigation Bar active links
-  if (!document.getElementById('library-full-style')) { const s = document.createElement('style'); s.id = 'library-full-style'; s.textContent = 'body.library-full header, body.library-full #mobile-bottom-nav, body.library-full footer { display: none !important; }'; document.head.appendChild(s); }
+  if (!document.getElementById('library-full-style')) { const s = document.createElement('style'); s.id = 'library-full-style'; s.textContent = 'body.library-full header, body.library-full #mobile-bottom-nav, body.library-full footer { display: none !important; } body.library-full #main-dynamic-content { padding-right: clamp(44px, 12vw, 60px); }'; document.head.appendChild(s); }
   document.body.classList.toggle('library-full', AppState.activeNav === 'library');
   renderNavLinks();
   updateHeaderDateDisplay();
@@ -14692,9 +14693,62 @@ function libraryTogglePlayerSettings() {
 }
 window.libraryTogglePlayerSettings = libraryTogglePlayerSettings;
 function libraryScrollTop() {
+  // A drag that just ended must not also trigger the scroll-to-top tap.
+  if (Date.now() - (window.__qsScrollTopDraggedAt || 0) < 400) return;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 window.libraryScrollTop = libraryScrollTop;
+// Small movable scroll-to-top button: tap scrolls to the top, drag moves it
+// anywhere on screen and the position is remembered (qs-scroll-top-pos).
+function libraryScrollTopButton(bottomClass) {
+  let style = 'touch-action:none;right:calc(clamp(44px,12vw,60px) + 12px);';
+  try {
+    const pos = JSON.parse(localStorage.getItem('qs-scroll-top-pos') || 'null');
+    if (pos && typeof pos.x === 'number' && typeof pos.y === 'number') {
+      const x = Math.max(4, Math.min(pos.x, window.innerWidth - 40));
+      const y = Math.max(4, Math.min(pos.y, window.innerHeight - 40));
+      style += 'left:' + x + 'px;top:' + y + 'px;right:auto;bottom:auto;';
+    }
+  } catch (e) {}
+  return '<button type="button" onclick="libraryScrollTop()" title="Scroll to top" aria-label="Scroll to top" style="' + style + '" class="qs-scroll-top-btn fixed ' + bottomClass + ' z-40 w-9 h-9 rounded-full bg-[#0E4D45] text-white text-base font-bold shadow-lg cursor-grab active:cursor-grabbing select-none">\u2191</button>';
+}
+document.addEventListener('pointerdown', function (e) {
+  const btn = e.target && e.target.closest ? e.target.closest('.qs-scroll-top-btn') : null;
+  if (!btn) return;
+  const rect = btn.getBoundingClientRect();
+  const startX = e.clientX, startY = e.clientY;
+  const offsetX = e.clientX - rect.left, offsetY = e.clientY - rect.top;
+  let dragging = false;
+  function onMove(ev) {
+    if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+    dragging = true;
+    const x = Math.max(4, Math.min(ev.clientX - offsetX, window.innerWidth - 40));
+    const y = Math.max(4, Math.min(ev.clientY - offsetY, window.innerHeight - 40));
+    btn.style.left = x + 'px';
+    btn.style.top = y + 'px';
+    btn.style.right = 'auto';
+    btn.style.bottom = 'auto';
+  }
+  function onUp() {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onUp);
+    if (!dragging) return;
+    window.__qsScrollTopDraggedAt = Date.now();
+    const r = btn.getBoundingClientRect();
+    try { localStorage.setItem('qs-scroll-top-pos', JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (err) {}
+  }
+  document.addEventListener('pointermove', onMove);
+  document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointercancel', onUp);
+});
+window.addEventListener('resize', function () {
+  const btn = document.querySelector('.qs-scroll-top-btn');
+  if (!btn || !btn.style.left) return;
+  const r = btn.getBoundingClientRect();
+  btn.style.left = Math.max(4, Math.min(r.left, window.innerWidth - 40)) + 'px';
+  btn.style.top = Math.max(4, Math.min(r.top, window.innerHeight - 40)) + 'px';
+});
 
 
 function libraryShareLink() {
@@ -14740,6 +14794,8 @@ function libraryEditorKey() {
   if (LibraryState.view === 'mushaf') return 'qs-editor-mushaf-' + LibraryState.mushafPage;
   if (LibraryState.view === 'qaida') return 'qs-editor-qaida-' + LibraryState.qaidaPage;
   if (LibraryState.view === 'surah' && LibraryState.surah) return 'qs-editor-surah-' + LibraryState.surah;
+  if (LibraryState.view === 'tafsir') return 'qs-editor-tafsir-' + LibraryState.tafsirId + '-' + (LibraryState.tafsirSurah || 0);
+  if (LibraryState.view === 'juz' && LibraryState.juz) return 'qs-editor-juz-' + LibraryState.juz;
   return 'qs-editor-' + LibraryState.view;
 }
 function libraryEditorHistoryKey(key) { return key + '-history'; }
@@ -14921,6 +14977,15 @@ function libraryEditorPlaceFlyouts() {
   }
 }
 function libraryEditorPlaceBar() {
+  if (typeof AppState !== 'undefined' && AppState.activeNav !== 'library' && !(typeof LibraryState !== 'undefined' && LibraryState.shareMode)) {
+    const bar0 = libraryEditorBarEl || document.getElementById('library-pen-bar');
+    if (bar0) bar0.style.display = 'none';
+    const c0 = document.getElementById('library-pen-canvas') || libraryEditorCanvasEl;
+    if (c0) c0.style.display = 'none';
+    const spot0 = document.getElementById('library-editor-spotlight') || libraryEditorSpotEl;
+    if (spot0) spot0.style.display = 'none';
+    return;
+  }
   // Every navigation/render path that re-homes the bar must also
   // re-home the canvas, or a canvas created in another view stays at
   // body level above the whole Mushaf (Majid 2026-12-17).
@@ -14931,7 +14996,7 @@ function libraryEditorPlaceBar() {
   const slot = document.getElementById('mushaf-editor-slot');
   const divider = document.getElementById('mushaf-editor-divider');
   const moved = libraryEditorMovedPos();
-  if (slot && typeof LibraryState !== 'undefined' && (LibraryState.view === 'mushaf' || LibraryState.view === 'qaida') && !moved) {
+  if (slot && !moved) {
     // Default home: inside the Mushaf side bar, in the empty space above
     // the page box and zoom controls (Majid 2026-12-17, preview v4).
     // The drag handle stays visible so the bar can be pulled out and
@@ -15204,7 +15269,7 @@ function libraryEditorOverChrome(x, y) {
   // by the canvas, so move events keep targeting the canvas even over
   // the toolbar; the stroke must break there by coordinates, not by
   // event target (Majid 2026-12-17).
-  const ids = ['mushaf-side-bar', 'library-pen-fab', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-textbox'];
+  const ids = ['mushaf-side-bar', 'library-side-panel', 'library-pen-fab', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-textbox'];
   for (const id of ids) {
     const el = document.getElementById(id);
     if (!el || el.offsetParent === null && getComputedStyle(el).position !== 'fixed') continue;
@@ -15263,8 +15328,11 @@ function libraryEditorPlaceCanvas() {
     if (fab) { fab.style.zIndex = '70'; fab.style.pointerEvents = 'auto'; }
   } else {
     if (c.parentNode !== document.body) document.body.appendChild(c);
-    c.style.position = 'fixed'; c.style.inset = '0'; c.style.zIndex = '200'; c.style.clipPath = '';
-    if (spot) { if (spot.parentNode !== document.body) document.body.appendChild(spot); spot.style.position = 'fixed'; spot.style.inset = '0'; spot.style.zIndex = '199'; spot.style.clipPath = ''; }
+    c.style.position = 'fixed'; c.style.inset = '0'; c.style.zIndex = '200';
+    const panel = document.getElementById('library-side-panel');
+    const panelInset = panel ? Math.max(0, innerWidth - panel.getBoundingClientRect().left) : 0;
+    c.style.clipPath = panelInset ? 'inset(0 ' + panelInset + 'px 0 0)' : '';
+    if (spot) { if (spot.parentNode !== document.body) document.body.appendChild(spot); spot.style.position = 'fixed'; spot.style.inset = '0'; spot.style.zIndex = '199'; spot.style.clipPath = c.style.clipPath; }
   }
 }
 function libraryEditorCursorCss() {
@@ -15794,6 +15862,20 @@ function libraryPenClear() { libraryEditorSnapshot(); const c = document.getElem
 window.libraryPenClear = libraryPenClear;
 function libraryPenButton(mushaf) {
   return '<button type="button"' + (mushaf ? ' id="library-pen-fab"' : '') + ' onclick="' + (mushaf ? 'libraryPenFabClick()' : 'libraryTogglePen()') + '"' + (mushaf ? ' onpointerdown="libraryPenFabDown(event)"' : '') + ' title="Pen" aria-label="Pen" class="' + (mushaf ? 'rounded-full cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"' + (mushaf ? ' style="position:fixed;' + libraryPenFabStyle() + ';width:48px;height:48px;border:none;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:202;touch-action:none"' : '') + '><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
+}
+// Right side panel for every library view except the Mushaf/Qaida reader
+// (which has its own side bar): the editor tools live in its slot, exactly
+// like the Mushaf side bar, and the pen button at its foot opens/closes
+// the editor (Majid 2026-12-19: editor and side panel in Kalimas, Duas,
+// all Library).
+function librarySidePanel() {
+  if (LibraryState.shareMode) return '';
+  if (LibraryState.view === 'mushaf' || LibraryState.view === 'qaida') return '';
+  return '<div id="library-side-panel" style="--bz:' + libraryPenFabZoom() + ';position:fixed;right:0;top:0;bottom:0;z-index:201;width:clamp(calc(44px/var(--bz,1)),calc(12vw/var(--bz,1)),calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;overflow-y:auto;scrollbar-width:none;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))">'
+    + '<div id="mushaf-editor-slot" style="margin-top:auto;display:flex;flex-direction:column;align-items:center"></div>'
+    + '<div id="mushaf-editor-divider" style="display:none;width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>'
+    + '<button type="button" onclick="libraryTogglePen()" title="Pen" aria-label="Pen" style="width:calc(40px/var(--bz,1));height:calc(40px/var(--bz,1));flex:none;border:none;border-radius:999px;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>'
+    + '</div>';
 }
 function libraryShareButton() {
   if (LibraryState.shareMode) return '';
@@ -16361,7 +16443,7 @@ function renderLibrarySurahCards() {
     </button>`).join('');
 }
 
-function renderQuranLibraryView() {
+function renderQuranLibraryViewInner() {
   const credit = ''; // Source attribution kept in code: Tanzil Uthmani text, Mufti Taqi Usmani (EN), Fateh Muhammad Jalandhry (UR), Islamic Network audio.
 
   if (LibraryState.view === 'home') {
@@ -16444,13 +16526,13 @@ function renderQuranLibraryView() {
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('dua', LibraryState.duaQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[80px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[104px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -16484,7 +16566,7 @@ function renderQuranLibraryView() {
           </div>`).join('')}
           <div id="library-dua-empty" style="${LIBRARY_DUAS.some(d => libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2], LIBRARY_DUA_NAMES_UR[d[0] - 1]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
-        <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
+        ${libraryScrollTopButton('bottom-24')}
       </div>
     </div>`;
   }
@@ -16503,13 +16585,13 @@ function renderQuranLibraryView() {
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('wudu', LibraryState.wuduQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[80px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[104px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -16543,7 +16625,7 @@ function renderQuranLibraryView() {
           </div>`).join('')}
           <div id="library-wudu-empty" style="${steps.some(d => libraryCardMatches(LibraryState.wuduQuery, d[0], [d[1], d[3], d[2]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
-        <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
+        ${libraryScrollTopButton('bottom-24')}
       </div>
     </div>`;
   }
@@ -16561,13 +16643,13 @@ function renderQuranLibraryView() {
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('salah', LibraryState.salahQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[80px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[104px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -16605,7 +16687,7 @@ function renderQuranLibraryView() {
           </div>`).join('')}
           <div id="library-salah-empty" style="${steps.some(d => libraryCardMatches(LibraryState.salahQuery, d[0], [d[1], d[3], d[2]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
-        <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
+        ${libraryScrollTopButton('bottom-24')}
       </div>
     </div>`;
   }
@@ -16621,13 +16703,13 @@ function renderQuranLibraryView() {
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('hadith', LibraryState.hadithQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[80px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[104px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -16661,7 +16743,7 @@ function renderQuranLibraryView() {
           </div>`).join('')}
           <div id="library-hadith-empty" style="${LIBRARY_HADITH.some(h => libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2], LIBRARY_HADITH_TITLES_UR[h[0] - 1]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
-        <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
+        ${libraryScrollTopButton('bottom-24')}
       </div>
     </div>`;
   }
@@ -16717,13 +16799,13 @@ function renderQuranLibraryView() {
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('kalima', LibraryState.kalimaQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[80px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[104px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -16758,7 +16840,7 @@ function renderQuranLibraryView() {
           </div>`).join('')}
           <div id="library-kalima-empty" style="${LIBRARY_KALIMAS.some(k => libraryCardMatches(LibraryState.kalimaQuery, k.n, [(['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name), k.arName])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
-        <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
+        ${libraryScrollTopButton('bottom-24')}
       </div>
     </div>`;
   }
@@ -16855,7 +16937,7 @@ function renderQuranLibraryView() {
         </div>
         ${infoHtml}
         <div class="flex flex-col gap-3.5 mt-4">${body}</div>
-        <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-44 md:bottom-28 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
+        ${libraryScrollTopButton('bottom-44 md:bottom-28')}
 
       </div>
     </div>`;
@@ -17011,7 +17093,7 @@ function renderQuranLibraryView() {
         ${surah.n !== 1 && surah.n !== 9 ? `<div dir="rtl" class="text-[26px] leading-[2] text-[#1C2B27] mt-2" style="font-family:'Scheherazade New',serif">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : ''}
       </div>
       <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-settings-sheet label{display:block;font-size:12px;color:#5C6B66;margin:10px 0 4px}.library-settings-sheet select{width:100%;height:40px;padding:0 10px;border:1px solid #E8E6DF;border-radius:8px;background:#fff;color:#141F1E;font-size:13px;cursor:pointer}</style>
-      <div class="library-player fixed left-1/2 -translate-x-1/2 bottom-4 z-50 flex items-end gap-2.5">
+      <div class="library-player fixed -translate-x-1/2 bottom-4 z-50 flex items-end gap-2.5" style="left:calc(50% - clamp(22px,6vw,30px))">
         ${LibraryState.playerSettingsOpen ? `<div class="library-settings-sheet absolute bottom-[72px] left-0 w-[300px] max-w-[calc(100vw-24px)] max-h-[65vh] overflow-y-auto bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">Settings</b><label>Reciter</label><select onchange="librarySetReciter(this.value)"><option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option><option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option><option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option></select><label>Repeat</label><select onchange="librarySetRepeat(this.value)">${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}</select><label>Translation</label><select onchange="librarySetLang(this.value)"><option value="en" ${LibraryState.lang === 'en' ? 'selected' : ''}>English</option><option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>Urdu</option></select><label>Font</label><select onchange="librarySetFont(this.value)"><option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option><option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option><option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option></select><label>Tajweed</label><select onchange="librarySetTajweed(this.value)"><option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option><option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On</option></select><label>Ayah range</label><div class="flex items-center gap-2 text-[12.5px] text-[#5C6B66]"><input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeFrom || ''}" placeholder="1" title="From ayah" onchange="librarySetRange('from', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]">to<input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeTo || ''}" placeholder="${surah.ayahs.length}" title="To ayah" onchange="librarySetRange('to', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]"></div><button type="button" onclick="libraryToggleHideWords()" class="w-full h-10 mt-3 rounded-lg border text-[13px] font-semibold cursor-pointer ${LibraryState.hideWords ? 'bg-[#0E4D45] border-[#0E4D45] text-white' : 'border-[#0E4D45] text-[#0E4D45] bg-white'}">${LibraryState.hideWords ? 'Show words' : 'Hide words'}</button></div>` : ''}
         <div class="w-[270px] h-14 shrink-0 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)] px-2.5 flex flex-nowrap items-center gap-2">
           ${LibraryState.playing
@@ -17026,10 +17108,13 @@ function renderQuranLibraryView() {
       <div class="pb-28 flex flex-col gap-3.5">
         ${ayahCards}
       </div>
-      <button type="button" onclick="libraryScrollTop()" title="Scroll to top" class="fixed bottom-44 md:bottom-28 right-4 z-40 w-11 h-11 rounded-full bg-[#0E4D45] text-white text-lg font-bold shadow-lg cursor-pointer">↑</button>
+      ${libraryScrollTopButton('bottom-44 md:bottom-28')}
       ${credit}
     </div>
   </div>`;
+}
+function renderQuranLibraryView() {
+  return renderQuranLibraryViewInner() + librarySidePanel();
 }
 window.renderQuranLibraryView = renderQuranLibraryView;
 window.LibraryState = LibraryState;

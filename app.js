@@ -15858,6 +15858,9 @@ function libraryPanelCurrent(items) {
 // narrow screen the whole card is scaled down to fit, and the panel zoom
 // only scales that fixed layout up or down; it never re-wraps the text.
 const LIBRARY_CARD_DESIGN_WIDTH = 768;
+// The copied card image is always exactly 1024px wide (Majid 2026-12-19),
+// on phone and PC and at any zoom; only its height varies with the card.
+const LIBRARY_CARD_IMAGE_WIDTH = 1024;
 const LIBRARY_CARD_VIEWS = ['duas', 'kalimas', 'hadith', 'wudu', 'salah'];
 function libraryPanelZoomValue() { return LibraryState.panelZoom[LibraryState.view] || 1; }
 function libraryPanelBlurred() { return !!LibraryState.panelBlurred[LibraryState.view]; }
@@ -16517,10 +16520,11 @@ function libraryCardFontCss(withDigitalKhatt) {
 
 async function libraryCardToPngBlob(card) {
   const fontCss = await libraryCardFontCss(LibraryState.font === 'D');
-  // Always render the copied image at the fixed PC card width, on phone
+  // Always lay the copied image out at the fixed PC card width, on phone
   // and PC alike, whatever the on-screen zoom: the same card always
   // copies as the same complete image, bottom strip included, with the
-  // same words on every line as on screen.
+  // same words on every line as on screen. The PNG itself is then scaled
+  // to exactly LIBRARY_CARD_IMAGE_WIDTH (1024px) wide below.
   const width = LIBRARY_CARD_DESIGN_WIDTH;
   const clone = card.cloneNode(true);
   const copyBtn = clone.querySelector('.qs-copy-card-btn');
@@ -16585,9 +16589,9 @@ async function libraryCardToPngBlob(card) {
     img.onerror = reject;
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   });
-  const scale = Math.min(2, Math.sqrt(8000000 / Math.max(1, width * height)));
+  const scale = LIBRARY_CARD_IMAGE_WIDTH / width;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width * scale);
+  canvas.width = LIBRARY_CARD_IMAGE_WIDTH;
   canvas.height = Math.round(height * scale);
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';

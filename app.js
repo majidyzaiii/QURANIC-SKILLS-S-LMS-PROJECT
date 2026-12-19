@@ -15865,17 +15865,20 @@ function libraryPenButton(mushaf) {
 }
 // Right side panel for every library view except the Mushaf/Qaida reader
 // (which has its own side bar): the editor tools live in its slot, exactly
-// like the Mushaf side bar, and the pen button at its foot opens/closes
-// the editor (Majid 2026-12-19: editor and side panel in Kalimas, Duas,
-// all Library).
+// like the Mushaf side bar (Majid 2026-12-19: editor and side panel in
+// Kalimas, Duas, all Library). The pen button itself is NOT fixed in the
+// panel: it is the same movable button as the Mushaf one, resting at the
+// left-bottom and draggable anywhere, its place remembered (Majid
+// 2026-12-19). The Noble Quran surah view keeps its pen inside the player
+// pill, so no second pen button is added there.
 function librarySidePanel() {
   if (LibraryState.shareMode) return '';
   if (LibraryState.view === 'mushaf' || LibraryState.view === 'qaida') return '';
   return '<div id="library-side-panel" style="--bz:' + libraryPenFabZoom() + ';position:fixed;right:0;top:0;bottom:0;z-index:201;width:clamp(calc(44px/var(--bz,1)),calc(12vw/var(--bz,1)),calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;overflow-y:auto;scrollbar-width:none;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))">'
     + '<div id="mushaf-editor-slot" style="margin-top:auto;display:flex;flex-direction:column;align-items:center"></div>'
     + '<div id="mushaf-editor-divider" style="display:none;width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>'
-    + '<button type="button" onclick="libraryTogglePen()" title="Pen" aria-label="Pen" style="width:calc(40px/var(--bz,1));height:calc(40px/var(--bz,1));flex:none;border:none;border-radius:999px;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>'
-    + '</div>';
+    + '</div>'
+    + (LibraryState.view === 'surah' ? '' : libraryPenButton(true));
 }
 function libraryShareButton() {
   if (LibraryState.shareMode) return '';

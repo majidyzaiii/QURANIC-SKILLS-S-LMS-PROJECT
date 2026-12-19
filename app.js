@@ -15852,6 +15852,13 @@ function libraryPanelCurrent(items) {
   const idx = items.findIndex(el => el.getBoundingClientRect().bottom > 120);
   return (idx === -1 ? items.length - 1 : idx) + 1;
 }
+// Library cards (Kalimas, Duas, Hadith, Wudu, Salah) keep one fixed PC
+// layout, like a Mushaf page (Majid 2026-12-19): the card is always laid
+// out 768px wide, so a line holds the same words on phone and PC. On a
+// narrow screen the whole card is scaled down to fit, and the panel zoom
+// only scales that fixed layout up or down; it never re-wraps the text.
+const LIBRARY_CARD_DESIGN_WIDTH = 768;
+const LIBRARY_CARD_VIEWS = ['duas', 'kalimas', 'hadith', 'wudu', 'salah'];
 function libraryPanelZoomValue() { return LibraryState.panelZoom[LibraryState.view] || 1; }
 function libraryPanelBlurred() { return !!LibraryState.panelBlurred[LibraryState.view]; }
 function libraryPanelSyncPosition(items) {
@@ -15869,7 +15876,22 @@ function libraryPanelSync() {
   const zoom = libraryPanelZoomValue();
   const blurred = libraryPanelBlurred();
   items.forEach(el => {
-    el.style.zoom = zoom === 1 ? '' : zoom;
+    if (el.hasAttribute('data-library-card')) {
+      // The fit-to-screen scale is in styles.css (container units), so
+      // resizing or rotating keeps the same fixed layout; this variable
+      // is only the reader's zoom on top of that fit.
+      el.style.setProperty('--qs-card-zoom', String(zoom));
+      if (window.CSS && CSS.supports && CSS.supports('zoom', 'calc(100cqw / 768px)')) {
+        el.style.zoom = '';
+      } else {
+        const parent = el.parentElement;
+        const avail = parent ? parent.clientWidth : LIBRARY_CARD_DESIGN_WIDTH;
+        const fit = Math.min(1, Math.max(0.2, avail / LIBRARY_CARD_DESIGN_WIDTH));
+        el.style.zoom = fit * zoom;
+      }
+    } else {
+      el.style.zoom = zoom === 1 ? '' : zoom;
+    }
     el.style.transition = 'filter .25s ease';
     el.style.filter = blurred ? 'blur(14px)' : '';
   });
@@ -15886,6 +15908,15 @@ function libraryPanelSync() {
   libraryPanelSyncPosition(items);
 }
 window.libraryPanelSync = libraryPanelSync;
+let __libraryPanelResizeRaf = false;
+window.addEventListener('resize', function () {
+  if (__libraryPanelResizeRaf) return;
+  __libraryPanelResizeRaf = true;
+  requestAnimationFrame(() => {
+    __libraryPanelResizeRaf = false;
+    if (document.getElementById('library-side-panel')) libraryPanelSync();
+  });
+});
 let __libraryPanelScrollRaf = false;
 window.addEventListener('scroll', function () {
   if (__libraryPanelScrollRaf) return;
@@ -15947,9 +15978,14 @@ window.libraryPanelToggleBlur = libraryPanelToggleBlur;
 function libraryPanelZoom(delta) {
   const items = libraryPanelItems();
   const current = libraryPanelCurrent(items);
-  const zoom = Math.min(1.8, Math.max(0.6, Math.round((libraryPanelZoomValue() + delta) * 10) / 10));
+  const maxZoom = LIBRARY_CARD_VIEWS.includes(LibraryState.view) ? 2.8 : 1.8;
+  const zoom = Math.min(maxZoom, Math.max(0.6, Math.round((libraryPanelZoomValue() + delta) * 10) / 10));
   LibraryState.panelZoom[LibraryState.view] = zoom;
   libraryPanelSync();
+  if (LIBRARY_CARD_VIEWS.includes(LibraryState.view) && items.length && items[0].parentElement) {
+    const list = items[0].parentElement;
+    list.scrollLeft = Math.max(0, (list.scrollWidth - list.clientWidth) / 2);
+  }
   // Keep the card being read at the top after the size change, unless the
   // reader is still at the very top of the folder.
   if (window.scrollY > 40 && current >= 1) {
@@ -16481,11 +16517,11 @@ function libraryCardFontCss(withDigitalKhatt) {
 
 async function libraryCardToPngBlob(card) {
   const fontCss = await libraryCardFontCss(LibraryState.font === 'D');
-  const zoom = parseFloat(card.style.zoom) || 1;
-  // On a phone the card sits beside the side panel and is only about 256px
-  // wide, which clips the bottom strip. Render narrow cards at 360px so the
-  // copied image is complete; wider cards keep their on-screen width.
-  const width = Math.max(360, Math.ceil(card.getBoundingClientRect().width / zoom));
+  // Always render the copied image at the fixed PC card width, on phone
+  // and PC alike, whatever the on-screen zoom: the same card always
+  // copies as the same complete image, bottom strip included, with the
+  // same words on every line as on screen.
+  const width = LIBRARY_CARD_DESIGN_WIDTH;
   const clone = card.cloneNode(true);
   const copyBtn = clone.querySelector('.qs-copy-card-btn');
   if (copyBtn) copyBtn.remove();

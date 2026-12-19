@@ -1503,3 +1503,49 @@ body:not(.auth-locked) #auth-screen-root { display: none; }
 .qs-stepper-btn:disabled { background: #E8E6DF; color: #9AA5A3; cursor: not-allowed; }
 .qs-stepper-btn:disabled:hover { background: #E8E6DF; }
 .qs-stepper-btn svg { width: 14px; height: 14px; }
+
+/* ---------- Library cards: fixed PC layout ----------
+   Kalimas, Duas, Hadith, Wudu and Salah cards are always laid out at
+   the PC width (768px), like a Mushaf page: the same words stay on the
+   same line on phone and PC. The list is a size container, so the card
+   scales down to fit a narrow screen and the panel zoom (--qs-card-zoom,
+   set from app.js) only scales that fixed layout; text never re-wraps.
+   Zoomed wider than the screen, the list scrolls sideways. Inner sizes
+   are the PC (sm:) values on every screen. */
+div:has(> [data-library-card]) {
+  container-type: inline-size;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: none;
+}
+div:has(> [data-library-card])::-webkit-scrollbar { display: none; }
+[data-library-card] {
+  width: 768px;
+  max-width: none;
+  flex: none;
+  margin-inline: auto;
+  padding: 28px !important;
+  zoom: calc(min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1));
+}
+[data-library-card] > div:first-child {
+  margin: -30px -30px 16px !important;
+}
+[data-library-card] > div:last-child {
+  margin-left: -30px !important;
+  margin-right: -30px !important;
+  margin-bottom: -30px !important;
+}
+[data-library-card] img.h-10 { height: 44px !important; }
+/* The copy button is chrome, not card content: counter-scale it so it
+   stays a 38px tap target on screen at any card scale. It is removed
+   from the copied image, so this never shows in the PNG. */
+[data-library-card] .qs-copy-card-btn {
+  width: calc(38px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+  height: calc(38px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+  top: calc(49px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+  right: calc(12px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+}
+[data-library-card] .qs-copy-card-btn svg {
+  width: calc(18px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+  height: calc(18px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) !important;
+}

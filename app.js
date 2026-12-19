@@ -16424,6 +16424,202 @@ function libraryCardSearch(view, value) {
   if (typeof libraryPanelSync === 'function') libraryPanelSync();
 }
 window.libraryCardSearch = libraryCardSearch;
+
+// Copy-card button: icon only, top-right of every Library card. Clicking it
+// copies the whole card as a PNG image; the button itself is removed from
+// the clone before rendering, so it never appears in the copied image.
+const LIBRARY_COPY_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const LIBRARY_COPY_TICK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+function libraryCopyCardBtn() {
+  return '<button type="button" class="qs-copy-card-btn" aria-label="Copy card image" title="Copy card image" onclick="libraryCopyCardImage(this, event)" '
+    + 'style="position:absolute;top:49px;right:12px;z-index:3;width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;background:#fff;border:1.5px solid #0E4D45;color:#0E4D45;border-radius:50%;padding:0;cursor:pointer;box-shadow:0 3px 10px rgba(20,31,30,0.14)">'
+    + LIBRARY_COPY_ICON + '</button>';
+}
+window.libraryCopyCardBtn = libraryCopyCardBtn;
+
+// Webfonts do not load inside a standalone SVG image, so the Arabic and Urdu
+// faces used on the cards are fetched once and embedded as data URLs.
+const libraryCardFontCssCache = {};
+function libraryCardFontCss(withDigitalKhatt) {
+  const key = withDigitalKhatt ? 'digital' : 'plain';
+  if (libraryCardFontCssCache[key]) return libraryCardFontCssCache[key];
+  libraryCardFontCssCache[key] = (async () => {
+    const wanted = ['Scheherazade New', 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq'];
+    const hrefs = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
+      .map(l => l.href)
+      .filter(h => /fonts\.googleapis\.com|fonts\.cdnfonts\.com/.test(h));
+    if (withDigitalKhatt) hrefs.push('digital-khatt.css');
+    const toDataUrl = blob => new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
+    let css = '';
+    for (const href of hrefs) {
+      try {
+        const text = await (await fetch(href)).text();
+        const blocks = text.match(/@font-face\s*{[^}]*}/g) || [];
+        for (let block of blocks) {
+          const isDigital = /digital/i.test(block);
+          if (!isDigital && !wanted.some(f => block.includes(f))) continue;
+          const urls = Array.from(block.matchAll(/url\((['"]?)(https?:[^)'"]+)\1\)/g)).map(m => m[2]);
+          for (const url of urls) {
+            try {
+              const dataUrl = await toDataUrl(await (await fetch(url)).blob());
+              if (dataUrl) block = block.split(url).join(dataUrl);
+            } catch (e) { /* keep the original URL; rendering still proceeds */ }
+          }
+          css += block + '\n';
+        }
+      } catch (e) { /* font CSS unavailable; fall back to local fonts */ }
+    }
+    return css;
+  })().catch(() => '');
+  return libraryCardFontCssCache[key];
+}
+
+async function libraryCardToPngBlob(card) {
+  const fontCss = await libraryCardFontCss(LibraryState.font === 'D');
+  const zoom = parseFloat(card.style.zoom) || 1;
+  // On a phone the card sits beside the side panel and is only about 256px
+  // wide, which clips the bottom strip. Render narrow cards at 360px so the
+  // copied image is complete; wider cards keep their on-screen width.
+  const width = Math.max(360, Math.ceil(card.getBoundingClientRect().width / zoom));
+  const clone = card.cloneNode(true);
+  const copyBtn = clone.querySelector('.qs-copy-card-btn');
+  if (copyBtn) copyBtn.remove();
+  clone.style.width = width + 'px';
+  clone.style.height = 'auto';
+  clone.style.margin = '0';
+  clone.style.zoom = '1';
+  clone.style.filter = 'none';
+  clone.style.transform = 'none';
+  clone.style.display = 'block';
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + width + 'px;visibility:hidden;pointer-events:none';
+  holder.appendChild(clone);
+  document.body.appendChild(holder);
+  let height;
+  let xhtml;
+  try {
+    height = Math.ceil(clone.getBoundingClientRect().height) + 2;
+    const skip = new Set(['zoom', 'filter', 'visibility', 'cursor', '-webkit-text-fill-color', 'webkit-text-fill-color', 'pointer-events', 'touch-action',
+      'user-select', '-webkit-user-select', 'transition', 'transition-property',
+      'transition-duration', 'transition-delay', 'transition-timing-function',
+      'animation', 'animation-name', 'animation-duration', 'animation-delay',
+      'animation-timing-function', 'animation-iteration-count', 'animation-direction',
+      'animation-fill-mode', 'animation-play-state']);
+    [clone].concat(Array.from(clone.querySelectorAll('*'))).forEach(el => {
+      const cs = getComputedStyle(el);
+      let css = '';
+      for (const prop of cs) {
+        if (skip.has(prop) || prop.startsWith('--')) continue;
+        const value = cs.getPropertyValue(prop);
+        if (value) css += prop + ':' + value + ';';
+      }
+      el.setAttribute('style', css);
+      el.removeAttribute('onclick');
+      el.removeAttribute('oninput');
+      el.removeAttribute('onchange');
+      el.removeAttribute('onerror');
+    });
+    clone.style.width = width + 'px';
+    clone.style.height = height + 'px';
+    clone.style.margin = '0';
+    clone.style.zoom = '1';
+    clone.style.filter = 'none';
+    clone.style.transform = 'none';
+    clone.style.display = 'block';
+    xhtml = new XMLSerializer().serializeToString(clone);
+  } finally {
+    holder.remove();
+  }
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height
+    + '" viewBox="0 0 ' + width + ' ' + height + '">'
+    + (fontCss ? '<style>' + fontCss + '</style>' : '')
+    + '<foreignObject x="0" y="0" width="' + width + '" height="' + height + '">'
+    + '<div xmlns="http://www.w3.org/1999/xhtml" style="width:' + width + 'px;height:' + height + 'px;margin:0;padding:0;background:#fff">'
+    + xhtml + '</div></foreignObject></svg>';
+  // A data URL is required here: an SVG with foreignObject loaded from a
+  // blob URL taints the canvas and cannot be exported as PNG.
+  const img = new Image();
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = reject;
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
+  const scale = Math.min(2, Math.sqrt(8000000 / Math.max(1, width * height)));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('Card image could not be created');
+  return blob;
+}
+
+async function libraryCopyCardImage(btn, event) {
+  if (event) event.stopPropagation();
+  const card = btn.closest('[data-library-card]');
+  if (!card || btn.dataset.busy) return;
+  btn.dataset.busy = '1';
+  btn.style.opacity = '0.55';
+  const blobPromise = libraryCardToPngBlob(card);
+  let copied = false;
+  if (navigator.clipboard && window.ClipboardItem) {
+    try {
+      // Passing the promise keeps the tap's permission alive on Safari while
+      // the image is still rendering.
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
+      copied = true;
+    } catch (e) {
+      try {
+        const blob = await blobPromise;
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        copied = true;
+      } catch (e2) { /* fall through to download */ }
+    }
+  }
+  try {
+    if (copied) {
+      btn.innerHTML = LIBRARY_COPY_TICK_ICON;
+      btn.style.background = '#0E4D45';
+      btn.style.color = '#fff';
+      btn.style.opacity = '';
+      showToastNotification('Card image copied');
+      setTimeout(() => {
+        btn.innerHTML = LIBRARY_COPY_ICON;
+        btn.style.background = '#fff';
+        btn.style.color = '#0E4D45';
+        delete btn.dataset.busy;
+      }, 1800);
+    } else {
+      // Some mobile browsers cannot put images on the clipboard; download
+      // the same PNG instead so the button still gives the card image.
+      const blob = await blobPromise;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'quranic-skills-' + (card.dataset.libraryCard || 'card') + '-' + (card.dataset.num || '') + '.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      btn.style.opacity = '';
+      delete btn.dataset.busy;
+      showToastNotification('Card image downloaded');
+    }
+  } catch (e) {
+    btn.style.opacity = '';
+    delete btn.dataset.busy;
+    showToastNotification('Card image could not be copied', 'error');
+  }
+}
+window.libraryCopyCardImage = libraryCopyCardImage;
 function libraryHadithSourceUr(src) {
   const names = [['Ibn Majah','ابن ماجہ'],['Abu Dawud','ابو داؤد'],['Bukhari','بخاری'],['Muslim','مسلم'],['Tirmidhi','ترمذی'],["Nasa'i",'نسائی'],['Ahmad','احمد'],['Malik','مالک'],['Darimi','دارمی'],['Bayhaqi','بیہقی'],['Tabarani','طبرانی'],['Hakim','حاکم'],['Mishkat','مشکوٰۃ'],['Targhib','ترغیب']];
   let out = String(src || '');
@@ -16664,8 +16860,9 @@ function renderQuranLibraryViewInner() {
         </div>
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_DUAS.map(d => `
-          <div data-library-card="dua" data-bg="1" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[2] + ' ' + LIBRARY_DUA_NAMES_UR[d[0] - 1])}" style="${libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2], LIBRARY_DUA_NAMES_UR[d[0] - 1]]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
+          <div data-library-card="dua" data-bg="1" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[2] + ' ' + LIBRARY_DUA_NAMES_UR[d[0] - 1])}" style="${libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2], LIBRARY_DUA_NAMES_UR[d[0] - 1]]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="relative border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
             <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+            ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">DUA ${d[0]}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${LIBRARY_DUA_NAMES_UR[d[0] - 1]}</span>` : `<span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
@@ -16726,8 +16923,9 @@ function renderQuranLibraryViewInner() {
         </div>
         <div class="mt-4 flex flex-col gap-4">
           ${steps.map(d => `
-          <div data-library-card="wudu" data-bg="1" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[3] + ' ' + d[2])}" style="${libraryCardMatches(LibraryState.wuduQuery, d[0], [d[1], d[3], d[2]]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
+          <div data-library-card="wudu" data-bg="1" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[3] + ' ' + d[2])}" style="${libraryCardMatches(LibraryState.wuduQuery, d[0], [d[1], d[3], d[2]]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="relative border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
             <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+            ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">STEP ${d[0]}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${d[2]}</span>` : `<span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
@@ -16783,8 +16981,9 @@ function renderQuranLibraryViewInner() {
         </div>
         <div class="mt-4 flex flex-col gap-4">
           ${steps.map(d => `
-          <div data-library-card="salah" data-bg="1" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[3] + ' ' + d[2])}" style="${libraryCardMatches(LibraryState.salahQuery, d[0], [d[1], d[3], d[2]]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
+          <div data-library-card="salah" data-bg="1" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[3] + ' ' + d[2])}" style="${libraryCardMatches(LibraryState.salahQuery, d[0], [d[1], d[3], d[2]]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="relative border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
             <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+            ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">STEP ${d[0]}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${d[2]}</span>` : `<span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
@@ -16838,8 +17037,9 @@ function renderQuranLibraryViewInner() {
         </div>
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_HADITH.map(h => `
-          <div data-library-card="hadith" data-bg="1" data-num="${h[0]}" data-name="${libraryEscape(h[1].toLowerCase())}" data-arname="${libraryEscape(h[2] + ' ' + LIBRARY_HADITH_TITLES_UR[h[0] - 1])}" style="${libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2], LIBRARY_HADITH_TITLES_UR[h[0] - 1]]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
+          <div data-library-card="hadith" data-bg="1" data-num="${h[0]}" data-name="${libraryEscape(h[1].toLowerCase())}" data-arname="${libraryEscape(h[2] + ' ' + LIBRARY_HADITH_TITLES_UR[h[0] - 1])}" style="${libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2], LIBRARY_HADITH_TITLES_UR[h[0] - 1]]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="relative border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
             <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+            ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">HADITH ${h[0]}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${LIBRARY_HADITH_TITLES_UR[h[0] - 1]}</span>` : `<span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${h[1]}</span>`}</div>
@@ -16934,8 +17134,9 @@ function renderQuranLibraryViewInner() {
         </div>
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_KALIMAS.map(k => `
-          <div data-library-card="kalima" data-bg="1" data-num="${k.n}" data-name="${libraryEscape((['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name).toLowerCase())}" data-arname="${libraryEscape(k.arName)}" style="${libraryCardMatches(LibraryState.kalimaQuery, k.n, [(['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name), k.arName]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
+          <div data-library-card="kalima" data-bg="1" data-num="${k.n}" data-name="${libraryEscape((['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name).toLowerCase())}" data-arname="${libraryEscape(k.arName)}" style="${libraryCardMatches(LibraryState.kalimaQuery, k.n, [(['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name), k.arName]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="relative border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
             <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+            ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">KALIMA ${k.n}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${k.arName}</span>` : `<span class="inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][k.n - 1]} ${k.name}</span>`}</div>

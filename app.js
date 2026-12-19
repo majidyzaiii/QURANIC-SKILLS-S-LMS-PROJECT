@@ -13660,6 +13660,7 @@ function renderApp() {
     if (typeof libraryFitMushaf === 'function') requestAnimationFrame(libraryFitMushaf);
     if (typeof libraryMushafScrollInit === 'function') requestAnimationFrame(libraryMushafScrollInit);
     if (typeof libraryEditorPlaceBar === 'function') requestAnimationFrame(libraryEditorPlaceBar);
+    if (AppState.activeNav === 'library' && typeof libraryPanelSync === 'function') requestAnimationFrame(libraryPanelSync);
     if (AppState.activeNav === 'library' && typeof libraryEditorAfterPage === 'function') requestAnimationFrame(() => { if (libraryEditorKey() !== libraryEditorCurrentKey) libraryEditorAfterPage(); });
     if (isDashboardView) initAttendanceDotMatrix();
     if (showingDashboard) playDashboardAnimations();
@@ -13670,8 +13671,11 @@ function renderApp() {
   }
 
   // Update Top Navigation Bar active links
-  if (!document.getElementById('library-full-style')) { const s = document.createElement('style'); s.id = 'library-full-style'; s.textContent = 'body.library-full header, body.library-full #mobile-bottom-nav, body.library-full footer { display: none !important; } body.library-full #main-dynamic-content { padding-right: clamp(44px, 12vw, 60px); }'; document.head.appendChild(s); }
+  if (!document.getElementById('library-full-style')) { const s = document.createElement('style'); s.id = 'library-full-style'; s.textContent = 'body.library-full header, body.library-full #mobile-bottom-nav, body.library-full footer { display: none !important; } body.library-full:not(.library-home) #main-dynamic-content { padding-right: clamp(44px, 12vw, 60px); }'; document.head.appendChild(s); }
   document.body.classList.toggle('library-full', AppState.activeNav === 'library');
+  // The Library home (folders) page has no right side panel, so its
+  // content takes the full width (Majid 2026-12-19).
+  document.body.classList.toggle('library-home', AppState.activeNav === 'library' && typeof LibraryState !== 'undefined' && LibraryState.view === 'home');
   renderNavLinks();
   updateHeaderDateDisplay();
   updatePortalChromeVisibility();
@@ -14020,6 +14024,8 @@ const LibraryState = {
   qaidaPage: 1,
   qaidaZoom: 1,
   qaidaBlurred: false,
+  panelZoom: {}, // per library view, side panel zoom (Duas, Kalimas, ...)
+  panelBlurred: {}, // per library view, side panel eye hide/show
   mushafData: null,
   mushafSize: 42,
   tafsirId: 168,
@@ -14692,65 +14698,6 @@ function libraryTogglePlayerSettings() {
   renderApp();
 }
 window.libraryTogglePlayerSettings = libraryTogglePlayerSettings;
-function libraryScrollTop() {
-  // A drag that just ended must not also trigger the scroll-to-top tap.
-  if (Date.now() - (window.__qsScrollTopDraggedAt || 0) < 400) return;
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-window.libraryScrollTop = libraryScrollTop;
-// Small movable scroll-to-top button: tap scrolls to the top, drag moves it
-// anywhere on screen and the position is remembered (qs-scroll-top-pos).
-function libraryScrollTopButton(bottomClass) {
-  let style = 'touch-action:none;right:calc(clamp(44px,12vw,60px) + 12px);';
-  try {
-    const pos = JSON.parse(localStorage.getItem('qs-scroll-top-pos') || 'null');
-    if (pos && typeof pos.x === 'number' && typeof pos.y === 'number') {
-      const x = Math.max(4, Math.min(pos.x, window.innerWidth - 40));
-      const y = Math.max(4, Math.min(pos.y, window.innerHeight - 40));
-      style += 'left:' + x + 'px;top:' + y + 'px;right:auto;bottom:auto;';
-    }
-  } catch (e) {}
-  return '<button type="button" onclick="libraryScrollTop()" title="Scroll to top" aria-label="Scroll to top" style="' + style + '" class="qs-scroll-top-btn fixed ' + bottomClass + ' z-40 w-9 h-9 rounded-full bg-[#0E4D45] text-white text-base font-bold shadow-lg cursor-grab active:cursor-grabbing select-none">\u2191</button>';
-}
-document.addEventListener('pointerdown', function (e) {
-  const btn = e.target && e.target.closest ? e.target.closest('.qs-scroll-top-btn') : null;
-  if (!btn) return;
-  const rect = btn.getBoundingClientRect();
-  const startX = e.clientX, startY = e.clientY;
-  const offsetX = e.clientX - rect.left, offsetY = e.clientY - rect.top;
-  let dragging = false;
-  function onMove(ev) {
-    if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
-    dragging = true;
-    const x = Math.max(4, Math.min(ev.clientX - offsetX, window.innerWidth - 40));
-    const y = Math.max(4, Math.min(ev.clientY - offsetY, window.innerHeight - 40));
-    btn.style.left = x + 'px';
-    btn.style.top = y + 'px';
-    btn.style.right = 'auto';
-    btn.style.bottom = 'auto';
-  }
-  function onUp() {
-    document.removeEventListener('pointermove', onMove);
-    document.removeEventListener('pointerup', onUp);
-    document.removeEventListener('pointercancel', onUp);
-    if (!dragging) return;
-    window.__qsScrollTopDraggedAt = Date.now();
-    const r = btn.getBoundingClientRect();
-    try { localStorage.setItem('qs-scroll-top-pos', JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (err) {}
-  }
-  document.addEventListener('pointermove', onMove);
-  document.addEventListener('pointerup', onUp);
-  document.addEventListener('pointercancel', onUp);
-});
-window.addEventListener('resize', function () {
-  const btn = document.querySelector('.qs-scroll-top-btn');
-  if (!btn || !btn.style.left) return;
-  const r = btn.getBoundingClientRect();
-  btn.style.left = Math.max(4, Math.min(r.left, window.innerWidth - 40)) + 'px';
-  btn.style.top = Math.max(4, Math.min(r.top, window.innerHeight - 40)) + 'px';
-});
-
-
 function libraryShareLink() {
   const base = location.origin + location.pathname;
   if (LibraryState.view === 'surah') return base + '?share=quran&surah=' + LibraryState.surah;
@@ -15864,19 +15811,190 @@ function libraryPenButton(mushaf) {
   return '<button type="button"' + (mushaf ? ' id="library-pen-fab"' : '') + ' onclick="' + (mushaf ? 'libraryPenFabClick()' : 'libraryTogglePen()') + '"' + (mushaf ? ' onpointerdown="libraryPenFabDown(event)"' : '') + ' title="Pen" aria-label="Pen" class="' + (mushaf ? 'rounded-full cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"' + (mushaf ? ' style="position:fixed;' + libraryPenFabStyle() + ';width:48px;height:48px;border:none;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:202;touch-action:none"' : '') + '><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';
 }
 // Right side panel for every library view except the Mushaf/Qaida reader
-// (which has its own side bar): the editor tools live in its slot, exactly
-// like the Mushaf side bar (Majid 2026-12-19: editor and side panel in
-// Kalimas, Duas, all Library). The pen button itself is NOT fixed in the
-// panel: it is the same movable button as the Mushaf one, resting at the
-// left-bottom and draggable anywhere, its place remembered (Majid
-// 2026-12-19). The Noble Quran surah view keeps its pen inside the player
-// pill, so no second pen button is added there.
+// (which has its own side bar) and the Library home folders page, where
+// the right strip is not needed (Majid 2026-12-19): the editor tools live
+// in its slot, exactly like the Mushaf side bar (Majid 2026-12-19: editor
+// and side panel in Kalimas, Duas, all Library). On the home page only the
+// movable pen button remains, and the editor toolbar floats when opened.
+// The pen button itself is NOT fixed in the panel: it is the same movable
+// button as the Mushaf one, resting at the left-bottom and draggable
+// anywhere, its place remembered (Majid 2026-12-19). The Noble Quran
+// surah view keeps its pen inside the player pill, so no second pen
+// button is added there.
+// Below the editor slot the panel carries the same controls as the Mushaf
+// side bar (Majid 2026-12-19: page chevrons, eye and zoom in Duas,
+// Kalimas, Hadith and the rest): a number box with the plain total under
+// it, chevrons that tap to the previous/next card or ayah and scroll
+// while held, an eye that blurs the cards, and zoom in/out for the cards.
+// The panel, pen and editor keep their fixed size under zoom.
+function libraryPanelLabel() {
+  const labels = { duas: 'dua', kalimas: 'kalima', hadith: 'hadith', wudu: 'step', salah: 'step', list: 'surah', 'tafsir-choose': 'tafsir', 'tafsir-list': 'surah', tafsir: 'ayah', surah: 'ayah', juz: 'surah' };
+  return labels[LibraryState.view] || 'card';
+}
+function libraryPanelItems() {
+  const main = document.getElementById('main-dynamic-content');
+  if (!main) return [];
+  const selectors = {
+    list: '#library-surah-grid > button',
+    'tafsir-choose': 'button[onclick^="libraryChooseTafsir"]',
+    'tafsir-list': 'button[onclick^="libraryOpenTafsirSurah"]',
+    tafsir: '[id^="library-tafsir-ayah-"]',
+    surah: '[id^="library-ayah-"]',
+    juz: 'button[onclick^="libraryOpenSurah"]'
+  };
+  const sel = selectors[LibraryState.view] || '[data-library-card]';
+  const items = Array.from(main.querySelectorAll(sel)).filter(el => el.getClientRects().length && getComputedStyle(el).display !== 'none');
+  items.forEach(el => { el.dataset.libraryPanelItem = '1'; });
+  return items;
+}
+function libraryPanelCurrent(items) {
+  if (!items.length) return 0;
+  const idx = items.findIndex(el => el.getBoundingClientRect().bottom > 120);
+  return (idx === -1 ? items.length - 1 : idx) + 1;
+}
+function libraryPanelZoomValue() { return LibraryState.panelZoom[LibraryState.view] || 1; }
+function libraryPanelBlurred() { return !!LibraryState.panelBlurred[LibraryState.view]; }
+function libraryPanelSyncPosition(items) {
+  const input = document.getElementById('library-panel-input');
+  const total = document.getElementById('library-panel-total');
+  if (!input || !total) return;
+  const list = items || libraryPanelItems();
+  if (input.dataset.editing !== '1') input.value = list.length ? libraryPanelCurrent(list) : 0;
+  input.max = list.length;
+  total.textContent = list.length;
+}
+function libraryPanelSync() {
+  if (!document.getElementById('library-side-panel')) return;
+  const items = libraryPanelItems();
+  const zoom = libraryPanelZoomValue();
+  const blurred = libraryPanelBlurred();
+  items.forEach(el => {
+    el.style.zoom = zoom === 1 ? '' : zoom;
+    el.style.transition = 'filter .25s ease';
+    el.style.filter = blurred ? 'blur(14px)' : '';
+  });
+  const btn = document.getElementById('library-panel-eye-btn');
+  if (btn) {
+    const svg = btn.querySelector('svg');
+    if (svg) svg.innerHTML = blurred ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN;
+    btn.style.background = blurred ? '#0E4D45' : 'transparent';
+    btn.style.color = blurred ? '#fff' : '#33413C';
+    btn.title = blurred ? 'Show page' : 'Hide page';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-pressed', blurred ? 'true' : 'false');
+  }
+  libraryPanelSyncPosition(items);
+}
+window.libraryPanelSync = libraryPanelSync;
+let __libraryPanelScrollRaf = false;
+window.addEventListener('scroll', function () {
+  if (__libraryPanelScrollRaf) return;
+  __libraryPanelScrollRaf = true;
+  requestAnimationFrame(() => {
+    __libraryPanelScrollRaf = false;
+    if (document.getElementById('library-side-panel')) libraryPanelSyncPosition();
+  });
+}, { passive: true });
+function libraryPanelGo(n, behavior) {
+  const items = libraryPanelItems();
+  if (!items.length) return;
+  const target = Math.min(items.length, Math.max(1, Math.round(Number(n) || 1)));
+  const el = items[target - 1];
+  const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 12);
+  window.scrollTo({ top: top, behavior: behavior || (Math.abs(top - window.scrollY) > window.innerHeight * 2 ? 'auto' : 'smooth') });
+}
+window.libraryPanelGo = libraryPanelGo;
+function libraryPanelStep(dir) {
+  const items = libraryPanelItems();
+  if (!items.length) return;
+  libraryPanelGo(libraryPanelCurrent(items) + dir, 'smooth');
+}
+window.libraryPanelStep = libraryPanelStep;
+// Hold a chevron to keep scrolling, a tap moves one card or ayah, exactly
+// like the Mushaf side bar chevrons.
+let __libraryPanelHold = null;
+function libraryPanelHoldStart(dir, e) {
+  if (e) e.preventDefault();
+  libraryPanelHoldStop(false);
+  const state = { dir: dir, held: false, timer: null, raf: null };
+  __libraryPanelHold = state;
+  state.timer = setTimeout(() => {
+    state.held = true;
+    const started = performance.now();
+    const step = () => {
+      if (__libraryPanelHold !== state) return;
+      const speed = Math.min(44, 16 + (performance.now() - started) / 45);
+      window.scrollBy(0, dir * speed);
+      state.raf = requestAnimationFrame(step);
+    };
+    step();
+  }, 200);
+}
+window.libraryPanelHoldStart = libraryPanelHoldStart;
+function libraryPanelHoldStop(tap) {
+  const state = __libraryPanelHold; if (!state) return;
+  __libraryPanelHold = null;
+  clearTimeout(state.timer);
+  if (state.raf) cancelAnimationFrame(state.raf);
+  if (tap && !state.held) libraryPanelStep(state.dir);
+}
+window.libraryPanelHoldStop = libraryPanelHoldStop;
+function libraryPanelToggleBlur() {
+  LibraryState.panelBlurred[LibraryState.view] = !LibraryState.panelBlurred[LibraryState.view];
+  libraryPanelSync();
+}
+window.libraryPanelToggleBlur = libraryPanelToggleBlur;
+function libraryPanelZoom(delta) {
+  const items = libraryPanelItems();
+  const current = libraryPanelCurrent(items);
+  const zoom = Math.min(1.8, Math.max(0.6, Math.round((libraryPanelZoomValue() + delta) * 10) / 10));
+  LibraryState.panelZoom[LibraryState.view] = zoom;
+  libraryPanelSync();
+  // Keep the card being read at the top after the size change, unless the
+  // reader is still at the very top of the folder.
+  if (window.scrollY > 40 && current >= 1) {
+    const el = libraryPanelItems()[current - 1];
+    if (el) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 12), behavior: 'auto' });
+  }
+}
+window.libraryPanelZoom = libraryPanelZoom;
+function libraryPanelTotalHint() {
+  const view = LibraryState.view;
+  if (view === 'duas') return LIBRARY_DUAS.length;
+  if (view === 'kalimas') return LIBRARY_KALIMAS.length;
+  if (view === 'hadith') return LIBRARY_HADITH.length;
+  if (view === 'wudu') return (LibraryState.wuduTab === 'women' ? LIBRARY_WUDU_WOMEN : LIBRARY_WUDU_MEN).length;
+  if (view === 'salah') return (LibraryState.salahTab === 'women' ? LIBRARY_SALAH_WOMEN : LIBRARY_SALAH_MEN).length;
+  if (view === 'tafsir-choose') return LIBRARY_TAFSIRS.length;
+  if (view === 'list' || view === 'tafsir-list') return 114;
+  if (view === 'juz') return Object.keys(LIBRARY_JUZ[LibraryState.juz - 1] || {}).length;
+  if ((view === 'surah' || view === 'tafsir') && LibraryState.data) {
+    const surah = LibraryState.data.surahs[(view === 'surah' ? LibraryState.surah : LibraryState.tafsirSurah) - 1];
+    if (surah) return surah.ayahs.length;
+  }
+  return '';
+}
 function librarySidePanel() {
   if (LibraryState.shareMode) return '';
   if (LibraryState.view === 'mushaf' || LibraryState.view === 'qaida') return '';
-  return '<div id="library-side-panel" style="--bz:' + libraryPenFabZoom() + ';position:fixed;right:0;top:0;bottom:0;z-index:201;width:clamp(calc(44px/var(--bz,1)),calc(12vw/var(--bz,1)),calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;overflow-y:auto;scrollbar-width:none;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))">'
+  if (LibraryState.view === 'home') return libraryPenButton(true);
+  const label = libraryPanelLabel();
+  const blurred = libraryPanelBlurred();
+  const btnStyle = 'width:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#33413C;display:flex;align-items:center;justify-content:center;cursor:pointer';
+  const sideBtn = (onclick, title, path) => '<button type="button" onclick="' + onclick + '" title="' + title + '" aria-label="' + title + '" style="' + btnStyle + '"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
+  const holdBtn = (dir, title, path) => '<button type="button" onpointerdown="libraryPanelHoldStart(' + dir + ',event)" onpointerup="libraryPanelHoldStop(true)" onpointerleave="libraryPanelHoldStop(false)" onpointercancel="libraryPanelHoldStop(false)" oncontextmenu="return false" title="' + title + '" aria-label="' + title + '" style="' + btnStyle + ';touch-action:none;user-select:none;-webkit-user-select:none"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
+  return '<div id="library-side-panel" style="--bz:' + libraryPenFabZoom() + ';position:fixed;right:0;top:0;bottom:0;z-index:201;width:clamp(calc(44px/var(--bz,1)),calc(12vw/var(--bz,1)),calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;overflow-y:auto;scrollbar-width:none;gap:calc(6px/var(--bz,1));padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:calc(28px/var(--bz,1) + env(safe-area-inset-bottom))">'
     + '<div id="mushaf-editor-slot" style="margin-top:auto;display:flex;flex-direction:column;align-items:center"></div>'
     + '<div id="mushaf-editor-divider" style="display:none;width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>'
+    + '<style>#library-panel-input::-webkit-outer-spin-button,#library-panel-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}</style>'
+    + '<input id="library-panel-input" type="number" min="1" value="1" oninput="this.dataset.editing=\'1\'" onblur="this.dataset.editing=\'\';libraryPanelSyncPosition()" onchange="this.dataset.editing=\'\';libraryPanelGo(this.value)" aria-label="Go to ' + label + '" title="Go to ' + label + '" style="width:clamp(calc(34px/var(--bz,1)),calc(10vw/var(--bz,1)),calc(44px/var(--bz,1)));text-align:center;padding:calc(7px/var(--bz,1)) 0;border:1px solid #E8E6DF;border-radius:calc(10px/var(--bz,1));font-size:clamp(calc(12px/var(--bz,1)),calc(3.6vw/var(--bz,1)),calc(14px/var(--bz,1)));background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">'
+    + '<div id="library-panel-total" style="color:#8A938E;font-size:calc(12px/var(--bz,1));margin-bottom:calc(6px/var(--bz,1));text-align:center;width:100%">' + libraryPanelTotalHint() + '</div>'
+    + holdBtn(-1, 'Previous ' + label + ' (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')
+    + holdBtn(1, 'Next ' + label + ' (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')
+    + '<div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>'
+    + '<button type="button" id="library-panel-eye-btn" onclick="libraryPanelToggleBlur()" title="' + (blurred ? 'Show page' : 'Hide page') + '" aria-label="' + (blurred ? 'Show page' : 'Hide page') + '" aria-pressed="' + (blurred ? 'true' : 'false') + '" style="' + btnStyle + ';background:' + (blurred ? '#0E4D45' : 'transparent') + ';color:' + (blurred ? '#fff' : '#33413C') + '"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (blurred ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN) + '</svg></button>'
+    + sideBtn('libraryPanelZoom(0.1)', 'Zoom in', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M11 8v6M8 11h6"/>')
+    + sideBtn('libraryPanelZoom(-0.1)', 'Zoom out', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M8 11h6"/>')
     + '</div>'
     + (LibraryState.view === 'surah' ? '' : libraryPenButton(true));
 }
@@ -16282,6 +16400,7 @@ function librarySearch(value) {
   LibraryState.query = value;
   const grid = document.getElementById('library-surah-grid');
   if (grid) grid.innerHTML = renderLibrarySurahCards();
+  if (typeof libraryPanelSync === 'function') libraryPanelSync();
 }
 window.librarySearch = librarySearch;
 
@@ -16302,6 +16421,7 @@ function libraryCardSearch(view, value) {
   });
   const empty = document.getElementById('library-' + view + '-empty');
   if (empty) empty.style.display = shown ? 'none' : '';
+  if (typeof libraryPanelSync === 'function') libraryPanelSync();
 }
 window.libraryCardSearch = libraryCardSearch;
 function libraryHadithSourceUr(src) {
@@ -16569,7 +16689,6 @@ function renderQuranLibraryViewInner() {
           </div>`).join('')}
           <div id="library-dua-empty" style="${LIBRARY_DUAS.some(d => libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2], LIBRARY_DUA_NAMES_UR[d[0] - 1]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
-        ${libraryScrollTopButton('bottom-24')}
       </div>
     </div>`;
   }
@@ -16628,7 +16747,6 @@ function renderQuranLibraryViewInner() {
           </div>`).join('')}
           <div id="library-wudu-empty" style="${steps.some(d => libraryCardMatches(LibraryState.wuduQuery, d[0], [d[1], d[3], d[2]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
-        ${libraryScrollTopButton('bottom-24')}
       </div>
     </div>`;
   }
@@ -16690,7 +16808,6 @@ function renderQuranLibraryViewInner() {
           </div>`).join('')}
           <div id="library-salah-empty" style="${steps.some(d => libraryCardMatches(LibraryState.salahQuery, d[0], [d[1], d[3], d[2]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
-        ${libraryScrollTopButton('bottom-24')}
       </div>
     </div>`;
   }
@@ -16746,7 +16863,6 @@ function renderQuranLibraryViewInner() {
           </div>`).join('')}
           <div id="library-hadith-empty" style="${LIBRARY_HADITH.some(h => libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2], LIBRARY_HADITH_TITLES_UR[h[0] - 1]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
-        ${libraryScrollTopButton('bottom-24')}
       </div>
     </div>`;
   }
@@ -16843,7 +16959,6 @@ function renderQuranLibraryViewInner() {
           </div>`).join('')}
           <div id="library-kalima-empty" style="${LIBRARY_KALIMAS.some(k => libraryCardMatches(LibraryState.kalimaQuery, k.n, [(['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name), k.arName])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
         </div>
-        ${libraryScrollTopButton('bottom-24')}
       </div>
     </div>`;
   }
@@ -16940,7 +17055,6 @@ function renderQuranLibraryViewInner() {
         </div>
         ${infoHtml}
         <div class="flex flex-col gap-3.5 mt-4">${body}</div>
-        ${libraryScrollTopButton('bottom-44 md:bottom-28')}
 
       </div>
     </div>`;
@@ -17111,7 +17225,6 @@ function renderQuranLibraryViewInner() {
       <div class="pb-28 flex flex-col gap-3.5">
         ${ayahCards}
       </div>
-      ${libraryScrollTopButton('bottom-44 md:bottom-28')}
       ${credit}
     </div>
   </div>`;

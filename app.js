@@ -1470,8 +1470,13 @@ function maybeLoginDeviceAccessAndNotifications() {
   LoginDeviceCheckTimer = setTimeout(() => {
     LoginDeviceCheckTimer = null;
     try {
-      if (AppState.authRole === 'admin' && AuthState.user) startAdminLoginListener();
-      else stopAdminLoginListener();
+      if (AppState.authRole === 'admin' && AuthState.user) {
+        startAdminLoginListener();
+        if (typeof startSystemNotificationsListener === 'function') startSystemNotificationsListener();
+      } else {
+        stopAdminLoginListener();
+        if (typeof stopSystemNotificationsListener === 'function') stopSystemNotificationsListener();
+      }
       if (AppState.authRole === 'teacher' || AppState.authRole === 'manager') {
         enforceTeacherDeviceAccess().catch(() => {});
       } else if (AuthState.user && typeof RoleDataConfirmed !== 'undefined'
@@ -1538,9 +1543,18 @@ function refreshAcademyAccountsIfOpen() {
   if (active && active.getAttribute && /^Academy login ID/.test(active.getAttribute('aria-label') || '')) return;
   if (typeof renderAcademyTeacherAccounts === 'function') renderAcademyTeacherAccounts();
 }
+function isPendingLoginNotification(e) {
+  if (!e || !e.deviceDocId) return false;
+  const device = LoginDevicesState.find(d => String(d.id) === String(e.deviceDocId));
+  return !!(device && device.status === 'pending');
+}
 function adminLoginNotifications() {
   if (AppState.authRole !== 'admin') return [];
-  return LoginEventsState.filter(e => e.adminNotification && !e.adminRead);
+  // A pending device approval stays in the bell until the admin
+  // approves or rejects it, even if an older build marked it read.
+  return LoginEventsState
+    .filter(e => e.adminNotification && (!e.adminRead || isPendingLoginNotification(e)))
+    .sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
 }
 async function markLoginEventsRead(predicate) {
   const targets = LoginEventsState.filter(e => e.adminNotification && !e.adminRead && predicate(e));
@@ -1554,7 +1568,7 @@ async function markLoginEventsRead(predicate) {
 }
 async function markLoginNotificationRead(event, eventId) {
   if (event) event.stopPropagation();
-  await markLoginEventsRead(e => String(e.id) === String(eventId));
+  await markLoginEventsRead(e => String(e.id) === String(eventId) && !isPendingLoginNotification(e));
 }
 window.markLoginNotificationRead = markLoginNotificationRead;
 async function updateLoginDeviceStatus(deviceDocId, status, extra) {
@@ -1681,8 +1695,8 @@ function academyLoginHistoryHtml(entry, isAdmin) {
   </div>`;
 }
 window.academyLoginHistoryHtml = academyLoginHistoryHtml;
-function loginNotificationHtml() {
-  const items = adminLoginNotifications();
+function loginNotificationHtml(limit) {
+  const items = adminLoginNotifications().slice(0, typeof limit === 'number' ? limit : 20);
   if (!items.length) return '';
   return items.map(e => {
     const device = LoginDevicesState.find(d => String(d.id) === String(e.deviceDocId));
@@ -1710,7 +1724,9 @@ function loginNotificationHtml() {
     if (device && device.status === 'approved' && device.isMobile && e.status === 'blocked_mobile') {
       buttons.push(`<button type="button" class="modal-btn-primary" onclick="approveLoginDevice(event,'${escapeHtmlText(device.id)}',true)">Allow mobile login</button>`);
     }
-    buttons.push(`<button type="button" class="modal-btn-secondary" onclick="markLoginNotificationRead(event,'${escapeHtmlText(e.id)}')">Mark read</button>`);
+    if (!device || device.status !== 'pending') {
+      buttons.push(`<button type="button" class="modal-btn-secondary" onclick="markLoginNotificationRead(event,'${escapeHtmlText(e.id)}')">Mark read</button>`);
+    }
     return `<div class="p-3 rounded-xl bg-[#FDF6E0] border border-[#E8D9A8] flex items-start gap-2.5" data-login-notification="${escapeHtmlText(e.id)}">
       <div class="w-7 h-7 rounded-lg bg-[#FEF3C7] text-[#92400E] flex items-center justify-center flex-shrink-0 text-xs">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
@@ -3732,14 +3748,17 @@ async function dbDeleteStudent(studentId) {
 
   // Cascade delete notifications
   if (Array.isArray(SYSTEM_NOTIFICATIONS)) {
+    const removedNotificationIds = [];
     const sNameLower = fullName.toLowerCase();
     for (let i = SYSTEM_NOTIFICATIONS.length - 1; i >= 0; i--) {
       const n = SYSTEM_NOTIFICATIONS[i];
       if (n && n.desc && (n.desc.includes(targetId) || (sNameLower && n.desc.toLowerCase().includes(sNameLower)))) {
+        removedNotificationIds.push(SYSTEM_NOTIFICATIONS[i].id);
         SYSTEM_NOTIFICATIONS.splice(i, 1);
       }
     }
-    saveCache('lms_notifications', SYSTEM_NOTIFICATIONS);
+    if (typeof persistSystemNotifications === 'function') persistSystemNotifications();
+    if (typeof deleteSystemNotificationDocs === 'function' && typeof removedNotificationIds !== 'undefined') deleteSystemNotificationDocs(removedNotificationIds);
   }
 
   // Decrement teacher activeStudents in AppState.teachers
@@ -3834,14 +3853,17 @@ async function dbDeleteTeacher(teacherId) {
 
   // Remove teacher notifications
   if (Array.isArray(SYSTEM_NOTIFICATIONS)) {
+    const removedNotificationIds = [];
     const tNameLower = teacherName.toLowerCase();
     for (let i = SYSTEM_NOTIFICATIONS.length - 1; i >= 0; i--) {
       const n = SYSTEM_NOTIFICATIONS[i];
       if (n && n.desc && (n.desc.includes(targetId) || (tNameLower && n.desc.toLowerCase().includes(tNameLower)))) {
+        removedNotificationIds.push(SYSTEM_NOTIFICATIONS[i].id);
         SYSTEM_NOTIFICATIONS.splice(i, 1);
       }
     }
-    saveCache('lms_notifications', SYSTEM_NOTIFICATIONS);
+    if (typeof persistSystemNotifications === 'function') persistSystemNotifications();
+    if (typeof deleteSystemNotificationDocs === 'function' && typeof removedNotificationIds !== 'undefined') deleteSystemNotificationDocs(removedNotificationIds);
   }
 
   renderApp();
@@ -3925,14 +3947,17 @@ async function dbDeleteManager(managerId) {
 
   // Remove manager notifications
   if (Array.isArray(SYSTEM_NOTIFICATIONS)) {
+    const removedNotificationIds = [];
     const mNameLower = managerName.toLowerCase();
     for (let i = SYSTEM_NOTIFICATIONS.length - 1; i >= 0; i--) {
       const n = SYSTEM_NOTIFICATIONS[i];
       if (n && n.desc && (n.desc.includes(targetId) || (mNameLower && n.desc.toLowerCase().includes(mNameLower)))) {
+        removedNotificationIds.push(SYSTEM_NOTIFICATIONS[i].id);
         SYSTEM_NOTIFICATIONS.splice(i, 1);
       }
     }
-    saveCache('lms_notifications', SYSTEM_NOTIFICATIONS);
+    if (typeof persistSystemNotifications === 'function') persistSystemNotifications();
+    if (typeof deleteSystemNotificationDocs === 'function' && typeof removedNotificationIds !== 'undefined') deleteSystemNotificationDocs(removedNotificationIds);
   }
 
   renderApp();
@@ -4060,13 +4085,16 @@ async function dbDeleteNotice(noticeId) {
 
   // Remove notice from notifications
   if (Array.isArray(SYSTEM_NOTIFICATIONS)) {
+    const removedNotificationIds = [];
     for (let i = SYSTEM_NOTIFICATIONS.length - 1; i >= 0; i--) {
       const n = SYSTEM_NOTIFICATIONS[i];
       if (n && n.desc && (n.desc.includes(targetId) || (notice && notice.title && n.desc.includes(notice.title)))) {
+        removedNotificationIds.push(SYSTEM_NOTIFICATIONS[i].id);
         SYSTEM_NOTIFICATIONS.splice(i, 1);
       }
     }
-    saveCache('lms_notifications', SYSTEM_NOTIFICATIONS);
+    if (typeof persistSystemNotifications === 'function') persistSystemNotifications();
+    if (typeof deleteSystemNotificationDocs === 'function' && typeof removedNotificationIds !== 'undefined') deleteSystemNotificationDocs(removedNotificationIds);
   }
 
   renderApp();
@@ -4228,7 +4256,8 @@ async function syncCollectionToFirestore(key, data) {
     'lms_schedule_overrides': 'schedule_overrides',
     'lms_time_change_requests': 'time_change_requests',
     'lms_substitutions': 'substitutions',
-    'lms_student_joins': 'student_joins'
+    'lms_student_joins': 'student_joins',
+    'lms_notifications': 'system_notifications'
   };
 
   const colName = collectionMap[key];
@@ -13894,10 +13923,163 @@ try {
   window.SYSTEM_NOTIFICATIONS = SYSTEM_NOTIFICATIONS;
 }
 
-function seedInitialActivityNotifications() {
-  if (!Array.isArray(SYSTEM_NOTIFICATIONS)) {
-    SYSTEM_NOTIFICATIONS = [];
+// Bell retention: unread system notifications stay in the bell for
+// 7 days (latest 20 shown). Read ones leave the bell at once and
+// remain in the Activity Log. Unread ones older than 7 days are
+// auto-marked read so the badge clears; they also remain in the log.
+// Pending device approvals are exempt: they stay until approve/reject.
+const NOTIFICATION_BELL_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const NOTIFICATION_BELL_MAX = 20;
+let SystemNotificationsUnsubscribe = null;
+let SystemNotificationsCloudLoaded = false;
+
+function notificationTimestamp(n) {
+  if (!n) return 0;
+  if (typeof n.timestamp === 'number' && n.timestamp > 0) return n.timestamp;
+  const parsed = Date.parse(n.timestamp || n.time || n.date || '');
+  return isNaN(parsed) ? 0 : parsed;
+}
+function normalizeSystemNotification(n) {
+  if (!n || typeof n !== 'object') return null;
+  const out = Object.assign({}, n);
+  if (!out.id) out.id = 'NOTIF-' + (notificationTimestamp(out) || Date.now()) + '-' + Math.floor(Math.random() * 100000);
+  out.timestamp = notificationTimestamp(out) || Date.now();
+  out.unread = out.unread !== false;
+  return out;
+}
+function sortSystemNotifications() {
+  SYSTEM_NOTIFICATIONS = (Array.isArray(SYSTEM_NOTIFICATIONS) ? SYSTEM_NOTIFICATIONS : [])
+    .map(normalizeSystemNotification).filter(Boolean)
+    .sort((a, b) => notificationTimestamp(b) - notificationTimestamp(a))
+    .slice(0, 80);
+}
+function saveSystemNotificationsLocal() {
+  sortSystemNotifications();
+  try {
+    _cloudLocalCache['lms_notifications'] = SYSTEM_NOTIFICATIONS;
+    localStorage.setItem('lms_notifications', JSON.stringify(SYSTEM_NOTIFICATIONS));
+    if (saveCache._lastJson) saveCache._lastJson['lms_notifications'] = JSON.stringify(SYSTEM_NOTIFICATIONS);
+  } catch (e) {}
+}
+async function persistSystemNotifications(ids) {
+  saveSystemNotificationsLocal();
+  if (!db) return false;
+  const targets = ids && ids.length
+    ? SYSTEM_NOTIFICATIONS.filter(n => ids.map(String).includes(String(n.id)))
+    : SYSTEM_NOTIFICATIONS;
+  if (!targets.length) return true;
+  try {
+    const batch = db.batch();
+    targets.forEach(n => {
+      batch.set(db.collection('system_notifications').doc(String(n.id)),
+        Object.assign({}, n, { cloudSynced: true }), { merge: true });
+    });
+    await batch.commit();
+    targets.forEach(n => { n.cloudSynced = true; });
+    saveSystemNotificationsLocal();
+    return true;
+  } catch (e) {
+    console.warn('[Notifications] Cloud save failed:', e && e.message);
+    return false;
   }
+}
+window.persistSystemNotifications = persistSystemNotifications;
+async function deleteSystemNotificationDocs(ids) {
+  saveSystemNotificationsLocal();
+  if (!db || !ids || !ids.length) return;
+  try {
+    const batch = db.batch();
+    ids.forEach(id => batch.delete(db.collection('system_notifications').doc(String(id))));
+    await batch.commit();
+  } catch (e) { console.warn('[Notifications] Cloud delete failed:', e && e.message); }
+}
+window.deleteSystemNotificationDocs = deleteSystemNotificationDocs;
+// Auto-clear: unread older than 7 days becomes read (log keeps it).
+function pruneOldSystemNotifications() {
+  if (!Array.isArray(SYSTEM_NOTIFICATIONS)) SYSTEM_NOTIFICATIONS = [];
+  const cutoff = Date.now() - NOTIFICATION_BELL_RETENTION_MS;
+  const changed = [];
+  SYSTEM_NOTIFICATIONS.forEach(n => {
+    if (n && n.unread !== false && notificationTimestamp(n) > 0 && notificationTimestamp(n) < cutoff) {
+      n.unread = false;
+      n.readAt = n.readAt || new Date().toISOString();
+      changed.push(n.id);
+    }
+  });
+  if (changed.length) persistSystemNotifications(changed);
+  return changed.length;
+}
+function bellSystemNotifications() {
+  pruneOldSystemNotifications();
+  const cutoff = Date.now() - NOTIFICATION_BELL_RETENTION_MS;
+  return (Array.isArray(SYSTEM_NOTIFICATIONS) ? SYSTEM_NOTIFICATIONS : [])
+    .filter(n => n && n.unread !== false && notificationTimestamp(n) >= cutoff)
+    .sort((a, b) => notificationTimestamp(b) - notificationTimestamp(a));
+}
+window.bellSystemNotifications = bellSystemNotifications;
+function startSystemNotificationsListener() {
+  if (SystemNotificationsUnsubscribe || !db || !AuthState.user) return;
+  if (AppState.authRole !== 'admin') return;
+  try {
+    SystemNotificationsUnsubscribe = db.collection('system_notifications')
+      .orderBy('timestamp', 'desc').limit(80)
+      .onSnapshot((snapshot) => {
+        const cloud = [];
+        snapshot.forEach(doc => {
+          const item = normalizeSystemNotification(Object.assign({}, doc.data() || {}, { id: doc.id }));
+          if (item) { item.cloudSynced = true; cloud.push(item); }
+        });
+        const localById = {};
+        (SYSTEM_NOTIFICATIONS || []).forEach(n => { if (n && n.id) localById[String(n.id)] = n; });
+        const cloudIds = {};
+        const merged = [];
+        const toPersist = [];
+        cloud.forEach(c => {
+          cloudIds[String(c.id)] = true;
+          const local = localById[String(c.id)];
+          // Read on any device wins over a stale unread copy.
+          if (local && local.unread === false && c.unread !== false) {
+            c.unread = false;
+            c.readAt = local.readAt || c.readAt || new Date().toISOString();
+            toPersist.push(c.id);
+          }
+          merged.push(c);
+        });
+        (SYSTEM_NOTIFICATIONS || []).forEach(n => {
+          if (!n || !n.id || cloudIds[String(n.id)]) return;
+          // Local-only and never synced: offline/migration item, upload it.
+          // Local-only but previously synced: deleted on another device.
+          if (!n.cloudSynced) { merged.push(n); toPersist.push(n.id); }
+        });
+        SYSTEM_NOTIFICATIONS = merged;
+        SystemNotificationsCloudLoaded = true;
+        saveSystemNotificationsLocal();
+        pruneOldSystemNotifications();
+        if (toPersist.length) persistSystemNotifications(toPersist);
+        renderNotificationsDropdownContent();
+        const logModal = document.getElementById('full-activity-log-modal');
+        if (logModal && logModal.classList.contains('active')) renderFullActivityLogContent();
+      }, (err) => { console.warn('[Notifications] Listener:', err && err.message); });
+  } catch (e) {
+    SystemNotificationsUnsubscribe = null;
+    console.warn('[Notifications] Listener failed:', e && e.message);
+  }
+}
+window.startSystemNotificationsListener = startSystemNotificationsListener;
+function stopSystemNotificationsListener() {
+  if (SystemNotificationsUnsubscribe) {
+    try { SystemNotificationsUnsubscribe(); } catch (e) {}
+    SystemNotificationsUnsubscribe = null;
+  }
+  SystemNotificationsCloudLoaded = false;
+}
+window.stopSystemNotificationsListener = stopSystemNotificationsListener;
+
+function seedInitialActivityNotifications() {
+  if (!Array.isArray(SYSTEM_NOTIFICATIONS)) SYSTEM_NOTIFICATIONS = [];
+  sortSystemNotifications();
+  pruneOldSystemNotifications();
+  saveSystemNotificationsLocal();
 }
 
 function addSystemNotification(item) {
@@ -13916,7 +14098,7 @@ function addSystemNotification(item) {
   };
   SYSTEM_NOTIFICATIONS.unshift(notif);
   if (SYSTEM_NOTIFICATIONS.length > 80) SYSTEM_NOTIFICATIONS.length = 80;
-  saveToStorage('lms_notifications', SYSTEM_NOTIFICATIONS);
+  persistSystemNotifications([notif.id]);
   renderNotificationsDropdownContent();
   if (document.getElementById('full-activity-log-modal')?.classList.contains('active')) {
     renderFullActivityLogContent();
@@ -14129,10 +14311,39 @@ function closeNotificationsDropdown() {
   if (menu) menu.classList.add('hidden');
 }
 
+async function markNotificationAsRead(event, notificationId) {
+  if (event) event.stopPropagation();
+  const target = (SYSTEM_NOTIFICATIONS || []).find(n => String(n.id) === String(notificationId));
+  if (!target) return;
+  target.unread = false;
+  target.readAt = new Date().toISOString();
+  renderNotificationsDropdownContent();
+  await persistSystemNotifications([target.id]);
+  renderNotificationsDropdownContent();
+}
+window.markNotificationAsRead = markNotificationAsRead;
+
 async function markAllNotificationsAsRead(event) {
   if (event) event.stopPropagation();
-  SYSTEM_NOTIFICATIONS.forEach(n => n.unread = false);
-  if (typeof markLoginEventsRead === 'function') await markLoginEventsRead(() => true);
+  const changedIds = [];
+  (SYSTEM_NOTIFICATIONS || []).forEach(n => {
+    if (n && n.unread !== false) {
+      n.unread = false;
+      n.readAt = new Date().toISOString();
+      changedIds.push(n.id);
+    }
+  });
+  // Save locally at once and to Firestore, so read state survives
+  // reload and follows the admin to other devices. Pending device
+  // approvals are NOT cleared: they stay until approve/reject.
+  renderNotificationsDropdownContent();
+  const cloudOk = await persistSystemNotifications(changedIds);
+  if (typeof markLoginEventsRead === 'function') {
+    await markLoginEventsRead(e => !(typeof isPendingLoginNotification === 'function' && isPendingLoginNotification(e)));
+  }
+  if (!cloudOk && changedIds.length) {
+    showToastNotification('Marked read on this device. Cloud save will retry when connected.', 'error');
+  }
   const dot = document.getElementById('notification-badge-dot');
   if (dot) dot.classList.add('hidden');
   const countPill = document.getElementById('notification-unread-count');
@@ -14148,8 +14359,9 @@ function renderNotificationsDropdownContent() {
   const container = document.getElementById('notifications-dropdown-list');
   if (!container) return;
 
-  const loginUnread = (typeof adminLoginNotifications === 'function') ? adminLoginNotifications().length : 0;
-  const unreadCount = SYSTEM_NOTIFICATIONS.filter(n => n.unread).length + loginUnread;
+  const bellItems = bellSystemNotifications();
+  const loginItems = (typeof adminLoginNotifications === 'function') ? adminLoginNotifications() : [];
+  const unreadCount = bellItems.length + loginItems.length;
   const dot = document.getElementById('notification-badge-dot');
   if (dot) {
     if (unreadCount === 0) dot.classList.add('hidden');
@@ -14159,42 +14371,47 @@ function renderNotificationsDropdownContent() {
   const countPill = document.getElementById('notification-unread-count');
   if (countPill) {
     countPill.textContent = unreadCount > 0 ? `${unreadCount} New` : '0 New';
-    countPill.className = unreadCount > 0 
-      ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E8EFEE] text-[#0E4D45]' 
+    countPill.className = unreadCount > 0
+      ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E8EFEE] text-[#0E4D45]'
       : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F8F6F1] text-[#7A8684]';
   }
 
-  const loginHtml = (typeof loginNotificationHtml === 'function') ? loginNotificationHtml() : '';
-  if (SYSTEM_NOTIFICATIONS.length === 0 && !loginHtml) {
+  // Latest 20 in the bell: pending device approvals first, then
+  // unread system notifications from the last 7 days. Read items
+  // leave the bell and remain in the Activity Log.
+  const loginShown = Math.min(loginItems.length, NOTIFICATION_BELL_MAX);
+  const loginHtml = (typeof loginNotificationHtml === 'function') ? loginNotificationHtml(loginShown) : '';
+  const systemShown = bellItems.slice(0, Math.max(0, NOTIFICATION_BELL_MAX - loginShown));
+  if (systemShown.length === 0 && !loginHtml) {
     container.innerHTML = `
       <div class="py-8 text-center text-[#7A8684]">
         <div class="w-9 h-9 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mx-auto mb-2 text-xs">
           <svg class="w-4 h-4 text-[#0E4D45]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
         </div>
         <p class="text-xs font-semibold text-[#141F1E]">No new notifications</p>
-        <p class="text-[11px] text-[#7A8684] mt-0.5">Live operational logs & alerts will appear here.</p>
+        <p class="text-[11px] text-[#7A8684] mt-0.5">Read notifications are in the Activity Log.</p>
       </div>
     `;
+    fitNotificationsDropdownToWholeItems();
     return;
   }
 
-  container.innerHTML = loginHtml + SYSTEM_NOTIFICATIONS.map(n => `
-    <div class="p-3 rounded-xl ${n.unread ? 'bg-[#F8F6F1] border border-[#ECEAE4]' : 'bg-white border border-transparent hover:bg-[#F8F6F1]'} transition-colors flex items-start gap-2.5">
+  container.innerHTML = loginHtml + systemShown.map(n => `
+    <div class="p-3 rounded-xl bg-[#F8F6F1] border border-[#ECEAE4] transition-colors flex items-start gap-2.5" data-system-notification="${escapeHtmlText(n.id)}">
       <div class="w-7 h-7 rounded-lg ${n.type === 'success' ? 'bg-[#E0F2F1] text-[#0E4D45]' : 'bg-blue-50 text-blue-700'} flex items-center justify-center flex-shrink-0 text-xs">
         ${n.type === 'success' ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>' : '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>'}
       </div>
       <div class="flex-1 min-w-0">
         <div class="flex items-center justify-between gap-1">
-          <span class="font-bold text-[#141F1E] text-xs truncate">${n.title}</span>
-          <span class="text-[10px] text-[#7A8684] shrink-0">${n.time}</span>
+          <span class="font-bold text-[#141F1E] text-xs truncate">${escapeHtmlText(n.title || '')}</span>
+          <span class="text-[10px] text-[#7A8684] shrink-0">${escapeHtmlText(n.time || '')}</span>
         </div>
-        <p class="text-[11px] text-[#7A8684] mt-0.5 leading-snug">${n.desc}</p>
+        <p class="text-[11px] text-[#7A8684] mt-0.5 leading-snug">${escapeHtmlText(n.desc || '')}</p>
+        <button type="button" class="modal-btn-secondary mt-2" onclick="markNotificationAsRead(event,'${escapeHtmlText(n.id)}')">Mark read</button>
       </div>
     </div>
   `).join('');
 
-  // Re-fit after re-rendering (no-op while the menu is hidden; when the
-  // menu is open — e.g. after "Mark all read" — this re-measures).
   fitNotificationsDropdownToWholeItems();
 }
 
@@ -33342,18 +33559,19 @@ function openNotificationsModal() {
   if (modal) {
     const list = document.getElementById('notifications-modal-list');
     if (list) {
-      if (!Array.isArray(SYSTEM_NOTIFICATIONS) || SYSTEM_NOTIFICATIONS.length === 0) {
+      const bellItems = (typeof bellSystemNotifications === 'function') ? bellSystemNotifications().slice(0, 20) : [];
+      if (bellItems.length === 0) {
         list.innerHTML = `
           <div class="py-10 text-center flex flex-col items-center justify-center">
             <div class="w-10 h-10 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-2.5">
               <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
             </div>
             <p class="text-xs font-semibold text-[#141F1E]">No new notifications</p>
-            <p class="text-[11px] text-[#7A8684] mt-0.5">Live operational logs, fee alerts, and trial requests will appear here.</p>
+            <p class="text-[11px] text-[#7A8684] mt-0.5">Read notifications are in the Activity Log.</p>
           </div>
         `;
       } else {
-        list.innerHTML = SYSTEM_NOTIFICATIONS.map(n => `
+        list.innerHTML = bellItems.map(n => `
           <div class="py-3 border-b border-[#F1EFEA] last:border-0 flex items-start gap-3">
             <span class="w-2 h-2 rounded-full ${n.unread ? 'bg-[#0E4D45]' : 'bg-transparent'} mt-1.5 shrink-0"></span>
             ${getNotificationIconHtml(n.type)}

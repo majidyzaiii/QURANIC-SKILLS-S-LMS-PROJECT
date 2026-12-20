@@ -16476,18 +16476,50 @@ function libraryCopyCardBtn() {
 }
 window.libraryCopyCardBtn = libraryCopyCardBtn;
 
-// Webfonts do not load inside a standalone SVG image, so the Arabic and Urdu
-// faces used on the cards are fetched once and embedded as data URLs.
+// Webfonts do not load inside a standalone SVG image, so the faces a card
+// actually uses are fetched once and embedded as data URLs. The selected
+// Arabic font must be among them: App font is Scheherazade New, Mushaf font
+// is IndoPak Nastaleeq and Digital Khatt V2 is its own face. IndoPak is
+// declared in an inline style element in index.html, not in a stylesheet
+// link, so inline styles are read too; leaving it out made every Mushaf
+// font copy fall back to a default serif that is none of the three fonts.
+const LIBRARY_CARD_FONT_FAMILIES = ['Scheherazade New', 'IndoPak Nastaleeq',
+  'Digital Khatt V2', 'Jameel Noori Nastaleeq', 'Noto Nastaliq Urdu'];
+function libraryCardFontFamilies(card) {
+  const found = new Set();
+  [card].concat(Array.from(card.querySelectorAll('*'))).forEach(el => {
+    const family = getComputedStyle(el).fontFamily || '';
+    LIBRARY_CARD_FONT_FAMILIES.forEach(f => { if (family.includes(f)) found.add(f); });
+  });
+  // The main Arabic line always follows the selected font, even if a
+  // future card template forgets to set it on the element itself.
+  if (LibraryState.font === 'C') found.add('IndoPak Nastaleeq');
+  else if (LibraryState.font === 'D') found.add('Digital Khatt V2');
+  else found.add('Scheherazade New');
+  return Array.from(found).sort();
+}
 const libraryCardFontCssCache = {};
-function libraryCardFontCss(withDigitalKhatt) {
-  const key = withDigitalKhatt ? 'digital' : 'plain';
+function libraryCardFontCss(wanted) {
+  const key = wanted.join('|');
   if (libraryCardFontCssCache[key]) return libraryCardFontCssCache[key];
-  libraryCardFontCssCache[key] = (async () => {
-    const wanted = ['Scheherazade New', 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq'];
+  const promise = (async () => {
     const hrefs = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
-      .map(l => l.href)
-      .filter(h => /fonts\.googleapis\.com|fonts\.cdnfonts\.com/.test(h));
-    if (withDigitalKhatt) hrefs.push('digital-khatt.css');
+      .map(l => l.href);
+    const sources = Array.from(document.querySelectorAll('style'))
+      .map(s => s.textContent || '');
+    const fetchCss = [];
+    if (wanted.some(f => f === 'Scheherazade New' || f === 'Noto Nastaliq Urdu')) {
+      fetchCss.push(...hrefs.filter(h => /fonts\.googleapis\.com/.test(h)
+        && /Scheherazade|Noto/.test(decodeURIComponent(h))));
+    }
+    if (wanted.includes('Jameel Noori Nastaleeq')) {
+      fetchCss.push(...hrefs.filter(h => /fonts\.cdnfonts\.com/.test(h)));
+    }
+    if (wanted.includes('Digital Khatt V2')) fetchCss.push('digital-khatt.css');
+    for (const href of Array.from(new Set(fetchCss))) {
+      try { sources.push(await (await fetch(href)).text()); }
+      catch (e) { /* font CSS unavailable; rendering still proceeds */ }
+    }
     const toDataUrl = blob => new Promise(resolve => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
@@ -16495,31 +16527,53 @@ function libraryCardFontCss(withDigitalKhatt) {
       reader.readAsDataURL(blob);
     });
     let css = '';
-    for (const href of hrefs) {
-      try {
-        const text = await (await fetch(href)).text();
-        const blocks = text.match(/@font-face\s*{[^}]*}/g) || [];
-        for (let block of blocks) {
-          const isDigital = /digital/i.test(block);
-          if (!isDigital && !wanted.some(f => block.includes(f))) continue;
-          const urls = Array.from(block.matchAll(/url\((['"]?)(https?:[^)'"]+)\1\)/g)).map(m => m[2]);
-          for (const url of urls) {
-            try {
-              const dataUrl = await toDataUrl(await (await fetch(url)).blob());
-              if (dataUrl) block = block.split(url).join(dataUrl);
-            } catch (e) { /* keep the original URL; rendering still proceeds */ }
-          }
-          css += block + '\n';
+    let complete = true;
+    const seen = new Set();
+    const embedded = new Set();
+    for (const text of sources) {
+      const blocks = text.match(/@font-face\s*{[^}]*}/g) || [];
+      for (let block of blocks) {
+        const family = (block.match(/font-family:\s*['"]?([^;'"]+)/) || [])[1];
+        if (!family || !wanted.includes(family.trim())) continue;
+        // Google serves one block per subset; the cards need the Arabic
+        // subset, not the Latin ones. The Jameel face is several MB, so
+        // it is only embedded for Urdu cards that actually use it.
+        const range = (block.match(/unicode-range:\s*([^;]+)/) || [])[1];
+        if (range && !range.includes('U+0600')) continue;
+        const urls = Array.from(block.matchAll(/url\((['"]?)(https?:[^)'"]+)\1\)/g)).map(m => m[2]);
+        for (const url of urls) {
+          try {
+            const dataUrl = await toDataUrl(await (await fetch(url)).blob());
+            if (dataUrl) block = block.split(url).join(dataUrl);
+            else complete = false;
+          } catch (e) { complete = false; /* external URL cannot load in the image */ }
         }
-      } catch (e) { /* font CSS unavailable; fall back to local fonts */ }
+        if (seen.has(block)) continue;
+        seen.add(block);
+        embedded.add(family.trim());
+        css += block + '\n';
+      }
+    }
+    // Do not cache a partial result from a transient network failure;
+    // the next copy should try to embed the selected font again.
+    if (!css || !complete || wanted.some(f => !embedded.has(f))) {
+      delete libraryCardFontCssCache[key];
     }
     return css;
-  })().catch(() => '');
-  return libraryCardFontCssCache[key];
+  })().catch(() => { delete libraryCardFontCssCache[key]; return ''; });
+  libraryCardFontCssCache[key] = promise;
+  return promise;
 }
 
 async function libraryCardToPngBlob(card) {
-  const fontCss = await libraryCardFontCss(LibraryState.font === 'D');
+  const fontFamilies = libraryCardFontFamilies(card);
+  const fontCss = await libraryCardFontCss(fontFamilies);
+  // Measure the clone with the selected font really loaded, so its height
+  // matches the image, where that same font is embedded.
+  try {
+    await Promise.all(fontFamilies.map(f =>
+      document.fonts.load('30px "' + f + '"', card.textContent || '')));
+  } catch (e) { /* offline; embedded copy still renders */ }
   // Always lay the copied image out at the fixed PC card width, on phone
   // and PC alike, whatever the on-screen zoom: the same card always
   // copies as the same complete image, bottom strip included, with the

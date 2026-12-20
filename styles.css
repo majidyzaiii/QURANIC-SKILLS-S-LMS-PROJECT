@@ -2128,3 +2128,44 @@ body.student-front-page #hero-greeting-row{justify-content:flex-end!important}
  .uol-side .uol-join{margin-left:auto}
  .uol-now{margin-left:-26px}
 }
+
+/* Admin panel complete new bold look (2026-12-21): header/nav green
+   matches the welcome card teal gradient (not the old flat green),
+   every admin page card/button/popup in the same bold rounded style.
+   Functionality/data unchanged; mobile bottom nav untouched. */
+header{background:linear-gradient(135deg,#0B3D36 0%,#0E4D45 45%,#14534B 100%)!important}
+.bold-welcome{background:linear-gradient(135deg,#0B3D36 0%,#0E4D45 45%,#14534B 100%)}
+#header-nav-row{border-color:rgba(255,255,255,.14)!important}
+body.admin-portal:not(.library-full) main h1,
+body.admin-portal:not(.library-full) main h2,
+body.admin-portal:not(.library-full) main h3{font-weight:900!important;letter-spacing:-.3px}
+body.admin-portal:not(.library-full) main .ts-card,
+body.admin-portal:not(.library-full) main .uni-card{border:none!important;border-radius:22px!important;box-shadow:0 10px 26px rgba(20,40,35,.10)!important}
+body.admin-portal:not(.library-full) main .rounded-xl,
+body.admin-portal:not(.library-full) main .rounded-2xl{border-radius:20px}
+body.admin-portal:not(.library-full) main .bg-white.shadow-sm,
+body.admin-portal:not(.library-full) main .bg-\[\#FFFFFF\].shadow-sm{box-shadow:0 10px 26px rgba(20,40,35,.10)!important;border-color:transparent!important}
+body.admin-portal:not(.library-full) main button{font-weight:800}
+body.admin-portal:not(.library-full) main button.bg-\[\#0E4D45\],
+body.admin-portal .modal-content .modal-btn-primary{background:linear-gradient(135deg,#0E4D45,#14534B)!important;color:#fff!important;border:none!important;border-radius:999px!important;box-shadow:0 8px 18px rgba(14,77,69,.28);font-weight:800!important}
+body.admin-portal:not(.library-full) main button.bg-\[\#0E4D45\]:hover,
+body.admin-portal .modal-content .modal-btn-primary:hover{filter:brightness(1.08)}
+body.admin-portal:not(.library-full) main input:not([type=checkbox]):not([type=radio]),
+body.admin-portal:not(.library-full) main select,
+body.admin-portal:not(.library-full) main textarea{border-radius:12px!important}
+body.admin-portal .modal-content{border-radius:24px!important;border:none!important;box-shadow:0 24px 60px rgba(11,61,54,.28)!important}
+body.admin-portal .modal-content h2,
+body.admin-portal .modal-content h3{font-weight:900!important;letter-spacing:-.3px}
+body.admin-portal .modal-content input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]),
+body.admin-portal .modal-content select,
+body.admin-portal .modal-content textarea{border-radius:12px!important}
+body.admin-portal .modal-content .modal-btn-ghost,
+body.admin-portal .modal-content .modal-btn-secondary{border-radius:999px!important;font-weight:800!important}
+body.admin-portal #notifications-dropdown-menu,
+body.admin-portal #profile-dropdown-menu,
+body.admin-portal #month-year-dropdown{border-radius:20px!important;border:none!important;box-shadow:0 20px 48px rgba(11,61,54,.24)!important}
+@media(max-width:640px){
+ body.admin-portal .modal-content{border-radius:22px!important}
+ body.admin-portal:not(.library-full) main .ts-card,
+ body.admin-portal:not(.library-full) main .uni-card{border-radius:20px!important}
+}

@@ -23102,12 +23102,6 @@ function renderAdminFeeMatrixView() {
         </div>
       </div>
 
-      <div class="audit-summary-strip audit-ledger-strip" aria-label="Fee summary">
-        <div><strong>Rs. ${formatPKRNumber(monthTotalCollectedPKR)}</strong><span>Collected (${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]})</span></div>
-        <div><strong>${monthPaidCount}</strong><span>Paid</span></div>
-        <div><strong>${monthPartialCount}</strong><span>Partial</span></div>
-        <div><strong>${monthOverdueCount}</strong><span>Overdue</span></div>
-      </div>
       <!-- PART 2: DESKTOP LINEAR GRID TOOLBAR (Consolidated to ONE Single Row below Title) -->
       <div class="hidden md:flex items-center justify-between gap-3 mb-3 pb-3 border-b border-[#ECEAE4]">
         

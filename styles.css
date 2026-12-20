@@ -1869,3 +1869,13 @@ body.admin-dashboard #hero-greeting-row{justify-content:flex-end!important}
  .dashboard-bold .uni-card{padding:20px}
  .dashboard-bold .ts-card{padding:20px!important}
 }
+
+/* Glassy header nav (approved preview v1, moderate glass only,
+   2026-12-21): desktop menu pill + filled date button + bell/settings
+   glass circles. Mobile bottom green pill + plus untouched. */
+@media(min-width:768px){
+ #header-nav-links{background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.24)!important;backdrop-filter:blur(12px) saturate(140%);-webkit-backdrop-filter:blur(12px) saturate(140%);box-shadow:inset 0 1px 0 rgba(255,255,255,.30),0 8px 22px rgba(0,0,0,.14);border-radius:999px!important;padding:6px!important}
+}
+#hero-month-stepper{background:rgba(255,255,255,.20)!important;border:1px solid rgba(255,255,255,.38)!important;backdrop-filter:blur(14px) saturate(150%);-webkit-backdrop-filter:blur(14px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 10px 24px rgba(0,0,0,.18)!important;padding:4px!important}
+#notifications-dropdown-trigger,header button[title="Academy Settings & Global Policies"],header button[aria-label="Open Settings"]{background:rgba(255,255,255,.13)!important;border:1px solid rgba(255,255,255,.26);backdrop-filter:blur(12px) saturate(140%);-webkit-backdrop-filter:blur(12px) saturate(140%);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 8px 20px rgba(0,0,0,.14);color:#E6F2EE!important}
+#notifications-dropdown-trigger:hover,header button[title="Academy Settings & Global Policies"]:hover,header button[aria-label="Open Settings"]:hover{background:rgba(255,255,255,.22)!important;color:#fff!important}

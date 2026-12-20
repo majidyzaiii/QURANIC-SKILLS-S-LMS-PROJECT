@@ -15386,7 +15386,7 @@ function libraryEditorRender() {
       ['curved-left', 'Curved left', 'M20 20a9 9 0 00-13-11M11 4l-5 5 7 1'],
       ['top-left', 'Top to left', 'M16.5 3.5C10 3.5 6 7.5 6 14.5M2.8 11L6 16.2 9.2 11'],
       ['top-right', 'Top to right', 'M7.5 3.5C14 3.5 18 7.5 18 14.5M14.8 11L18 16.2 21.2 11'],
-      ['double-curved', 'Double curved', 'M5 18.5C8 9 16 9 19 18.5M2.2 13.5L5 19.2 8.6 15.8M21.8 13.5L19 19.2 15.4 15.8'],
+      ['double-curved', 'Double curved', 'M4.5 18C7 7.5 17 7.5 19.5 18M1.8 12.6L4.5 19 9.2 15.2M22.2 12.6L19.5 19 14.8 15.2'],
       ['circle', 'Circle', 'M12 4a8 8 0 108 8 8 8 0 00-8-8z'], ['square', 'Square', 'M5 5h14v14H5z'], ['triangle', 'Triangle', 'M12 5l8 14H4z'], ['diamond', 'Diamond', 'M12 4l8 8-8 8-8-8z'], ['rounded', 'Rounded', 'M5 6h14a0 0 0 010 0v12H5zM5 6a3 3 0 013-3h8a3 3 0 013 3v12a3 3 0 01-3 3H8a3 3 0 01-3-3z'], ['rect', 'Rectangle', 'M4 8h16v8H4z'],
       ['star', 'Star', 'M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z'],
       ['tick', 'Tick', 'M4 12.5l5 5L20 6.5'],
@@ -15604,7 +15604,7 @@ window.libraryEmojiSetSize = libraryEmojiSetSize;
 function libraryEmojiLoadData() {
   if (libraryEmojiData || libraryEmojiLoading) return;
   libraryEmojiLoading = true;
-  fetch('emoji-data.json?v=20261220-arrows')
+  fetch('emoji-data.json?v=20261220-double-curved')
     .then(r => { if (!r.ok) throw new Error('emoji data ' + r.status); return r.json(); })
     .then(d => { libraryEmojiData = d; libraryEmojiLoading = false; if (libraryEditorPanel === 'emoji') libraryEditorRender(); })
     .catch(() => { libraryEmojiLoading = false; if (libraryEditorPanel === 'emoji') libraryEditorRender(); });
@@ -16007,8 +16007,33 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
     const head = Math.min(34, Math.max(14, Math.min(aw, ah) * 0.32));
     ctx.moveTo(lx + aw * 0.78, ty + ah * 0.2); ctx.lineTo(lx + aw * 0.78 - head * 0.9, ty + ah * 0.2 - head * 0.55);
     ctx.moveTo(lx + aw * 0.78, ty + ah * 0.2); ctx.lineTo(lx + aw * 0.78 - head * 0.25, ty + ah * 0.2 + head * 0.85);
+  } else if (libraryEditorShape === 'double-curved') {
+    // Double curved follows the drag itself (Majid 2026-12-20): the
+    // start point carries one arrowhead and the end point the other,
+    // whichever way he drags - from below, from the top, or from the
+    // sides. The arc bows to the left of the drag direction, and
+    // both arrowheads follow the arc tangent at their tip, pointing
+    // outward to the start and end points.
+    const dx = x1 - x0, dy = y1 - y0;
+    const len = Math.max(Math.hypot(dx, dy), 1);
+    const nx = dy / len, ny = -dx / len;
+    const bow = len * 0.6;
+    const controlX = (x0 + x1) / 2 + nx * bow;
+    const controlY = (y0 + y1) / 2 + ny * bow;
+    const head = Math.min(34, Math.max(9, len * 0.24));
+    const arrowHead = (tx, ty) => {
+      const angle = Math.atan2(ty - controlY, tx - controlX);
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - head * Math.cos(angle - 0.5), ty - head * Math.sin(angle - 0.5));
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - head * Math.cos(angle + 0.5), ty - head * Math.sin(angle + 0.5));
+    };
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(controlX, controlY, x1, y1);
+    arrowHead(x0, y0);
+    arrowHead(x1, y1);
   } else if (libraryEditorShape === 'curved-left' || libraryEditorShape === 'top-left'
-      || libraryEditorShape === 'top-right' || libraryEditorShape === 'double-curved') {
+      || libraryEditorShape === 'top-right') {
     // New arrows (Majid 2026-12-20): geometry comes from the dragged
     // box, like the existing curved arrow, so the named direction
     // holds whichever way the drag goes and at any size. Arrowheads
@@ -16026,23 +16051,14 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
       ctx.moveTo(lx + aw * 0.92, ty + ah * 0.92);
       ctx.quadraticCurveTo(lx + aw * 0.9, ty + ah * 0.15, ex, ey);
       arrowHead(ex, ey, Math.atan2(ey - (ty + ah * 0.15), ex - (lx + aw * 0.9)));
-    } else if (libraryEditorShape === 'top-left' || libraryEditorShape === 'top-right') {
-      // Starts along the top side, curves down to the left or right,
-      // head pointing down at the end.
+    } else {
+      // Top to left / Top to right: starts along the top side, curves
+      // down to the left or right, head pointing down at the end.
       const dir = libraryEditorShape === 'top-right' ? 1 : -1;
       const sx = cx - dir * aw * 0.32, ex = cx + dir * aw * 0.32, ey = ty + ah * 0.82;
       ctx.moveTo(sx, ty + ah * 0.08);
       ctx.bezierCurveTo(cx - dir * aw * 0.05, ty + ah * 0.08, ex, ty + ah * 0.35, ex, ey);
       arrowHead(ex, ey, Math.PI / 2);
-    } else {
-      // Double curved: an arc with an arrowhead at both ends, so the
-      // drag start and the drag end both carry a head.
-      const sx = lx + aw * 0.1, ex = lx + aw * 0.9, ey = ty + ah * 0.88;
-      const controlY = ty - ah * 0.28;
-      ctx.moveTo(sx, ey);
-      ctx.quadraticCurveTo(cx, controlY, ex, ey);
-      arrowHead(sx, ey, Math.atan2(ey - controlY, sx - cx));
-      arrowHead(ex, ey, Math.atan2(ey - controlY, ex - cx));
     }
   } else if (libraryEditorShape === 'speech') {
     strokeIcon('M4 5h16a1 1 0 011 1v9a1 1 0 01-1 1h-8l-5 4v-4H4a1 1 0 01-1-1V6a1 1 0 011-1z');

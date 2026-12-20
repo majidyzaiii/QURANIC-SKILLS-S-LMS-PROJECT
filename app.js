@@ -21218,22 +21218,19 @@ function renderFamilyLedgerPill(fam, isCollapsed = false) {
     : `${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote} • ${(fam.currency || '$')}${formatFeeAmount(fam.totalMonthlyFee)}/mo`;
   return `
     <div class="bg-white rounded-2xl border border-[#ECEAE4] shadow-2xs">
-      <div class="flex items-center gap-3 px-4 py-3.5 cursor-pointer hover:bg-[#F8F6F1] transition-colors select-none ${isCollapsed ? 'rounded-2xl' : 'rounded-t-2xl'}" onclick="toggleFamilyCollapse('${fam.familyId}', event)">
+      <div class="ledger-family-header flex items-center gap-2.5 px-4 py-3 cursor-pointer hover:bg-[#F8F6F1] transition-colors select-none flex-wrap ${isCollapsed ? 'rounded-2xl' : 'rounded-t-2xl'}" onclick="toggleFamilyCollapse('${fam.familyId}', event)">
         <button type="button"
           onclick="toggleFamilyCollapse('${fam.familyId}', event)"
           class="w-5 h-5 rounded flex items-center justify-center text-[#9CA3AF] hover:text-[#0E4D45] hover:bg-black/5 transition-transform ${isCollapsed ? '-rotate-90' : 'rotate-0'} cursor-pointer shrink-0"
           title="${isCollapsed ? 'Expand family rows' : 'Collapse family rows'}">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
         </button>
-        <img src="${getAvatarUrl(fam.guardianName || 'Family')}" alt="" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" />
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-white text-[#0E4D45] border border-[#E5E7EB] shadow-2xs shrink-0">${fam.familyId}</span>
-            <span class="text-sm font-bold text-[#141F1E] truncate">${fam.guardianName}</span>
-          </div>
-          <div class="text-[11px] text-gray-500 mt-0.5 truncate">${subline}</div>
+        <div class="min-w-0 flex-1 flex items-center gap-2.5 flex-wrap">
+          <span class="text-[15.5px] font-bold text-[#141F1E] truncate">${fam.guardianName}</span>
+          <span class="text-[11px] font-bold px-2 py-[3px] rounded-full bg-[#EEF3F1] text-[#0E4D45] shrink-0">${fam.familyId}</span>
+          <span class="text-[12.5px] text-[#7A8684] truncate">${subline}</span>
         </div>
-        <div class="flex items-center gap-3 shrink-0" onclick="event.stopPropagation()">
+        <div class="flex items-center gap-2.5 shrink-0 flex-wrap" onclick="event.stopPropagation()">
           <div class="flex items-center gap-1.5 text-xs whitespace-nowrap">
             <span class="text-[#6B7280] text-[11px]">Combined Due:</span>
             <span class="font-bold ${fam.totalDue > 0 ? 'text-red-600' : 'text-[#065F46]'}">
@@ -21242,11 +21239,11 @@ function renderFamilyLedgerPill(fam, isCollapsed = false) {
           </div>
           ${renderFamilyLedgerStatusPill(fam)}
           <button onclick="openFamilyPackageModal('${fam.familyId}')"
-            class="px-3.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-[#F9FAFB] text-[#141F1E] hover:text-[#0E4D45] border border-[#D1D5DB] transition-all shadow-2xs cursor-pointer whitespace-nowrap">
+            class="px-3 py-[7px] text-[12.5px] font-semibold rounded-[9px] bg-white hover:bg-[#F9FAFB] text-[#141F1E] border border-[#D9DED9] transition-all cursor-pointer whitespace-nowrap">
             Package
           </button>
           <button onclick="openReceiveFeeModal('${fam.familyId}')"
-            class="px-3.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-[#F9FAFB] text-[#141F1E] hover:text-[#0E4D45] border border-[#D1D5DB] transition-all shadow-2xs cursor-pointer whitespace-nowrap">
+            class="px-3 py-[7px] text-[12.5px] font-semibold rounded-[9px] bg-[#0E4D45] hover:bg-[#14534B] text-white border border-[#0E4D45] transition-all cursor-pointer whitespace-nowrap">
             Pay Group Invoice
           </button>
         </div>
@@ -21995,39 +21992,36 @@ function renderMobileStudentFeeCard(student, isChildOfFamily = false) {
 
 function renderMobileFamilyLedgerGroup(fam) {
   const isCollapsed = Boolean(AppState.collapsedFamilies && AppState.collapsedFamilies[fam.familyId]);
+  const childCount = fam.totalChildren || fam.students.length;
+  const showingNote = fam.students.length < childCount ? ` (showing ${fam.students.length})` : '';
 
   return `
-    <div class="bg-[#F8F6F1] rounded-xl border border-[#ECEAE4] p-4 shadow-2xs space-y-3">
-      <!-- Family Summary Header -->
-      <div class="flex items-start justify-between gap-2">
-        <div class="min-w-0 flex-1">
-          <div class="flex items-start gap-2">
-            <span class="px-2 py-0.5 rounded-md bg-[#0E4D45] text-white text-[10px] font-bold whitespace-nowrap shrink-0">${fam.familyId}</span>
-            <span class="font-bold text-sm text-[#141F1E] min-w-0 flex-1">${fam.guardianName}</span>
-          </div>
-          <p class="text-[11px] text-gray-500 mt-0.5">${fam.totalChildren || fam.students.length} Enrolled Sibling${(fam.totalChildren || fam.students.length) > 1 ? 's' : ''}${fam.students.length < (fam.totalChildren || fam.students.length) ? ` (showing ${fam.students.length})` : ''} · ${fam.currency}${fam.totalMonthlyFee}/mo</p>
-        </div>
-        <div class="text-right shrink-0">
-          <span class="text-[10px] text-gray-400 font-medium block">Total Balance</span>
-          <span class="text-xs font-bold ${fam.totalDue > 0 ? 'text-red-600' : 'text-emerald-600'}">
-            ${fam.totalDue > 0 ? familyDuePKRHtml(fam) : 'Clear ✓'}
-          </span>
-        </div>
+    <div class="bg-white rounded-xl border border-[#ECEAE4] p-3.5 shadow-2xs space-y-3">
+      <!-- Family header: guardian name only, no avatar (approved preview) -->
+      <div class="ledger-family-header flex items-center gap-[7px] flex-wrap">
+        <button type="button" onclick="toggleFamilyCollapse('${fam.familyId}', event)"
+          class="w-5 h-5 rounded flex items-center justify-center text-[#7A8684] hover:text-[#0E4D45] transition-transform ${isCollapsed ? '-rotate-90' : 'rotate-0'} cursor-pointer shrink-0"
+          title="${isCollapsed ? 'Expand family rows' : 'Collapse family rows'}">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+        <span class="font-bold text-[15px] text-[#141F1E] min-w-0">${fam.guardianName}</span>
+        <span class="px-2 py-[3px] rounded-full bg-[#EEF3F1] text-[#0E4D45] text-[11px] font-bold whitespace-nowrap shrink-0">${fam.familyId}</span>
+        <span class="text-[12.5px] text-[#7A8684]">${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote} · ${fam.currency}${formatFeeAmount(fam.totalMonthlyFee)}/mo</span>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="text-[12.5px] text-[#55625C] whitespace-nowrap">Combined Due: <strong class="${fam.totalDue > 0 ? 'text-red-600' : 'text-[#0E4D45]'}">${fam.totalDue > 0 ? familyDuePKRHtml(fam) : 'Clear'}</strong></span>
+        ${renderFamilyLedgerStatusPill(fam)}
       </div>
 
       <!-- Family Action Buttons -->
       <div class="flex items-center gap-2">
-        <button 
-          onclick="openReceiveFeeModal('${fam.familyId}')" 
-          class="flex-1 min-w-0 h-[42px] px-3 rounded-lg bg-white border border-[#ECEAE4] text-xs font-semibold text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
-        >
-          Pay Family Invoice
+        <button onclick="openFamilyPackageModal('${fam.familyId}')"
+          class="flex-1 min-w-0 h-[38px] px-2.5 rounded-[9px] bg-white border border-[#D9DED9] text-xs font-semibold text-[#141F1E] hover:bg-[#F9FAFB] transition-colors cursor-pointer whitespace-nowrap">
+          Package
         </button>
-        <button 
-          onclick="toggleFamilyCollapse('${fam.familyId}')" 
-          class="flex-1 min-w-0 h-[42px] px-3 rounded-lg bg-white border border-[#ECEAE4] text-xs font-semibold text-[#7A8684] hover:text-[#141F1E] transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
-        >
-          ${isCollapsed ? 'Show Students ▼' : 'Hide Students ▲'}
+        <button onclick="openReceiveFeeModal('${fam.familyId}')"
+          class="flex-1 min-w-0 h-[38px] px-2.5 rounded-[9px] bg-[#0E4D45] border border-[#0E4D45] text-xs font-semibold text-white hover:bg-[#14534B] transition-colors cursor-pointer whitespace-nowrap">
+          Pay Group Invoice
         </button>
       </div>
 

@@ -1283,6 +1283,13 @@ body.auth-locked #mobile-drawer-backdrop,
 body.auth-locked .modal-backdrop,
 body.auth-locked .bulk-action-bar { display: none !important; }
 body:not(.auth-locked) #auth-screen-root { display: none; }
+/* Role gate: the static bottom nav in index.html is the old admin set
+   (Dashboard, Fees, Students, Payroll); the confirmed nav replaces
+   Payroll with Library. Keep the whole pill and plus hidden while the
+   skeleton shows, so no old or guessed portal nav flashes on open
+   (Majid 2026-12-20). renderNavLinks removes the class only after it
+   has written the confirmed role's nav. */
+body.role-loading > nav#mobile-bottom-nav { display: none !important; }
 #auth-screen-root { min-height: 100vh; position: relative; }
 
 /* ==========================================================================

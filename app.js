@@ -1618,12 +1618,14 @@ function handleAuthStateChange(user) {
     AppState.activeNav = 'dashboard';
     stopSessionHeartbeat();
     document.body.classList.add('auth-locked');
+    document.body.classList.add('role-loading');
     renderAuthScreen();
     return;
   }
   if (!user.emailVerified && !isStudentLoginEmail(user.email)) {
     AuthState.status = 'unverified';
     document.body.classList.add('auth-locked');
+    document.body.classList.add('role-loading');
     renderAuthScreen();
     // Send the verification link once per session when we first see an unverified user.
     if (!AuthState.verificationEmailSent) {
@@ -13053,6 +13055,8 @@ async function fetchRoleDataOnce() {
   return deliveredAny;
 }
 function renderRoleLoadingState() {
+  // Skeleton only: no bottom nav or plus until the role is confirmed.
+  document.body.classList.add('role-loading');
   const container = document.getElementById('main-dynamic-content');
   if (container) {
     container.innerHTML = renderSkeletonLoader({ type: 'dashboard' });
@@ -13898,6 +13902,9 @@ function renderNavLinks() {
       }
     }
   }
+  // The confirmed role's nav is written above; only now may the pill
+  // and plus show (see body.role-loading in styles.css).
+  document.body.classList.remove('role-loading');
 }
 
 // Role chrome (Majid 2026-12-09, portal redesign; preview fix the

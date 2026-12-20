@@ -14722,6 +14722,9 @@ window.libraryShare = libraryShare;
 
 let libraryPenOn = false, libraryPenColor = '#D32F2F', libraryPenErase = false, libraryPenDrawing = false, libraryPenWidth = 2.5;
 let libraryEditorTool = 'pen', libraryEditorShape = 'circle', libraryEditorPanel = null, libraryEditorOpacity = 1;
+let libraryEmojiSel = '\u2B50', libraryEmojiBase = '\u2B50', libraryEmojiSkinOk = false, libraryEmojiSize = 44;
+let libraryEmojiView = 'small', libraryEmojiCat = 0, libraryEmojiQuery = '', libraryEmojiSkin = '';
+let libraryEmojiData = null, libraryEmojiLoading = false, libraryEmojiPlaced = null, libraryEmojiEffectTimer = null;
 const LIBRARY_BRUSH_ICON = 'data:image/png;base64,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';
 const LIBRARY_HIGHLIGHTER_ICON = 'data:image/png;base64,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';
 const LIBRARY_PEN_TOOL_ICON = 'data:image/png;base64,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';
@@ -14732,6 +14735,7 @@ const LIBRARY_EDITOR_COLORS = ['#111111', '#D32F2F', '#E67E22', '#F1C40F', '#2E7
 let libraryUndoStack = [], libraryRedoStack = [];
 
 let libraryEditorCurrentKey = null;
+let libraryEditorLoadPending = null;
 // Which page/surah the in-memory undo/redo stacks belong to, and whether
 // they still need writing to storage. Undo history is kept per page/surah
 // so closing the editor (X) and reopening it does not lose undo
@@ -14797,7 +14801,7 @@ function libraryEditorSave() {
 function libraryEditorLoad() {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
   const key = libraryEditorKey();
-  if (libraryEditorCurrentKey && libraryEditorCurrentKey !== key) libraryEditorSave();
+  if (libraryEditorCurrentKey && libraryEditorCurrentKey !== key) { libraryEmojiCommit(); libraryEditorSave(); }
   libraryEditorCurrentKey = key;
   const ctx = c.getContext('2d');
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -14808,15 +14812,32 @@ function libraryEditorLoad() {
   let saved = null;
   try { saved = localStorage.getItem(libraryEditorCurrentKey); } catch (e) {}
   if (saved) {
+    // The saved marks load asynchronously. Anything drawn (or the blank
+    // canvas saved by the create-then-close path after a reload) must
+    // not wipe them: merge current canvas ink over the saved image and
+    // save the merged result (Majid 2026-12-20 emoji persistence check).
+    libraryEditorLoadPending = key;
     const img = new Image();
-    img.onload = () => { ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height); };
+    img.onload = () => {
+      if (libraryEditorCurrentKey !== key) return;
+      const keep = document.createElement('canvas');
+      keep.width = c.width; keep.height = c.height;
+      keep.getContext('2d').drawImage(c, 0, 0);
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      ctx.drawImage(keep, 0, 0);
+      libraryEditorLoadPending = null;
+      libraryEditorSave();
+    };
+    img.onerror = () => { if (libraryEditorLoadPending === key) libraryEditorLoadPending = null; };
     img.src = saved;
   }
   c.style.display = '';
   c.style.pointerEvents = libraryPenOn ? (libraryEditorTool === 'pointer' ? 'none' : '') : 'none';
   libraryEditorApplyCursor(c);
 }
-function libraryEditorBeforePage() { if (document.getElementById('library-pen-canvas')) libraryEditorSave(); }
+function libraryEditorBeforePage() { libraryEmojiCommit(); if (document.getElementById('library-pen-canvas')) libraryEditorSave(); }
 function libraryEditorAfterPage() {
   let saved = null;
   try { saved = localStorage.getItem(libraryEditorKey()); } catch (e) {}
@@ -14845,6 +14866,7 @@ function libraryEditorRestore(url) {
   img.src = url;
 }
 function libraryEditorUndo() {
+  libraryEmojiCommit();
   const c = document.getElementById('library-pen-canvas'); if (!c || !libraryUndoStack.length) return;
   libraryRedoStack.push(c.toDataURL()); if (libraryRedoStack.length > 30) libraryRedoStack.shift();
   libraryEditorRestore(libraryUndoStack.pop());
@@ -14852,6 +14874,7 @@ function libraryEditorUndo() {
 }
 window.libraryEditorUndo = libraryEditorUndo;
 function libraryEditorRedo() {
+  libraryEmojiCommit();
   const c = document.getElementById('library-pen-canvas'); if (!c || !libraryRedoStack.length) return;
   libraryUndoStack.push(c.toDataURL()); if (libraryUndoStack.length > 30) libraryUndoStack.shift();
   libraryEditorRestore(libraryRedoStack.pop());
@@ -14899,7 +14922,7 @@ function libraryBarsZoomVar(el) { if (el) el.style.setProperty('--bz', libraryPe
 function libraryEditorPlaceFlyouts() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
   if (!bar) return;
-  const flyouts = ['library-editor-pen-flyout', 'library-editor-shape-flyout'].map(id => document.getElementById(id)).filter(Boolean);
+  const flyouts = ['library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout'].map(id => document.getElementById(id)).filter(Boolean);
   const v = libraryVisualRect(), z = libraryPenFabZoom(), pz = libraryPageZoom();
   const offR = innerWidth - (v.x + v.w), offB = innerHeight - (v.y + v.h);
   if (bar.dataset.mode === 'slot') {
@@ -14968,7 +14991,7 @@ function libraryEditorPlaceBar() {
   if (bar.dataset.mode !== 'default') {
     bar.dataset.mode = 'default';
     bar.style.cssText = 'position:fixed;left:calc(10px/var(--bz,1));top:50%;transform:translateY(-50%);z-index:203;max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:calc(12px/var(--bz,1));box-shadow:0 6px 20px rgba(14,77,69,.14);display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:calc(1px/var(--bz,1));padding:calc(4px/var(--bz,1)) calc(3px/var(--bz,1));touch-action:none';
-    ['library-editor-pen-flyout', 'library-editor-shape-flyout'].forEach(id => {
+    ['library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout'].forEach(id => {
       const f = document.getElementById(id); if (!f) return;
       f.style.right = 'auto'; f.style.bottom = 'auto';
     });
@@ -14976,6 +14999,8 @@ function libraryEditorPlaceBar() {
     if (penFly) penFly.style.top = '12%';
     const shapeFly = document.getElementById('library-editor-shape-flyout');
     if (shapeFly) shapeFly.style.top = '24%';
+    const emojiFly = document.getElementById('library-editor-emoji-flyout');
+    if (emojiFly) emojiFly.style.top = '10%';
   }
   libraryBarsZoomVar(bar);
   libraryEditorApplyPos();
@@ -15001,13 +15026,13 @@ function libraryEditorApplyPos() {
   bar.style.maxHeight = Math.max(80, v.h - 24 / z) + 'px';
   if (p.top != null) { bar.style.top = (v.y + Math.max(8, Math.min(innerHeight * pz - 80, p.top)) / z) + 'px'; bar.style.transform = 'none'; }
   else { bar.style.top = (v.y + v.h / 2) + 'px'; bar.style.transform = 'translateY(-50%)'; }
-  ['library-editor-pen-flyout', 'library-editor-shape-flyout'].forEach((id, i) => {
+  ['library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout'].forEach((id, i) => {
     const f = document.getElementById(id); if (!f) return;
     libraryBarsZoomVar(f);
     f.style.left = p.side === 'left' ? (v.x + 54 / z) + 'px' : 'auto';
     f.style.right = p.side === 'right' ? (offR + 54 / z) + 'px' : 'auto';
     f.style.bottom = 'auto';
-    f.style.top = (v.y + v.h * (i ? 0.24 : 0.12)) + 'px';
+    f.style.top = (v.y + v.h * [0.12, 0.24, 0.10][i]) + 'px';
   });
 }
 function libraryEditorResetBarPos() {
@@ -15216,7 +15241,9 @@ function libraryEditorOverChrome(x, y) {
   // by the canvas, so move events keep targeting the canvas even over
   // the toolbar; the stroke must break there by coordinates, not by
   // event target (Majid 2026-12-17).
-  const ids = ['mushaf-side-bar', 'library-side-panel', 'library-pen-fab', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-textbox'];
+  const ids = ['mushaf-side-bar', 'library-side-panel', 'library-pen-fab', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-textbox'];
+  const pill = document.querySelector('.library-player');
+  if (pill) { const r = pill.getBoundingClientRect(); if (r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true; }
   for (const id of ids) {
     const el = document.getElementById(id);
     if (!el || el.offsetParent === null && getComputedStyle(el).position !== 'fixed') continue;
@@ -15299,6 +15326,7 @@ function libraryEditorCursorCss() {
     return svgCursor('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M5 27l-1.2-1.2a2.6 2.6 0 010-3.6L19 7a2.6 2.6 0 013.7 0l5.3 5.3a2.6 2.6 0 010 3.7L17.5 27z" fill="#fff" stroke="#222" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 27h18" stroke="#222" stroke-width="1.8" stroke-linecap="round"/><path d="M13.5 21.5l4 4" stroke="#222" stroke-width="1.4"/></svg>', 5, 27);
   }
   if (libraryEditorTool === 'text') return 'text';
+  if (libraryEditorTool === 'emoji') return 'pointer';
   if (libraryEditorTool === 'spotlight') return 'none';
   return 'crosshair';
 }
@@ -15314,6 +15342,7 @@ function libraryEditorRender() {
     + toolBtn('pointer', 'Pointer', libraryEditorIcon('M6 3l13 9-7 1.5L9 21 6 3z'))
     + toolBtn('text', 'Text', libraryEditorIcon('M5 6V4h14v2M12 4v16M9 20h6'))
     + toolBtn('shape', 'Shapes', libraryEditorIcon('M12 4a8 8 0 108 8 8 8 0 00-8-8z'))
+    + toolBtn('emoji', 'Emojis', libraryEditorShapeIcon('<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r=".6" fill="currentColor"/><circle cx="15" cy="10" r=".6" fill="currentColor"/><path d="M8 14a5 5 0 008 0"/>'))
     + toolBtn('spotlight', 'Spotlight', libraryEditorIcon('M13 3L5 14h6l-2 7 9-12h-6l1-6z'))
     + '<div style="width:calc(22px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(4px/var(--bz,1)) 0"></div>'
     + '<button type="button" onclick="libraryEditorUndo()" title="Undo" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#33413C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M9 7L5 11l4 4M5 11h9a5 5 0 015 5v1') + '</button>'
@@ -15347,7 +15376,7 @@ function libraryEditorRender() {
   const shapeFly = document.getElementById('library-editor-shape-flyout');
   if (shapeFly) {
     shapeFly.style.display = (libraryPenOn && libraryEditorPanel === 'shape') ? 'block' : 'none';
-    const shapes = [['circle', 'Circle', 'M12 4a8 8 0 108 8 8 8 0 00-8-8z'], ['square', 'Square', 'M5 5h14v14H5z'], ['triangle', 'Triangle', 'M12 5l8 14H4z'], ['diamond', 'Diamond', 'M12 4l8 8-8 8-8-8z'], ['rounded', 'Rounded', 'M5 6h14a0 0 0 010 0v12H5zM5 6a3 3 0 013-3h8a3 3 0 013 3v12a3 3 0 01-3 3H8a3 3 0 01-3-3z'], ['arrow', 'Arrow', 'M5 19L19 5M10 5h9v9'], ['rect', 'Rectangle', 'M4 8h16v8H4z'], ['block', 'Block arrow', 'M4 9h11V5l6 7-6 7v-4H4z'], null,
+    const shapes = [['circle', 'Circle', 'M12 4a8 8 0 108 8 8 8 0 00-8-8z'], ['square', 'Square', 'M5 5h14v14H5z'], ['triangle', 'Triangle', 'M12 5l8 14H4z'], ['diamond', 'Diamond', 'M12 4l8 8-8 8-8-8z'], ['rounded', 'Rounded', 'M5 6h14a0 0 0 010 0v12H5zM5 6a3 3 0 013-3h8a3 3 0 013 3v12a3 3 0 01-3 3H8a3 3 0 01-3-3z'], ['arrow', 'Arrow', 'M5 19L19 5M10 5h9v9'], ['rect', 'Rectangle', 'M4 8h16v8H4z'], ['block', 'Block arrow', 'M4 9h11V5l6 7-6 7v-4H4z'],
       ['star', 'Star', 'M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z'],
       ['tick', 'Tick', 'M4 12.5l5 5L20 6.5'],
       ['cross', 'Cross', 'M6 6l12 12M18 6L6 18'],
@@ -15363,7 +15392,19 @@ function libraryEditorRender() {
       ['oval', 'Oval', '<ellipse cx="12" cy="12" rx="9" ry="6"/>'],
       ['heart', 'Heart', 'M12 20s-7-4.6-9.3-9A5.2 5.2 0 0112 6.4 5.2 5.2 0 0121.3 11C19 15.4 12 20 12 20z'],
       ['underline', 'Underline', 'M5 5v7a7 7 0 0014 0V5M4 21h16'],
-      ['crescent', 'Crescent', 'M20 14.5A8.5 8.5 0 1110.5 4a7 7 0 009.5 10.5z']];
+      ['crescent', 'Crescent', 'M20 14.5A8.5 8.5 0 1110.5 4a7 7 0 009.5 10.5z'],
+      ['pentagon', 'Pentagon', 'M12 3l9 6.5-3.4 10.5H6.4L3 9.5z'],
+      ['hexagon', 'Hexagon', 'M8 3h8l5 9-5 9H8l-5-9z'],
+      ['double-arrow', 'Double arrow', 'M3 12h18M7 6l-4 6 4 6M17 6l4 6-4 6'],
+      ['curved-arrow', 'Curved arrow', 'M4 20a9 9 0 0113-11M13 4l5 5-7 1'],
+      ['speech', 'Speech', 'M4 5h16a1 1 0 011 1v9a1 1 0 01-1 1h-8l-5 4v-4H4a1 1 0 01-1-1V6a1 1 0 011-1z'],
+      ['circle-tick', 'Circle tick', '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16.5 9"/>'],
+      ['circle-cross', 'Circle cross', '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>'],
+      ['flag', 'Flag', 'M5 21V4M5 5h12l-2.5 3.5L17 12H5'],
+      ['book', 'Book', 'M12 6c-2-1.6-4.5-2-8-2v14c3.5 0 6 .4 8 2 2-1.6 4.5-2 8-2V4c-3.5 0-6 .4-8 2zM12 6v14'],
+      ['sun', 'Sun', '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.5 4.5l2 2M17.5 17.5l2 2M19.5 4.5l-2 2M6.5 17.5l-2 2"/>'],
+      ['wave', 'Wave', 'M2 12c3-6 6-6 10 0s7 6 10 0'],
+      ['dashed-circle', 'Dashed circle', '<circle cx="12" cy="12" r="9" stroke-dasharray="3.5 3"/>']];
     shapeFly.innerHTML = '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:calc(6px/var(--bz,1))">'
       + shapes.map(sh => {
           if (!sh) return '';
@@ -15374,6 +15415,7 @@ function libraryEditorRender() {
         }).join('')
       + '</div>';
   }
+  libraryEditorRenderEmoji();
   const c = document.getElementById('library-pen-canvas');
   if (c) { c.style.pointerEvents = (libraryPenOn && libraryEditorTool !== 'pointer') ? '' : 'none'; libraryEditorApplyCursor(c); }
   const spot = document.getElementById('library-editor-spotlight');
@@ -15382,14 +15424,17 @@ function libraryEditorRender() {
   libraryEditorPlaceBar();
 }
 function libraryEditorSetTool(t) { if (t !== 'text') libraryEditorCommitText();
-  if ((t === 'pen' || t === 'highlighter' || t === 'shape') && libraryEditorTool === t) {
+  if (t !== 'emoji') libraryEmojiCommit();
+  if ((t === 'pen' || t === 'highlighter' || t === 'shape' || t === 'emoji') && libraryEditorTool === t) {
     libraryEditorPanel = libraryEditorPanel === t ? null : t;
+    if (t === 'emoji' && libraryEditorPanel === 'emoji') libraryEmojiView = 'small';
   } else if (t !== 'pointer' && libraryEditorTool === t) {
     libraryEditorTool = 'pointer';
     libraryEditorPanel = null;
   } else {
     libraryEditorTool = t;
-    libraryEditorPanel = (t === 'pen' || t === 'highlighter' || t === 'shape') ? t : null;
+    libraryEditorPanel = (t === 'pen' || t === 'highlighter' || t === 'shape' || t === 'emoji') ? t : null;
+    if (t === 'emoji') libraryEmojiView = 'small';
   }
   libraryPenErase = libraryEditorTool === 'eraser';
   libraryEditorRender();
@@ -15399,6 +15444,326 @@ function libraryEditorSetWeight(v) { libraryPenWidth = Math.max(1, Math.min(16, 
 window.libraryEditorSetWeight = libraryEditorSetWeight;
 function libraryEditorSetShape(s) { libraryEditorShape = s; libraryEditorPanel = null; libraryEditorRender(); }
 window.libraryEditorSetShape = libraryEditorSetShape;
+// Emojis tool (Majid 2026-12-20, preview v3): a separate tool beside
+// Shapes. Send with effect plays a short celebration over the page and
+// saves nothing; a normal emoji is placed on the page, can be dragged
+// and resized while selected, then commits into the same canvas marks
+// as pen and shapes, so save, undo, eraser and clear all apply to it.
+// The bulk picker data (about 1,900 base emojis) is a separate file
+// loaded only when the picker first opens, so app.js stays lean.
+const LIBRARY_EMOJI_CURATED = ['👍', '👏', '⭐', '🏆', '❤️', '😊', '😍', '🤩', '🎉', '💯', '✅', '❌', '✨', '🌙', '🕌', '📖', '🤲', '💡', '🤔', '👀', '⚠️', '✋', '🎯', '🌟', '🥇', '👑', '💪', '🙌', '😇', '🥰', '🌹', '🎈'];
+const LIBRARY_EMOJI_REACTIONS = ['👏', '👍', '❤️', '😂', '😮', '🎉'];
+const LIBRARY_EMOJI_ANIMATED = ['👏', '👍', '❤️', '😂', '😮', '🎉', '👋', '🚀', '🎈', '🔥', '✨', '💯'];
+const LIBRARY_EMOJI_EFFECTS = [
+  ['balloon', '🎈', 'Balloon', '#FDE8E8', 'rise'], ['rocket', '🚀', 'Rocket', '#E4E9FB', 'fly'],
+  ['party', '🎉', 'Party', '#EDE7FB', 'fall'], ['heart', '❤️', 'Heart', '#FDE8E8', 'rise'],
+  ['thumbs', '👍', 'Thumbs up', '#FFF3D6', 'burst'], ['laughing', '😂', 'Laughing', '#FFF3D6', 'burst'],
+  ['clap', '👏', 'Clap', '#FFF3D6', 'burst'], ['star', '⭐', 'Star burst', '#FFF3D6', 'burst'],
+  ['fireworks', '🎆', 'Fireworks', '#E4E9FB', 'burst'], ['confetti', '🎊', 'Confetti', '#EDE7FB', 'fall'],
+  ['trophy', '🏆', 'Trophy', '#FFF3D6', 'burst'], ['flower', '🌸', 'Flower', '#FDE8F3', 'fall'],
+  ['moon', '🌙', 'Moon and star', '#E4E9FB', 'rise'], ['book', '📖', 'Book sparkle', '#E2F2EC', 'rise']
+];
+const LIBRARY_EMOJI_SKIN_OK = ['👍', '👎', '👏', '🙌', '✋', '🤚', '🖐️', '🖖', '👌', '✌️', '🤞', '🤟', '🤘', '🤙', '👈', '👉', '👆', '👇', '☝️', '✊', '👊', '🤛', '🤜', '👐', '🤲', '🙏', '💪', '👋', '✍️', '💅', '🤳', '🦵', '🦶', '👂', '👃'];
+function libraryEmojiEsc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+function libraryEmojiWithSkin(base, ok) {
+  if (!ok || !libraryEmojiSkin) return base;
+  const chars = Array.from(base);
+  if (!chars.length) return base;
+  let rest = chars.slice(1).join('');
+  if (rest.charAt(0) === '\ufe0f') rest = rest.slice(1);
+  return chars[0] + libraryEmojiSkin + rest;
+}
+function libraryEmojiFreq() {
+  try { const a = JSON.parse(localStorage.getItem('qs-editor-emoji-freq') || '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch (e) { return []; }
+}
+function libraryEmojiRecord(emoji) {
+  try {
+    const a = libraryEmojiFreq().filter(x => x !== emoji);
+    a.unshift(emoji);
+    localStorage.setItem('qs-editor-emoji-freq', JSON.stringify(a.slice(0, 16)));
+  } catch (e) { /* storage full: frequently used simply does not update */ }
+}
+function libraryEmojiSelect(base, skinOk, closePanel) {
+  libraryEmojiBase = base;
+  libraryEmojiSkinOk = !!skinOk;
+  libraryEmojiSel = libraryEmojiWithSkin(base, skinOk);
+  libraryEmojiRecord(base);
+  if (closePanel) libraryEditorPanel = null;
+  libraryEditorRender();
+}
+window.libraryEmojiSelect = libraryEmojiSelect;
+function libraryEmojiPickCurated(i) {
+  const base = LIBRARY_EMOJI_CURATED[i];
+  libraryEmojiSelect(base, LIBRARY_EMOJI_SKIN_OK.includes(base), true);
+}
+window.libraryEmojiPickCurated = libraryEmojiPickCurated;
+function libraryEmojiPickReaction(i) {
+  const base = LIBRARY_EMOJI_REACTIONS[i];
+  libraryEmojiSelect(base, LIBRARY_EMOJI_SKIN_OK.includes(base), true);
+}
+window.libraryEmojiPickReaction = libraryEmojiPickReaction;
+function libraryEmojiPickAnimated(i) {
+  const base = LIBRARY_EMOJI_ANIMATED[i];
+  libraryEmojiSelect(base, LIBRARY_EMOJI_SKIN_OK.includes(base), true);
+}
+window.libraryEmojiPickAnimated = libraryEmojiPickAnimated;
+function libraryEmojiPickFreq(i) {
+  const base = libraryEmojiFreq()[i];
+  if (base) libraryEmojiSelect(base, LIBRARY_EMOJI_SKIN_OK.includes(base), true);
+}
+window.libraryEmojiPickFreq = libraryEmojiPickFreq;
+function libraryEmojiPickItem(i) {
+  if (!libraryEmojiData || !libraryEmojiData.items[i]) return;
+  const it = libraryEmojiData.items[i];
+  const name = it[1] || '';
+  const skinOk = !!it[3] && !/handshake|holding hands|kiss|couple with heart|family/.test(name);
+  libraryEmojiSelect(it[0], skinOk, true);
+}
+window.libraryEmojiPickItem = libraryEmojiPickItem;
+function libraryEmojiSetView(v) {
+  libraryEmojiView = v;
+  if (v === 'picker') { libraryEmojiQuery = ''; libraryEmojiLoadData(); }
+  libraryEditorRender();
+}
+window.libraryEmojiSetView = libraryEmojiSetView;
+function libraryEmojiSetCat(i) { libraryEmojiCat = i; libraryEmojiQuery = ''; libraryEditorRender(); }
+window.libraryEmojiSetCat = libraryEmojiSetCat;
+function libraryEmojiSetSkin(tone) {
+  libraryEmojiSkin = tone || '';
+  libraryEmojiSel = libraryEmojiWithSkin(libraryEmojiBase, libraryEmojiSkinOk);
+  libraryEditorRender();
+}
+window.libraryEmojiSetSkin = libraryEmojiSetSkin;
+function libraryEmojiSetSize(v) {
+  libraryEmojiSize = Math.max(20, Math.min(96, Number(v) || 44));
+  document.querySelectorAll('.library-emoji-size-val').forEach(el => { el.textContent = libraryEmojiSize + ' pt'; });
+  if (libraryEmojiPlaced) {
+    libraryEmojiPlaced.size = libraryEmojiSize;
+    const el = document.getElementById('library-editor-emoji-placed');
+    if (el) el.style.fontSize = libraryEmojiSize + 'px';
+  }
+}
+window.libraryEmojiSetSize = libraryEmojiSetSize;
+function libraryEmojiLoadData() {
+  if (libraryEmojiData || libraryEmojiLoading) return;
+  libraryEmojiLoading = true;
+  fetch('emoji-data.json?v=20261220-shapes-emojis')
+    .then(r => { if (!r.ok) throw new Error('emoji data ' + r.status); return r.json(); })
+    .then(d => { libraryEmojiData = d; libraryEmojiLoading = false; if (libraryEditorPanel === 'emoji') libraryEditorRender(); })
+    .catch(() => { libraryEmojiLoading = false; if (libraryEditorPanel === 'emoji') libraryEditorRender(); });
+}
+function libraryEmojiSearch(v) {
+  libraryEmojiQuery = String(v || '');
+  const grid = document.getElementById('library-emoji-grid');
+  if (grid) grid.innerHTML = libraryEmojiGridHtml();
+}
+window.libraryEmojiSearch = libraryEmojiSearch;
+function libraryEmojiBtn(onclick, emoji, title, size) {
+  const px = size || 24;
+  const on = libraryEmojiBase === emoji;
+  return '<button type="button" onclick="' + onclick + '" title="' + libraryEmojiEsc(title || emoji) + '" aria-label="' + libraryEmojiEsc(title || emoji) + '" style="width:calc(' + px + 'px/var(--bz,1));height:calc(' + px + 'px/var(--bz,1));border:none;border-radius:calc(6px/var(--bz,1));background:' + (on ? '#EEF4FF' : 'transparent') + ';outline:' + (on ? 'calc(2px/var(--bz,1)) solid #2563EB' : 'none') + ';outline-offset:calc(-2px/var(--bz,1));cursor:pointer;padding:0;font-size:calc(' + Math.round(px * 0.78) + 'px/var(--bz,1));line-height:1;display:flex;align-items:center;justify-content:center">' + emoji + '</button>';
+}
+function libraryEmojiSizeRow() {
+  return '<div style="display:flex;align-items:center;gap:calc(8px/var(--bz,1));margin-top:calc(8px/var(--bz,1))">'
+    + '<span style="font-size:calc(12.5px/var(--bz,1));color:#33413C">Size</span>'
+    + '<span style="font-size:calc(20px/var(--bz,1));line-height:1" title="Selected emoji">' + libraryEmojiSel + '</span>'
+    + '<input type="range" min="20" max="96" step="2" value="' + libraryEmojiSize + '" oninput="libraryEmojiSetSize(this.value)" title="Size" aria-label="Emoji size" style="flex:1;accent-color:#0E4D45;min-width:0;cursor:pointer">'
+    + '<span class="library-emoji-size-val" style="font-size:calc(12.5px/var(--bz,1));color:#33413C;min-width:calc(38px/var(--bz,1));text-align:right">' + libraryEmojiSize + ' pt</span></div>';
+}
+function libraryEmojiGridHtml() {
+  if (!libraryEmojiData) {
+    return '<div style="padding:calc(18px/var(--bz,1));text-align:center;font-size:calc(13px/var(--bz,1));color:#5C6B66">'
+      + (libraryEmojiLoading ? 'Loading emojis…' : 'Emojis could not load. <button type="button" onclick="libraryEmojiLoadData();libraryEditorRender()" style="border:1px solid #0E4D45;background:#fff;color:#0E4D45;border-radius:calc(8px/var(--bz,1));padding:calc(5px/var(--bz,1)) calc(10px/var(--bz,1));cursor:pointer;font-family:inherit">Try again</button>')
+      + '</div>';
+  }
+  const items = libraryEmojiData.items;
+  const section = (label, btns) => btns
+    ? '<div style="font-size:calc(12.5px/var(--bz,1));font-weight:700;color:#33413C;margin:calc(10px/var(--bz,1)) 0 calc(4px/var(--bz,1))">' + label + '</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:calc(2px/var(--bz,1))">' + btns + '</div>'
+    : '';
+  const q = libraryEmojiQuery.trim().toLowerCase();
+  if (q) {
+    let out = '', n = 0;
+    for (let i = 0; i < items.length && n < 240; i++) {
+      const it = items[i];
+      const hay = (it[1] + ' ' + (it[4] || '')).toLowerCase();
+      if (hay.indexOf(q) !== -1) { out += libraryEmojiBtn('libraryEmojiPickItem(' + i + ')', it[0], it[1], 34); n++; }
+    }
+    return section('Search results', out) || '<div style="padding:calc(18px/var(--bz,1));text-align:center;font-size:calc(13px/var(--bz,1));color:#5C6B66">No emojis found</div>';
+  }
+  let html = '';
+  if (libraryEmojiCat === 0) {
+    html += section('Animated reactions', LIBRARY_EMOJI_ANIMATED.map((e, i) => libraryEmojiBtn('libraryEmojiPickAnimated(' + i + ')', e, e, 34)).join(''));
+    const freq = libraryEmojiFreq();
+    if (freq.length) html += section('Frequently used', freq.map((e, i) => libraryEmojiBtn('libraryEmojiPickFreq(' + i + ')', e, e, 34)).join(''));
+  }
+  let btns = '';
+  for (let i = 0; i < items.length; i++) {
+    if (items[i][2] === libraryEmojiCat) btns += libraryEmojiBtn('libraryEmojiPickItem(' + i + ')', items[i][0], items[i][1], 34);
+  }
+  html += section(libraryEmojiData.cats[libraryEmojiCat][0], btns);
+  return html;
+}
+function libraryEditorRenderEmoji() {
+  const fly = document.getElementById('library-editor-emoji-flyout');
+  if (!fly) return;
+  const open = libraryPenOn && libraryEditorPanel === 'emoji';
+  fly.style.display = open ? 'block' : 'none';
+  if (!open) return;
+  const label = t => '<div style="font-size:calc(12.5px/var(--bz,1));font-weight:700;color:#33413C;margin:calc(2px/var(--bz,1)) 0 calc(5px/var(--bz,1))">' + t + '</div>';
+  const moreBtn = (view, title) => '<button type="button" onclick="libraryEmojiSetView(\'' + view + '\')" title="' + title + '" aria-label="' + title + '" style="width:calc(30px/var(--bz,1));height:calc(30px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:#F1EFE8;color:#33413C;cursor:pointer;font-size:calc(15px/var(--bz,1));font-weight:700;padding:0;display:flex;align-items:center;justify-content:center">…</button>';
+  const backBtn = '<button type="button" onclick="libraryEmojiSetView(\'small\')" title="Back" aria-label="Back" style="width:calc(30px/var(--bz,1));height:calc(30px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:#F1EFE8;color:#33413C;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M15 5l-7 7 7 7', 16) + '</button>';
+  if (libraryEmojiView === 'effects') {
+    fly.style.width = 'calc(232px/var(--bz,1))';
+    fly.style.maxHeight = 'calc(100dvh - 24px/var(--bz,1))';
+    fly.innerHTML = '<div style="display:flex;align-items:center;gap:calc(8px/var(--bz,1))">' + backBtn + label('Send with effect') + '</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:calc(5px/var(--bz,1));margin-top:calc(6px/var(--bz,1))">'
+      + LIBRARY_EMOJI_EFFECTS.map(fx => '<button type="button" onclick="libraryEmojiPlayEffect(\'' + fx[0] + '\')" title="' + fx[2] + '" aria-label="' + fx[2] + '" style="height:calc(42px/var(--bz,1));border:none;border-radius:calc(9px/var(--bz,1));background:' + fx[3] + ';cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(1px/var(--bz,1));padding:0;font-family:inherit">'
+        + '<span style="font-size:calc(19px/var(--bz,1));line-height:1">' + fx[1] + '</span>'
+        + '<span style="font-size:calc(8.5px/var(--bz,1));line-height:1;color:#5C6B66;white-space:nowrap">' + fx[2] + '</span></button>').join('')
+      + '</div>';
+    return;
+  }
+  if (libraryEmojiView === 'picker') {
+    fly.style.width = 'min(calc(420px/var(--bz,1)),calc(100vw - 64px/var(--bz,1)))';
+    fly.style.maxHeight = 'min(calc(620px/var(--bz,1)),calc(100dvh - 24px/var(--bz,1)))';
+    const cats = libraryEmojiData ? libraryEmojiData.cats : [['Smileys & people', '😀'], ['Animals', '🐶'], ['Food', '🍎'], ['Activities', '⚽'], ['Travel', '🚗'], ['Objects', '💡'], ['Symbols', '🔣'], ['Flags', '🚩']];
+    const tones = ['', '🏻', '🏼', '🏽', '🏾', '🏿'];
+    fly.innerHTML = '<div style="position:sticky;top:calc(-12px/var(--bz,1));background:#fff;padding:calc(12px/var(--bz,1)) 0 calc(6px/var(--bz,1));margin-top:calc(-12px/var(--bz,1));z-index:2">'
+      + '<div style="display:flex;align-items:center;gap:calc(8px/var(--bz,1))">' + backBtn
+      + '<input type="search" value="' + libraryEmojiEsc(libraryEmojiQuery) + '" oninput="libraryEmojiSearch(this.value)" placeholder="Search Emoji" aria-label="Search Emoji" style="flex:1;min-width:0;height:calc(34px/var(--bz,1));border:1px solid #E3E3E3;border-radius:calc(9px/var(--bz,1));padding:0 calc(10px/var(--bz,1));font-size:calc(13px/var(--bz,1));font-family:inherit;color:#141F1E;background:#fff">'
+      + '</div>'
+      + '<div style="display:flex;gap:calc(2px/var(--bz,1));margin-top:calc(7px/var(--bz,1));overflow-x:auto">'
+      + cats.map((c, i) => '<button type="button" onclick="libraryEmojiSetCat(' + i + ')" title="' + libraryEmojiEsc(c[0]) + '" aria-label="' + libraryEmojiEsc(c[0]) + '" style="flex:1;min-width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:' + (libraryEmojiCat === i && !libraryEmojiQuery ? '#E2F2EC' : 'transparent') + ';outline:' + (libraryEmojiCat === i && !libraryEmojiQuery ? 'calc(2px/var(--bz,1)) solid #0E4D45' : 'none') + ';outline-offset:calc(-2px/var(--bz,1));cursor:pointer;padding:0;font-size:calc(17px/var(--bz,1));line-height:1">' + c[1] + '</button>').join('')
+      + '</div>' + libraryEmojiSizeRow() + '</div>'
+      + '<div id="library-emoji-grid">' + libraryEmojiGridHtml() + '</div>'
+      + '<div style="position:sticky;bottom:calc(-12px/var(--bz,1));background:#fff;padding:calc(7px/var(--bz,1)) 0 calc(12px/var(--bz,1));margin-bottom:calc(-12px/var(--bz,1));display:flex;align-items:center;justify-content:flex-end;gap:calc(3px/var(--bz,1));border-top:1px solid #ECE9E2">'
+      + '<span style="font-size:calc(12.5px/var(--bz,1));color:#33413C;margin-right:calc(4px/var(--bz,1))">Skin tone:</span>'
+      + tones.map(t => '<button type="button" onclick="libraryEmojiSetSkin(\'' + t + '\')" title="Skin tone" aria-label="Skin tone" style="width:calc(30px/var(--bz,1));height:calc(30px/var(--bz,1));border:none;border-radius:calc(7px/var(--bz,1));background:' + (libraryEmojiSkin === t ? '#EEF4FF' : 'transparent') + ';outline:' + (libraryEmojiSkin === t ? 'calc(2px/var(--bz,1)) solid #2563EB' : 'none') + ';outline-offset:calc(-2px/var(--bz,1));cursor:pointer;padding:0;font-size:calc(18px/var(--bz,1));line-height:1">👍' + t + '</button>').join('')
+      + '</div>';
+    return;
+  }
+  fly.style.width = 'calc(232px/var(--bz,1))';
+  fly.style.maxHeight = 'calc(100dvh - 24px/var(--bz,1))';
+  fly.innerHTML = label('Send with effect')
+    + '<div style="display:flex;gap:calc(4px/var(--bz,1));align-items:center">'
+    + LIBRARY_EMOJI_EFFECTS.slice(0, 6).map(fx => '<button type="button" onclick="libraryEmojiPlayEffect(\'' + fx[0] + '\')" title="' + fx[2] + '" aria-label="' + fx[2] + '" style="flex:1;height:calc(30px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:' + fx[3] + ';cursor:pointer;padding:0;font-size:calc(17px/var(--bz,1));line-height:1;display:flex;align-items:center;justify-content:center">' + fx[1] + '</button>').join('')
+    + moreBtn('effects', 'More effects') + '</div>'
+    + '<div style="margin-top:calc(9px/var(--bz,1))">' + label('Reactions') + '</div>'
+    + '<div style="display:flex;gap:calc(4px/var(--bz,1));align-items:center">'
+    + LIBRARY_EMOJI_REACTIONS.map((e, i) => libraryEmojiBtn('libraryEmojiPickReaction(' + i + ')', e, e, 26)).join('')
+    + moreBtn('picker', 'More emojis') + '</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(8,1fr);gap:calc(2px/var(--bz,1));margin-top:calc(9px/var(--bz,1))">'
+    + LIBRARY_EMOJI_CURATED.map((e, i) => libraryEmojiBtn('libraryEmojiPickCurated(' + i + ')', e, e, 24)).join('')
+    + '</div>'
+    + libraryEmojiSizeRow()
+    + '<button type="button" onclick="libraryEmojiSetView(\'picker\')" style="width:100%;height:calc(34px/var(--bz,1));margin-top:calc(9px/var(--bz,1));border:1px solid #0E4D45;border-radius:calc(9px/var(--bz,1));background:#fff;color:#0E4D45;font-size:calc(13px/var(--bz,1));font-weight:700;cursor:pointer;font-family:inherit">See more emojis</button>';
+}
+function libraryEmojiPlace(x, y) {
+  libraryEmojiCommit();
+  const st = { x: x, y: y, size: libraryEmojiSize, emoji: libraryEmojiSel };
+  libraryEmojiPlaced = st;
+  const el = document.createElement('div');
+  el.id = 'library-editor-emoji-placed';
+  el.textContent = st.emoji;
+  el.title = 'Drag to move';
+  el.style.cssText = 'position:fixed;z-index:201;left:' + x + 'px;top:' + y + 'px;transform:translate(-50%,-50%);font-size:' + st.size + 'px;line-height:1;padding:2px;border:1.5px dashed #2563EB;border-radius:8px;background:rgba(255,255,255,.35);cursor:move;touch-action:none;user-select:none;-webkit-user-select:none';
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    const sx = e.clientX - st.x, sy = e.clientY - st.y;
+    const mv = ev => {
+      if (libraryEditorOverChrome(ev.clientX, ev.clientY)) return;
+      st.x = Math.max(8, Math.min(ev.clientX - sx, innerWidth - 8));
+      st.y = Math.max(8, Math.min(ev.clientY - sy, innerHeight - 8));
+      el.style.left = st.x + 'px'; el.style.top = st.y + 'px';
+    };
+    const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); };
+    document.addEventListener('pointermove', mv);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+  });
+  document.body.appendChild(el);
+}
+function libraryEmojiCommit() {
+  const st = libraryEmojiPlaced;
+  if (!st) return;
+  libraryEmojiPlaced = null;
+  const el = document.getElementById('library-editor-emoji-placed');
+  if (el) el.remove();
+  const c = document.getElementById('library-pen-canvas');
+  if (!c) return;
+  libraryEditorSnapshot();
+  const ctx = c.getContext('2d');
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.font = st.size + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(st.emoji, st.x, st.y + st.size * 0.04);
+  libraryEditorSave();
+}
+window.libraryEmojiCommit = libraryEmojiCommit;
+function libraryEmojiDiscard() {
+  libraryEmojiPlaced = null;
+  const el = document.getElementById('library-editor-emoji-placed');
+  if (el) el.remove();
+}
+function libraryEmojiPlayEffect(id) {
+  if (!libraryPenOn) return;
+  const fx = LIBRARY_EMOJI_EFFECTS.find(f => f[0] === id);
+  if (!fx) return;
+  libraryEditorPanel = null;
+  libraryEditorRender();
+  const old = document.getElementById('library-editor-effect');
+  if (old) old.remove();
+  if (libraryEmojiEffectTimer) clearTimeout(libraryEmojiEffectTimer);
+  const wrap = document.createElement('div');
+  wrap.id = 'library-editor-effect';
+  const sidePanel = document.getElementById('library-side-panel') || document.getElementById('mushaf-side-bar');
+  const sideInset = sidePanel ? Math.max(0, innerWidth - sidePanel.getBoundingClientRect().left) : 0;
+  wrap.style.cssText = 'position:fixed;inset:0;right:' + sideInset + 'px;z-index:202;pointer-events:none;overflow:hidden';
+  document.body.appendChild(wrap);
+  const chars = fx[0] === 'party' || fx[0] === 'confetti' ? ['🎉', '🎊', '✨', '⭐'] : [fx[1]];
+  const count = 22;
+  for (let i = 0; i < count; i++) {
+    const s = document.createElement('span');
+    s.textContent = chars[i % chars.length];
+    const size = 20 + Math.random() * 22;
+    s.style.cssText = 'position:absolute;left:0;top:0;font-size:' + size + 'px;line-height:1;will-change:transform,opacity';
+    wrap.appendChild(s);
+    const w = innerWidth, h = innerHeight;
+    let from, to;
+    if (fx[4] === 'rise') {
+      const x = Math.random() * w;
+      from = 'translate(' + x + 'px,' + (h + 60) + 'px) rotate(0deg)';
+      to = 'translate(' + (x + (Math.random() * 120 - 60)) + 'px,-80px) rotate(' + (Math.random() * 70 - 35) + 'deg)';
+    } else if (fx[4] === 'fall') {
+      const x = Math.random() * w;
+      from = 'translate(' + x + 'px,-70px) rotate(0deg)';
+      to = 'translate(' + (x + (Math.random() * 140 - 70)) + 'px,' + (h + 70) + 'px) rotate(' + (Math.random() * 260 - 130) + 'deg)';
+    } else if (fx[4] === 'fly') {
+      const y = h * (0.25 + Math.random() * 0.55);
+      from = 'translate(-70px,' + y + 'px) rotate(38deg)';
+      to = 'translate(' + (w + 80) + 'px,' + (y - h * 0.42) + 'px) rotate(38deg)';
+    } else {
+      const x = w / 2, y = h / 2;
+      const a = Math.random() * Math.PI * 2, d = 90 + Math.random() * Math.min(w, h) * 0.42;
+      from = 'translate(' + x + 'px,' + y + 'px) scale(.4)';
+      to = 'translate(' + (x + Math.cos(a) * d) + 'px,' + (y + Math.sin(a) * d) + 'px) scale(1.15) rotate(' + (Math.random() * 90 - 45) + 'deg)';
+    }
+    if (s.animate) {
+      s.animate([
+        { transform: from, opacity: 0 },
+        { opacity: 1, offset: 0.14 },
+        { opacity: 1, offset: 0.78 },
+        { transform: to, opacity: 0 }
+      ], { duration: 2300 + Math.random() * 900, delay: Math.random() * 450, easing: 'cubic-bezier(.22,.61,.36,1)', fill: 'forwards' });
+    } else {
+      s.style.transform = to;
+    }
+  }
+  libraryEmojiEffectTimer = setTimeout(() => { wrap.remove(); libraryEmojiEffectTimer = null; }, 3800);
+}
+window.libraryEmojiPlayEffect = libraryEmojiPlayEffect;
+
 function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = libraryEditorOpacity;
   ctx.strokeStyle = libraryPenColor; ctx.lineWidth = Math.max(2, libraryPenWidth);
@@ -15484,8 +15849,59 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
     ctx.moveTo(lx, ty + ah); ctx.lineTo(lx + aw, ty + ah);
   } else if (libraryEditorShape === 'crescent') {
     strokeIcon('M20 14.5A8.5 8.5 0 1110.5 4a7 7 0 009.5 10.5z');
+  } else if (libraryEditorShape === 'pentagon' || libraryEditorShape === 'hexagon') {
+    const n = libraryEditorShape === 'pentagon' ? 5 : 6;
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + i * Math.PI * 2 / n;
+      const px = cx + Math.cos(a) * aw / 2, py = cy + Math.sin(a) * ah / 2;
+      if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    }
+    ctx.closePath();
+  } else if (libraryEditorShape === 'double-arrow') {
+    const head = Math.min(30, Math.max(12, ah * 0.5));
+    ctx.moveTo(lx, cy); ctx.lineTo(lx + aw, cy);
+    ctx.moveTo(lx, cy); ctx.lineTo(lx + head, cy - head * 0.75);
+    ctx.moveTo(lx, cy); ctx.lineTo(lx + head, cy + head * 0.75);
+    ctx.moveTo(lx + aw, cy); ctx.lineTo(lx + aw - head, cy - head * 0.75);
+    ctx.moveTo(lx + aw, cy); ctx.lineTo(lx + aw - head, cy + head * 0.75);
+  } else if (libraryEditorShape === 'curved-arrow') {
+    ctx.moveTo(lx + aw * 0.08, ty + ah * 0.92);
+    ctx.quadraticCurveTo(lx + aw * 0.1, ty + ah * 0.15, lx + aw * 0.78, ty + ah * 0.2);
+    const head = Math.min(34, Math.max(14, Math.min(aw, ah) * 0.32));
+    ctx.moveTo(lx + aw * 0.78, ty + ah * 0.2); ctx.lineTo(lx + aw * 0.78 - head * 0.9, ty + ah * 0.2 - head * 0.55);
+    ctx.moveTo(lx + aw * 0.78, ty + ah * 0.2); ctx.lineTo(lx + aw * 0.78 - head * 0.25, ty + ah * 0.2 + head * 0.85);
+  } else if (libraryEditorShape === 'speech') {
+    strokeIcon('M4 5h16a1 1 0 011 1v9a1 1 0 01-1 1h-8l-5 4v-4H4a1 1 0 01-1-1V6a1 1 0 011-1z');
+  } else if (libraryEditorShape === 'circle-tick') {
+    ctx.ellipse(cx, cy, aw / 2, ah / 2, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.moveTo(lx + aw * 0.3, cy + ah * 0.02); ctx.lineTo(lx + aw * 0.45, cy + ah * 0.18); ctx.lineTo(lx + aw * 0.72, cy - ah * 0.2);
+  } else if (libraryEditorShape === 'circle-cross') {
+    ctx.ellipse(cx, cy, aw / 2, ah / 2, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.moveTo(lx + aw * 0.34, ty + ah * 0.34); ctx.lineTo(lx + aw * 0.66, ty + ah * 0.66);
+    ctx.moveTo(lx + aw * 0.66, ty + ah * 0.34); ctx.lineTo(lx + aw * 0.34, ty + ah * 0.66);
+  } else if (libraryEditorShape === 'flag') {
+    ctx.moveTo(lx + aw * 0.18, ty + ah * 0.95); ctx.lineTo(lx + aw * 0.18, ty + ah * 0.05);
+    ctx.lineTo(lx + aw * 0.9, ty + ah * 0.05); ctx.lineTo(lx + aw * 0.72, ty + ah * 0.28);
+    ctx.lineTo(lx + aw * 0.9, ty + ah * 0.5); ctx.lineTo(lx + aw * 0.18, ty + ah * 0.5);
+  } else if (libraryEditorShape === 'book') {
+    strokeIcon('M12 6c-2-1.6-4.5-2-8-2v14c3.5 0 6 .4 8 2 2-1.6 4.5-2 8-2V4c-3.5 0-6 .4-8 2zM12 6v14');
+  } else if (libraryEditorShape === 'sun') {
+    ctx.ellipse(cx, cy, aw * 0.2, ah * 0.2, 0, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      ctx.moveTo(cx + Math.cos(a) * aw * 0.3, cy + Math.sin(a) * ah * 0.3);
+      ctx.lineTo(cx + Math.cos(a) * aw * 0.48, cy + Math.sin(a) * ah * 0.48);
+    }
+  } else if (libraryEditorShape === 'wave') {
+    ctx.moveTo(lx, cy);
+    ctx.bezierCurveTo(lx + aw * 0.18, ty, lx + aw * 0.32, ty, cx, cy);
+    ctx.bezierCurveTo(lx + aw * 0.68, ty + ah, lx + aw * 0.82, ty + ah, lx + aw, cy);
+  } else if (libraryEditorShape === 'dashed-circle') {
+    ctx.setLineDash([Math.max(5, aw * 0.09), Math.max(4, aw * 0.07)]);
+    ctx.ellipse(cx, cy, aw / 2, ah / 2, 0, 0, Math.PI * 2);
   }
   ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 let libraryEditorTextState = null, libraryEditorTextVvHandler = null;
@@ -15651,7 +16067,7 @@ function libraryEditorCommitText() {
 }
 function libraryTogglePen() {
   libraryPenOn = !libraryPenOn;
-  if (!libraryPenOn) { libraryPenDrawing = false; libraryEditorCommitText(); }
+  if (!libraryPenOn) { libraryPenDrawing = false; libraryEditorCommitText(); libraryEmojiCommit(); const fxEl = document.getElementById('library-editor-effect'); if (fxEl) fxEl.remove(); }
   libraryEditorPanel = null;
   let c = document.getElementById('library-pen-canvas');
   let bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
@@ -15684,6 +16100,11 @@ function libraryTogglePen() {
         const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); libraryEditorFocusText(); };
         document.addEventListener('pointermove', mv);
         document.addEventListener('pointerup', up);
+        return;
+      }
+      if (libraryEditorTool === 'emoji') {
+        e.preventDefault();
+        libraryEmojiPlace(e.clientX, e.clientY);
         return;
       }
       libraryEditorSnapshot();
@@ -15738,7 +16159,7 @@ function libraryTogglePen() {
     c.addEventListener('wheel', e => { const a = document.getElementById('mushaf-page-area'); if (a) { a.scrollTop += e.deltaY; a.scrollLeft += e.deltaX; } else { window.scrollBy(e.deltaX, e.deltaY); } }, { passive: true });
     document.addEventListener('pointerdown', e => {
       if (!libraryPenOn || !libraryEditorPanel) return;
-      if (e.target.closest && e.target.closest('#library-pen-bar, #library-editor-pen-flyout, #library-editor-shape-flyout, button[title="Pen"]')) return;
+      if (e.target.closest && e.target.closest('#library-pen-bar, #library-editor-pen-flyout, #library-editor-shape-flyout, #library-editor-emoji-flyout, #library-editor-emoji-placed, button[title="Pen"]')) return;
       libraryEditorPanel = null;
       libraryEditorRender();
     }, true);
@@ -15764,6 +16185,10 @@ function libraryTogglePen() {
     shapeFly.id = 'library-editor-shape-flyout';
     shapeFly.style.cssText = 'position:fixed;left:calc(54px/var(--bz,1));top:34%;z-index:203;background:#fff;border:1px solid #E3E3E3;border-radius:calc(12px/var(--bz,1));padding:calc(12px/var(--bz,1));box-shadow:0 6px 20px rgba(0,0,0,.18);display:none;width:calc(232px/var(--bz,1));max-width:calc(100vw - 64px/var(--bz,1));max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto';
     document.body.appendChild(shapeFly);
+    const emojiFly = document.createElement('div');
+    emojiFly.id = 'library-editor-emoji-flyout';
+    emojiFly.style.cssText = 'position:fixed;left:calc(54px/var(--bz,1));top:10%;z-index:203;background:#fff;border:1px solid #E3E3E3;border-radius:calc(12px/var(--bz,1));padding:calc(12px/var(--bz,1));box-shadow:0 6px 20px rgba(0,0,0,.18);display:none;width:calc(232px/var(--bz,1));max-width:calc(100vw - 64px/var(--bz,1));max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto;box-sizing:border-box';
+    document.body.appendChild(emojiFly);
   }
   if (libraryPenOn) libraryEditorLoad();
   else libraryEditorSave();
@@ -15805,7 +16230,7 @@ window.libraryEditorSetOpacity = libraryEditorSetOpacity;
 window.libraryEditorClosePanel = libraryEditorClosePanel;
 function libraryPenSize(d) { libraryPenWidth = Math.max(1, Math.min(16, libraryPenWidth + d)); }
 window.libraryPenSize = libraryPenSize;
-function libraryPenClear() { libraryEditorSnapshot(); const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); try { localStorage.removeItem(libraryEditorCurrentKey || libraryEditorKey()); } catch (e) {} }
+function libraryPenClear() { libraryEmojiDiscard(); libraryEditorSnapshot(); const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); try { localStorage.removeItem(libraryEditorCurrentKey || libraryEditorKey()); } catch (e) {} }
 window.libraryPenClear = libraryPenClear;
 function libraryPenButton(mushaf) {
   return '<button type="button"' + (mushaf ? ' id="library-pen-fab"' : '') + ' onclick="' + (mushaf ? 'libraryPenFabClick()' : 'libraryTogglePen()') + '"' + (mushaf ? ' onpointerdown="libraryPenFabDown(event)"' : '') + ' title="Pen" aria-label="Pen" class="' + (mushaf ? 'rounded-full cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"' + (mushaf ? ' style="position:fixed;' + libraryPenFabStyle() + ';width:48px;height:48px;border:none;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:202;touch-action:none"' : '') + '><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.23 5.23l3.54 3.54M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>';

@@ -221,7 +221,7 @@ function generateRandomPassword() {
 
 // Create the Firebase Auth login for one teacher email. Returns
 // { status: 'created' | 'exists' | 'failed', message }.
-async function createTeacherLogin(email, displayName) {
+async function createTeacherLogin(email, displayName, passwordOverride) {
   const clean = String(email || '').trim().toLowerCase();
   if (!clean) return { status: 'failed', message: 'Email is missing.' };
   // Teacher/manager accounts are academy IDs only (Majid 2026-12-20):
@@ -233,7 +233,8 @@ async function createTeacherLogin(email, displayName) {
   }
   const secondaryAuth = getSecondaryAuth();
   if (!secondaryAuth) return { status: 'failed', message: 'Firebase is not connected.' };
-  const temp = generateTemporaryPassword();
+  const typed = String(passwordOverride || '').trim();
+  const temp = typed.length >= 6 ? typed : generateTemporaryPassword();
   try {
     await secondaryAuth.createUserWithEmailAndPassword(clean, temp);
     await secondaryAuth.signOut();
@@ -420,7 +421,7 @@ window.createLoginForEditManager = createLoginForEditManager;
 // email on the teacher record too would land him in the Teacher
 // Portal only, so the setup below deliberately clears it.
 // ----------------------------------------------------------
-const ACADEMY_TEACHER_ACCOUNTS = [
+const ACADEMY_TEACHER_ACCOUNT_SEED = [
   { teacherId: 'QSK-EMP-001', name: 'Muallim Mufti Junaid Shams', email: 'junaid@quranicskills.com', roleLabel: 'Manager + Teacher', isManager: true },
   { teacherId: 'QSK-EMP-002', name: 'Muallim Aryan Jahangir', email: 'aryan@quranicskills.com', roleLabel: 'Teacher' },
   { teacherId: 'QSK-EMP-003', name: 'Muallim Maulana Sami Ullah', email: 'sami@quranicskills.com', roleLabel: 'Teacher' },
@@ -430,27 +431,152 @@ const ACADEMY_TEACHER_ACCOUNTS = [
   { teacherId: 'QSK-EMP-007', name: 'Muallim Maulana Majid Ur Rehman', email: 'majidurrehman@quranicskills.com', roleLabel: 'Teacher' },
   { teacherId: 'QSK-EMP-008', name: 'Muallim Maulana Muhammad Afaq Ajmal', email: 'afaq@quranicskills.com', roleLabel: 'Teacher' }
 ];
+
+let AcademyLoginIdDrafts = {}; // admin-edited login IDs, before creation only
+
+function academyLoginLocalPart(name) {
+  const titles = new Set(['muallim','mufti','maulana','molana','qari','hafiz','ustadh','ustad','sheikh','shaykh','dr','mr','mrs','miss']);
+  const words = String(name || '').toLowerCase().replace(/[^a-z\s-]/g, ' ')
+    .split(/[\s-]+/).filter(Boolean);
+  while (words.length > 1 && titles.has(words[0])) words.shift();
+  // "Muhammad Ibrar" / "Muhammad Afaq" are known by the second name.
+  if (words.length > 1 && ['muhammad','mohammad','mohammed','muhammed'].includes(words[0])) words.shift();
+  return (words[0] || 'teacher').replace(/[^a-z0-9]/g, '') || 'teacher';
+}
+function academyLoginEmailTaken(email, exceptTeacherId) {
+  const clean = String(email || '').trim().toLowerCase();
+  const records = (AppState.teachers || []).concat(AppState.managers || []);
+  if (records.some(r => String(r.id || '') !== String(exceptTeacherId || '')
+      && [r.email, r.academyLoginEmail].some(v => String(v || '').trim().toLowerCase() === clean))) return true;
+  if ((AppState.students || []).some(st =>
+      [st.loginEmail, st.parentLoginEmail].some(v => String(v || '').trim().toLowerCase() === clean))) return true;
+  return ACADEMY_TEACHER_ACCOUNT_SEED.some(e =>
+    String(e.teacherId) !== String(exceptTeacherId || '') && e.email === clean);
+}
+function suggestAcademyLoginEmail(name, exceptTeacherId, reserved) {
+  const base = academyLoginLocalPart(name);
+  for (let n = 1; n <= 99; n++) {
+    const email = base + (n === 1 ? '' : n) + '@quranicskills.com';
+    if (reserved && reserved.has(email)) continue;
+    if (!academyLoginEmailTaken(email, exceptTeacherId)) return email;
+  }
+  return base + Date.now() + '@quranicskills.com';
+}
+function academyRecordInactive(rec) {
+  if (!rec) return false;
+  if (rec.active === false || rec.isActive === false || rec.deleted === true) return true;
+  return /inactive|left|resigned|deleted|disabled|suspended/i.test(String(rec.status || rec.academicStatus || ''));
+}
+// The Settings list is derived from the CURRENT teachers + managers, so
+// a newly added teacher appears here automatically. The original eight
+// keep their exact IDs/emails from the seed above. A manager who is
+// also a teacher gets ONE row (dedupe by linked record / login email).
+function academyTeacherAccountEntries() {
+  const teachers = (AppState.teachers || []).filter(t => t && t.id);
+  const managers = (AppState.managers || []).filter(m => m && m.id);
+  const seedByTeacherId = {};
+  ACADEMY_TEACHER_ACCOUNT_SEED.forEach(e => { seedByTeacherId[e.teacherId] = e; });
+  const reserved = new Set(ACADEMY_TEACHER_ACCOUNT_SEED.map(e => e.email));
+  teachers.concat(managers).forEach(r => {
+    [r.email, r.academyLoginEmail].forEach(v => {
+      const clean = String(v || '').trim().toLowerCase();
+      if (clean.endsWith('@quranicskills.com')) reserved.add(clean);
+    });
+  });
+  const usedManagers = new Set();
+  const entries = [];
+  const managerForTeacher = (teacher) => managers.find(m =>
+    String(m.teacherRecordId || '') === String(teacher.id)
+    || String(teacher.managerRecordId || '') === String(m.id)
+    || (teacher.academyLoginEmail && String(m.academyLoginEmail || '').trim().toLowerCase()
+        === String(teacher.academyLoginEmail).trim().toLowerCase())
+    || (seedByTeacherId[teacher.id] && seedByTeacherId[teacher.id].isManager
+        && /junaid/i.test(String(m.name || '')))) || null;
+  const sortedTeachers = teachers.slice().sort((a, b) => {
+    const ai = ACADEMY_TEACHER_ACCOUNT_SEED.findIndex(e => e.teacherId === a.id);
+    const bi = ACADEMY_TEACHER_ACCOUNT_SEED.findIndex(e => e.teacherId === b.id);
+    if (ai !== -1 || bi !== -1) return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+    return String(a.name || '').localeCompare(String(b.name || ''))
+      || String(a.id).localeCompare(String(b.id));
+  });
+  sortedTeachers.forEach(teacher => {
+    const seed = seedByTeacherId[teacher.id] || null;
+    const manager = managerForTeacher(teacher);
+    if (manager) usedManagers.add(manager.id);
+    const stored = String((manager && manager.academyLoginEmail) || teacher.academyLoginEmail || '').trim().toLowerCase();
+    const recordEmail = String((manager && manager.email) || teacher.email || '').trim().toLowerCase();
+    let email = stored || (seed && seed.email)
+      || (recordEmail.endsWith('@quranicskills.com') ? recordEmail : '');
+    if (!email) {
+      email = suggestAcademyLoginEmail(teacher.name, teacher.id, reserved);
+    }
+    reserved.add(email);
+    const inactive = academyRecordInactive(teacher) && !(manager && !academyRecordInactive(manager));
+    entries.push({
+      teacherId: teacher.id,
+      teacherRecordId: teacher.id,
+      managerId: manager ? manager.id : '',
+      name: teacher.name || (seed && seed.name) || teacher.id,
+      email,
+      roleLabel: manager ? 'Manager + Teacher' : 'Teacher',
+      isManager: !!manager,
+      inactive
+    });
+  });
+  managers.forEach(manager => {
+    if (usedManagers.has(manager.id)) return;
+    const linkedTeacherId = String(manager.teacherRecordId || '');
+    if (linkedTeacherId && teachers.some(t => String(t.id) === linkedTeacherId)) return;
+    const stored = String(manager.academyLoginEmail || '').trim().toLowerCase();
+    const recordEmail = String(manager.email || '').trim().toLowerCase();
+    let email = stored || (recordEmail.endsWith('@quranicskills.com') ? recordEmail : '');
+    if (!email) email = suggestAcademyLoginEmail(manager.name, manager.id, reserved);
+    reserved.add(email);
+    entries.push({
+      teacherId: linkedTeacherId || manager.id,
+      teacherRecordId: linkedTeacherId,
+      managerId: manager.id,
+      name: manager.name || manager.id,
+      email,
+      roleLabel: 'Manager',
+      isManager: true,
+      inactive: academyRecordInactive(manager)
+    });
+  });
+  return entries;
+}
+window.academyTeacherAccountEntries = academyTeacherAccountEntries;
+window.suggestAcademyLoginEmail = suggestAcademyLoginEmail;
+function academyAccountEntryById(teacherId) {
+  return academyTeacherAccountEntries().find(e => String(e.teacherId) === String(teacherId)) || null;
+}
+
 let AcademyTempPasswords = []; // memory only, cleared when the modal closes
 let AcademyAccountsPending = ''; // '' | 'all' | teacherId | 'reset:<teacherId>'
 let AcademyAccountsBusy = false;
 
 function academyAccountTeacher(entry) {
-  return (AppState.teachers || []).find(t => String(t.id || '') === entry.teacherId)
+  return (AppState.teachers || []).find(t => String(t.id || '') === String(entry.teacherRecordId || entry.teacherId))
     || (AppState.teachers || []).find(t => String(t.academyLoginEmail || '').trim().toLowerCase() === entry.email)
     || (AppState.teachers || []).find(t => String(t.email || '').trim().toLowerCase() === entry.email)
     || null;
 }
 function academyAccountManager(entry) {
   if (!entry.isManager) return null;
-  return (AppState.managers || []).find(m => String(m.academyLoginEmail || '').trim().toLowerCase() === entry.email)
+  return (AppState.managers || []).find(m => String(m.id || '') === String(entry.managerId || ''))
+    || (AppState.managers || []).find(m => String(m.teacherRecordId || '') === String(entry.teacherRecordId || entry.teacherId))
+    || (AppState.managers || []).find(m => String(m.academyLoginEmail || '').trim().toLowerCase() === entry.email)
     || (AppState.managers || []).find(m => String(m.email || '').trim().toLowerCase() === entry.email)
-    || (AppState.managers || []).find(m => /junaid/i.test(String(m.name || '')))
+    || (entry.teacherId === 'QSK-EMP-001'
+        ? (AppState.managers || []).find(m => /junaid/i.test(String(m.name || ''))) : null)
     || null;
 }
 function academyAccountEffectiveEmail(entry) {
   const teacher = academyAccountTeacher(entry);
   const manager = academyAccountManager(entry);
   const rec = entry.isManager ? (manager || teacher) : teacher;
+  const created = rec && (rec.academyLoginCreatedAt || rec.academyLoginExistsAt);
+  if (!created && AcademyLoginIdDrafts[entry.teacherId]) return AcademyLoginIdDrafts[entry.teacherId];
   return (rec && rec.academyLoginEmail) || entry.email;
 }
 function academyAccountStatus(entry) {
@@ -464,8 +590,9 @@ function academyAccountStatus(entry) {
   if (rec.academyLoginEmail && rec.academyLoginExistsAt) {
     return { code: 'exists', label: 'Account already exists — password unknown, needs reset' };
   }
+  if (entry.inactive) return { code: 'inactive', label: 'Inactive teacher — account not created' };
   if (String(rec.email || '').trim().toLowerCase() === academyAccountEffectiveEmail(entry)) {
-    return { code: 'email-set', label: 'Academy email set — account not created yet' };
+    return { code: 'not-created', label: 'Not created yet' };
   }
   return { code: 'not-created', label: 'Not created yet' };
 }
@@ -491,13 +618,13 @@ function renderAcademyTeacherAccounts() {
   const box = document.getElementById('academy-teacher-accounts-list');
   if (!box) return;
   const isAdmin = AppState.authRole === 'admin';
-  box.innerHTML = ACADEMY_TEACHER_ACCOUNTS.map(entry => {
+  box.innerHTML = academyTeacherAccountEntries().map(entry => {
     const st = academyAccountStatus(entry);
     const created = st.code === 'created';
     const pending = AcademyAccountsPending === entry.teacherId;
     const resetPending = AcademyAccountsPending === 'reset:' + entry.teacherId;
     let action = '';
-    if (isAdmin && !created && st.code !== 'missing-record') {
+    if (isAdmin && !created && st.code !== 'missing-record' && st.code !== 'inactive') {
       action = pending
         ? `<button type="button" class="modal-btn-primary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountCreate('${entry.teacherId}')">Confirm create</button>
            <button type="button" class="modal-btn-secondary" onclick="cancelAcademyAccountPending()">Cancel</button>`
@@ -525,7 +652,12 @@ function renderAcademyTeacherAccounts() {
     return `<div class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 border-b border-[#F1EFEA] last:border-0" data-academy-account="${entry.teacherId}">
       <div class="min-w-0 flex-1" style="min-width:180px">
         <p class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(entry.name)} <span class="font-semibold text-[#7A8684]">· ${escapeHtmlText(entry.roleLabel)}</span></p>
-        <p class="text-[11px] text-[#0E4D45] font-semibold">${escapeHtmlText(academyAccountEffectiveEmail(entry))}</p>
+        ${isAdmin && !created && st.code !== 'exists' && st.code !== 'missing-record' && st.code !== 'inactive'
+          ? `<input type="email" value="${escapeHtmlText(academyAccountEffectiveEmail(entry))}"
+               aria-label="Academy login ID for ${escapeHtmlText(entry.name)}"
+               oninput="setAcademyLoginIdDraft('${escapeHtmlText(entry.teacherId)}', this.value)"
+               class="bg-white border border-[#E8E6DF] rounded-lg h-8 px-2.5 text-[11px] font-semibold text-[#0E4D45] outline-none focus:border-[#0E4D45] w-full max-w-[280px]">`
+          : `<p class="text-[11px] text-[#0E4D45] font-semibold">${escapeHtmlText(academyAccountEffectiveEmail(entry))}</p>`}
         <p class="text-[11px] text-[#7A8684]" data-academy-status="${entry.teacherId}">${escapeHtmlText(st.label)}</p>
         ${loginHtml}
       </div>
@@ -539,6 +671,23 @@ function renderAcademyTeacherAccounts() {
     </div>` : '');
 }
 window.renderAcademyTeacherAccounts = renderAcademyTeacherAccounts;
+function setAcademyLoginIdDraft(teacherId, value) {
+  AcademyLoginIdDrafts[teacherId] = String(value || '').trim().toLowerCase();
+}
+window.setAcademyLoginIdDraft = setAcademyLoginIdDraft;
+function validateAcademyLoginId(entry) {
+  const email = academyAccountEffectiveEmail(entry);
+  if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(email)) {
+    return 'Login ID must look like name@quranicskills.com.';
+  }
+  const clash = academyTeacherAccountEntries().some(e =>
+    String(e.teacherId) !== String(entry.teacherId)
+    && academyAccountEffectiveEmail(e) === email);
+  if (clash || academyLoginEmailTaken(email, entry.teacherId)) {
+    return 'Login ID ' + email + ' is already used by someone else. Please change it.';
+  }
+  return '';
+}
 
 function requestAcademyAccountCreate(teacherId) { AcademyAccountsPending = teacherId; renderAcademyTeacherAccounts(); }
 function requestAcademyAccountsCreateAll() { AcademyAccountsPending = 'all'; renderAcademyTeacherAccounts(); }
@@ -555,7 +704,7 @@ window.cancelAcademyAccountPending = cancelAcademyAccountPending;
 // Junaid: email on the manager record only (two hats, see above);
 // his teacher record email is cleared so he lands as manager.
 async function saveAcademyAccountRecords(entry, created, emailOverride) {
-  const loginEmail = emailOverride || entry.email;
+  const loginEmail = emailOverride || academyAccountEffectiveEmail(entry);
   const now = new Date().toISOString();
   const teacher = academyAccountTeacher(entry);
   const manager = academyAccountManager(entry);
@@ -580,6 +729,7 @@ async function saveAcademyAccountRecords(entry, created, emailOverride) {
     else if (!manager.academyLoginCreatedAt) manager.academyLoginExistsAt = now;
     if (typeof dbSaveManager === 'function') ok = (await dbSaveManager(manager)) && ok;
   }
+  delete AcademyLoginIdDrafts[entry.teacherId];
   return ok;
 }
 
@@ -589,13 +739,16 @@ function academyTypedPassword() {
   return v.length >= 6 ? v : '';
 }
 async function createOneAcademyAccount(entry) {
+  const loginEmail = academyAccountEffectiveEmail(entry);
+  const invalid = validateAcademyLoginId(entry);
+  if (invalid) return { entry, status: 'failed', message: invalid };
   const temp = academyTypedPassword() || generateTemporaryPassword();
   // createStudentLogin is the generic academy-login creator: secondary
   // Auth app (admin stays signed in), no verification email.
-  const result = await createStudentLogin(entry.email, temp);
+  const result = await createStudentLogin(loginEmail, temp);
   if (result.status === 'created') {
     const saved = await saveAcademyAccountRecords(entry, true);
-    AcademyTempPasswords.push({ name: entry.name, email: entry.email, password: temp });
+    AcademyTempPasswords.push({ name: entry.name, email: loginEmail, password: temp });
     return { entry, status: 'created', saved };
   }
   if (result.status === 'exists') {
@@ -607,7 +760,7 @@ async function createOneAcademyAccount(entry) {
 
 async function confirmAcademyAccountCreate(teacherId) {
   if (AppState.authRole !== 'admin' || AcademyAccountsBusy) return;
-  const entry = ACADEMY_TEACHER_ACCOUNTS.find(e => e.teacherId === teacherId);
+  const entry = academyAccountEntryById(teacherId);
   if (!entry) return;
   AcademyAccountsBusy = true; AcademyAccountsPending = '';
   renderAcademyTeacherAccounts();
@@ -615,7 +768,7 @@ async function confirmAcademyAccountCreate(teacherId) {
   AcademyAccountsBusy = false;
   renderAcademyTeacherAccounts();
   if (r.status === 'created') openAcademyTempPasswordsModal();
-  else if (r.status === 'exists') showToastNotification('An account already exists for ' + entry.email + ' — its password is unknown and was not changed. Use Change password (admin) with the current password, or ask the teacher.', 'error');
+  else if (r.status === 'exists') showToastNotification('An account already exists for ' + academyAccountEffectiveEmail(entry) + ' — its password is unknown and was not changed. Use Change password (admin) with the current password, or ask the teacher.', 'error');
   else showToastNotification('Account could not be created: ' + (r.message || 'unknown error'), 'error');
 }
 window.confirmAcademyAccountCreate = confirmAcademyAccountCreate;
@@ -625,9 +778,9 @@ async function confirmAcademyAccountsCreateAll() {
   AcademyAccountsBusy = true; AcademyAccountsPending = '';
   renderAcademyTeacherAccounts();
   const results = [];
-  for (const entry of ACADEMY_TEACHER_ACCOUNTS) {
+  for (const entry of academyTeacherAccountEntries()) {
     const st = academyAccountStatus(entry);
-    if (st.code === 'created' || st.code === 'missing-record') { results.push({ entry, status: 'skipped' }); continue; }
+    if (st.code === 'created' || st.code === 'missing-record' || st.code === 'inactive') { results.push({ entry, status: 'skipped' }); continue; }
     results.push(await createOneAcademyAccount(entry));
   }
   AcademyAccountsBusy = false;
@@ -638,7 +791,7 @@ async function confirmAcademyAccountsCreateAll() {
   if (created) openAcademyTempPasswordsModal();
   let msg = created + ' account(s) created.';
   if (exists) msg += ' ' + exists + ' already existed — password unknown, not changed.';
-  if (failed.length) msg += ' Failed: ' + failed.map(r => r.entry.email).join(', ') + '.';
+  if (failed.length) msg += ' Failed: ' + failed.map(r => academyAccountEffectiveEmail(r.entry)).join(', ') + '.';
   showToastNotification(msg, failed.length ? 'error' : undefined);
 }
 window.confirmAcademyAccountsCreateAll = confirmAcademyAccountsCreateAll;
@@ -647,7 +800,7 @@ window.confirmAcademyAccountsCreateAll = confirmAcademyAccountsCreateAll;
 // set from the client. Without it nothing is changed and we say so.
 async function confirmAcademyAccountReset(teacherId) {
   if (AppState.authRole !== 'admin' || AcademyAccountsBusy) return;
-  const entry = ACADEMY_TEACHER_ACCOUNTS.find(e => e.teacherId === teacherId);
+  const entry = academyAccountEntryById(teacherId);
   const curEl = document.getElementById('academy-reset-current-' + teacherId);
   const current = (curEl && curEl.value) || '';
   if (!entry) return;
@@ -687,11 +840,11 @@ window.confirmAcademyAccountReset = confirmAcademyAccountReset;
 // alternative, outside the LMS.)
 async function confirmAcademyAccountReplacement(teacherId) {
   if (AppState.authRole !== 'admin' || AcademyAccountsBusy) return;
-  const entry = ACADEMY_TEACHER_ACCOUNTS.find(e => e.teacherId === teacherId);
+  const entry = academyAccountEntryById(teacherId);
   if (!entry) return;
   AcademyAccountsBusy = true; AcademyAccountsPending = '';
   renderAcademyTeacherAccounts();
-  const base = entry.email.split('@')[0].replace(/\d+$/, '');
+  const base = academyAccountEffectiveEmail(entry).split('@')[0].replace(/\d+$/, '');
   let done = null;
   for (let n = 2; n <= 20 && !done; n++) {
     const email = base + n + '@quranicskills.com';
@@ -1245,7 +1398,8 @@ function refreshAcademyAccountsIfOpen() {
   const modal = document.getElementById('settings-modal');
   if (!modal || !modal.classList.contains('active')) return;
   const active = document.activeElement;
-  if (active && /academy-(typed|reset)-/.test(active.id || '') && active.value) return;
+  if (active && (/academy-(typed|reset)-/.test(active.id || '') && active.value)) return;
+  if (active && active.getAttribute && /^Academy login ID/.test(active.getAttribute('aria-label') || '')) return;
   if (typeof renderAcademyTeacherAccounts === 'function') renderAcademyTeacherAccounts();
 }
 function adminLoginNotifications() {
@@ -1311,7 +1465,7 @@ async function removeLoginDevice(event, deviceDocId) {
 window.removeLoginDevice = removeLoginDevice;
 async function setTeacherMobileLoginAllowed(teacherId, allowed, silent) {
   if (AppState.authRole !== 'admin') return false;
-  const entry = ACADEMY_TEACHER_ACCOUNTS.find(e => e.teacherId === teacherId);
+  const entry = academyAccountEntryById(teacherId);
   const teacher = entry ? academyAccountTeacher(entry)
     : (AppState.teachers || []).find(t => String(t.id) === String(teacherId));
   const manager = entry ? academyAccountManager(entry) : null;
@@ -11693,7 +11847,11 @@ function openAddTeacherModal() {
   if (cnicInput) cnicInput.value = '';
 
   const emailInput = document.getElementById('add-teacher-email');
-  if (emailInput) emailInput.value = '';
+  if (emailInput) { emailInput.value = ''; emailInput.dataset.manual = ''; }
+  const createLoginInput = document.getElementById('add-teacher-create-login');
+  if (createLoginInput) createLoginInput.checked = true;
+  const loginPasswordInput = document.getElementById('add-teacher-login-password');
+  if (loginPasswordInput) loginPasswordInput.value = '';
 
   const phoneInput = document.getElementById('add-teacher-phone');
   if (phoneInput) phoneInput.value = '';
@@ -11723,7 +11881,9 @@ function openAddTeacherModal() {
     'add-teacher-joining-date'
   ]);
   refreshAddPhotoInitial('teacher');
-
+  // A restored draft login ID counts as admin-chosen; otherwise suggest.
+  if (emailInput && emailInput.value.trim()) emailInput.dataset.manual = '1';
+  suggestAddTeacherLoginId();
 
   modal.classList.add('active');
 }
@@ -11733,6 +11893,16 @@ function closeAddTeacherModal() {
   if (modal) modal.classList.remove('active');
 }
 window.openAddTeacherModal = openAddTeacherModal;
+// Academy login ID auto-suggested from the teacher's name; stops
+// following the name once the admin edits the ID by hand.
+function suggestAddTeacherLoginId() {
+  const nameEl = document.getElementById('add-teacher-name');
+  const emailEl = document.getElementById('add-teacher-email');
+  if (!nameEl || !emailEl || emailEl.dataset.manual === '1') return;
+  const name = String(nameEl.value || '').trim();
+  emailEl.value = name ? suggestAcademyLoginEmail(name, document.getElementById('add-teacher-id')?.value?.trim() || '') : '';
+}
+window.suggestAddTeacherLoginId = suggestAddTeacherLoginId;
 window.closeAddTeacherModal = closeAddTeacherModal;
 
 async function handleSaveNewTeacher() {
@@ -11740,7 +11910,9 @@ async function handleSaveNewTeacher() {
   const name = document.getElementById('add-teacher-name')?.value?.trim();
   const fatherName = document.getElementById('add-teacher-father-name')?.value?.trim();
   const cnic = document.getElementById('add-teacher-cnic')?.value?.trim();
-  const email = document.getElementById('add-teacher-email')?.value?.trim();
+  const email = document.getElementById('add-teacher-email')?.value?.trim().toLowerCase();
+  const createLogin = document.getElementById('add-teacher-create-login')?.checked !== false;
+  const loginPassword = document.getElementById('add-teacher-login-password')?.value?.trim() || '';
   const phone = document.getElementById('add-teacher-phone')?.value?.trim();
   const meetingLink = document.getElementById('add-teacher-meeting-link')?.value?.trim() || '';
   const joiningDate = document.getElementById('add-teacher-joining-date')?.value?.trim() || '';
@@ -11758,7 +11930,20 @@ async function handleSaveNewTeacher() {
     { id: 'add-teacher-name', required: true, minLength: 2, label: 'Teacher Full Name' },
     { id: 'add-teacher-father-name', required: true, label: 'Father Name' },
     { id: 'add-teacher-cnic', required: true, label: 'CNIC (National ID)', customValidator: (val) => validateCnicValue(val) },
-    { id: 'add-teacher-email', required: true, label: 'Gmail / Email Address', customValidator: (val) => validateEmailValue(val) },
+    { id: 'add-teacher-email', required: true, label: 'Academy Login ID', customValidator: (val) => {
+      const clean = String(val || '').trim().toLowerCase();
+      if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(clean)) {
+        return 'Login ID must look like name@quranicskills.com.';
+      }
+      if (academyLoginEmailTaken(clean, teacherId)) {
+        return 'Login ID "' + clean + '" is already used by someone else. Please change it.';
+      }
+      return null;
+    }},
+    { id: 'add-teacher-login-password', label: 'Login Password', customValidator: (val) => {
+      const clean = String(val || '').trim();
+      return (!clean || clean.length >= 6) ? null : 'Login password must be at least 6 characters, or leave it blank to generate one.';
+    }},
     { id: 'add-teacher-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, 'Pakistan') },
     { id: 'add-teacher-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
     { id: 'add-teacher-joining-date', label: 'Joining Date', customValidator: (val) => {
@@ -11790,6 +11975,7 @@ async function handleSaveNewTeacher() {
     phone: phone,
     whatsapp: phone,
     email: email,
+    academyLoginEmail: email,
     meetingLink: meetingLink,
     joiningDate: joiningDate,
     teacherType: teacherType,
@@ -11821,16 +12007,22 @@ async function handleSaveNewTeacher() {
   // signed in). Never create the login when the cloud save failed: on the
   // teacher's device the record would be missing and the email would not
   // match any teacher, so the app would wrongly treat them as admin.
-  const login = email ? await createTeacherLogin(email, name) : { status: 'skipped' };
+  if (!createLogin) {
+    showToastNotification(`✓ Teacher ${name} (${teacherId}) added! Login account not created yet — create it any time from Settings → Academy Teacher Accounts.`);
+    return;
+  }
+  const login = email ? await createTeacherLogin(email, name, loginPassword) : { status: 'skipped' };
   if (login.status === 'created') {
     const rec = (AppState.teachers || []).find(t => t.id === teacherId);
     if (rec) { rec.academyLoginEmail = email; rec.academyLoginCreatedAt = new Date().toISOString(); rec.mustChangePassword = false; await dbSaveTeacher(rec); }
     showToastNotification(`✓ Teacher ${name} (${teacherId}) added! Login created — note the password shown now for your record.`);
     if (typeof openAcademyTempPasswordsModal === 'function') openAcademyTempPasswordsModal();
   } else if (login.status === 'exists') {
-    showToastNotification(`✓ Teacher ${name} (${teacherId}) added! A login already exists for this email.`);
+    const rec = (AppState.teachers || []).find(t => t.id === teacherId);
+    if (rec && !rec.academyLoginCreatedAt) { rec.academyLoginExistsAt = new Date().toISOString(); await dbSaveTeacher(rec); }
+    showToastNotification(`✓ Teacher ${name} (${teacherId}) added! A login already exists for this ID — its password was not changed.`);
   } else {
-    showToastNotification(`Teacher ${name} was added, but the login account could not be created: ${login.message} Please try again from Edit Teacher.`, 'error');
+    showToastNotification(`Teacher ${name} was added, but the login account could not be created: ${login.message} Please try again from Settings → Academy Teacher Accounts.`, 'error');
   }
 }
 

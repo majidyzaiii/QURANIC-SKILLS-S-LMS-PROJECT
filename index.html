@@ -51,7 +51,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261220-login-device-approval">
+  <link rel="stylesheet" href="styles.css?v=20261220-new-teacher-account">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -2023,7 +2023,7 @@
             <input 
               type="text" 
               id="add-teacher-name" 
-              oninput="refreshAddPhotoInitial('teacher')" 
+              oninput="refreshAddPhotoInitial('teacher'); suggestAddTeacherLoginId()"
               placeholder="" 
               class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
@@ -2051,16 +2051,29 @@
             >
           </div>
 
-          <!-- Gmail / Email Address -->
+          <!-- Academy Login ID (auto-suggested from the name, editable) -->
           <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Gmail / Email Address *</label>
-            <input 
-              type="email" 
-              id="add-teacher-email" 
-              placeholder="" 
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Academy Login ID *</label>
+            <input
+              type="email"
+              id="add-teacher-email"
+              placeholder="name@quranicskills.com"
+              oninput="this.dataset.manual='1'"
               class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
-            <p class="text-[11px] text-[#7A8684] mt-1">Use an academy ID (name@quranicskills.com). A login account will be created and a password shown once for the admin record — no email link is sent.</p>
+            <p class="text-[11px] text-[#7A8684] mt-1">Suggested from the teacher's name — you can change it. This is a login ID only, not a real inbox, and no email link is sent.</p>
+            <label class="flex items-center gap-2.5 cursor-pointer mt-2.5">
+              <input type="checkbox" id="add-teacher-create-login" checked class="w-4 h-4 rounded border-[#E8E6DF] text-[#0E4D45] cursor-pointer">
+              <span class="text-xs font-semibold text-[#141F1E]">Create login account when saving</span>
+            </label>
+            <input
+              type="password"
+              id="add-teacher-login-password"
+              placeholder="Login password (blank = generate)"
+              autocomplete="off"
+              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all mt-2"
+            >
+            <p class="text-[11px] text-[#7A8684] mt-1">The password is set by the admin and shown once for the admin record. Untick to create the account later from Settings → Academy Teacher Accounts.</p>
           </div>
 
           <!-- WhatsApp Number -->
@@ -3673,7 +3686,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261220-login-device-approval"></script>
+  <script src="app.js?v=20261220-new-teacher-account"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

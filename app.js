@@ -15478,6 +15478,7 @@ function renderApp() {
   // carries the greeting/name once, so the header greeting and top
   // profile text hide on the Admin Dashboard only.
   document.body.classList.toggle('admin-dashboard', showingDashboard);
+  document.body.classList.toggle('admin-portal', AppState.currentRole === 'admin');
   // Teacher front welcome carries the name once, like the Admin
   // Dashboard: header greeting + top profile text hide there only.
   document.body.classList.toggle('teacher-front-page', AppState.currentRole === 'teacher' && !['teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave', 'library'].includes(AppState.activeNav));

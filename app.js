@@ -15376,12 +15376,22 @@ function libraryEditorRender() {
   const shapeFly = document.getElementById('library-editor-shape-flyout');
   if (shapeFly) {
     shapeFly.style.display = (libraryPenOn && libraryEditorPanel === 'shape') ? 'block' : 'none';
-    const shapes = [['circle', 'Circle', 'M12 4a8 8 0 108 8 8 8 0 00-8-8z'], ['square', 'Square', 'M5 5h14v14H5z'], ['triangle', 'Triangle', 'M12 5l8 14H4z'], ['diamond', 'Diamond', 'M12 4l8 8-8 8-8-8z'], ['rounded', 'Rounded', 'M5 6h14a0 0 0 010 0v12H5zM5 6a3 3 0 013-3h8a3 3 0 013 3v12a3 3 0 01-3 3H8a3 3 0 01-3-3z'], ['arrow', 'Arrow', 'M5 19L19 5M10 5h9v9'], ['rect', 'Rectangle', 'M4 8h16v8H4z'], ['block', 'Block arrow', 'M4 9h11V5l6 7-6 7v-4H4z'],
+    // All nine arrow shapes together first, then the remaining
+    // shapes (Majid 2026-12-20, arrow preview v3 approved).
+    const shapes = [['arrow', 'Arrow', 'M5 19L19 5M10 5h9v9'],
+      ['arrow-right', 'Arrow \u2192', 'M4 12h15M14 6l6 6-6 6'],
+      ['block', 'Block arrow', 'M4 9h11V5l6 7-6 7v-4H4z'],
+      ['double-arrow', 'Double arrow', 'M3 12h18M7 6l-4 6 4 6M17 6l4 6-4 6'],
+      ['curved-arrow', 'Curved arrow', 'M4 20a9 9 0 0113-11M13 4l5 5-7 1'],
+      ['curved-left', 'Curved left', 'M20 20a9 9 0 00-13-11M11 4l-5 5 7 1'],
+      ['top-left', 'Top to left', 'M16.5 3.5C10 3.5 6 7.5 6 14.5M2.8 11L6 16.2 9.2 11'],
+      ['top-right', 'Top to right', 'M7.5 3.5C14 3.5 18 7.5 18 14.5M14.8 11L18 16.2 21.2 11'],
+      ['double-curved', 'Double curved', 'M5 18.5C8 9 16 9 19 18.5M2.2 13.5L5 19.2 8.6 15.8M21.8 13.5L19 19.2 15.4 15.8'],
+      ['circle', 'Circle', 'M12 4a8 8 0 108 8 8 8 0 00-8-8z'], ['square', 'Square', 'M5 5h14v14H5z'], ['triangle', 'Triangle', 'M12 5l8 14H4z'], ['diamond', 'Diamond', 'M12 4l8 8-8 8-8-8z'], ['rounded', 'Rounded', 'M5 6h14a0 0 0 010 0v12H5zM5 6a3 3 0 013-3h8a3 3 0 013 3v12a3 3 0 01-3 3H8a3 3 0 01-3-3z'], ['rect', 'Rectangle', 'M4 8h16v8H4z'],
       ['star', 'Star', 'M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z'],
       ['tick', 'Tick', 'M4 12.5l5 5L20 6.5'],
       ['cross', 'Cross', 'M6 6l12 12M18 6L6 18'],
       ['line', 'Line', 'M4 18L20 6'],
-      ['arrow-right', 'Arrow \u2192', 'M4 12h15M14 6l6 6-6 6'],
       ['bracket', 'Bracket {', 'M15 4h-3a3 3 0 00-3 3v2a3 3 0 01-3 3 3 3 0 013 3v2a3 3 0 003 3h3'],
       ['bracket-right', 'Bracket }', 'M9 4h3a3 3 0 013 3v2a3 3 0 003 3 3 3 0 00-3 3v2a3 3 0 01-3 3H9'],
       ['smiley', 'Smiley', '<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r=".6" fill="currentColor"/><circle cx="15" cy="10" r=".6" fill="currentColor"/><path d="M8 14a5 5 0 008 0"/>'],
@@ -15395,8 +15405,6 @@ function libraryEditorRender() {
       ['crescent', 'Crescent', 'M20 14.5A8.5 8.5 0 1110.5 4a7 7 0 009.5 10.5z'],
       ['pentagon', 'Pentagon', 'M12 3l9 6.5-3.4 10.5H6.4L3 9.5z'],
       ['hexagon', 'Hexagon', 'M8 3h8l5 9-5 9H8l-5-9z'],
-      ['double-arrow', 'Double arrow', 'M3 12h18M7 6l-4 6 4 6M17 6l4 6-4 6'],
-      ['curved-arrow', 'Curved arrow', 'M4 20a9 9 0 0113-11M13 4l5 5-7 1'],
       ['speech', 'Speech', 'M4 5h16a1 1 0 011 1v9a1 1 0 01-1 1h-8l-5 4v-4H4a1 1 0 01-1-1V6a1 1 0 011-1z'],
       ['circle-tick', 'Circle tick', '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16.5 9"/>'],
       ['circle-cross', 'Circle cross', '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>'],
@@ -15413,15 +15421,18 @@ function libraryEditorRender() {
     shapeFly.style.padding = 'calc(14px/var(--bz,1))';
     shapeFly.style.boxShadow = '0 22px 55px rgba(14,77,69,.20)';
     shapeFly.style.boxSizing = 'border-box';
-    shapeFly.innerHTML = '<div style="text-align:center;color:#0E4D45;font-size:calc(15px/var(--bz,1));font-weight:600;margin-bottom:calc(12px/var(--bz,1))">Shapes</div>'
-      + '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:calc(6px/var(--bz,1));max-height:calc(430px/var(--bz,1));overflow-y:auto">'
-      + shapes.map(sh => {
-          if (!sh) return '';
-          const on = libraryEditorShape === sh[0];
-          return '<button type="button" onclick="libraryEditorSetShape(\'' + sh[0] + '\')" title="' + sh[1] + '" aria-label="' + sh[1] + '" style="border:none;border-radius:calc(10px/var(--bz,1));background:' + (on ? '#0E4D45' : 'transparent') + ';color:' + (on ? '#fff' : '#33524C') + ';cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(4px/var(--bz,1));padding:calc(7px/var(--bz,1)) calc(2px/var(--bz,1)) calc(5px/var(--bz,1));font-family:inherit">'
-            + libraryEditorShapeIcon(sh[2])
-            + '<span style="font-size:calc(8.5px/var(--bz,1));line-height:1.1;text-align:center;color:' + (on ? '#D7ECE7' : '#7A8782') + '">' + sh[1] + '</span></button>';
-        }).join('')
+    const shapeCell = sh => {
+      const on = libraryEditorShape === sh[0];
+      return '<button type="button" onclick="libraryEditorSetShape(\'' + sh[0] + '\')" title="' + sh[1] + '" aria-label="' + sh[1] + '" style="border:none;border-radius:calc(10px/var(--bz,1));background:' + (on ? '#0E4D45' : 'transparent') + ';color:' + (on ? '#fff' : '#33524C') + ';cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(4px/var(--bz,1));padding:calc(7px/var(--bz,1)) calc(2px/var(--bz,1)) calc(5px/var(--bz,1));font-family:inherit">'
+        + libraryEditorShapeIcon(sh[2])
+        + '<span style="font-size:calc(8.5px/var(--bz,1));line-height:1.1;text-align:center;color:' + (on ? '#D7ECE7' : '#7A8782') + '">' + sh[1] + '</span></button>';
+    };
+    const shapeGrid = list => '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:calc(6px/var(--bz,1))">'
+      + list.map(shapeCell).join('') + '</div>';
+    shapeFly.innerHTML = '<div style="max-height:calc(430px/var(--bz,1));overflow-y:auto">'
+      + shapeGrid(shapes.slice(0, 9))
+      + '<div style="height:1px;background:#E8E6DF;margin:calc(10px/var(--bz,1)) calc(2px/var(--bz,1))"></div>'
+      + shapeGrid(shapes.slice(9))
       + '</div>';
   }
   libraryEditorRenderEmoji();
@@ -15593,7 +15604,7 @@ window.libraryEmojiSetSize = libraryEmojiSetSize;
 function libraryEmojiLoadData() {
   if (libraryEmojiData || libraryEmojiLoading) return;
   libraryEmojiLoading = true;
-  fetch('emoji-data.json?v=20261220-emoji-light')
+  fetch('emoji-data.json?v=20261220-arrows')
     .then(r => { if (!r.ok) throw new Error('emoji data ' + r.status); return r.json(); })
     .then(d => { libraryEmojiData = d; libraryEmojiLoading = false; if (libraryEditorPanel === 'emoji') libraryEditorRender(); })
     .catch(() => { libraryEmojiLoading = false; if (libraryEditorPanel === 'emoji') libraryEditorRender(); });
@@ -15996,6 +16007,43 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
     const head = Math.min(34, Math.max(14, Math.min(aw, ah) * 0.32));
     ctx.moveTo(lx + aw * 0.78, ty + ah * 0.2); ctx.lineTo(lx + aw * 0.78 - head * 0.9, ty + ah * 0.2 - head * 0.55);
     ctx.moveTo(lx + aw * 0.78, ty + ah * 0.2); ctx.lineTo(lx + aw * 0.78 - head * 0.25, ty + ah * 0.2 + head * 0.85);
+  } else if (libraryEditorShape === 'curved-left' || libraryEditorShape === 'top-left'
+      || libraryEditorShape === 'top-right' || libraryEditorShape === 'double-curved') {
+    // New arrows (Majid 2026-12-20): geometry comes from the dragged
+    // box, like the existing curved arrow, so the named direction
+    // holds whichever way the drag goes and at any size. Arrowheads
+    // follow the curve tangent at the tip.
+    const head = Math.min(34, Math.max(11, Math.min(aw, ah) * 0.34), Math.max(11, aw * 0.42));
+    const arrowHead = (tx, ty, angle) => {
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - head * Math.cos(angle - 0.5), ty - head * Math.sin(angle - 0.5));
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - head * Math.cos(angle + 0.5), ty - head * Math.sin(angle + 0.5));
+    };
+    if (libraryEditorShape === 'curved-left') {
+      // Mirror of Curved arrow: starts bottom right, head points left.
+      const ex = lx + aw * 0.22, ey = ty + ah * 0.2;
+      ctx.moveTo(lx + aw * 0.92, ty + ah * 0.92);
+      ctx.quadraticCurveTo(lx + aw * 0.9, ty + ah * 0.15, ex, ey);
+      arrowHead(ex, ey, Math.atan2(ey - (ty + ah * 0.15), ex - (lx + aw * 0.9)));
+    } else if (libraryEditorShape === 'top-left' || libraryEditorShape === 'top-right') {
+      // Starts along the top side, curves down to the left or right,
+      // head pointing down at the end.
+      const dir = libraryEditorShape === 'top-right' ? 1 : -1;
+      const sx = cx - dir * aw * 0.32, ex = cx + dir * aw * 0.32, ey = ty + ah * 0.82;
+      ctx.moveTo(sx, ty + ah * 0.08);
+      ctx.bezierCurveTo(cx - dir * aw * 0.05, ty + ah * 0.08, ex, ty + ah * 0.35, ex, ey);
+      arrowHead(ex, ey, Math.PI / 2);
+    } else {
+      // Double curved: an arc with an arrowhead at both ends, so the
+      // drag start and the drag end both carry a head.
+      const sx = lx + aw * 0.1, ex = lx + aw * 0.9, ey = ty + ah * 0.88;
+      const controlY = ty - ah * 0.28;
+      ctx.moveTo(sx, ey);
+      ctx.quadraticCurveTo(cx, controlY, ex, ey);
+      arrowHead(sx, ey, Math.atan2(ey - controlY, sx - cx));
+      arrowHead(ex, ey, Math.atan2(ey - controlY, ex - cx));
+    }
   } else if (libraryEditorShape === 'speech') {
     strokeIcon('M4 5h16a1 1 0 011 1v9a1 1 0 01-1 1h-8l-5 4v-4H4a1 1 0 01-1-1V6a1 1 0 011-1z');
   } else if (libraryEditorShape === 'circle-tick') {

@@ -1880,3 +1880,47 @@ body.admin-dashboard #hero-greeting-row{justify-content:flex-end!important}
 #hero-month-stepper{background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.22)!important;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none!important;padding:4px!important}
 #notifications-dropdown-trigger,header button[title="Academy Settings & Global Policies"],header button[aria-label="Open Settings"]{background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.22);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;color:#E6F2EE!important}
 #notifications-dropdown-trigger:hover,header button[title="Academy Settings & Global Policies"]:hover,header button[aria-label="Open Settings"]:hover{background:rgba(255,255,255,.16)!important;color:#fff!important}
+
+/* Teacher Portal front (approved preview v1, 2026-12-21): welcome name
+   once, bold KPI row, schedule + units donut, week bars + leave.
+   Mobile bottom green pill + plus untouched. */
+body.teacher-front-page #hero-greeting-left{display:none!important}
+body.teacher-front-page #top-user-text{display:none!important}
+body.teacher-front-page #hero-greeting-row{justify-content:flex-end!important}
+.teacher-front{color:#1d2b27}
+.teacher-front .bold-welcome{margin-bottom:16px}
+.teacher-logger-btn{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:12px;font-weight:800;border-radius:999px;padding:5px 14px;cursor:pointer}
+.teacher-logger-btn:hover{background:rgba(255,255,255,.18)}
+.teacher-preview-row{display:flex;justify-content:flex-end;margin:-4px 0 12px}
+.teacher-preview-row label{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;color:#7A8684}
+.teacher-preview-row select{background:#fff;border:1px solid #ECEAE4;border-radius:999px;padding:7px 12px;color:#0E4D45;font-weight:800;font-size:12px;max-width:70vw}
+.teacher-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.teacher-kpis .bold-kpi{background:#fff;border-radius:20px;padding:20px;box-shadow:0 10px 26px rgba(20,40,35,.10);position:relative;min-height:148px;min-width:0}
+.teacher-kpis .bold-kpi[onclick]{cursor:pointer}
+.teacher-front-grid{display:grid;grid-template-columns:1.55fr 1fr;gap:16px;margin-bottom:16px;align-items:start}
+.teacher-front-grid-2{grid-template-columns:1.55fr 1fr}
+.teacher-today-wrap{min-width:0}
+.teacher-today-wrap .ts-card{border:none!important;border-radius:22px!important;box-shadow:0 10px 26px rgba(20,40,35,.10)!important}
+.teacher-front .uni-card{border:none;border-radius:22px;padding:24px 26px;box-shadow:0 10px 26px rgba(20,40,35,.10)}
+.teacher-front .uni-card h3{font-size:19px;font-weight:900;letter-spacing:-.3px}
+.teacher-front .uni-cap{font-size:13px;font-weight:600}
+.teacher-donut-wrap{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.teacher-donut{width:168px;height:168px;flex:none}
+.teacher-donut-legend p{font-size:14px;margin:7px 0;color:#3d4f48}
+.teacher-week-bars{display:flex;align-items:flex-end;gap:12px;height:170px;padding-top:18px}
+.teacher-week-bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;height:100%;justify-content:flex-end;min-width:0}
+.teacher-week-bar i{display:block;width:100%;max-width:44px;background:#0E4D45;border-radius:9px 9px 3px 3px}
+.teacher-week-bar.today i{background:#D99A2B}
+.teacher-week-bar b{font-size:14px}
+.teacher-week-bar span{color:#7a8a84;font-size:12px;font-weight:700}
+.teacher-leave-card p{color:#3d4f48;font-size:14px;line-height:1.55}
+.teacher-leave-btn{background:#0E4D45;color:#fff;border:none;font-weight:800;border-radius:999px;padding:11px 22px;font-size:14px;cursor:pointer;margin-top:14px}
+@media(max-width:1100px){.teacher-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.teacher-front-grid{grid-template-columns:1fr}}
+@media(max-width:640px){
+ .teacher-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .teacher-kpis .bold-kpi{padding:16px;min-height:132px}
+ .teacher-kpis .bold-kpi:last-child{grid-column:span 2}
+ .teacher-front .uni-card{padding:20px}
+ .teacher-donut{width:150px;height:150px}
+ .teacher-week-bars{gap:8px}
+}

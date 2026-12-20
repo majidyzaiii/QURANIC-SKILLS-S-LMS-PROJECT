@@ -15429,6 +15429,9 @@ function renderApp() {
   // carries the greeting/name once, so the header greeting and top
   // profile text hide on the Admin Dashboard only.
   document.body.classList.toggle('admin-dashboard', showingDashboard);
+  // Teacher front welcome carries the name once, like the Admin
+  // Dashboard: header greeting + top profile text hide there only.
+  document.body.classList.toggle('teacher-front-page', AppState.currentRole === 'teacher' && !['teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave', 'library'].includes(AppState.activeNav));
   if (viewHtml !== null && viewHtml !== renderApp._lastViewHtml) {
     container.innerHTML = viewHtml;
     renderApp._lastViewHtml = viewHtml;
@@ -29944,6 +29947,167 @@ function renderDetailStars(rating) {
   return `<span class="inline-flex items-center gap-1" title="${r} out of 5">${out}</span>`;
 }
 
+
+// Teacher Portal front (approved preview v1, 2026-12-21): welcome card
+// (name once), bold KPI row, salary-units donut, classes-this-week bars
+// and a leave card around the existing Schedule timeline. Every number
+// is real: timetable classes, payroll calculation, leave requests.
+function renderTeacherFrontData(teacher) {
+  const week = getTeacherWeekClasses(teacher);
+  const days = getPktWeekDays();
+  const todayIso = getPktTodayIso();
+  const dedupe = (list) => {
+    const seen = new Set();
+    return (list || []).filter(c => {
+      const key = c.student.id + '|' + c.slot.pktTime;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
+  const weekCounts = days.map(d => ({ label: d.label, iso: d.iso, count: dedupe(week[d.label]).length, isToday: d.iso === todayIso }));
+  const todayLabel = (days.find(d => d.iso === todayIso) || {}).label;
+  const todayClasses = dedupe(week[todayLabel]);
+  const nowMinutes = getNowPktMinutes();
+  let doneCount = 0;
+  todayClasses.forEach(c => {
+    const start = parsePktTimeToMinutes(c.slot.pktTime);
+    const session = getClassSessionFor(c.student.id, todayIso, start);
+    const status = getTimelineClassStatus(c.student, todayIso, start, nowMinutes, true);
+    if ((session && session.status === 'completed') || status === 'Completed') doneCount++;
+  });
+  // My students: assigned to this teacher OR taught by this teacher in
+  // any timetable slot (a shared student's weekend teacher counts too).
+  const mine = new Map();
+  getTeacherStudents(teacher).forEach(st => mine.set(st.id, st));
+  (AppState.students || []).forEach(st => {
+    if (!hasExplicitSchedule(st)) return;
+    if (getStudentScheduleSlots(st).some(slot => slotTeacherMatches(teacher, slot, st))) mine.set(st.id, st);
+  });
+  const isManager = (AppState.managers || []).some(m => String(m.id) === String(teacher.id));
+  const calc = isManager ? computeManagerPayroll(teacher) : computeTeacherPayroll(teacher);
+  const typeLabel = isPerStudentTeacher(teacher) ? 'Per Student' : isCommutingTeacher(teacher) ? 'Commuting' : 'Resident';
+  const monthLabel = `${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
+  const monthStart = `${CURRENT_YEAR}-${String(CURRENT_MONTH_INDEX + 1).padStart(2, '0')}-01`;
+  const monthEndDate = new Date(Date.UTC(CURRENT_YEAR, CURRENT_MONTH_INDEX + 1, 0));
+  const monthEnd = monthEndDate.toISOString().split('T')[0];
+  const myLeave = getMyLeaveRequests(teacher);
+  let leaveDays = 0;
+  myLeave.filter(r => r.status === 'Approved').forEach(r => {
+    const from = String(r.fromDate || '') > monthStart ? String(r.fromDate) : monthStart;
+    const to = String(r.toDate || '') < monthEnd ? String(r.toDate) : monthEnd;
+    if (from <= to) leaveDays += Math.round((new Date(to + 'T12:00:00Z') - new Date(from + 'T12:00:00Z')) / 86400000) + 1;
+  });
+  const pendingLeave = myLeave.filter(r => r.status === 'Pending').length;
+  return { weekCounts, todayClasses, doneCount, myStudentCount: mine.size, calc, isManager, typeLabel, monthLabel, leaveDays, pendingLeave };
+}
+
+function renderTeacherFrontWelcomeKpis(teacher, front) {
+  const calc = front.calc;
+  const units = Number(calc.units) || 0;
+  const basicUnits = Number(calc.basicUnits) || 0;
+  const extraUnits = Number(calc.extraUnits) || 0;
+  const todayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' });
+  const photo = teacher.avatar || teacher.photo || '';
+  const initial = (String(teacher.name || '').replace(/\b(Muallim|Maulana|Mufti|Qari|Ustadh|Hafiz)\b/gi, ' ').trim().charAt(0) || 'T').toUpperCase();
+  const kpi = (label, iconCls, icon, num, sub, onclick) => `
+      <div class="bold-kpi" ${onclick ? `onclick="${onclick}" role="button" tabindex="0"` : ''}>
+        <span class="bold-kpi-ic ${iconCls}">${icon}</span>
+        <small>${label}</small>
+        <b>${num}</b>
+        <span class="bold-kpi-sub">${sub}</span>
+      </div>`;
+  const svg = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${inner}</svg>`;
+  return `
+    <section class="bold-welcome teacher-welcome" aria-label="Welcome">
+      <div class="bold-welcome-pic">${photo ? `<img src="${photo}" alt="" onerror="this.remove()">` : escapeHtmlText(initial)}</div>
+      <div class="bold-welcome-main">
+        <div class="bold-salaam">Assalam-o-Alaikum,</div>
+        <h2>${escapeHtmlText(teacher.name)}</h2>
+        <div class="bold-welcome-meta"><span class="bold-admin-pill">Teacher</span><span class="bold-date">${todayText}</span>
+          <button type="button" onclick="openSabaqLoggerModal()" class="teacher-logger-btn">Open Lesson Logger</button>
+        </div>
+      </div>
+      <div class="bold-welcome-tiles">
+        <div class="bold-tile"><small>My Students</small><b>${front.myStudentCount} Students</b></div>
+        <div class="bold-tile"><small>Today</small><b>${front.todayClasses.length} Classes</b></div>
+        <div class="bold-tile"><small>Salary Units</small><b>${formatPayrollUnits(units)} Units</b></div>
+        <div class="bold-tile"><small>Type</small><b>${front.typeLabel}</b></div>
+      </div>
+    </section>
+    ${AppState.authRole === 'admin' ? `
+    <div class="teacher-preview-row">
+      <label>Preview as
+        <select onchange="setPreviewTeacher(this.value)">
+          ${getTeachingStaff().map(t => `<option value="${t.id}" ${String(t.id) === String(teacher.id) ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('')}
+        </select>
+      </label>
+    </div>` : ''}
+    <div class="teacher-kpis">
+      ${kpi('Today Classes', '', svg('<circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>'), front.todayClasses.length, `${front.doneCount} done · ${Math.max(0, front.todayClasses.length - front.doneCount)} remaining`, '')}
+      ${kpi('My Students', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M12 3 2 8l10 5 10-5-10-5Zm-6 7.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5M22 8v6"/>'), front.myStudentCount, 'Assigned in timetable', "setNavTab('teacher-my-students')")}
+      ${kpi('Salary Units', 'gold', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>'), formatPayrollUnits(units), calc.isPerStudent || front.isManager ? `${formatPayrollUnits(extraUnits)} paid units` : `${formatPayrollUnits(Math.min(units, basicUnits))} basic · ${formatPayrollUnits(extraUnits)} extra`, "setNavTab('teacher-salary')")}
+      ${kpi('Estimated Salary', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m4.5-15.5c-.8-1-2.4-1.5-4.5-1.5-2.8 0-4.5 1.3-4.5 3.2 0 4.6 9.3 2.5 9.3 7 0 1.9-1.9 3.3-4.8 3.3-2.2 0-4-.7-4.9-1.8"/>'), `<span class="kpi-amount-cur">Rs.</span>${formatPKRNumber(calc.netPayable)}`, `${front.monthLabel} · ${calc.isPaid ? 'paid' : 'pending'}`, "setNavTab('teacher-salary')")}
+      ${kpi('Leave', 'rust', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1Zm2 5h6M9 12h6"/>'), front.leaveDays, front.pendingLeave ? `${front.pendingLeave} pending request${front.pendingLeave === 1 ? '' : 's'}` : front.leaveDays ? `Approved in ${front.monthLabel}` : 'No leave this month', "setNavTab('teacher-leave')")}
+    </div>`;
+}
+
+function renderTeacherFrontCharts(teacher, front) {
+  const maxWeek = Math.max(1, ...front.weekCounts.map(d => d.count));
+  const bars = front.weekCounts.map(d => `
+      <div class="teacher-week-bar ${d.isToday ? 'today' : ''}">
+        <b>${d.count}</b>
+        <i style="height:${Math.max(4, Math.round(d.count / maxWeek * 104))}px"></i>
+        <span>${d.label}</span>
+      </div>`).join('');
+  return `
+    <div class="teacher-front-grid teacher-front-grid-2">
+      <section class="uni-card teacher-week-card" aria-label="Classes this week">
+        <h3>Classes This Week</h3>
+        <div class="uni-cap">Scheduled classes per day</div>
+        <div class="teacher-week-bars">${bars}</div>
+      </section>
+      <section class="uni-card teacher-leave-card" aria-label="Leave request">
+        <h3>Leave Request</h3>
+        <div class="uni-cap">${front.leaveDays ? `${front.leaveDays} approved leave day${front.leaveDays === 1 ? '' : 's'} in ${front.monthLabel}` : `No leave taken in ${front.monthLabel}`}${front.pendingLeave ? ` · ${front.pendingLeave} pending` : ''}</div>
+        <p>Need a day off? Send a leave request and the manager will approve it with a substitute teacher for your classes.</p>
+        <button type="button" class="teacher-leave-btn" onclick="setNavTab('teacher-leave')">Request Leave</button>
+      </section>
+    </div>`;
+}
+
+function renderTeacherUnitsDonut(teacher, front) {
+  const calc = front.calc;
+  const units = Number(calc.units) || 0;
+  const basicPart = Math.min(units, Number(calc.basicUnits) || 0);
+  const extraPart = Number(calc.extraUnits) || 0;
+  const total = basicPart + extraPart;
+  const circ = 2 * Math.PI * 66;
+  const basicLen = total > 0 ? circ * basicPart / total : 0;
+  const extraLen = total > 0 ? circ * extraPart / total : 0;
+  return `
+      <section class="uni-card teacher-units-card" aria-label="Salary units">
+        <h3>Salary Units</h3>
+        <div class="uni-cap">${front.monthLabel} · ${formatPayrollUnits(units)} units total</div>
+        <div class="teacher-donut-wrap">
+          <svg class="teacher-donut" viewBox="0 0 168 168" role="img" aria-label="${formatPayrollUnits(units)} salary units">
+            <circle cx="84" cy="84" r="66" fill="none" stroke="#EEF0EA" stroke-width="24"/>
+            ${extraLen > 0 ? `<circle cx="84" cy="84" r="66" fill="none" stroke="#D99A2B" stroke-width="24" stroke-dasharray="${extraLen.toFixed(1)} ${circ.toFixed(1)}" stroke-dashoffset="${(-basicLen).toFixed(1)}" transform="rotate(-90 84 84)"/>` : ''}
+            ${basicLen > 0 ? `<circle cx="84" cy="84" r="66" fill="none" stroke="#0E4D45" stroke-width="24" stroke-dasharray="${basicLen.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 84 84)"/>` : ''}
+            <text x="84" y="84" text-anchor="middle" font-size="30" font-weight="900" fill="#1d2b27">${formatPayrollUnits(units)}</text>
+            <text x="84" y="106" text-anchor="middle" font-size="12" fill="#7a8a84">units</text>
+          </svg>
+          <div class="teacher-donut-legend">
+            ${calc.isPerStudent || front.isManager
+              ? `<p><span class="uni-dot" style="background:#D99A2B"></span>Paid units · <b>${formatPayrollUnits(extraPart)}</b></p>`
+              : `<p><span class="uni-dot" style="background:#0E4D45"></span>Basic units · <b>${formatPayrollUnits(basicPart)}</b></p>
+                 <p><span class="uni-dot" style="background:#D99A2B"></span>Extra units · <b>${formatPayrollUnits(extraPart)}</b></p>`}
+            <p>${calc.isPerStudent ? 'Student pay' : 'Extra pay'} · <b>${formatPKR(calc.extraPay)}</b></p>
+          </div>
+        </div>
+      </section>`;
+}
+
 function renderTeacherPortalView() {
   const currentTeacher = getCurrentTeacher();
   const activeNav = AppState.activeNav || 'teacher-schedule';
@@ -29983,7 +30147,9 @@ function renderTeacherPortalView() {
   const todaysClasses = getTeacherTodayClasses(currentTeacher);
   const teacherAvatar = currentTeacher.avatar || getAvatarUrl(currentTeacher.name);
 
-  const headerBanner = `
+  const isTeacherFront = !['teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave'].includes(activeNav);
+  const teacherFront = isTeacherFront ? renderTeacherFrontData(currentTeacher) : null;
+  const headerBanner = isTeacherFront ? renderTeacherFrontWelcomeKpis(currentTeacher, teacherFront) : `
     <!-- Teacher greeting -->
     <div class="p-4 sm:p-5 bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] shadow-sm flex flex-col sm:flex-row items-start sm:items-center gap-4">
       <img src="${teacherAvatar}" alt="${currentTeacher.name}" class="teacher-avatar-circle w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" onerror="this.onerror=null; this.src='${getAvatarUrl(currentTeacher.name)}';">
@@ -30134,12 +30300,19 @@ function renderTeacherPortalView() {
   } else if (activeNav === 'teacher-leave') {
     bodyContent = renderTeacherLeaveTab(currentTeacher);
   } else {
-    // Default: teacher-schedule — Tours-style timeline (date strip + day timeline)
-    bodyContent = renderTeacherScheduleTimeline(currentTeacher);
+    // Teacher front: existing Schedule timeline (today's classes with
+    // Start Class, week strip, attendance) beside the units donut,
+    // then week bars + leave card. Existing pages stay untouched.
+    bodyContent = `
+      <div class="teacher-front-grid">
+        <div class="teacher-today-wrap">${renderTeacherScheduleTimeline(currentTeacher)}</div>
+        ${renderTeacherUnitsDonut(currentTeacher, teacherFront)}
+      </div>
+      ${renderTeacherFrontCharts(currentTeacher, teacherFront)}`;
   }
 
   return `
-    <div class="space-y-6 mb-8">
+    <div class="${isTeacherFront ? 'teacher-front' : 'space-y-6'} mb-8">
       ${headerBanner}
       ${bodyContent}
     </div>

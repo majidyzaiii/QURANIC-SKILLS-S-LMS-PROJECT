@@ -14855,7 +14855,10 @@ function resolveAuthRole() {
   } else if (parentStudent) {
     AppState.authRole = 'parent';
     AppState.currentStudent = parentStudent;
-    AppState.selectedSiblingId = parentStudent.id;
+    const parentFamily = getFamilySiblings(parentStudent);
+    if (!parentFamily.some(x => String(x.id) === String(AppState.selectedSiblingId || ''))) {
+      AppState.selectedSiblingId = parentStudent.id;
+    }
     AppState.currentTeacher = null;
     AppState.currentManager = null;
     if (AppState.currentRole !== 'parent') {
@@ -15433,6 +15436,7 @@ function renderApp() {
   // Dashboard: header greeting + top profile text hide there only.
   document.body.classList.toggle('teacher-front-page', AppState.currentRole === 'teacher' && !['teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave', 'library'].includes(AppState.activeNav));
   document.body.classList.toggle('manager-front-page', AppState.currentRole === 'manager' && !['manager-trials', 'manager-substitute', 'manager-salary', 'manager-students', 'library'].includes(AppState.activeNav));
+  document.body.classList.toggle('parent-front-page', AppState.currentRole === 'parent' && !['parent-ledger', 'parent-receipts', 'library'].includes(AppState.activeNav));
   if (viewHtml !== null && viewHtml !== renderApp._lastViewHtml) {
     container.innerHTML = viewHtml;
     renderApp._lastViewHtml = viewHtml;
@@ -30755,7 +30759,23 @@ function renderStudentParentPortalView() {
       </div>
     `;
   }
-  const activeStudent = AppState.students.find(s => s.id === AppState.selectedSiblingId) || AppState.students[0];
+  let activeStudent = null;
+  if (AppState.authRole === 'parent') {
+    const ownStudent = AppState.currentStudent || null;
+    if (!ownStudent) {
+      return `
+        <div class="max-w-2xl mx-auto py-16 px-6 text-center mb-8">
+          <div class="p-8 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
+            <h3 class="text-base font-bold text-[#141F1E]">No family profile found</h3>
+            <p class="text-xs text-[#7A8684] mt-1.5">Please contact the academy admin so your parent login can be linked to your family.</p>
+          </div>
+        </div>`;
+    }
+    const ownFamily = getFamilySiblings(ownStudent);
+    activeStudent = ownFamily.find(x => String(x.id) === String(AppState.selectedSiblingId || '')) || ownStudent;
+  } else {
+    activeStudent = AppState.students.find(s => s.id === AppState.selectedSiblingId) || AppState.students[0];
+  }
   const familyStudents = getFamilySiblings(activeStudent);
   const feeStatus = getStudentFeeStatus(activeStudent);
   const balanceDue = getStudentBalanceDue(activeStudent);
@@ -30763,7 +30783,8 @@ function renderStudentParentPortalView() {
   const activeNav = portalNavs.includes(AppState.activeNav) ? AppState.activeNav : 'parent-portal';
   const familyTag = activeStudent.familyTag || activeStudent.familyId || '';
 
-  const headerBanner = `
+  const isParentFront = activeNav === 'parent-portal';
+  const headerBanner = isParentFront ? '' : `
     <div class="flex items-start justify-between gap-3 pb-3 border-b border-[#E8E6DF]">
       <div class="min-w-0">
         <h1 class="text-xl font-bold text-[#141F1E] leading-tight">${activeStudent.guardianName || 'Guardian'}</h1>
@@ -30837,7 +30858,7 @@ function renderStudentParentPortalView() {
   const isPreview = AppState.authRole === 'admin' && AppState.currentRole === 'parent';
   const stripText = `Previewing the family of <b>${activeStudent.guardianName || 'Guardian'}${familyTag ? ` (${familyTag})` : ''}</b> — this is what the parent sees`;
   return `
-    <div class="max-w-[960px] mx-auto space-y-6 mb-8">
+    <div class="${isParentFront ? 'teacher-front parent-front' : 'max-w-[960px] mx-auto space-y-6'} mb-8">
       ${isPreview ? portalPreviewStripHtml(stripText) : ''}
       ${headerBanner}
       ${bodyContent}
@@ -30984,68 +31005,320 @@ function renderParentLedgerTab(activeStudent, balanceDue) {
   `;
 }
 
-// Parent overview (Majid 2026-12-09, portal redesign): children as
-// compact rows, not cards — one line per child with the latest lesson
-// and the balance at the right. Attendance lives in the child detail,
-// not on the row. Fees show the real family total and the next payment
-// date. Tapping a child switches to them; their ledger and receipts
-// follow. Lesson detail lives in the Student Portal; the parent sees
-// a summary per child only.
-function renderParentOverviewTab(activeStudent, familyStudents) {
+// Parent Portal front (approved preview v1, 2026-12-21): welcome card
+// (family name once), bold KPI row, My Children with Switch student,
+// lessons-progress bars, upcoming classes and honest fee status. Every
+// number comes from this family only: children sharing the Family ID
+// Tag, their timetable, their lesson logs and their family fee.
+function parentFrontShortTeacherName(name) {
+  const raw = String(name || '').trim();
+  const short = raw.replace(/\b(Muallim|Maulana|Mufti|Qari|Ustadh|Hafiz)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  return short || raw || 'Not assigned';
+}
+
+function parentFrontFamilyLabel(activeStudent, familyStudents) {
+  const guardian = String((activeStudent && activeStudent.guardianName) || '').trim();
+  const placeholder = familyStudents.some(x => x.guardianPlaceholder) || /family guardian$/i.test(guardian);
+  if (guardian && placeholder) {
+    const label = guardian.replace(/\s+guardian$/i, '').trim();
+    if (label) return /family$/i.test(label) ? label : label + ' Family';
+  }
+  if (guardian) return guardian;
+  const tag = String((activeStudent && (activeStudent.familyTag || activeStudent.familyId)) || '').trim();
+  return tag ? 'Family ' + tag : 'Guardian';
+}
+
+function parentFrontAllowedFamily() {
+  if (AppState.authRole === 'parent') {
+    return AppState.currentStudent ? getFamilySiblings(AppState.currentStudent) : [];
+  }
+  const selected = (AppState.students || []).find(x => String(x.id) === String(AppState.selectedSiblingId || ''));
+  return selected ? getFamilySiblings(selected) : [];
+}
+
+// Switch student from the Parent front: a real parent signs out to the
+// child password step (same flow as the Student Portal chooser); an
+// admin preview opens that child's Student Portal preview instead of
+// signing the admin out. A child outside this family is refused.
+function parentFrontSwitchStudent(studentId) {
+  const child = parentFrontAllowedFamily().find(x => String(x.id) === String(studentId));
+  if (!child) return;
+  if (AppState.authRole === 'admin') {
+    previewStudentPortal(child.id);
+    return;
+  }
+  if (!child.loginEmail) {
+    showToastNotification('This child has no login account yet — ask the academy admin to create one.', 'error');
+    return;
+  }
+  chooseStudentSwitch(child.id);
+}
+window.parentFrontSwitchStudent = parentFrontSwitchStudent;
+
+// Join today's class from the Parent front: the child's own link, then
+// the slot teacher's link (weekend teacher included), then the main
+// teacher / academy link. Joining records nothing.
+function parentFrontJoinClass(studentId, teacherId) {
+  const child = parentFrontAllowedFamily().find(x => String(x.id) === String(studentId));
+  if (!child) return;
+  let link = String(child.meetingLink || '').trim();
+  if (!link && teacherId) {
+    const staff = (AppState.teachers || []).concat(AppState.managers || [])
+      .find(x => String(x.id || '') === String(teacherId));
+    if (staff) link = String(staff.meetingLink || '').trim();
+  }
+  if (!link) link = getStudentClassJoinLink(child);
+  if (!link) {
+    showToastNotification('No meeting link set for this class — ask the admin to add it in Settings, Edit Teacher or Edit Student.', 'error');
+    return;
+  }
+  openStudentJoinLink(link);
+}
+window.parentFrontJoinClass = parentFrontJoinClass;
+
+function renderParentFrontData(activeStudent, familyStudents) {
   const todayIso = getPktTodayIso();
-  const latestLesson = getStudentProgress(activeStudent).lastSabaq;
+  const collectClasses = (dates) => {
+    const byKey = new Map();
+    dates.forEach(dateIso => {
+      familyStudents.forEach(child => {
+        getStudentTodayClasses(child, dateIso).forEach(c => {
+          const start = parsePktTimeToMinutes(c.slot.pktTime);
+          const teacher = getSlotTeacher(c.slot, child);
+          const key = [dateIso, start, teacher.id || teacher.name].join('|');
+          if (!byKey.has(key)) {
+            byKey.set(key, {
+              dateIso, start, slot: c.slot, teacher,
+              minutes: scheduleDurationMinutes(c.slot.duration),
+              course: child.course || 'Quran Class', children: []
+            });
+          }
+          const entry = byKey.get(key);
+          if (!entry.children.some(x => x.id === child.id)) entry.children.push(child);
+        });
+      });
+    });
+    return Array.from(byKey.values())
+      .sort((a, b) => a.dateIso.localeCompare(b.dateIso) || a.start - b.start);
+  };
+  const nextDates = [0, 1, 2, 3, 4, 5, 6].map(n => addDaysToIso(todayIso, n));
+  const upcoming = collectClasses(nextDates);
+  const weekDays = getPktWeekDays();
+  const weekClasses = collectClasses(weekDays.map(d => d.iso));
+  const classDaysThisWeek = new Set(weekClasses.map(c => c.dateIso)).size;
+
+  const teacherCounts = { weekday: new Map(), weekend: new Map() };
+  familyStudents.forEach(child => {
+    if (!hasExplicitSchedule(child)) return;
+    getStudentScheduleSlots(child).forEach(slot => {
+      const teacher = getSlotTeacher(slot, child);
+      if (!teacher.name) return;
+      const bucket = (slot.pktDay === 'Sat' || slot.pktDay === 'Sun') ? 'weekend' : 'weekday';
+      teacherCounts[bucket].set(teacher.name, (teacherCounts[bucket].get(teacher.name) || 0) + 1);
+    });
+  });
+  const mainTeacher = (map) => {
+    if (!map.size) return 'Not assigned';
+    if (map.size > 1) return map.size + ' teachers';
+    return parentFrontShortTeacherName(Array.from(map.keys())[0]);
+  };
+
+  const monthPrefix = todayIso.slice(0, 7);
+  const monthLessons = [];
+  familyStudents.forEach(child => {
+    getStudentLessonList(child).forEach(lesson => {
+      if (String(lesson.date || '').startsWith(monthPrefix)) monthLessons.push(lesson);
+    });
+  });
+  const [yr, mo] = monthPrefix.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+  const weekBuckets = Math.ceil(daysInMonth / 7);
+  const lessonWeeks = Array.from({ length: weekBuckets }, (_, i) => ({ label: 'Wk ' + (i + 1), count: 0 }));
+  monthLessons.forEach(lesson => {
+    const day = Number(String(lesson.date || '').slice(8, 10)) || 1;
+    const idx = Math.min(weekBuckets - 1, Math.floor((day - 1) / 7));
+    lessonWeeks[idx].count++;
+  });
+  const todayDay = Number(todayIso.slice(8, 10)) || 1;
+  const currentWeekIdx = Math.min(weekBuckets - 1, Math.floor((todayDay - 1) / 7));
+
+  const fee = getFamilyFeeSummary(activeStudent, familyStudents);
+  const monthSummary = getFamilyMonthSummary(familyStudents, MONTHS_LIST[CURRENT_MONTH_INDEX]);
+  const balance = familyStudents.reduce((sum, st) => sum + getStudentBalanceDue(st), 0);
+  return {
+    todayIso, upcoming, classDaysThisWeek,
+    weekdayTeacher: mainTeacher(teacherCounts.weekday),
+    weekendTeacher: mainTeacher(teacherCounts.weekend),
+    monthLessons: monthLessons.length, lessonWeeks, currentWeekIdx,
+    fee, monthSummary, balance,
+    monthLabel: `${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`
+  };
+}
+
+function parentFrontChildTeacherText(child) {
+  const scopes = { weekday: new Set(), weekend: new Set() };
+  if (hasExplicitSchedule(child)) {
+    getStudentScheduleSlots(child).forEach(slot => {
+      const teacher = getSlotTeacher(slot, child);
+      if (!teacher.name) return;
+      const bucket = (slot.pktDay === 'Sat' || slot.pktDay === 'Sun') ? 'weekend' : 'weekday';
+      scopes[bucket].add(parentFrontShortTeacherName(teacher.name));
+    });
+  }
+  const parts = [];
+  if (scopes.weekday.size) parts.push(Array.from(scopes.weekday).join(', ') + ' (weekdays)');
+  if (scopes.weekend.size) parts.push(Array.from(scopes.weekend).join(', ') + ' (weekend)');
+  if (parts.length) return parts.join(' · ');
+  const teacher = getStudentTeacher(child);
+  return teacher ? parentFrontShortTeacherName(teacher.name) : 'Teacher not assigned';
+}
+
+function renderParentOverviewTab(activeStudent, familyStudents) {
+  const front = renderParentFrontData(activeStudent, familyStudents);
+  const familyTag = activeStudent.familyTag || activeStudent.familyId || '';
+  const familyLabel = parentFrontFamilyLabel(activeStudent, familyStudents);
+  const initial = (familyLabel.charAt(0) || 'G').toUpperCase();
+  const todayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' });
   const notices = (typeof ACADEMY_NOTICES !== 'undefined' && Array.isArray(ACADEMY_NOTICES) ? ACADEMY_NOTICES : []).slice(0, 5);
+  const latestLesson = getStudentProgress(activeStudent).lastSabaq;
+  const svg = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${inner}</svg>`;
+  const kpi = (label, iconCls, icon, num, sub, onclick) => `
+      <div class="bold-kpi" ${onclick ? `onclick="${onclick}" role="button" tabindex="0"` : ''}>
+        <span class="bold-kpi-ic ${iconCls}">${icon}</span>
+        <small>${label}</small>
+        <b>${num}</b>
+        <span class="bold-kpi-sub">${sub}</span>
+      </div>`;
+
+  const feeBadge = front.fee.monthlyFee <= 0
+    ? '<span class="parent-fee-badge grey">Fee not set</span>'
+    : front.balance > 0
+      ? `<span class="parent-fee-badge red">${escapeHtmlText(front.fee.currency)}${front.balance} due</span>`
+      : '<span class="parent-fee-badge green">Paid</span>';
+  const feeNum = `<span class="parent-fee-num">${escapeHtmlText(front.fee.currency)}${front.fee.monthlyFee}</span> ${feeBadge}`;
+
   const childRows = familyStudents.map(child => {
-    const prog = getStudentProgress(child);
-    const todayClasses = getStudentTodayClasses(child, todayIso);
-    const balance = getStudentBalanceDue(child);
+    const name = studentFullName(child);
     const photo = String(child.avatar || '').trim();
     const avatarHtml = (photo && !isGeneratedAvatar(photo))
-      ? `<img src="${photo}" alt="${studentFullName(child)}" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(studentFullName(child))}';">`
-      : `<div class="w-10 h-10 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-sm shrink-0">${firstLetterOfName(studentFullName(child))}</div>`;
-    const firstTime = todayClasses.length ? (todayClasses[0].slot.time || formatMinutesTo12h(parsePktTimeToMinutes(todayClasses[0].slot.pktTime))) : null;
+      ? `<img src="${escapeHtmlText(photo)}" alt="${escapeHtmlText(name)}" class="parent-child-pic" onerror="this.onerror=null; this.src='${getAvatarUrl(name)}';">`
+      : `<div class="parent-child-pic parent-child-initial">${escapeHtmlText(firstLetterOfName(name))}</div>`;
+    const prog = getStudentProgress(child);
     const latest = prog.lastSabaq;
-    const latestText = latest ? `${lessonDisplayTitle(latest)} (${formatPortalDateShort(latest.date)})` : 'No lesson logged yet';
-    const starsHtml = latest ? renderStars(latest.rating) : '';
-    const monthlyFee = Number(child.monthlyFee) || 0;
+    const latestText = latest ? `Latest lesson: ${lessonDisplayTitle(latest)} (${formatPortalDateShort(latest.date)})` : 'No lesson logged yet';
+    const canSwitch = !!child.loginEmail || AppState.authRole === 'admin';
     return `
-      <div class="flex items-center gap-3 py-[13px] border-b border-[#ECEAE4]">
-        ${avatarHtml}
-        <div class="flex-1 min-w-0">
-          <button onclick="switchSiblingChild('${child.id}')" class="text-sm font-bold text-[#141F1E] hover:text-[#0E4D45] cursor-pointer">${studentFullName(child)}</button>
-          <p class="hidden sm:block text-xs text-[#7A8684] mt-0.5 whitespace-nowrap overflow-hidden text-ellipsis">${child.course || 'Quran Class'} · ${firstTime ? 'Today ' + firstTime : 'No class today'} · Latest lesson: ${latestText}</p>
-          <p class="sm:hidden text-xs text-[#7A8684] mt-0.5">${child.course || 'Quran Class'} · ${firstTime ? 'Today ' + firstTime : 'No class today'}</p>
-          <p class="sm:hidden text-xs text-[#7A8684] mt-0.5">Latest: ${latestText}${starsHtml ? ` <span class="inline-flex align-middle">${starsHtml}</span>` : ''}</p>
-        </div>
-        <span class="hidden sm:block shrink-0">${starsHtml}</span>
-        <div class="shrink-0 text-right">
-          <p class="text-[13px] font-bold ${balance > 0 ? 'text-[#991B1B]' : 'text-[#0E4D45]'}">${balance > 0 ? `${child.currency || ''}${balance} due` : (monthlyFee > 0 ? 'Paid' : '—')}</p>
-          <p class="text-[11px] font-semibold text-[#7A8684] mt-0.5">${monthlyFee > 0 ? `${child.currency || ''}${monthlyFee} / ` : 'Fee not set yet'}${monthlyFee > 0 ? '<span class="hidden sm:inline">month</span><span class="sm:hidden">mo</span>' : ''}</p>
-        </div>
-      </div>`;
+        <div class="manager-front-row parent-child-row">
+          ${avatarHtml}
+          <div class="manager-front-main"><b>${escapeHtmlText(name)}</b>
+          <p>${escapeHtmlText(child.id)} &middot; ${escapeHtmlText(parentFrontChildTeacherText(child))}</p>
+          <p>${escapeHtmlText(child.course || 'Quran Class')} &middot; ${escapeHtmlText(latestText)}</p></div>
+          <button type="button" class="manager-front-btn ${canSwitch ? '' : 'ghost'}" ${canSwitch ? `onclick="parentFrontSwitchStudent('${escapeHtmlText(child.id)}')"` : 'disabled title="No login account yet"'}>Switch student</button>
+        </div>`;
   }).join('');
-  const noticesHtml = notices.length === 0 ? '<p class="text-xs text-[#7A8684]">No academy notices yet.</p>' : notices.map(n => `
-    <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
-      <p class="text-xs font-bold text-[#141F1E]">${n.title || 'Academy notice'}</p>
-      ${(n.desc || n.content || n.body) ? `<p class="text-xs text-[#334E4B] mt-1 leading-relaxed">${n.desc || n.content || n.body}</p>` : ''}
-      ${n.date ? `<p class="text-[11px] text-[#7A8684] mt-1">${n.date}</p>` : ''}
-    </div>`).join('');
+
+  const maxWeek = Math.max(1, ...front.lessonWeeks.map(w => w.count));
+  const bars = front.lessonWeeks.map((w, i) => `
+      <div class="teacher-week-bar ${i === front.currentWeekIdx ? 'today' : ''}">
+        <b>${w.count}</b>
+        <i style="height:${Math.max(4, Math.round(w.count / maxWeek * 104))}px"></i>
+        <span>${w.label}</span>
+      </div>`).join('');
+
+  const upcomingRows = front.upcoming.slice(0, 5).map(c => {
+    const isToday = c.dateIso === front.todayIso;
+    const isTomorrow = c.dateIso === addDaysToIso(front.todayIso, 1);
+    const dayLabel = isToday ? 'Today' : isTomorrow ? 'Tomorrow' : portalWeekdayName(c.dateIso).slice(0, 3);
+    const localTime = c.slot.time || formatMinutesTo12h(c.start);
+    const title = c.children.length > 1
+      ? familyLabel.replace(/\s+Family$/i, '') + ' Group'
+      : studentFullName(c.children[0]);
+    const childNames = c.children.map(x => studentFirstName(x)).join(', ');
+    const action = isToday
+      ? `<button type="button" class="manager-front-btn" onclick="parentFrontJoinClass('${escapeHtmlText(c.children[0].id)}', '${escapeHtmlText(c.teacher.id || '')}')">Join class</button>`
+      : `<button type="button" class="manager-front-btn ghost parent-time-change-btn" onclick="openTimeChangeModalForParent('${escapeHtmlText(c.children[0].id)}')">Request time change</button>`;
+    return `
+        <div class="manager-front-row parent-class-row">
+          <div class="manager-front-time">${escapeHtmlText(dayLabel)} &middot; ${escapeHtmlText(localTime)}</div>
+          <div class="manager-front-main"><b>${escapeHtmlText(title)}</b>
+          <p>${escapeHtmlText(c.teacher.name || 'Teacher not assigned')} &middot; ${c.minutes} min &middot; ${escapeHtmlText(c.course)}${c.children.length > 1 ? ' &middot; ' + escapeHtmlText(childNames) : ''}</p></div>
+          ${action}
+        </div>`;
+  }).join('');
+
+  const noticesHtml = notices.length === 0 ? '<p class="manager-front-empty">No academy notices yet.</p>' : notices.map(n => `
+        <div class="manager-front-row"><div class="manager-front-main"><b>${escapeHtmlText(n.title || 'Academy notice')}</b>
+        ${(n.desc || n.content || n.body) ? `<p>${escapeHtmlText(n.desc || n.content || n.body)}</p>` : ''}
+        ${n.date ? `<p>${escapeHtmlText(n.date)}</p>` : ''}</div></div>`).join('');
+
   return `
-    <div class="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-6">
-      <div>
-        <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">My Children</p>
-        <div class="mt-1">${childRows}</div>
-        <p class="text-xs text-[#7A8684] leading-relaxed mt-3">Tap a child for attendance, lesson detail, time-change and leave requests.</p>
-        <p class="text-xs mt-2"><button onclick="openTimeChangeModalForParent('${activeStudent.id}')" class="font-bold text-[#0E4D45] hover:underline cursor-pointer">Request time change for ${studentFullName(activeStudent)}</button></p>
-        ${latestLesson ? `<div class="mt-6"><p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Latest Lesson</p><div class="mt-3">${studentLessonFullHtml(activeStudent, latestLesson)}</div></div>` : ''}
+    <section class="bold-welcome parent-welcome" aria-label="Welcome">
+      <div class="bold-welcome-pic">${escapeHtmlText(initial)}</div>
+      <div class="bold-welcome-main">
+        <div class="bold-salaam">Assalam-o-Alaikum,</div>
+        <h2>${escapeHtmlText(familyLabel)}</h2>
+        <div class="bold-welcome-meta"><span class="bold-admin-pill">Parent</span><span class="bold-date">${todayText}${familyTag ? ' &middot; ' + escapeHtmlText(familyTag) : ''}</span></div>
       </div>
-      <div class="space-y-6">
-        ${renderFamilyFeesHtml(activeStudent, familyStudents)}
-        <div>
-          <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Academy Notices</p>
-          <div class="space-y-3 mt-3">${noticesHtml}</div>
+      <div class="bold-welcome-tiles">
+        <div class="bold-tile"><small>Children</small><b>${familyStudents.length} Student${familyStudents.length === 1 ? '' : 's'}</b></div>
+        <div class="bold-tile"><small>Classes This Week</small><b>${front.classDaysThisWeek} Day${front.classDaysThisWeek === 1 ? '' : 's'}</b></div>
+        <div class="bold-tile"><small>Weekday Teacher</small><b>${escapeHtmlText(front.weekdayTeacher)}</b></div>
+        <div class="bold-tile"><small>Weekend Teacher</small><b>${escapeHtmlText(front.weekendTeacher)}</b></div>
+      </div>
+    </section>
+
+    <div class="teacher-kpis parent-kpis">
+      ${kpi('Children', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 0 0-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 0 1 5.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 0 1 9.288 0M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM7 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/>'), familyStudents.length, 'All active students', '')}
+      ${kpi('Upcoming Classes', 'gold', svg('<circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>'), front.upcoming.length, 'Next 7 days', '')}
+      ${kpi('Fee Status', 'rust', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z"/>'), feeNum, front.monthLabel, "setNavTab('parent-ledger')")}
+      ${kpi('Lessons This Month', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>'), front.monthLessons, 'Across all children', '')}
+    </div>
+
+    <div class="teacher-front-grid">
+      <section class="uni-card parent-children-card" aria-label="My children">
+        <h3>My Children</h3>
+        <div class="uni-cap">Tap Switch student to open a child's portal</div>
+        ${childRows}
+      </section>
+      <section class="uni-card parent-lessons-card" aria-label="Lessons progress">
+        <h3>Lessons Progress</h3>
+        <div class="uni-cap">Lessons completed each week this month</div>
+        <div class="teacher-week-bars">${bars}</div>
+        <p class="parent-card-note">${front.monthLessons} lesson${front.monthLessons === 1 ? '' : 's'} this month &middot; gold bar is this week</p>
+      </section>
+    </div>
+
+    <div class="teacher-front-grid teacher-front-grid-2">
+      <section class="uni-card parent-upcoming-card" aria-label="Upcoming classes">
+        <h3>Upcoming Classes</h3>
+        <div class="uni-cap">Your children's next classes, your local time</div>
+        ${front.upcoming.length ? upcomingRows : '<p class="manager-front-empty">No classes in the next 7 days.</p>'}
+      </section>
+      <section class="uni-card parent-fee-card" aria-label="Fee status">
+        <h3>Fee Status</h3>
+        <div class="uni-cap">${front.monthLabel} &middot; family fee</div>
+        <p class="parent-fee-big">${escapeHtmlText(front.fee.currency)}${front.fee.monthlyFee} ${front.fee.monthlyFee <= 0 ? '<span class="parent-fee-badge grey">Fee not set yet</span>' : feeBadge}</p>
+        <p class="parent-card-note">${front.fee.monthlyFee <= 0
+          ? `When the academy sets your family fee, the amount, due date and payment history will appear here. One family fee covers all ${familyStudents.length} child${familyStudents.length === 1 ? '' : 'ren'}.`
+          : `${front.monthSummary.status} for ${front.monthLabel}. Next payment ${front.fee.nextDue} &middot; ${escapeHtmlText(front.fee.monthlyFeeLabel)} for ${familyStudents.length} child${familyStudents.length === 1 ? '' : 'ren'}.`}</p>
+        <div class="parent-fee-actions">
+          <button type="button" class="manager-front-btn" onclick="setNavTab('parent-ledger')">View tuition ledger</button>
+          <button type="button" class="manager-front-btn ghost parent-time-change-btn" onclick="setNavTab('parent-receipts')">View fee history</button>
         </div>
-      </div>
+      </section>
+    </div>
+
+    <div class="teacher-front-grid teacher-front-grid-2">
+      <section class="uni-card parent-latest-card" aria-label="Latest lesson">
+        <h3>Latest Lesson</h3>
+        <div class="uni-cap">${escapeHtmlText(studentFullName(activeStudent))}</div>
+        ${latestLesson ? studentLessonFullHtml(activeStudent, latestLesson) : '<p class="manager-front-empty">No lesson logged yet.</p>'}
+      </section>
+      <section class="uni-card parent-notices-card" aria-label="Academy notices">
+        <h3>Academy Notices</h3>
+        <div class="uni-cap">Messages from the academy</div>
+        ${noticesHtml}
+      </section>
     </div>
   `;
 }
@@ -31273,6 +31546,10 @@ function renderStudentTimetableTab(student) {
 }
 
 function switchSiblingChild(studentId) {
+  if (AppState.authRole === 'parent') {
+    const ownStudent = AppState.currentStudent || null;
+    if (!ownStudent || !getFamilySiblings(ownStudent).some(x => String(x.id) === String(studentId))) return;
+  }
   AppState.selectedSiblingId = studentId;
   renderApp();
 }

@@ -11048,6 +11048,7 @@ function handleSaveEditSchedule() {
   const originalId = document.getElementById('edit-schedule-original-id')?.value;
   const student = AppState.students.find(s => s.id === originalId);
   if (!student) return;
+  const unitSnapshotBefore = getStudentUnitSnapshot(student);
 
   const newId = document.getElementById('edit-schedule-student-id-input')?.value?.trim() || originalId;
   const firstName = document.getElementById('edit-schedule-first-name')?.value?.trim();
@@ -11238,6 +11239,10 @@ function handleSaveEditSchedule() {
   student.weeklySchedule = newWeeklySchedule;
   student.meetingLink = document.getElementById('edit-schedule-meeting-link')?.value?.trim() || '';
   student.classSchedule = getSchedulePillSummary(student);
+  // Permanent duration/timetable/teacher change: prorate payroll units
+  // from today (PKT). One-day moves use schedule overrides instead and
+  // never reach this history.
+  recordStudentUnitHistoryChange(student, unitSnapshotBefore);
 
   saveToStorage('lms_students', AppState.students);
   saveToStorage('lms_teachers', AppState.teachers);
@@ -25470,21 +25475,126 @@ function getStudentTeacherShares(student) {
   return out;
 }
 
-// Units one teacher earns from one student in a payroll month.
-function getStudentUnitsForTeacher(student, teacher, record) {
-  if (!teacher) return 0;
-  const share = (getStudentTeacherShares(student) || {})[String(teacher.id || '').trim()] || 0;
-  if (!share) return 0;
-  return getStudentClassUnits(student) * getStudentUnitFactor(record, student.id) * share;
+// Permanent duration / timetable / teacher-assignment history for
+// payroll units (approved 2026-12-21). A permanent change prorates the
+// month by calendar days from its effective date; a one-day moved or
+// substitute class never touches this history, so it cannot change
+// monthly units. Students with no history keep their current duration
+// for every month (baseline, no retroactive change). Paid months stay
+// frozen through their payroll snapshot in computeTeacherPayroll /
+// computeManagerPayroll.
+function getStudentUnitSnapshot(student) {
+  const slots = (getStudentScheduleSlots(student) || []).map(slot => [
+    slot.pktDay || slot.day || '', slot.pktTime || slot.time || '',
+    String(slot.duration || ''), String(slot.teacherId || '')
+  ].join('|')).sort();
+  return {
+    classDuration: getStudentClassDurationMinutes(student),
+    teacherId: String((student && student.teacherId) || ''),
+    teacherShares: { ...getStudentTeacherShares(student) },
+    schedule: slots.join(';')
+  };
+}
+function studentUnitSnapshotsEqual(a, b) {
+  return !!a && !!b && a.classDuration === b.classDuration && a.teacherId === b.teacherId &&
+    a.schedule === b.schedule && JSON.stringify(a.teacherShares || {}) === JSON.stringify(b.teacherShares || {});
+}
+function recordStudentUnitHistoryChange(student, beforeSnapshot, effectiveFrom) {
+  if (!student || !beforeSnapshot) return false;
+  const after = getStudentUnitSnapshot(student);
+  if (studentUnitSnapshotsEqual(beforeSnapshot, after)) return false;
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(String(effectiveFrom || ''))
+    ? String(effectiveFrom) : getPktTodayIso();
+  let history = Array.isArray(student.unitHistory)
+    ? student.unitHistory.filter(e => e && /^\d{4}-\d{2}-\d{2}$/.test(String(e.effectiveFrom || '')))
+    : [];
+  if (!history.length) {
+    // Baseline: the old setup applied to all earlier months.
+    history.push({ effectiveFrom: '2000-01-01', ...beforeSnapshot });
+  }
+  history = history.filter(e => e.effectiveFrom !== from);
+  history.push({ effectiveFrom: from, ...after });
+  history.sort((a, b) => String(a.effectiveFrom).localeCompare(String(b.effectiveFrom)));
+  // Drop a same-day edit that returns to the previous setup.
+  if (history.length > 1 && studentUnitSnapshotsEqual(history[history.length - 1], history[history.length - 2])) {
+    history.pop();
+  }
+  student.unitHistory = history;
+  return true;
+}
+function getStudentUnitHistory(student) {
+  const history = Array.isArray(student && student.unitHistory)
+    ? student.unitHistory.filter(e => e && /^\d{4}-\d{2}-\d{2}$/.test(String(e.effectiveFrom || '')))
+        .slice().sort((a, b) => String(a.effectiveFrom).localeCompare(String(b.effectiveFrom)))
+    : [];
+  return history.length ? history : [{ effectiveFrom: '2000-01-01', ...getStudentUnitSnapshot(student) }];
+}
+// Weighted segments of one payroll month for one teacher: each history
+// entry contributes (its minutes / 30) x teacher share x days/daysInMonth.
+// Group classes already store split minutes in classDuration, so a
+// 38-minute split part is 1.27 units and a 15-minute part is 0.5.
+function getStudentUnitSegmentsForMonth(student, teacher, monthKey) {
+  const key = /^\d{4}-\d{2}$/.test(String(monthKey || '')) ? String(monthKey) : getPayrollMonthKey();
+  const year = Number(key.slice(0, 4)), month = Number(key.slice(5, 7));
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthStart = key + '-01';
+  const monthEnd = key + '-' + String(daysInMonth).padStart(2, '0');
+  const teacherId = String((teacher && teacher.id) || '').trim();
+  const history = getStudentUnitHistory(student);
+  const segments = [];
+  history.forEach((entry, i) => {
+    const nextFrom = history[i + 1] ? String(history[i + 1].effectiveFrom) : null;
+    const from = String(entry.effectiveFrom) < monthStart ? monthStart : String(entry.effectiveFrom);
+    let to = monthEnd;
+    if (nextFrom) {
+      const dayBeforeNext = addDaysToIso(nextFrom, -1);
+      if (dayBeforeNext < to) to = dayBeforeNext;
+    }
+    if (from > monthEnd || to < monthStart || from > to) return;
+    const days = Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400000) + 1;
+    const duration = Number(entry.classDuration);
+    const minutes = (isFinite(duration) && duration > 0 && duration <= 240) ? duration : 30;
+    const share = Number((entry.teacherShares || {})[teacherId]) || 0;
+    segments.push({
+      from, to, days, daysInMonth, classDuration: minutes, share,
+      units: (minutes / 30) * share * (days / daysInMonth)
+    });
+  });
+  return segments;
+}
+function getStudentBaseUnitsForTeacher(student, teacher, monthKey) {
+  return getStudentUnitSegmentsForMonth(student, teacher, monthKey)
+    .reduce((sum, seg) => sum + seg.units, 0);
+}
+function describeStudentUnitsForTeacher(student, teacher, monthKey) {
+  const segments = getStudentUnitSegmentsForMonth(student, teacher, monthKey)
+    .filter(seg => seg.share > 0);
+  if (!segments.length) return '';
+  const fmtDate = iso => {
+    const d = new Date(iso + 'T12:00:00Z');
+    return d.getUTCDate() + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()];
+  };
+  if (segments.length === 1 && segments[0].days === segments[0].daysInMonth) {
+    const seg = segments[0];
+    return seg.classDuration + ' min class' + (seg.share < 1 ? ' • shared teacher' : '');
+  }
+  return segments.map(seg => seg.classDuration + ' min ' + fmtDate(seg.from) + '–' + fmtDate(seg.to)).join(', ') + ' • prorated';
 }
 
-// Students who earn this teacher units: assigned active students plus
-// students assigned to someone else who take at least one class with
-// this teacher.
-function getTeacherPayrollStudents(teacher) {
-  const myId = String(teacher.id || '').trim();
+// Units one teacher earns from one student in a payroll month.
+function getStudentUnitsForTeacher(student, teacher, record, monthKey) {
+  if (!teacher) return 0;
+  return getStudentBaseUnitsForTeacher(student, teacher, monthKey) *
+    getStudentUnitFactor(record, student.id);
+}
+
+// Students who earn this teacher units in a month: active students who
+// had a share with this teacher at any point in that month (so a
+// mid-month reassignment still pays both teachers their prorated part).
+function getTeacherPayrollStudents(teacher, monthKey) {
   return (AppState.students || []).filter(s =>
-    (s.academicStatus || 'Active') === 'Active' && ((getStudentTeacherShares(s) || {})[myId] || 0) > 0
+    (s.academicStatus || 'Active') === 'Active' &&
+    getStudentBaseUnitsForTeacher(s, teacher, monthKey) > 0
   );
 }
 
@@ -25574,7 +25684,7 @@ function computeTeacherPayroll(teacher, monthIndex) {
   const settings = getTeacherPayrollSettingsFor(teacher);
   const isPerStudent = isPerStudentTeacher(teacher);
   const monthKey = getPayrollMonthKey(monthIndex);
-  const activeStudents = getTeacherPayrollStudents(teacher);
+  const activeStudents = getTeacherPayrollStudents(teacher, monthKey);
   const record = getTeacherPayrollRecord(teacher, monthKey);
   // Manual per-student adjustment (see getStudentUnitFactor): the admin may
   // pay half or none of one student's units when the student came less or
@@ -25582,7 +25692,7 @@ function computeTeacherPayroll(teacher, monthIndex) {
   // Units are shared when a student has different teachers (Majid
   // 2026-12-11): the student's duration-units split equally between
   // the teachers who teach the student.
-  const units = activeStudents.reduce((sum, s) => sum + getStudentUnitsForTeacher(s, teacher, record), 0);
+  const units = activeStudents.reduce((sum, s) => sum + getStudentUnitsForTeacher(s, teacher, record, monthKey), 0);
   const extraUnits = Math.max(0, units - settings.basicUnits);
   const extraPay = extraUnits * settings.extraRate;
   const basicExtra = settings.basicSalary + extraPay;
@@ -25765,14 +25875,14 @@ function teacherTypeTagHtml(teacher) {
 function computeManagerPayroll(manager, monthIndex) {
   const settings = getManagerPayrollSettings();
   const monthKey = getPayrollMonthKey(monthIndex);
-  const activeStudents = getTeacherPayrollStudents(manager);
+  const activeStudents = getTeacherPayrollStudents(manager, monthKey);
   const record = getTeacherPayrollRecord(manager, monthKey);
   // Manual per-student adjustment, as in computeTeacherPayroll: the admin
   // may pay half or none of one student's units. Nothing is deducted
   // automatically from attendance.
   // Units are shared when a student has different teachers (Majid
   // 2026-12-11) — see getStudentUnitsForTeacher.
-  const units = activeStudents.reduce((sum, s) => sum + getStudentUnitsForTeacher(s, manager, record), 0);
+  const units = activeStudents.reduce((sum, s) => sum + getStudentUnitsForTeacher(s, manager, record, monthKey), 0);
   // All teaching units are extra (see above) — no basicUnits threshold.
   const extraUnits = units;
   const extraPay = extraUnits * settings.extraRate;
@@ -27022,7 +27132,7 @@ async function handleTeacherStudentUnitsCustomChange(teacherId, studentId, rawUn
   const monthKey = getPayrollMonthKey();
   const calc = computeTeacherPayroll(teacher);
   if (calc.isPaid) { renderApp(); return; }
-  const baseUnits = getStudentClassUnits(student);
+  const baseUnits = getStudentBaseUnitsForTeacher(student, teacher, getPayrollMonthKey());
   let units = parseFloat(rawUnits);
   if (isNaN(units)) return;
   units = Math.max(0, Math.min(baseUnits, units));
@@ -27287,7 +27397,7 @@ async function handleManagerStudentUnitsCustomChange(managerId, studentId, rawUn
   const monthKey = getPayrollMonthKey();
   const calc = computeManagerPayroll(manager);
   if (calc.isPaid) { renderApp(); return; }
-  const baseUnits = getStudentClassUnits(student);
+  const baseUnits = getStudentBaseUnitsForTeacher(student, manager, getPayrollMonthKey());
   let units = parseFloat(rawUnits);
   if (isNaN(units)) return;
   units = Math.max(0, Math.min(baseUnits, units));
@@ -28148,7 +28258,7 @@ window.updateAdvanceReviewPreview = updateAdvanceReviewPreview;
 function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
   const isManager = kind === 'manager';
   const editable = adminView !== false && !calc.isPaid;
-  const students = getTeacherActiveStudents(person);
+  const students = getTeacherPayrollStudents(person, monthKey);
   const record = getTeacherPayrollRecord(person, monthKey);
   const note = record && record.payrollNote ? String(record.payrollNote) : '';
   const changeFn = isManager ? 'handleManagerStudentUnitsChange' : 'handleTeacherStudentUnitsChange';
@@ -28156,8 +28266,9 @@ function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
   const rows = students.length === 0 ? `<p class="text-xs text-[#7A8684]">No active students assigned.</p>` : students.map(s => {
     const att = getStudentMonthlyClassAttendance(s, CURRENT_MONTH_INDEX, CURRENT_YEAR);
     const factor = getStudentUnitFactor(record, s.id);
-    const baseUnits = getStudentClassUnits(s);
+    const baseUnits = getStudentBaseUnitsForTeacher(s, person, monthKey);
     const paidUnits = baseUnits * factor;
+    const unitsWhy = describeStudentUnitsForTeacher(s, person, monthKey);
     const name = ((s.firstName || '') + ' ' + (s.lastName || '')).trim() || s.id;
     const attText = !att ? 'No schedule set' : att.scheduled === 0 ? 'No classes yet this month' : `Attended ${att.attended} of ${formatPayrollCount(att.scheduled, 'class', 'classes')} • ${att.presentPct}% present • ${att.absentPct}% absent`;
     // Which pill looks selected comes from the STORED value, not the
@@ -28180,7 +28291,7 @@ function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
       <div class="flex flex-col sm:flex-row sm:items-center gap-2 py-2.5 border-b border-[#F8F6F1] last:border-0">
         <div class="flex-1 min-w-0">
           <p class="text-xs font-bold text-[#141F1E] truncate">${escapePayrollText(name)}</p>
-          <p class="text-[11px] text-[#7A8684]">${formatPayrollCount(baseUnits, 'unit', 'units')} • ${attText}</p>
+          <p class="text-[11px] text-[#7A8684]" title="${escapePayrollText(unitsWhy)}">${formatPayrollCount(baseUnits, 'unit', 'units')}${unitsWhy ? ' • ' + escapePayrollText(unitsWhy) : ''} • ${attText}</p>
         </div>
         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
           ${seg('full', 'full', 'Full')}
@@ -33511,6 +33622,8 @@ async function runTimetableImport20261219(btn) {
           scheduleSource: 'Timetable 23 Nov 2026 (PKT)'
         });
         updatedStudent.classSchedule = (typeof getSchedulePillSummary === 'function') ? getSchedulePillSummary(updatedStudent) : '';
+        // Timetable import is a baseline correction, not a mid-month
+        // permanent change, so it does not create prorated history.
         const ok = await dbSaveStudent(updatedStudent);
         if (ok) { updated++; perTeacher[primary.id] = (perTeacher[primary.id] || 0) + 1; } else failed++;
         timetableImport20261219Status('Adding timetable... ' + (updated + failed) + ' of ' + found.length + ' students done.');

@@ -15880,6 +15880,8 @@ const LibraryState = {
   tafsirInfoOpen: false,
   shareMode: false,
   playerSettingsOpen: false,
+  nobleMode: (() => { try { return localStorage.getItem('qs-library-noble-mode') === 'full' ? 'full' : 'ayahs'; } catch (e) { return 'ayahs'; } })(), // 'ayahs' cards | 'full' flowing surah
+  nobleTranslation: (() => { try { const v = localStorage.getItem('qs-library-noble-translation'); return ['en', 'ur', 'off'].includes(v) ? v : 'en'; } catch (e) { return 'en'; } })(),
   presentMode: false,
   kalimaShowTr: {},
   kalimaShowPurpose: {},
@@ -18402,6 +18404,19 @@ function libraryPanelItems() {
 }
 function libraryPanelCurrent(items) {
   if (!items.length) return 0;
+  if (items[0].hasAttribute('data-full-ayah')) {
+    // Inline ayahs share lines, so the current one is the last ayah
+    // whose start has reached the reading line near the top.
+    let current = 1;
+    for (let i = 0; i < items.length; i++) {
+      const rects = items[i].getClientRects();
+      for (const r of rects) {
+        if (r.top <= 40 && r.bottom >= 40) return i + 1;
+      }
+      if (items[i].getBoundingClientRect().top <= 40) current = i + 1;
+    }
+    return current;
+  }
   const idx = items.findIndex(el => el.getBoundingClientRect().bottom > 120);
   return (idx === -1 ? items.length - 1 : idx) + 1;
 }
@@ -18422,7 +18437,7 @@ function libraryPanelSyncPosition(items) {
   const total = document.getElementById('library-panel-total');
   if (!input || !total) return;
   const list = items || libraryPanelItems();
-  if (input.dataset.editing !== '1') input.value = list.length ? libraryPanelCurrent(list) : 0;
+  if (input.dataset.editing !== '1') input.value = (input.dataset.goValue && Date.now() - Number(input.dataset.goAt || 0) < 2000) ? input.dataset.goValue : (list.length ? libraryPanelCurrent(list) : 0);
   input.max = list.length;
   total.textContent = list.length;
 }
@@ -18431,7 +18446,17 @@ function libraryPanelSync() {
   const items = libraryPanelItems();
   const zoom = libraryPanelZoomValue();
   const blurred = libraryPanelBlurred();
+  const fullPage = LibraryState.view === 'surah'
+    ? document.querySelector('.library-mushaf-frame') : null;
+  if (fullPage) {
+    // Zoom and eye-blur the whole flowing page once. Applying zoom to
+    // every inline ayah span would break the justified mushaf flow.
+    fullPage.style.zoom = zoom === 1 ? '' : zoom;
+    fullPage.style.transition = 'filter .25s ease';
+    fullPage.style.filter = blurred ? 'blur(14px)' : '';
+  }
   items.forEach(el => {
+    if (fullPage) return;
     if (el.hasAttribute('data-library-card')) {
       // The fit-to-screen scale is in styles.css (container units), so
       // resizing or rotating keeps the same fixed layout; this variable
@@ -18487,6 +18512,8 @@ function libraryPanelGo(n, behavior) {
   if (!items.length) return;
   const target = Math.min(items.length, Math.max(1, Math.round(Number(n) || 1)));
   const el = items[target - 1];
+  const input = document.getElementById('library-panel-input');
+  if (input) { input.value = target; input.dataset.goValue = String(target); input.dataset.goAt = String(Date.now()); }
   const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 12);
   window.scrollTo({ top: top, behavior: behavior || (Math.abs(top - window.scrollY) > window.innerHeight * 2 ? 'auto' : 'smooth') });
 }
@@ -19314,6 +19341,22 @@ function librarySetLang(v) {
   renderApp();
 }
 window.librarySetLang = librarySetLang;
+function librarySetNobleMode(mode) {
+  LibraryState.nobleMode = mode === 'full' ? 'full' : 'ayahs';
+  try { localStorage.setItem('qs-library-noble-mode', LibraryState.nobleMode); } catch (e) {}
+  renderApp();
+}
+window.librarySetNobleMode = librarySetNobleMode;
+function librarySetNobleTranslation(value) {
+  LibraryState.nobleTranslation = ['en', 'ur', 'off'].includes(value) ? value : 'en';
+  try { localStorage.setItem('qs-library-noble-translation', LibraryState.nobleTranslation); } catch (e) {}
+  if (LibraryState.nobleTranslation !== 'off') LibraryState.lang = LibraryState.nobleTranslation;
+  renderApp();
+}
+window.librarySetNobleTranslation = librarySetNobleTranslation;
+function libraryArabicNumber(n) {
+  return String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+}
 
 function libraryToggleHideWords() {
   LibraryState.hideWords = !LibraryState.hideWords;
@@ -20047,7 +20090,11 @@ function renderQuranLibraryViewInner() {
   // Surah view
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
   const correctCount = Object.values(LibraryState.marks).filter(v => v === 'c').length;
-  const ayahCards = surah.ayahs.map((a, i) => {
+  const fullMode = LibraryState.nobleMode === 'full';
+  // Only build the reading mode being shown: Al-Baqarah has 286 ayahs,
+  // so building cards and the flowing page together would waste time
+  // and memory on every audio highlight render.
+  const ayahCards = fullMode ? '' : surah.ayahs.map((a, i) => {
     const words = LibraryState.hideWords
       ? libraryAyahHtml(a).split(' ').map(w => `<span class="blur-[7px] select-none">${w}</span>`).join(' ')
       : libraryWordSpans(libraryAyahHtml(a), i);
@@ -20075,16 +20122,43 @@ function renderQuranLibraryViewInner() {
       </div>
     </div>`;
   }).join('');
+  const fullTranslation = LibraryState.nobleTranslation;
+  const fullSurahHtml = !fullMode ? '' : `
+        <div>
+      <div class="library-full-surah-flow" style="font-family:${libraryFontFamily()}">${surah.ayahs.map((a, i) => {
+        const playing = LibraryState.playing && LibraryState.playingKey === surah.n + ':' + (i + 1);
+        const inRange = !playing && LibraryState.rangeFrom && LibraryState.rangeTo && (i + 1) >= LibraryState.rangeFrom && (i + 1) <= LibraryState.rangeTo;
+        const words = LibraryState.hideWords
+          ? libraryAyahHtml(a).split(' ').map(w => '<span class="blur-[7px] select-none">' + w + '</span>').join(' ')
+          : libraryAyahHtml(a);
+        return '<span id="library-ayah-' + i + '" data-full-ayah="' + (i + 1) + '" onclick="libraryPlayFrom(' + i + ')" title="Tap to recite from here" class="library-full-ayah' + (playing ? ' playing' : '') + (inRange ? ' in-range' : '') + '">' + words + '<span class="library-full-marker">' + libraryArabicNumber(i + 1) + '</span></span> ';
+      }).join('')}</div>
+      ${fullTranslation === 'off' ? '' : `<div class="library-full-trans"><h3>${fullTranslation === 'ur' ? 'ترجمہ' : 'Translation'}</h3>${surah.ayahs.map((a, i) => {
+        const playing = LibraryState.playing && LibraryState.playingKey === surah.n + ':' + (i + 1);
+        return '<div data-full-translation="' + (i + 1) + '" class="library-full-tline ' + fullTranslation + (playing ? ' playing' : '') + '"><span class="library-full-tnum">' + (i + 1) + '</span><span>' + libraryEscape(fullTranslation === 'ur' ? a[2] : a[1]) + '</span></div>';
+      }).join('')}</div>`}
+    </div>`;
 
   return `
   <div class="p-4 sm:p-6 bg-white min-h-screen">
     <div class="max-w-3xl mx-auto">
       <button type="button" onclick="libraryShowList()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <div class="text-center mt-4 mb-2">
+      ${`<div class="text-center mt-4 mb-2" style="display:none">
         <div class="text-[11px] font-bold tracking-[0.14em] text-[#B7791F]">SURAH ${surah.n}</div>
         <div dir="rtl" class="text-[42px] leading-[1.7] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">${libraryEscape(surah.ar)}</div>
         <div class="text-sm text-[#5C6B66]">${libraryEscape(surah.en)} · ${libraryEscape(surah.meaning)} · ${surah.ayahs.length} ayahs · ${libraryEscape(surah.rev)}</div>
         ${surah.n !== 1 && surah.n !== 9 ? `<div dir="rtl" class="text-[26px] leading-[2] text-[#1C2B27] mt-2" style="font-family:'Scheherazade New',serif">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>` : ''}
+      </div>`}
+      <div class="flex flex-wrap items-center justify-center gap-2 mt-3 mb-4">
+        <div class="flex bg-[#EDEBE4] rounded-full p-1" role="tablist" aria-label="Reading mode">
+          <button type="button" role="tab" aria-selected="${!fullMode}" onclick="librarySetNobleMode('ayahs')" class="border-0 rounded-full px-4 sm:px-[18px] min-h-[40px] text-sm font-bold cursor-pointer ${!fullMode ? 'bg-[#0E4D45] text-white' : 'bg-transparent text-[#55625C]'}">${LibraryState.lang === 'ur' ? 'آیات' : 'Ayahs'}</button>
+          <button type="button" role="tab" aria-selected="${fullMode}" onclick="librarySetNobleMode('full')" class="border-0 rounded-full px-4 sm:px-[18px] min-h-[40px] text-sm font-bold cursor-pointer ${fullMode ? 'bg-[#0E4D45] text-white' : 'bg-transparent text-[#55625C]'}">${LibraryState.lang === 'ur' ? 'مکمل سورت' : 'Full Surah'}</button>
+        </div>
+        ${fullMode ? `<select aria-label="Translation" onchange="librarySetNobleTranslation(this.value)" class="min-h-[40px] border border-[#E8E6DF] bg-white rounded-lg px-2.5 text-sm font-semibold text-[#141F1E] cursor-pointer">
+          <option value="en" ${fullTranslation === 'en' ? 'selected' : ''}>Translation: English</option>
+          <option value="ur" ${fullTranslation === 'ur' ? 'selected' : ''}>Translation: Urdu</option>
+          <option value="off" ${fullTranslation === 'off' ? 'selected' : ''}>Translation: Off</option>
+        </select>` : ''}
       </div>
       <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-settings-sheet label{display:block;font-size:12px;color:#5C6B66;margin:10px 0 4px}.library-settings-sheet select{width:100%;height:40px;padding:0 10px;border:1px solid #E8E6DF;border-radius:8px;background:#fff;color:#141F1E;font-size:13px;cursor:pointer}</style>
       <div class="library-player fixed -translate-x-1/2 bottom-4 z-50 flex items-end gap-2.5" style="left:calc(50% - clamp(22px,6vw,30px))">
@@ -20099,8 +20173,28 @@ function renderQuranLibraryViewInner() {
         </div>
         <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" aria-label="Settings" class="w-14 h-14 shrink-0 rounded-full bg-[#0E4D45] text-white text-2xl font-bold cursor-pointer flex items-center justify-center shadow-[0_8px_24px_rgba(14,77,69,0.35)]">+</button>
       </div>
-      <div class="pb-28 flex flex-col gap-3.5">
-        ${ayahCards}
+      <style>
+      .library-mushaf-frame{position:relative;background:#fff;border:3px solid #155E75;border-radius:8px;outline:1.5px solid #0E4D45;outline-offset:5px;padding:34px 38px;box-shadow:inset 0 0 0 1.5px #7FB3C8,inset 0 0 0 9px #fff,inset 0 0 0 10.5px #155E75,0 2px 10px rgba(20,31,30,.08)}.library-mushaf-frame:before{content:'';position:absolute;inset:14px;border:1px solid rgba(21,94,117,.35);pointer-events:none}.library-full-surah-band{position:relative;text-align:center;color:#fff;border:2px solid #C9A227;border-radius:6px;padding:12px 18px 10px;margin:2px 0 14px;background:radial-gradient(circle at 12px 50%,rgba(201,162,39,.95) 0 3px,transparent 4px),radial-gradient(circle at calc(100% - 12px) 50%,rgba(201,162,39,.95) 0 3px,transparent 4px),repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 8px,transparent 8px 16px),linear-gradient(90deg,#0B3D54,#0E4D45 50%,#0B3D54);box-shadow:inset 0 0 0 3px rgba(255,255,255,.18),inset 0 0 0 5px rgba(201,162,39,.55)}.library-full-surah-band .band-ar{font-family:'Scheherazade New',serif;font-size:34px;line-height:1.55;white-space:nowrap}.library-full-surah-band .band-en{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.92}.library-full-bismillah{text-align:center;font-family:'Scheherazade New',serif;font-size:28px;white-space:nowrap;line-height:1.9;color:#1C2B27;margin:4px 0 10px}
+      .library-full-surah-flow{direction:rtl;text-align:justify;text-justify:inter-word;font-size:29px;line-height:2.15;color:#1C2B27}
+      .library-full-ayah{border-radius:8px;padding:2px 1px;transition:background .3s;cursor:pointer}
+      .library-full-ayah.playing{background:#FBE9B7}
+      .library-full-ayah.in-range{background:#FFF8E1}
+      .library-full-marker{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;margin:0 5px;border:1.5px solid #0E4D45;color:#0E4D45;border-radius:50%;font-size:14px;line-height:1;vertical-align:middle;background:#F2F8F6;font-family:Arial,sans-serif}
+      .library-full-trans{margin-top:22px;border-top:1px solid #E8E6DF;padding-top:14px}
+      .library-full-trans h3{margin:0 0 10px;color:#0E4D45;font-size:15px}
+      .library-full-tline{display:flex;gap:10px;padding:7px 8px;border-radius:8px;font-size:15px;line-height:1.55;color:#37473F;transition:background .3s}
+      .library-full-tline.playing{background:#FBE9B7}
+      .library-full-tnum{flex:0 0 28px;height:28px;border-radius:50%;background:#E6F2EF;color:#0E4D45;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px}
+      .library-full-tline.ur{direction:rtl;text-align:right;font-size:19px;line-height:2;font-family:'Noto Nastaliq Urdu',serif}
+      .library-full-tline.ur .library-full-tnum{order:2}
+      @media(max-width:640px){.library-mushaf-frame{padding:24px 20px;outline-offset:3px}.library-mushaf-frame [id^='library-ayah-']{padding-left:14px;padding-right:14px}.library-mushaf-frame:before{inset:9px}.library-full-surah-band .band-ar{font-size:min(26px,7vw)}.library-full-bismillah{font-size:min(23px,6vw)}.library-full-surah-flow{font-size:27px;line-height:2.05}}
+    </style>
+      <div class="pb-28">
+        <div class="library-mushaf-frame">
+          <div class="library-full-surah-band"><div dir="rtl" class="band-ar">${libraryEscape(surah.ar)}</div><div class="band-en">Surah ${surah.n} · ${libraryEscape(surah.en)} · ${surah.ayahs.length} ayahs</div></div>
+          ${surah.n !== 1 && surah.n !== 9 ? '<div dir="rtl" class="library-full-bismillah">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>' : ''}
+          ${fullMode ? fullSurahHtml : '<div class="flex flex-col gap-3.5">' + ayahCards + '</div>'}
+        </div>
       </div>
       ${credit}
     </div>

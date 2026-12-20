@@ -4352,6 +4352,8 @@ const AppState = {
   activePayrollActionMenuId: null,
   activeStudentSchedulePopoverId: null,
   activeStudentContactPopoverId: null,
+  activeStudentTeacherPopoverId: null,
+  directoryTeacherSelection: {}, // view-only: studentId -> selected teacher key (Directory dropdown)
   currentMonthIndex: CURRENT_MONTH_INDEX,
   currentYear: CURRENT_YEAR,
   attendanceTimeframe: 'month', // 'week' | 'month' | 'year'
@@ -21128,6 +21130,66 @@ function handleAddStudentPackageFeeChange() {
 }
 window.handleAddStudentPackageFeeChange = handleAddStudentPackageFeeChange;
 
+
+// Fee Ledger family grouping is strictly by Family ID Tag
+// (familyId/familyTag), never by guardian name: placeholder guardian
+// names differ per child (e.g. "Mother Family Guardian" vs
+// "Aicha's Guardian") and must not split one family. When a search
+// matches one child, the whole family is shown with its true child
+// count, so searching TENI or AICH both show QSK-FM-014 with all
+// 6 children. A student with no family tag is their own group and
+// is never merged with other untagged students.
+function ledgerFamilyKey(student) {
+  return String((student && (student.familyId || student.familyTag)) || '').trim();
+}
+
+function buildLedgerFamilyList(filteredStudents) {
+  const allStudents = AppState.students || [];
+  const matched = Array.isArray(filteredStudents) ? filteredStudents : [];
+  let displayStudents = matched.slice();
+  if (String(AppState.searchQuery || '').trim()) {
+    const matchedFamilyKeys = new Set(matched.map(ledgerFamilyKey).filter(Boolean));
+    const seenIds = new Set(displayStudents.map(s => s.id));
+    allStudents.forEach(s => {
+      const key = ledgerFamilyKey(s);
+      if (key && matchedFamilyKeys.has(key) && !seenIds.has(s.id)) {
+        displayStudents.push(s);
+        seenIds.add(s.id);
+      }
+    });
+    const originalOrder = new Map(allStudents.map((s, idx) => [s.id, idx]));
+    displayStudents.sort((a, b) => (originalOrder.get(a.id) || 0) - (originalOrder.get(b.id) || 0));
+  }
+  const famMap = new Map();
+  displayStudents.forEach(s => {
+    const familyKey = ledgerFamilyKey(s);
+    const famId = familyKey || s.id;
+    if (!famMap.has(famId)) {
+      const members = familyKey ? allStudents.filter(x => ledgerFamilyKey(x) === familyKey) : [s];
+      const guardianSource = members.find(x => !x.guardianPlaceholder && x.guardianName) || members[0] || s;
+      famMap.set(famId, {
+        familyId: famId,
+        guardianName: guardianSource.guardianName || 'Guardian',
+        email: guardianSource.email || s.email || '—',
+        phone: guardianSource.phone || s.phone || '—',
+        country: guardianSource.country || s.country || 'Global',
+        currency: s.currency || '$',
+        students: [],
+        totalMonthlyFee: 0,
+        totalDue: 0,
+        totalChildren: members.length,
+        isSingleNoFamily: !familyKey
+      });
+    }
+    const fam = famMap.get(famId);
+    fam.students.push(s);
+    fam.totalMonthlyFee += s.monthlyFee || 0;
+    fam.totalDue += getStudentBalanceDue(s);
+  });
+  return Array.from(famMap.values());
+}
+window.buildLedgerFamilyList = buildLedgerFamilyList;
+
 /**
  * Render one family as a pill in the desktop Fee Ledger. The collapsed
  * pill is ONE line no matter how big the family — size shows only as the
@@ -21137,10 +21199,12 @@ window.handleAddStudentPackageFeeChange = handleAddStudentPackageFeeChange;
  */
 function renderFamilyLedgerPill(fam, isCollapsed = false) {
   const pkgFee = getFamilyPackage(fam.familyId);
-  const pkgShare = pkgFee ? splitPackageFee(pkgFee, fam.students.length)[0] : 0;
+  const childCount = fam.totalChildren || fam.students.length;
+  const pkgShare = pkgFee ? splitPackageFee(pkgFee, childCount)[0] : 0;
+  const showingNote = fam.students.length < childCount ? ` (showing ${fam.students.length})` : '';
   const subline = pkgFee
-    ? `${fam.students.length} child${fam.students.length > 1 ? 'ren' : ''} • ${familyPackagePKRHtml(fam, pkgFee, pkgShare)}`
-    : `${fam.students.length} child${fam.students.length > 1 ? 'ren' : ''} • ${(fam.currency || '$')}${formatFeeAmount(fam.totalMonthlyFee)}/mo`;
+    ? `${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote} • ${familyPackagePKRHtml(fam, pkgFee, pkgShare)}`
+    : `${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote} • ${(fam.currency || '$')}${formatFeeAmount(fam.totalMonthlyFee)}/mo`;
   return `
     <div class="bg-white rounded-2xl border border-[#ECEAE4] shadow-2xs">
       <div class="flex items-center gap-3 px-4 py-3.5 cursor-pointer hover:bg-[#F8F6F1] transition-colors select-none ${isCollapsed ? 'rounded-2xl' : 'rounded-t-2xl'}" onclick="toggleFamilyCollapse('${fam.familyId}', event)">
@@ -21395,28 +21459,7 @@ function renderAdminFeeMatrixView() {
                 `;
               }
               if (isFamilyGrouped) {
-                const famMap = {};
-                filtered.forEach(s => {
-                  const famId = s.familyId || s.familyTag || 'FAM-101';
-                  if (!famMap[famId]) {
-                    famMap[famId] = {
-                      familyId: famId,
-                      guardianName: s.guardianName || 'Guardian',
-                      email: s.email || '—',
-                      phone: s.phone || '—',
-                      country: s.country || 'Global',
-                      currency: s.currency || '$',
-                      students: [],
-                      totalMonthlyFee: 0,
-                      totalDue: 0
-                    };
-                  }
-                  famMap[famId].students.push(s);
-                  famMap[famId].totalMonthlyFee += s.monthlyFee || 0;
-                  famMap[famId].totalDue += getStudentBalanceDue(s);
-                });
-
-                const familyList = Object.values(famMap);
+                const familyList = buildLedgerFamilyList(filtered);
                 if (familyList.length === 0) {
                   return `
                     <div class="py-12 text-center text-[#7A8684]">
@@ -21426,6 +21469,7 @@ function renderAdminFeeMatrixView() {
                 }
 
                 return familyList.slice(0, AppState.feeLedgerVisibleCount || 20).map(fam => {
+                  if (fam.isSingleNoFamily) return renderLedgerStudentPill(fam.students[0]);
                   const isCollapsed = Boolean(AppState.collapsedFamilies && AppState.collapsedFamilies[fam.familyId]);
                   return renderFamilyLedgerPill(fam, isCollapsed);
                 }).join('');
@@ -21778,25 +21822,7 @@ function renderMobileFeeLedgerContent(filtered, isFamilyGrouped) {
   }
 
   if (isFamilyGrouped) {
-    const famMap = {};
-    filtered.forEach(s => {
-      const famId = s.familyId || s.familyTag || 'FAM-101';
-      if (!famMap[famId]) {
-        famMap[famId] = {
-          familyId: famId,
-          guardianName: s.guardianName || 'Guardian',
-          currency: s.currency || '$',
-          students: [],
-          totalMonthlyFee: 0,
-          totalDue: 0
-        };
-      }
-      famMap[famId].students.push(s);
-      famMap[famId].totalMonthlyFee += s.monthlyFee || 0;
-      famMap[famId].totalDue += getStudentBalanceDue(s);
-    });
-
-    const familyList = Object.values(famMap);
+    const familyList = buildLedgerFamilyList(filtered);
     if (familyList.length === 0) {
       return `
         <div class="p-8 text-center bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
@@ -21804,7 +21830,7 @@ function renderMobileFeeLedgerContent(filtered, isFamilyGrouped) {
         </div>
       `;
     }
-    return familyList.slice(0, AppState.feeLedgerVisibleCount || 20).map(fam => renderMobileFamilyLedgerGroup(fam)).join('');
+    return familyList.slice(0, AppState.feeLedgerVisibleCount || 20).map(fam => fam.isSingleNoFamily ? renderMobileStudentFeeCard(fam.students[0], false) : renderMobileFamilyLedgerGroup(fam)).join('');
   }
 
   return filtered.slice(0, AppState.feeLedgerVisibleCount || 20).map(student => renderMobileStudentFeeCard(student, false)).join('');
@@ -21968,7 +21994,7 @@ function renderMobileFamilyLedgerGroup(fam) {
             <span class="px-2 py-0.5 rounded-md bg-[#0E4D45] text-white text-[10px] font-bold whitespace-nowrap shrink-0">${fam.familyId}</span>
             <span class="font-bold text-sm text-[#141F1E] min-w-0 flex-1">${fam.guardianName}</span>
           </div>
-          <p class="text-[11px] text-gray-500 mt-0.5">${fam.students.length} Enrolled Sibling${fam.students.length > 1 ? 's' : ''} · ${fam.currency}${fam.totalMonthlyFee}/mo</p>
+          <p class="text-[11px] text-gray-500 mt-0.5">${fam.totalChildren || fam.students.length} Enrolled Sibling${(fam.totalChildren || fam.students.length) > 1 ? 's' : ''}${fam.students.length < (fam.totalChildren || fam.students.length) ? ` (showing ${fam.students.length})` : ''} · ${fam.currency}${fam.totalMonthlyFee}/mo</p>
         </div>
         <div class="text-right shrink-0">
           <span class="text-[10px] text-gray-400 font-medium block">Total Balance</span>
@@ -22339,6 +22365,149 @@ function closeLedgerRowActionMenu() {
   }
 }
 
+
+// Directory teacher dropdown (Majid 2026-12-20): a student taught by
+// more than one teacher (per-slot teachers, e.g. weekdays one teacher
+// and weekend another) gets a dropdown in Assigned Teacher. Selecting
+// a teacher is view-only: it changes which teacher name and timetable
+// the Directory shows, never the student record, schedule or payroll.
+function resolveDirectoryTeacherRecord(idOrName) {
+  const raw = String(idOrName || '').trim();
+  if (!raw || ['unassigned', 't-unassigned', 'teacher unassigned'].includes(raw.toLowerCase())) return null;
+  const staff = [...(AppState.teachers || []), ...(AppState.managers || [])];
+  return staff.find(t => {
+    const tid = String(t.id || '').trim().toLowerCase();
+    const tname = String(t.name || '').trim().toLowerCase();
+    return tid === raw.toLowerCase() || tname === raw.toLowerCase();
+  }) || null;
+}
+
+function directoryTeacherScopeLabel(slots) {
+  const days = [...new Set((slots || []).map(x => String(x.day || '').slice(0, 3)))].filter(Boolean);
+  if (!days.length) return '';
+  const weekend = ['Sat', 'Sun'];
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  if (days.every(d => weekend.includes(d))) return 'Weekend';
+  if (days.every(d => weekdays.includes(d))) return 'Weekdays';
+  const order = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  return days.sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(', ');
+}
+
+function getStudentDirectoryTeacherViews(student) {
+  if (!student) return [];
+  const mainRecord = resolveDirectoryTeacherRecord(student.teacherId) ||
+    resolveDirectoryTeacherRecord(student.teacherName) ||
+    resolveDirectoryTeacherRecord(student.assignedTeacher);
+  const mainKey = mainRecord ? String(mainRecord.id || mainRecord.name).trim().toLowerCase() : '';
+  const byKey = new Map();
+  const ensure = (record, fallbackName) => {
+    const name = record ? record.name : String(fallbackName || '').trim();
+    if (!name || ['unassigned', 'teacher unassigned'].includes(name.toLowerCase())) return null;
+    const key = String((record && (record.id || record.name)) || name).trim().toLowerCase();
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        key,
+        id: record ? String(record.id || '') : '',
+        name,
+        teacher: record || null,
+        slots: [],
+        isMain: !!mainKey && key === mainKey,
+        firstSeen: byKey.size
+      });
+    }
+    return byKey.get(key);
+  };
+  if (mainRecord) ensure(mainRecord);
+  getStudentScheduleSlots(student).forEach(slot => {
+    const record = resolveDirectoryTeacherRecord(slot.teacherId) ||
+      resolveDirectoryTeacherRecord(slot.teacherName) || mainRecord;
+    const view = ensure(record, slot.teacherName || slot.teacherId);
+    if (view) view.slots.push(slot);
+  });
+  const views = [...byKey.values()];
+  views.forEach(v => { v.scope = directoryTeacherScopeLabel(v.slots); });
+  views.sort((a, b) =>
+    (Number(b.isMain) - Number(a.isMain)) ||
+    (b.slots.length - a.slots.length) ||
+    (a.firstSeen - b.firstSeen));
+  return views;
+}
+
+function getSelectedDirectoryTeacherView(student, views) {
+  const list = views || getStudentDirectoryTeacherViews(student);
+  if (!list.length) return null;
+  const selectedKey = AppState.directoryTeacherSelection &&
+    AppState.directoryTeacherSelection[student.id];
+  return list.find(v => v.key === selectedKey) || list[0];
+}
+
+function directoryTeacherAvatarHtml(view, sizeClass) {
+  const name = view ? view.name : 'Unassigned';
+  const teacher = view ? view.teacher : null;
+  const src = teacher?.avatar && !isGeneratedAvatar(teacher.avatar) ? teacher.avatar : getAvatarUrl(name);
+  return `<img src="${src}" alt="${escapeHtmlText(name)}" class="${sizeClass || 'w-7 h-7'} rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(name)}';">`;
+}
+
+function renderDirectoryTeacherCell(student, views, selectedView, isOpen, isLowerRow) {
+  if (!views || views.length < 2 || !selectedView) {
+    const name = selectedView ? selectedView.name : 'Unassigned';
+    return `<div class="flex items-center gap-2 whitespace-nowrap directory-teacher-plain">
+            ${directoryTeacherAvatarHtml(selectedView)}
+            <span class="text-xs font-semibold text-[#141F1E] directory-teacher-plain-name">${escapeHtmlText(name)}</span>
+          </div>`;
+  }
+  const selectedSlots = selectedView.slots || [];
+  const selectedDayCount = new Set(selectedSlots.map(x => x.day)).size;
+  const selectedCountLabel = selectedSlots.length === selectedDayCount
+    ? `${selectedSlots.length} Days/wk` : `${selectedSlots.length} classes/wk`;
+  const rows = views.map(view => {
+    const isSelected = view.key === selectedView.key;
+    return `<button type="button" onclick="selectDirectoryStudentTeacher('${student.id}', '${view.key}', event)" aria-pressed="${isSelected}"
+                class="w-full flex items-start gap-2.5 text-left px-2.5 py-2 rounded-[10px] cursor-pointer transition-colors ${isSelected ? 'bg-[#E8EFEE] shadow-[inset_0_0_0_1px_#CBDCD8]' : 'hover:bg-[#F8F6F1]'}">
+              ${directoryTeacherAvatarHtml(view, 'w-[34px] h-[34px]')}
+              <span class="min-w-0 flex-1">
+                <span class="block text-[13px] font-semibold leading-snug text-[#141F1E]">${escapeHtmlText(view.name)}</span>
+                ${view.scope ? `<span class="block text-[11px] font-bold text-[#0E4D45] mt-0.5">${escapeHtmlText(view.scope)}</span>` : ''}
+              </span>
+              ${view.isMain ? '<span class="shrink-0 bg-white text-[#0E4D45] border border-[#CBDCD8] rounded-full px-2 py-0.5 text-[10px] font-bold">Main</span>' : ''}
+              ${isSelected ? '<span class="shrink-0 text-[#0E4D45] font-extrabold" aria-hidden="true">✓</span>' : ''}
+            </button>`;
+  }).join('');
+  const timetableRows = selectedSlots.length ? selectedSlots.map(slot => `
+                    <div class="grid grid-cols-[38px_1fr_auto] gap-2 py-[7px] border-b border-[#F5F3EE] text-[11.5px]">
+                      <span class="font-bold text-[#141F1E]">${escapeHtmlText(slot.day || '')}</span>
+                      <span class="text-[#141F1E]">${escapeHtmlText(slot.time || '')} <span class="text-[#7A8684]">(${escapeHtmlText(slot.duration || '')})</span></span>
+                      <span class="text-[#7A8684] whitespace-nowrap">${escapeHtmlText(slot.pktTime || '')}</span>
+                    </div>`).join('')
+    : '<p class="text-[11px] text-[#7A8684] py-2">No classes in the weekly timetable.</p>';
+  return `<div class="relative inline-block student-teacher-popover-container">
+            <button type="button" onclick="toggleStudentTeacherPopover('${student.id}', event)" aria-haspopup="true" aria-expanded="${!!isOpen}"
+              class="directory-teacher-dropdown-btn inline-flex items-center gap-2 max-w-[260px] pl-[5px] pr-2.5 py-1 rounded-full border text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${isOpen ? 'bg-[#EFF4F2] border-[#0E4D45] text-[#141F1E]' : 'bg-[#F8F6F1] hover:bg-[#E8EFEE] border-[#ECEAE4] text-[#141F1E]'}"
+              title="Select teacher for ${escapeHtmlText(student.firstName || 'student')}">
+              ${directoryTeacherAvatarHtml(selectedView, 'w-[26px] h-[26px]')}
+              <span class="directory-teacher-selected-name min-w-0 overflow-hidden text-ellipsis">${escapeHtmlText(selectedView.name)}</span>
+              <span class="shrink-0 bg-[#0E4D45] text-white rounded-full px-1.5 py-px text-[10px] font-bold leading-tight">${views.length}</span>
+              <span class="shrink-0 text-[10px] text-[#7A8684] transition-transform ${isOpen ? 'rotate-180' : ''}" aria-hidden="true">▾</span>
+            </button>
+            ${isOpen ? `
+              <div class="student-directory-popover directory-teacher-menu absolute left-0 ${isLowerRow ? 'bottom-10' : 'top-10'} w-[344px] max-w-[calc(100vw-16px)] rounded-[14px] shadow-[0_14px_34px_rgba(20,31,30,0.16)] border border-[#E3E0D8] p-2 bg-white z-40 text-left animate-in fade-in zoom-in-95 duration-150" role="menu">
+                <h3 class="mx-2 mt-1.5 mb-2 text-[11px] font-bold uppercase tracking-[0.04em] text-[#7A8684]">${views.length} Teachers</h3>
+                <div class="flex flex-col">${rows}</div>
+                <div class="border-t border-[#ECEAE4] mt-2 px-2 pt-2.5 pb-1.5">
+                  <div class="flex items-start justify-between gap-2.5">
+                    <div class="min-w-0">
+                      <h4 class="text-[12.5px] font-bold text-[#141F1E]">${escapeHtmlText(student.firstName || 'Student')}'s Timetable</h4>
+                      <p class="text-[10.5px] text-[#7A8684] mt-px">${escapeHtmlText(student.timezone || '')}</p>
+                    </div>
+                    <span class="text-[11px] text-[#7A8684] whitespace-nowrap">${selectedCountLabel}</span>
+                  </div>
+                  <div class="max-h-52 overflow-y-auto">${timetableRows}</div>
+                  <p class="text-[10.5px] text-[#7A8684] pt-2">Teacher: <strong class="text-[#0E4D45] font-semibold">${escapeHtmlText(selectedView.name)}</strong>${selectedView.scope ? ` · ${escapeHtmlText(selectedView.scope)}` : ''}</p>
+                </div>
+              </div>` : ''}
+          </div>`;
+}
+
 function getFilteredStudentsForDirectory() {
   let list = AppState.students;
 
@@ -22357,13 +22526,13 @@ function getFilteredStudentsForDirectory() {
     list = list.filter(s => (s.course || '').toLowerCase() === AppState.studentDirectoryCourseFilter.toLowerCase());
   }
 
-  // Teacher Filter (Advanced Filter)
+  // Teacher Filter (Advanced Filter): a student with per-slot teachers
+  // matches the filter for ANY of their teachers, not only the main one.
   if (AppState.studentDirectoryTeacherFilter && AppState.studentDirectoryTeacherFilter !== 'all') {
     list = list.filter(s => {
-      const tid = (s.teacherId || '').toLowerCase();
-      const tname = (s.teacherName || s.assignedTeacher || '').toLowerCase();
       const target = AppState.studentDirectoryTeacherFilter.toLowerCase();
-      return tid === target || tname === target;
+      return getStudentDirectoryTeacherViews(s).some(v =>
+        String(v.id || '').toLowerCase() === target || v.name.toLowerCase() === target);
     });
   }
 
@@ -22379,20 +22548,13 @@ function getFilteredStudentsForDirectory() {
   if (AppState.studentDirectorySearchQuery && AppState.studentDirectorySearchQuery.trim() !== '') {
     const q = AppState.studentDirectorySearchQuery.trim().toLowerCase();
     list = list.filter(s => {
-      const teacher = (AppState.teachers || []).find(t => 
-        t.id === s.teacherId || 
-        (t.id && s.teacherId && t.id.toLowerCase() === s.teacherId.toLowerCase()) ||
-        t.name === s.teacherName ||
-        t.name === s.assignedTeacher ||
-        (t.name && s.teacherName && t.name.toLowerCase() === s.teacherName.toLowerCase()) ||
-        (t.name && s.assignedTeacher && t.name.toLowerCase() === s.assignedTeacher.toLowerCase())
-      );
+      const teacherViews = getStudentDirectoryTeacherViews(s);
       const fullName = `${s.firstName} ${s.lastName || ''}`.toLowerCase();
       const id = (s.id || '').toLowerCase();
       const family = (s.familyId || s.familyTag || '').toLowerCase();
       const phone = (s.phone || '').toLowerCase();
       const course = (s.course || '').toLowerCase();
-      const teacherName = (teacher ? teacher.name : (s.teacherName || s.assignedTeacher || '')).toLowerCase();
+      const teacherName = teacherViews.map(v => `${v.name} ${v.id || ''}`).join(' ').toLowerCase();
       const guardian = (s.guardianName || '').toLowerCase();
       const country = (s.country || '').toLowerCase();
       return fullName.includes(q) || id.includes(q) || family.includes(q) || phone.includes(q) || course.includes(q) || teacherName.includes(q) || guardian.includes(q) || country.includes(q);
@@ -22457,15 +22619,24 @@ function renderStudentDirectoryRows(students) {
       });
     }
     const teacherDisplayName = teacher ? teacher.name : 'Unassigned';
+    const directoryTeacherViews = getStudentDirectoryTeacherViews(s);
+    const selectedDirectoryTeacher = getSelectedDirectoryTeacherView(s, directoryTeacherViews);
+    const hasMultipleDirectoryTeachers = directoryTeacherViews.length > 1;
     const currentMonthObj = Array.isArray(s.months) ? s.months[CURRENT_MONTH_INDEX] : null;
     const isDefaulter = (currentMonthObj && currentMonthObj.status === 'defaulter') || 
                         (Array.isArray(s.months) && s.months.some(m => m.status === 'defaulter'));
-    const scheduleSlots = getStudentScheduleSlots(s);
+    const allScheduleSlots = getStudentScheduleSlots(s);
+    // With 2+ teachers the Timetable pill follows the teacher selected
+    // in the Assigned Teacher dropdown (view-only); one teacher keeps
+    // the full timetable exactly as before.
+    const scheduleSlots = hasMultipleDirectoryTeachers && selectedDirectoryTeacher
+      ? selectedDirectoryTeacher.slots : allScheduleSlots;
     const schedDayCount = new Set(scheduleSlots.map(x => x.day)).size;
     const schedCountLabel = scheduleSlots.length === schedDayCount ? `${scheduleSlots.length} Days/wk` : `${scheduleSlots.length} classes/wk`;
     const isMenuOpen = AppState.activeStudentActionMenuId === s.id;
     const isSchedOpen = AppState.activeStudentSchedulePopoverId === s.id;
     const isContactOpen = AppState.activeStudentContactPopoverId === s.id;
+    const isTeacherOpen = AppState.activeStudentTeacherPopoverId === s.id;
 
     return `
       <tr onclick="openStudentDetailModal('${s.id}', event)" class="hover:bg-[#F8F6F1]/50 transition-colors border-b border-[#F1EFEA] cursor-pointer">
@@ -22511,17 +22682,10 @@ function renderStudentDirectoryRows(students) {
           </span>
         </td>
 
-        <!-- 3. Assigned Teacher (Avatar + Full Name on a single line) -->
+        <!-- 3. Assigned Teacher: plain for one teacher; dropdown with
+             count badge + selected teacher timetable for 2+ teachers -->
         <td class="py-3.5 px-2.5" data-label="Teacher">
-          <div class="flex items-center gap-2 whitespace-nowrap">
-            <img 
-              src="${teacher?.avatar ? (isGeneratedAvatar(teacher.avatar) ? getAvatarUrl(teacherDisplayName) : teacher.avatar) : getAvatarUrl(teacherDisplayName)}" 
-              alt="${teacherDisplayName}" 
-              class="w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" 
-              onerror="this.onerror=null; this.src='${getAvatarUrl(teacherDisplayName)}';" 
-            />
-            <span class="text-xs font-semibold text-[#141F1E]">${teacherDisplayName}</span>
-          </div>
+          ${renderDirectoryTeacherCell(s, directoryTeacherViews, selectedDirectoryTeacher, isTeacherOpen, isLowerRow)}
         </td>
 
         <!-- 4. Guardian Contact (Interactive Dropdown Pill & Streamlined 2-Item Popover) -->
@@ -22665,7 +22829,7 @@ function renderStudentDirectoryRows(students) {
                 </div>
 
                 <div class="mt-2.5 pt-2 border-t border-[#F1EFEA] flex items-center justify-between">
-                  <span class="text-[10px] text-[#7A8684]">Teacher: <strong class="text-[#141F1E] font-semibold">${teacher ? teacher.name : 'Ustadh'}</strong></span>
+                  <span class="text-[10px] text-[#7A8684]">Teacher: <strong class="text-[#141F1E] font-semibold">${selectedDirectoryTeacher ? escapeHtmlText(selectedDirectoryTeacher.name) : (teacher ? teacher.name : 'Ustadh')}</strong>${hasMultipleDirectoryTeachers && selectedDirectoryTeacher && selectedDirectoryTeacher.scope ? ` · ${escapeHtmlText(selectedDirectoryTeacher.scope)}` : ''}</span>
                 </div>
               </div>
             ` : ''}
@@ -22938,10 +23102,33 @@ function resetStudentDirectoryFilters() {
 }
 window.resetStudentDirectoryFilters = resetStudentDirectoryFilters;
 
+function toggleStudentTeacherPopover(studentId, event) {
+  if (event) event.stopPropagation();
+  AppState.activeStudentActionMenuId = null;
+  AppState.activeStudentSchedulePopoverId = null;
+  AppState.activeStudentContactPopoverId = null;
+  AppState.activeStudentTeacherPopoverId =
+    (AppState.activeStudentTeacherPopoverId === studentId) ? null : studentId;
+  updateStudentDirectoryRowsOnly();
+}
+window.toggleStudentTeacherPopover = toggleStudentTeacherPopover;
+
+// View-only selection: updates the Directory name, timetable pill and
+// timetable popup for this student. Student data is never written.
+function selectDirectoryStudentTeacher(studentId, teacherKey, event) {
+  if (event) event.stopPropagation();
+  if (!AppState.directoryTeacherSelection) AppState.directoryTeacherSelection = {};
+  AppState.directoryTeacherSelection[studentId] = teacherKey;
+  AppState.activeStudentTeacherPopoverId = studentId;
+  updateStudentDirectoryRowsOnly();
+}
+window.selectDirectoryStudentTeacher = selectDirectoryStudentTeacher;
+
 function toggleStudentContactPopover(studentId, event) {
   if (event) event.stopPropagation();
   AppState.activeStudentActionMenuId = null;
   AppState.activeStudentSchedulePopoverId = null;
+  AppState.activeStudentTeacherPopoverId = null;
   AppState.activeStudentContactPopoverId = (AppState.activeStudentContactPopoverId === studentId) ? null : studentId;
   updateStudentDirectoryRowsOnly();
 }
@@ -22957,6 +23144,7 @@ function toggleStudentSchedulePopover(studentId, event) {
   if (event) event.stopPropagation();
   AppState.activeStudentActionMenuId = null;
   AppState.activeStudentContactPopoverId = null;
+  AppState.activeStudentTeacherPopoverId = null;
   AppState.activeStudentSchedulePopoverId = (AppState.activeStudentSchedulePopoverId === studentId) ? null : studentId;
   updateStudentDirectoryRowsOnly();
 }
@@ -22972,6 +23160,7 @@ function toggleStudentActionMenu(studentId, event) {
   if (event) event.stopPropagation();
   AppState.activeStudentSchedulePopoverId = null;
   AppState.activeStudentContactPopoverId = null;
+  AppState.activeStudentTeacherPopoverId = null;
   AppState.activeStudentActionMenuId = (AppState.activeStudentActionMenuId === studentId) ? null : studentId;
   updateStudentDirectoryRowsOnly();
 }
@@ -23121,6 +23310,12 @@ if (typeof window !== 'undefined' && !window.__studentDirectoryListenerAttached)
     if (!e.target.closest('.student-contact-popover-container')) {
       if (AppState.activeStudentContactPopoverId) {
         AppState.activeStudentContactPopoverId = null;
+        reRenderNeeded = true;
+      }
+    }
+    if (!e.target.closest('.student-teacher-popover-container')) {
+      if (AppState.activeStudentTeacherPopoverId) {
+        AppState.activeStudentTeacherPopoverId = null;
         reRenderNeeded = true;
       }
     }
@@ -29894,7 +30089,7 @@ function openStudentDetailModal(studentId, event) {
     // for this student, taps do nothing (the popover owns the row).
     const t = event.target;
     if (t && t.closest && t.closest('button, a, input, select, textarea, label')) return;
-    if (AppState.activeStudentContactPopoverId === studentId || AppState.activeStudentSchedulePopoverId === studentId) return;
+    if (AppState.activeStudentContactPopoverId === studentId || AppState.activeStudentSchedulePopoverId === studentId || AppState.activeStudentTeacherPopoverId === studentId) return;
   }
   const modal = document.getElementById('student-detail-modal');
   const body = document.getElementById('student-detail-body');
@@ -29919,6 +30114,10 @@ function openStudentDetailModal(studentId, event) {
     return (sid && (tid === sid || tname === sid)) || (sname && (tname === sname || tid === sname));
   }) || null;
   const detailTeacherName = detailTeacher ? detailTeacher.name : (student.teacherName || 'Unassigned');
+  const detailTeacherViews = getStudentDirectoryTeacherViews(student);
+  const detailTeacherTileHtml = detailTeacherViews.length > 1
+    ? detailTeacherViews.map(v => `<span class="flex items-center gap-2 min-w-0">${directoryTeacherAvatarHtml(v, 'w-6 h-6')}<span class="teacher-value-name">${escapeHtmlText(v.name)}${v.scope ? `<span class="block text-[10px] font-bold text-[#0E4D45]">${escapeHtmlText(v.scope)}${v.isMain ? ' · Main' : ''}</span>` : ''}</span></span>`).join('')
+    : `${directoryTeacherAvatarHtml(detailTeacherViews[0] || null, 'w-6 h-6')}<span class="teacher-value-name">${detailTeacherName}</span>`;
   const detailTeacherPhoto = (detailTeacher && detailTeacher.avatar && !isGeneratedAvatar(detailTeacher.avatar))
     ? `<img src="${detailTeacher.avatar}" alt="${detailTeacherName}" class="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(detailTeacherName)}';">`
     : `<span class="w-6 h-6 rounded-full bg-[#0E4D45] text-white flex items-center justify-center text-[11px] font-bold shrink-0">${firstLetterOfName(detailTeacherName)}</span>`;
@@ -29949,7 +30148,7 @@ function openStudentDetailModal(studentId, event) {
     <div class="grid grid-cols-2 gap-2">
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Student ID</span><p class="modal-detail-value">${student.id}</p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Enrolled</span><p class="modal-detail-value">${enrolled}</p></div>
-      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5 min-w-0"><span class="modal-detail-label">Teacher</span><p class="modal-detail-value teacher-value">${detailTeacherPhoto}<span class="teacher-value-name">${detailTeacherName}</span></p></div>
+      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5 min-w-0"><span class="modal-detail-label">Teacher</span><p class="modal-detail-value teacher-value ${detailTeacherViews.length > 1 ? 'flex-col !items-start gap-2' : ''}">${detailTeacherTileHtml}</p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Monthly Fee</span><p class="modal-detail-value">${studentFeePKRHtml(student)} /mo</p></div>
     </div>
     <div class="flex gap-1 border-b border-[#ECEAE4]">
@@ -30009,7 +30208,7 @@ function renderStudentDetailInfoTab(student) {
     ${row('Email', student.email)}
     ${row('Country', student.country)}
     ${row('Course', student.course)}
-    ${row('Teacher', student.teacherName)}
+    ${row('Teacher', getStudentDirectoryTeacherViews(student).map(v => escapeHtmlText(v.name) + (v.scope ? ` (${escapeHtmlText(v.scope)}${v.isMain ? ', Main' : ''})` : '')).join('<br>') || student.teacherName)}
     ${row('Monthly Fee', fee)}
     ${row('Enrolled', enrolled)}
     ${row('Family', student.familyId || student.familyTag)}

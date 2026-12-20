@@ -15958,38 +15958,49 @@ function libraryEmojiPlayEffect(id) {
     const size = 20 + Math.random() * 22;
     s.style.cssText = 'position:absolute;left:0;top:0;width:' + size + 'px;height:' + size + 'px;will-change:transform,opacity';
     wrap.appendChild(s);
-    const w = innerWidth, h = innerHeight;
-    let from, to;
+    const w = wrap.clientWidth || innerWidth, h = wrap.clientHeight || innerHeight;
+    // Slow gentle motion (approved preview, 20 Dec 2026): pieces stay
+    // inside the screen instead of flying off it, float for 3.4-3.9s
+    // each (+ up to 250ms stagger, about 3.5-4s total), stay fully
+    // visible until about 79%, then fade out with a slight shrink
+    // over the last ~800ms. Nothing vanishes suddenly.
+    let from, mid, to;
+    const sway = Math.random() * 90 - 45, rot = Math.random() * 50 - 25;
     if (fx[4] === 'rise') {
-      const x = Math.random() * w;
-      from = 'translate(' + x + 'px,' + (h + 60) + 'px) rotate(0deg)';
-      to = 'translate(' + (x + (Math.random() * 120 - 60)) + 'px,-80px) rotate(' + (Math.random() * 70 - 35) + 'deg)';
+      const x = 20 + Math.random() * Math.max(w - 70, 1);
+      from = 'translate(' + x + 'px,' + (h - 10) + 'px) rotate(0deg) scale(.7)';
+      mid = 'translate(' + (x + sway * .5) + 'px,' + (h * .48) + 'px) rotate(' + (rot * .5) + 'deg) scale(1)';
+      to = 'translate(' + (x + sway) + 'px,' + (h * .14 + Math.random() * h * .2) + 'px) rotate(' + rot + 'deg) scale(.82)';
     } else if (fx[4] === 'fall') {
-      const x = Math.random() * w;
-      from = 'translate(' + x + 'px,-70px) rotate(0deg)';
-      to = 'translate(' + (x + (Math.random() * 140 - 70)) + 'px,' + (h + 70) + 'px) rotate(' + (Math.random() * 260 - 130) + 'deg)';
+      const x = 20 + Math.random() * Math.max(w - 70, 1);
+      from = 'translate(' + x + 'px,-50px) rotate(0deg) scale(.7)';
+      mid = 'translate(' + (x + sway * .5) + 'px,' + (h * .45) + 'px) rotate(' + (rot * 1.4) + 'deg) scale(1)';
+      to = 'translate(' + (x + sway) + 'px,' + (h * .72 + Math.random() * h * .18) + 'px) rotate(' + (rot * 2.2) + 'deg) scale(.82)';
     } else if (fx[4] === 'fly') {
-      const y = h * (0.25 + Math.random() * 0.55);
-      from = 'translate(-70px,' + y + 'px) rotate(38deg)';
-      to = 'translate(' + (w + 80) + 'px,' + (y - h * 0.42) + 'px) rotate(38deg)';
+      const y = h * (.35 + Math.random() * .45);
+      from = 'translate(-60px,' + y + 'px) rotate(38deg) scale(.7)';
+      mid = 'translate(' + (w * .45) + 'px,' + (y - h * .18) + 'px) rotate(38deg) scale(1)';
+      to = 'translate(' + (w * .82 + Math.random() * w * .1) + 'px,' + (y - h * .34) + 'px) rotate(38deg) scale(.82)';
     } else {
       const x = w / 2, y = h / 2;
-      const a = Math.random() * Math.PI * 2, d = 90 + Math.random() * Math.min(w, h) * 0.42;
-      from = 'translate(' + x + 'px,' + y + 'px) scale(.4)';
-      to = 'translate(' + (x + Math.cos(a) * d) + 'px,' + (y + Math.sin(a) * d) + 'px) scale(1.15) rotate(' + (Math.random() * 90 - 45) + 'deg)';
+      const a = Math.random() * Math.PI * 2, d = 70 + Math.random() * Math.min(w, h) * .38;
+      const ex = x + Math.cos(a) * d, ey = y + Math.sin(a) * d * .82;
+      from = 'translate(' + x + 'px,' + y + 'px) scale(.35)';
+      mid = 'translate(' + (x + (ex - x) * .72) + 'px,' + (y + (ey - y) * .72 - 14) + 'px) scale(1.08) rotate(' + (rot * .6) + 'deg)';
+      to = 'translate(' + ex + 'px,' + (ey - 30) + 'px) scale(.82) rotate(' + rot + 'deg)';
     }
     if (s.animate) {
-      s.animate([
-        { transform: from, opacity: 0 },
-        { opacity: 1, offset: 0.14 },
-        { opacity: 1, offset: 0.78 },
-        { transform: to, opacity: 0 }
-      ], { duration: 2300 + Math.random() * 900, delay: Math.random() * 450, easing: 'cubic-bezier(.22,.61,.36,1)', fill: 'forwards' });
+      const dur = 3400 + Math.random() * 500, del = Math.random() * 250;
+      s.animate([{ transform: from }, { transform: mid, offset: .55 }, { transform: to }],
+        { duration: dur, delay: del, easing: 'cubic-bezier(.25,.6,.35,1)', fill: 'forwards' });
+      s.animate([{ opacity: 0 }, { opacity: 1, offset: .10 }, { opacity: 1, offset: .79 }, { opacity: 0 }],
+        { duration: dur, delay: del, easing: 'linear', fill: 'forwards' });
     } else {
       s.style.transform = to;
+      s.style.opacity = '0';
     }
   }
-  libraryEmojiEffectTimer = setTimeout(() => { wrap.remove(); libraryEmojiEffectTimer = null; }, 3800);
+  libraryEmojiEffectTimer = setTimeout(() => { wrap.remove(); libraryEmojiEffectTimer = null; }, 4200);
 }
 window.libraryEmojiPlayEffect = libraryEmojiPlayEffect;
 

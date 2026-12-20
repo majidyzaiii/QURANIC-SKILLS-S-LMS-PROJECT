@@ -28458,22 +28458,34 @@ ${renderPayrollCardActions('teacher', t, isPaid, tIdx >= displayedTeachers.lengt
         </div>
       </div>
 
-      <div class="audit-summary-strip audit-payroll-strip">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
           <span class="text-xs text-[#7A8684] font-medium">Teachers</span>
-          <p class="text-2xl font-bold text-[#141F1E] mt-1">${teachers.length}</p>
+          <p class="text-2xl font-bold text-[#141F1E] mt-1">${teachers.length} Teacher${teachers.length === 1 ? '' : 's'}</p>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span class="text-[11px] text-[#0E4D45] font-medium">Out of ${teachers.length} total teachers</span>
+          </div>
         </div>
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
           <span class="text-xs text-[#7A8684] font-medium">Estimated Payroll (${monthLabel})</span>
           <p class="text-2xl font-bold text-[#0E4D45] mt-1">${formatPKR(totalPayroll)}</p>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span class="text-[11px] text-[#0E4D45] font-medium">${paidCount} paid • ${pendingCount} pending</span>
+          </div>
         </div>
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
           <span class="text-xs text-[#7A8684] font-medium">Paid (${monthLabel})</span>
           <p class="text-2xl font-bold text-[#065F46] mt-1">${formatPKR(paidPayroll)}</p>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span class="text-[11px] text-[#065F46] font-semibold">${paidCount} teacher${paidCount === 1 ? '' : 's'} paid</span>
+          </div>
         </div>
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
           <span class="text-xs text-[#7A8684] font-medium">Pending (${monthLabel})</span>
           <p class="text-2xl font-bold text-[#991B1B] mt-1">${formatPKR(pendingPayroll)}</p>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span class="text-[11px] text-[#991B1B] font-semibold">${pendingCount} teacher${pendingCount === 1 ? '' : 's'} pending</span>
+          </div>
         </div>
       </div>
 

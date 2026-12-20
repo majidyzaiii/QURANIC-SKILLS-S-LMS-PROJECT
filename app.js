@@ -13731,7 +13731,9 @@ function getStudentFeeStatus(student) {
 // 'defaulter'). Shared by student rows and family pills so both render
 // the exact same pill.
 function ledgerStatusPillHtml(code) {
-  if (code === 'defaulter') {
+  if (code === 'notset') {
+    return `<span class="ledger-status-pill inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#F1F0EC] text-[#6B7280] border border-[#E5E2DA] whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-[#9CA3AF] shrink-0"></span>Fee not set</span>`;
+  } else if (code === 'defaulter') {
     return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]/60"><span class="w-1.5 h-1.5 rounded-full bg-[#EF4444]"></span>Overdue</span>`;
   } else if (code === 'partial') {
     return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]/60"><span class="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>Partial</span>`;
@@ -13744,21 +13746,39 @@ function ledgerStatusPillHtml(code) {
 /**
  * Minimalist Stripe-style status label with soft indicator dot
  */
-function renderStudentLedgerStatusPill(student) {
-  return ledgerStatusPillHtml(getStudentFeeStatus(student).code);
+function studentLedgerStatusCode(student) {
+  const fee = Number(student && student.monthlyFee) || 0;
+  const due = (typeof getStudentBalanceDue === 'function') ? getStudentBalanceDue(student) : 0;
+  if (fee <= 0 && due <= 0) return 'notset';
+  return getStudentFeeStatus(student).code;
 }
-
-// Family status pill: worst status across the family's children
-// (Overdue beats Partial beats Advance beats Paid).
-function renderFamilyLedgerStatusPill(fam) {
-  let worst = 'paid';
+function renderStudentLedgerStatusPill(student) {
+  return ledgerStatusPillHtml(studentLedgerStatusCode(student));
+}
+function familyLedgerStatusCode(fam) {
+  let worst = null;
   (fam.students || []).forEach(function (s) {
-    const code = getStudentFeeStatus(s).code;
+    const code = studentLedgerStatusCode(s);
+    if (code === 'notset') return;
     if (code === 'defaulter') worst = 'defaulter';
     else if (code === 'partial' && worst !== 'defaulter') worst = 'partial';
     else if (code === 'advance' && worst !== 'defaulter' && worst !== 'partial') worst = 'advance';
+    else if (!worst) worst = code;
   });
-  return ledgerStatusPillHtml(worst);
+  return worst || 'notset';
+}
+function renderFamilyLedgerStatusPill(fam) {
+  return ledgerStatusPillHtml(familyLedgerStatusCode(fam));
+}
+// One status per place: due amount (only when money is due) + one pill.
+// Paid / Fee not set show the pill alone — never "Clear" beside it.
+function ledgerDueAmountText(html) {
+  return String(html || '').replace(/^-/, '').replace(/\s*Due\s*$/, '');
+}
+function renderFamilyLedgerStatus(fam) {
+  const pill = renderFamilyLedgerStatusPill(fam);
+  if (!(fam.totalDue > 0)) return pill;
+  return `<span class="ledger-due-label">Due: <strong>${ledgerDueAmountText(familyDuePKRHtml(fam))}</strong></span>${pill}`;
 }
 
 // 12-month dot strip for one student (desktop ledger pills): one dot per
@@ -22696,6 +22716,49 @@ function buildLedgerFamilyList(filteredStudents) {
 }
 window.buildLedgerFamilyList = buildLedgerFamilyList;
 
+// Clean ledger student card (approved preview v2, desktop + mobile):
+// avatar | name (wraps) | amount column (own space, scales, never
+// clipped), one status pill, 12-month grid (6x2 desktop, 4x3 mobile),
+// equal action buttons. Fee 0 shows only "Fee not set".
+function renderLedgerCleanStudentCard(student, isChildOfFamily = false) {
+  const balanceDue = getStudentBalanceDue(student);
+  const feeAmount = Number(student.monthlyFee) || 0;
+  const feeConv = convertToPKR(feeAmount, student.currencyCode);
+  const feeMain = feeConv.hasRate ? formatPKRAmount(feeConv.pkr) : (student.currency || '$') + formatFeeAmount(feeAmount);
+  const feeSub = (feeConv.hasRate && student.currencyCode && String(student.currencyCode).toUpperCase() !== 'PKR')
+    ? '(' + (student.currency || '') + formatFeeAmount(feeAmount) + ')/mo' : '/mo';
+  const statusMap = { paid: 'Paid', partial: 'Partial', advance: 'Advance', defaulter: 'Overdue', upcoming: 'Upcoming', not_enrolled: 'Not Enrolled' };
+  const months = (student.months || []).map((m, idx) => {
+    const dot = m.status === 'paid' ? 'bg-emerald-500' : m.status === 'partial' ? 'bg-amber-500' : m.status === 'advance' ? 'bg-teal-500' : m.status === 'defaulter' ? 'bg-red-500' : 'bg-gray-300';
+    const amt = (m.status === 'paid' || m.status === 'partial' || m.status === 'advance') ? (student.currency || '$') + (m.amountPaid || 0)
+      : (m.status === 'defaulter' ? (student.currency || '$') + (m.feeDue || student.monthlyFee || 0) : '—');
+    let title = m.month + ' ' + CURRENT_YEAR + ': ' + (statusMap[m.status] || 'Not Enrolled') + ' (' + amt + ')';
+    if (m.status === 'paid' && m.receiptNo) title += ' • Receipt #' + m.receiptNo + ' (' + (m.paymentDate || '') + ') via ' + (m.paymentMethod || '');
+    return `<button type="button" onclick="openMonthDetailModal('${student.id}', ${idx})" title="${title}" class="ledger-month-cell ${idx === CURRENT_MONTH_INDEX ? 'ledger-month-current' : ''}"><span class="w-2 h-2 rounded-full ${dot} shrink-0"></span><span>${m.month}</span></button>`;
+  }).join('');
+  return `
+  <div class="ledger-clean-child ${isChildOfFamily ? 'ledger-clean-child-family' : ''}">
+    <div class="ledger-clean-head">
+      <img src="${student.avatar ? (isGeneratedAvatar(student.avatar) ? getAvatarUrl(`${student.firstName} ${student.lastName || ''}`) : student.avatar) : getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}" alt="${student.firstName}" class="ledger-clean-avatar" onerror="this.onerror=null; this.src='${getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}';">
+      <div class="ledger-clean-who">
+        <div class="ledger-clean-name">${student.firstName} ${student.lastName || ''}</div>
+        <div class="ledger-clean-id">ID: ${student.id}${(student.familyId || student.familyTag) ? `<br><span class="ledger-clean-fid">${student.familyId || student.familyTag}</span>` : ''} <span class="ledger-clean-course">${student.course || 'Quran'}</span></div>
+      </div>
+      <div class="ledger-clean-fee">
+        ${feeAmount > 0 ? `<span class="ledger-clean-amount">${feeMain}</span><span class="ledger-clean-per">${feeSub}</span>` : ''}
+        ${renderStudentLedgerStatusPill(student)}
+      </div>
+    </div>
+    <div class="ledger-clean-mlabel"><span>12-Month Status (${CURRENT_YEAR})</span>${balanceDue > 0 ? `<span class="ledger-clean-mdue">Due: ${ledgerDueAmountText(studentDuePKRHtml(student, balanceDue))}</span>` : ''}</div>
+    <div class="ledger-clean-months">${months}</div>
+    <div class="ledger-clean-actions">
+      <button onclick="openReceiveFeeModal('${student.id}')" class="ledger-clean-btn ledger-clean-btn-primary">+ Pay Fee</button>
+      <button onclick="openWhatsAppFeeReminder('${student.id}')" class="ledger-clean-btn" title="Send WhatsApp Reminder">WhatsApp</button>
+      <button onclick="openMonthDetailModal('${student.id}', ${CURRENT_MONTH_INDEX})" class="ledger-clean-btn" title="View Statement & Details">Details</button>
+    </div>
+  </div>`;
+}
+
 /**
  * Render one family as a pill in the desktop Fee Ledger. The collapsed
  * pill is ONE line no matter how big the family — size shows only as the
@@ -22710,7 +22773,9 @@ function renderFamilyLedgerPill(fam, isCollapsed = false) {
   const showingNote = fam.students.length < childCount ? ` (showing ${fam.students.length})` : '';
   const subline = pkgFee
     ? `${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote} • ${familyPackagePKRHtml(fam, pkgFee, pkgShare)}`
-    : `${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote} • ${(fam.currency || '$')}${formatFeeAmount(fam.totalMonthlyFee)}/mo`;
+    : (fam.totalMonthlyFee > 0
+      ? `${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote} • ${(fam.currency || '$')}${formatFeeAmount(fam.totalMonthlyFee)}/mo`
+      : `${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote}`);
   return `
     <div class="bg-white rounded-2xl border border-[#ECEAE4] shadow-2xs">
       <div class="ledger-family-header flex items-center gap-2.5 px-4 py-3 cursor-pointer hover:bg-[#F8F6F1] transition-colors select-none flex-wrap ${isCollapsed ? 'rounded-2xl' : 'rounded-t-2xl'}" onclick="toggleFamilyCollapse('${fam.familyId}', event)">
@@ -22721,18 +22786,12 @@ function renderFamilyLedgerPill(fam, isCollapsed = false) {
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
         </button>
         <div class="min-w-0 flex-1 flex items-center gap-2.5 flex-wrap">
-          <span class="text-[15.5px] font-bold text-[#141F1E] truncate">${fam.guardianName}</span>
+          <span class="text-[15.5px] font-bold text-[#141F1E] ledger-guardian-name">${fam.guardianName}</span>
           <span class="text-[11px] font-bold px-2 py-[3px] rounded-full bg-[#EEF3F1] text-[#0E4D45] shrink-0">${fam.familyId}</span>
-          <span class="text-[12.5px] text-[#7A8684] truncate">${subline}</span>
+          <span class="text-[12.5px] text-[#7A8684] ledger-family-meta">${subline}</span>
         </div>
         <div class="flex items-center gap-2.5 shrink-0 flex-wrap" onclick="event.stopPropagation()">
-          <div class="flex items-center gap-1.5 text-xs whitespace-nowrap">
-            <span class="text-[#6B7280] text-[11px]">Combined Due:</span>
-            <span class="font-bold ${fam.totalDue > 0 ? 'text-red-600' : 'text-[#065F46]'}">
-              ${fam.totalDue > 0 ? familyDuePKRHtml(fam) : 'Clear'}
-            </span>
-          </div>
-          ${renderFamilyLedgerStatusPill(fam)}
+          ${renderFamilyLedgerStatus(fam)}
           <button onclick="openFamilyPackageModal('${fam.familyId}')"
             class="px-3 py-[7px] text-[12.5px] font-semibold rounded-[9px] bg-white hover:bg-[#F9FAFB] text-[#141F1E] border border-[#D9DED9] transition-all cursor-pointer whitespace-nowrap">
             Package
@@ -22744,8 +22803,8 @@ function renderFamilyLedgerPill(fam, isCollapsed = false) {
         </div>
       </div>
       ${isCollapsed ? '' : `
-        <div class="border-t border-[#ECEAE4] bg-[#FDFBF7] rounded-b-2xl">
-          ${fam.students.map((st, sIdx) => renderLedgerChildRow(st, sIdx === fam.students.length - 1)).join('')}
+        <div class="border-t border-[#ECEAE4] rounded-b-2xl overflow-hidden">
+          ${fam.students.map(st => renderLedgerCleanStudentCard(st, true)).join('')}
         </div>
       `}
     </div>
@@ -22855,13 +22914,7 @@ function renderLedgerChildRow(student, isLastChild = false) {
 // One student with no family grouping: their own pill, with the "+ Pay"
 // button the old flat matrix row had.
 function renderLedgerStudentPill(student) {
-  return `
-    <div class="bg-white rounded-2xl border border-[#ECEAE4] shadow-2xs">
-      <div class="flex items-center gap-4 px-4 py-3 rounded-2xl hover:bg-[#F8F6F1] transition-colors">
-        ${renderLedgerStudentRowContent(student, false)}
-      </div>
-    </div>
-  `;
+  return `<div class="bg-white rounded-2xl border border-[#ECEAE4] shadow-2xs overflow-hidden">${renderLedgerCleanStudentCard(student, false)}</div>`;
 }
 
 function showMoreFeeLedger() {
@@ -23005,7 +23058,7 @@ function renderAdminFeeMatrixView() {
   `;
   const mobileFeeHtml = feeMobileViewport ? `
       <!-- Mobile: Stacked Responsive Cards View (Requirement 2, 3, 4, 5) -->
-      <div class="block md:hidden space-y-3.5 w-full pb-28">
+      <div class="block md:hidden space-y-3.5 w-full pb-32">
         ${renderMobileFeeLedgerContent(filtered, isFamilyGrouped)}
       </div>
   ` : '';
@@ -23330,149 +23383,7 @@ function renderMobileFeeLedgerContent(filtered, isFamilyGrouped) {
 }
 
 function renderMobileStudentFeeCard(student, isChildOfFamily = false) {
-  const balanceDue = getStudentBalanceDue(student);
-  // Monthly fee on two lines (Rs. 2,765, then ($10)/mo) so the amount
-  // never squeezes the name: same numbers as studentFeePKRHtml, split
-  // at the original-currency part. PKR-only students keep one line.
-  const feeAmount = Number(student.monthlyFee) || 0;
-  const feeConv = convertToPKR(feeAmount, student.currencyCode);
-  const feeMain = feeConv.hasRate ? formatPKRAmount(feeConv.pkr) : (student.currency || '$') + formatFeeAmount(feeAmount);
-  const feeSub = (feeConv.hasRate && student.currencyCode && String(student.currencyCode).toUpperCase() !== 'PKR')
-    ? '(' + (student.currency || '') + formatFeeAmount(feeAmount) + ')/mo' : null;
-
-  return `
-    <div class="bg-white rounded-xl border border-[#ECEAE4] p-4 shadow-2xs hover:shadow-sm transition-all overflow-hidden max-w-full w-full ${isChildOfFamily ? 'border-l-4 border-l-[#0E4D45]' : ''}">
-      
-      <!-- 1. Card Header: Avatar, Name, ID, Monthly Fee, Status Badge -->
-      <div class="flex items-start justify-between gap-2 pb-3 border-b border-[#ECEAE4]/80">
-        
-        <!-- Left: Avatar + Student Meta -->
-        <div class="flex items-center gap-2.5 min-w-0 flex-1">
-          <img 
-            src="${student.avatar ? (isGeneratedAvatar(student.avatar) ? getAvatarUrl(`${student.firstName} ${student.lastName || ''}`) : student.avatar) : getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}" 
-            alt="${student.firstName}" 
-            class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" 
-            onerror="this.onerror=null; this.src='${getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}';" 
-          />
-          <div class="min-w-0 flex-1">
-            <div class="font-bold text-[15px] leading-snug text-[#141F1E]">
-              ${student.firstName} ${student.lastName || ''}
-            </div>
-            <div class="text-[11px] text-gray-500 mt-1 flex items-center gap-1.5 flex-wrap">
-              <span class="text-[10px] text-gray-500 font-mono font-medium whitespace-nowrap">ID: ${student.id}</span>
-              ${(student.familyId || student.familyTag) ? `
-                <span class="text-gray-300">·</span>
-                <span class="text-[10px] px-1.5 py-0.5 rounded bg-[#E8EFEE] text-[#0E4D45] border border-[#0E4D45]/20 font-mono font-semibold whitespace-nowrap shrink-0">${student.familyId || student.familyTag}</span>
-              ` : ''}
-              <span class="text-gray-300">·</span>
-              <span class="text-gray-500">${student.course || 'Quran'}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Right: Monthly Fee & Status Badge -->
-        <div class="text-right shrink-0">
-          <div class="font-bold text-sm text-[#141F1E] whitespace-nowrap">${feeMain}${feeSub ? '' : '<span class="text-[10px] text-gray-400 font-normal">/mo</span>'}</div>
-          ${feeSub ? `<div class="text-[10px] text-gray-400 font-normal mt-0.5 whitespace-nowrap">${feeSub}</div>` : ''}
-          <div class="mt-1">
-            ${renderStudentLedgerStatusPill(student)}
-          </div>
-        </div>
-
-      </div>
-
-      <!-- 2. Compact 12-Month Visualization (grid grid-cols-4 gap-2) with colored indicator dots -->
-      <div class="pt-3 pb-2">
-        <div class="flex items-center justify-between gap-2 text-[11px] text-[#7A8684] mb-2 font-medium">
-          <span class="text-[10px] uppercase font-bold tracking-wider text-gray-400 whitespace-nowrap">12-Month Status (${CURRENT_YEAR})</span>
-          <span class="text-[10px] font-semibold whitespace-nowrap shrink-0 ${balanceDue > 0 ? 'text-red-600' : 'text-emerald-600'}">
-            ${balanceDue > 0 ? studentDuePKRHtml(student, balanceDue) : 'Clear ✓'}
-          </span>
-        </div>
-
-        <!-- 12 Months as a compact wrap-around grid (grid grid-cols-4 gap-2) -->
-        <div class="grid grid-cols-4 gap-2 w-full">
-          ${student.months.map((m, idx) => {
-            const isCurrentMonth = idx === CURRENT_MONTH_INDEX;
-            let dotIndicator = 'bg-gray-300';
-            let pillBg = 'bg-[#F8F6F1]/70 text-gray-600 border-[#ECEAE4]';
-            let amountText = '—';
-
-            if (m.status === 'paid') {
-              dotIndicator = 'bg-emerald-500';
-              pillBg = 'bg-emerald-50/70 text-emerald-900 border-emerald-200/80';
-              amountText = `${student.currency || '$'}${m.amountPaid}`;
-            } else if (m.status === 'partial') {
-              dotIndicator = 'bg-amber-500';
-              pillBg = 'bg-amber-50/70 text-amber-900 border-amber-200/80';
-              amountText = `${student.currency || '$'}${m.amountPaid}`;
-            } else if (m.status === 'advance') {
-              dotIndicator = 'bg-teal-500';
-              pillBg = 'bg-teal-50/70 text-teal-900 border-teal-200/80';
-              amountText = `${student.currency || '$'}${m.amountPaid}`;
-            } else if (m.status === 'defaulter') {
-              dotIndicator = 'bg-red-500';
-              pillBg = 'bg-red-50/70 text-red-900 border-red-200/80';
-              amountText = `${student.currency || '$'}${m.feeDue || student.monthlyFee}`;
-            }
-
-            const mobileStatusMap = { paid: 'Paid', partial: 'Partial', advance: 'Advance', defaulter: 'Overdue', upcoming: 'Upcoming', not_enrolled: 'Not Enrolled' };
-            const cleanMobileStatus = mobileStatusMap[m.status] || 'Not Enrolled';
-            let mobileTitle = `${m.month} ${CURRENT_YEAR}: ${cleanMobileStatus} (${amountText})`;
-            if (m.status === 'paid') {
-              const rcpt = m.receiptNo || '';
-              const pDate = m.paymentDate || 'Nov 24, 2026';
-              const pMethod = m.paymentMethod || 'Online Card (Stripe)';
-              if (rcpt) {
-                mobileTitle += ` • Receipt #${rcpt} (${pDate}) via ${pMethod}`;
-              }
-            }
-
-            return `
-              <button 
-                type="button"
-                onclick="openMonthDetailModal('${student.id}', ${idx})" 
-                class="flex items-center justify-center gap-1.5 py-1.5 px-1.5 rounded-lg border text-center transition-all hover:shadow-2xs active:scale-95 cursor-pointer ${pillBg} ${isCurrentMonth ? 'ring-1.5 ring-[#0E4D45] font-bold' : ''}"
-                title="${mobileTitle}"
-              >
-                <span class="w-2 h-2 rounded-full ${dotIndicator} shrink-0"></span>
-                <span class="text-[11px] font-semibold leading-none truncate">${m.month}</span>
-              </button>
-            `;
-          }).join('')}
-        </div>
-      </div>
-
-      <!-- 3. Bottom Action Row: Thumb-Friendly Touch Targets -->
-      <div class="flex items-center gap-2 pt-2.5 mt-1 border-t border-[#ECEAE4]/80">
-        <button 
-          onclick="openReceiveFeeModal('${student.id}')" 
-          class="flex-1 min-w-0 h-[42px] px-2 text-xs font-bold rounded-lg bg-[#0E4D45] hover:bg-[#14534B] text-white flex items-center justify-center gap-1 shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
-          <span class="shrink-0">Pay Fee</span>
-        </button>
-
-        <button 
-          onclick="openWhatsAppFeeReminder('${student.id}')" 
-          class="flex-1 min-w-0 h-[42px] px-2 text-xs font-semibold rounded-lg bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#128C7E] flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-          title="Send WhatsApp Reminder"
-        >
-          <svg class="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
-          <span class="text-[11px] font-semibold shrink-0">WhatsApp</span>
-        </button>
-
-        <button 
-          onclick="openMonthDetailModal('${student.id}', ${CURRENT_MONTH_INDEX})" 
-          class="flex-1 min-w-0 h-[42px] px-2 text-xs font-semibold rounded-lg bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#141F1E] border border-[#ECEAE4] transition-colors cursor-pointer whitespace-nowrap"
-          title="View Statement & Details"
-        >
-          Details
-        </button>
-      </div>
-
-    </div>
-  `;
+  return `<div class="bg-white rounded-xl border border-[#ECEAE4] shadow-2xs overflow-hidden max-w-full w-full ${isChildOfFamily ? 'border-l-4 border-l-[#0E4D45]' : ''}">${renderLedgerCleanStudentCard(student, isChildOfFamily)}</div>`;
 }
 
 function renderMobileFamilyLedgerGroup(fam) {
@@ -23489,13 +23400,12 @@ function renderMobileFamilyLedgerGroup(fam) {
           title="${isCollapsed ? 'Expand family rows' : 'Collapse family rows'}">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
         </button>
-        <span class="font-bold text-[15px] text-[#141F1E] min-w-0">${fam.guardianName}</span>
+        <span class="font-bold text-[15px] text-[#141F1E] min-w-0 ledger-guardian-name">${fam.guardianName}</span>
         <span class="px-2 py-[3px] rounded-full bg-[#EEF3F1] text-[#0E4D45] text-[11px] font-bold whitespace-nowrap shrink-0">${fam.familyId}</span>
-        <span class="text-[12.5px] text-[#7A8684]">${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote} · ${fam.currency}${formatFeeAmount(fam.totalMonthlyFee)}/mo</span>
+        <span class="text-[12.5px] text-[#7A8684] ledger-family-meta">${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote}${fam.totalMonthlyFee > 0 ? ` · ${fam.currency}${formatFeeAmount(fam.totalMonthlyFee)}/mo` : ''}</span>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
-        <span class="text-[12.5px] text-[#55625C] whitespace-nowrap">Combined Due: <strong class="${fam.totalDue > 0 ? 'text-red-600' : 'text-[#0E4D45]'}">${fam.totalDue > 0 ? familyDuePKRHtml(fam) : 'Clear'}</strong></span>
-        ${renderFamilyLedgerStatusPill(fam)}
+        ${renderFamilyLedgerStatus(fam)}
       </div>
 
       <!-- Family Action Buttons -->

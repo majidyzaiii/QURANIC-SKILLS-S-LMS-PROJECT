@@ -1730,3 +1730,39 @@ body.unmatched-login > nav#mobile-bottom-nav{display:none!important}
 .modal-content .modal-btn-primary,.modal-content .modal-btn-secondary,.modal-content .modal-btn-ghost,.modal-content .modal-btn-danger,.modal-content .modal-btn-danger-outline{height:44px!important;min-height:44px}
 .modal-content [class*="justify-end"]{flex-wrap:wrap;gap:8px}
 @media(max-width:640px){.ts-card{padding:14px!important}.modal-content .modal-btn-primary,.modal-content .modal-btn-secondary{flex:1 1 auto}.modal-content [class*="justify-end"]{justify-content:stretch}}
+
+/* Ledger clean status (approved preview v2 2026-12-20): one status,
+   amount column never clipped, 12-month grid inside the card. */
+.ledger-guardian-name{overflow-wrap:anywhere;min-width:0}
+.ledger-family-meta{overflow-wrap:anywhere;min-width:0}
+.ledger-due-label{font-size:12.5px;color:#55625C;overflow-wrap:anywhere}
+.ledger-due-label strong{color:#DC2626;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ledger-clean-child{border-top:1px solid #ECEAE4;background:#FDFBF7;padding:14px 16px;min-width:0}
+.ledger-clean-child:first-child{border-top:0}
+.ledger-clean-head{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:6px 12px;align-items:start;min-width:0}
+.ledger-clean-avatar{width:40px;height:40px;border-radius:50%;object-fit:cover;flex-shrink:0;border:1px solid #ECEAE4}
+.ledger-clean-who{min-width:0}
+.ledger-clean-name{font-weight:700;font-size:15px;line-height:1.3;color:#141F1E;overflow-wrap:anywhere}
+.ledger-clean-id{font-size:11px;color:#6B7280;margin-top:3px;line-height:1.6;overflow-wrap:anywhere}
+.ledger-clean-fid{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:#EEF3F1;color:#0E4D45;margin-right:6px;white-space:nowrap}
+.ledger-clean-fee{text-align:right;min-width:0;max-width:46vw}
+.ledger-clean-amount{display:block;font-weight:700;color:#141F1E;font-size:clamp(13px,4.2vw,16px);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ledger-clean-per{display:block;font-size:11px;color:#9CA3AF;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ledger-clean-fee .ledger-status-pill{margin-top:8px}
+.ledger-clean-mlabel{display:flex;justify-content:space-between;align-items:baseline;gap:6px 12px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid #ECEAE4;font-size:10px;letter-spacing:.08em;font-weight:700;color:#9CA3AF;text-transform:uppercase;min-width:0}
+.ledger-clean-mdue{color:#DC2626;letter-spacing:0;text-transform:none;font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:auto}
+.ledger-clean-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:8px;min-width:0}
+.ledger-month-cell{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;padding:7px 2px;border:1px solid #ECEAE4;border-radius:8px;background:#F8F6F1;font-size:11px;font-weight:600;color:#4B5563;white-space:nowrap;cursor:pointer}
+.ledger-month-cell:hover{box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.ledger-month-current{ring:1px;box-shadow:inset 0 0 0 1px #0E4D45;font-weight:700}
+.ledger-clean-actions{display:flex;gap:8px;margin-top:14px;min-width:0}
+.ledger-clean-btn{flex:1 1 0;min-width:0;height:42px;padding:0 4px;font-size:12px;font-weight:600;border-radius:9px;border:1px solid #D9DED9;background:#fff;color:#141F1E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.ledger-clean-btn-primary{background:#0E4D45;color:#fff;border-color:#0E4D45}
+@media(max-width:640px){
+ .ledger-clean-child{padding:14px 12px}
+ .ledger-clean-head{grid-template-columns:38px minmax(0,1fr) auto;gap:6px 10px}
+ .ledger-clean-avatar{width:38px;height:38px}
+ .ledger-clean-months{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .ledger-family-header .ledger-family-meta{flex:1 1 100%}
+}
+@media(max-width:640px){.ledger-clean-actions{gap:6px}.ledger-clean-btn{font-size:11.5px;padding:0 2px}}

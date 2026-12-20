@@ -8121,6 +8121,63 @@ function resetScheduleDayToToday() {
 }
 window.resetScheduleDayToToday = resetScheduleDayToToday;
 
+// ---------- UOL-style Schedule header (approved preview v1, 2026-12-21) ----------
+// Green header, week label, Today pill and Mon-Sun day pills: the
+// selected day is filled white, today carries a gold dot, days with no
+// class are dimmed. Shared by the Teacher Schedule and the Student
+// Timetable; each portal passes its own day-pick function name.
+function uolWeekLabel(days) {
+  if (!days || !days.length) return '';
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (first.monthShort === last.monthShort && first.year === last.year) {
+    return `Week of ${first.dateNum}\u2013${last.dateNum} ${last.monthShort} ${last.year}`;
+  }
+  return `Week of ${first.dateNum} ${first.monthShort} ${first.year} \u2013 ${last.dateNum} ${last.monthShort} ${last.year}`;
+}
+
+function renderUolScheduleHeader(days, selIso, todayIso, counts, pickFn) {
+  const selIdx = Math.max(0, days.findIndex((d) => d.iso === selIso));
+  const prevIso = selIdx > 0 ? days[selIdx - 1].iso : '';
+  const nextIso = selIdx < days.length - 1 ? days[selIdx + 1].iso : '';
+  const chevron = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+  const pills = days.map((d) => {
+    const count = counts[d.label] || 0;
+    const sel = d.iso === selIso;
+    const isTodayCell = d.iso === todayIso;
+    return `<button type="button" data-schedule-day="${d.iso}" aria-pressed="${sel ? 'true' : 'false'}" aria-label="${d.label} ${d.dateNum}${isTodayCell ? ' (today)' : ''}, ${count} class${count === 1 ? '' : 'es'}" onclick="${pickFn}('${d.iso}')" class="uol-day${sel ? ' sel' : ''}${isTodayCell ? ' today' : ''}${count === 0 ? ' none' : ''}"><span class="uol-dow">${d.label}</span><span class="uol-num">${d.dateNum}</span><span class="uol-dot"></span></button>`;
+  }).join('');
+  return `
+    <section class="uol-sched-head" aria-label="Schedule">
+      <div class="uol-head-row">
+        <button type="button" class="uol-iconpill round" aria-label="Previous day" ${prevIso ? `onclick="${pickFn}('${prevIso}')"` : 'disabled'}>${chevron}</button>
+        <div class="uol-head-title">
+          <h3>Schedule</h3>
+          <p>${uolWeekLabel(days)}</p>
+        </div>
+        <button type="button" class="uol-iconpill" onclick="${pickFn}('${todayIso}')">Today</button>
+      </div>
+      <div class="uol-days">
+        <button type="button" class="uol-day-arrow" aria-label="Previous day" ${prevIso ? `onclick="${pickFn}('${prevIso}')"` : 'disabled'}>&#8249;</button>
+        ${pills}
+        <button type="button" class="uol-day-arrow" aria-label="Next day" ${nextIso ? `onclick="${pickFn}('${nextIso}')"` : 'disabled'}>&#8250;</button>
+      </div>
+    </section>`;
+}
+
+const UOL_CLOCK_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0E4D45" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const UOL_PERSON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B7A74" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>';
+const UOL_VIDEO_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B7A74" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="M15.5 10.5 21.5 7v10l-6-3.5"/></svg>';
+
+// Student Timetable day pick: opens on today (PKT) like the Teacher
+// Schedule; a pick made on an earlier day never sticks.
+function setStudentTimetableDay(iso) {
+  AppState.selectedStudentTimetableDay = iso;
+  AppState.selectedStudentTimetableDaySetOn = getPktTodayIso();
+  renderApp();
+}
+window.setStudentTimetableDay = setStudentTimetableDay;
+
 // ---------- Teacher schedule — simple list ("My Schedule") ----------
 // One clean row per class on every screen size, in PKT time order:
 // time range on the left, full student name in the middle, status and
@@ -8170,18 +8227,8 @@ function renderTeacherScheduleTimeline(teacher) {
     ? renderFamilySwapSuggestionsHtml(teacher, selDay.iso)
     : '';
 
-  const strip = days.map((d) => {
-    const count = (weekClasses[d.label] || []).length;
-    const sel = d.iso === selDay.iso;
-    const isTodayCell = d.iso === todayIso;
-    return `
-      <button type="button" data-schedule-day="${d.iso}" aria-pressed="${sel ? 'true' : 'false'}" aria-label="${d.label} ${d.dateNum}${isTodayCell ? ' (today)' : ''}" onclick="setScheduleDay('${d.iso}')" class="flex-1 min-w-0 rounded-2xl px-1 py-2.5 cursor-pointer transition-colors ${sel ? 'bg-[#0E4D45] text-white' : 'bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1]'}">
-        <div class="text-[11px] font-semibold ${sel ? 'text-white/75' : 'text-[#7A8684]'}">${d.label}</div>
-        <div class="text-base font-extrabold leading-tight">${d.dateNum}</div>
-        <div class="text-xs font-bold ${sel ? 'text-white' : count === 0 ? 'text-[#B9BCBB]' : 'text-[#0E4D45]'}">${count}</div>
-        ${isTodayCell ? `<div class="flex justify-center mt-1"><span class="w-1 h-1 rounded-full ${sel ? 'bg-white' : 'bg-[#0E4D45]'}"></span></div>` : ''}
-      </button>`;
-  }).join('');
+  const dayCounts = {};
+  days.forEach((d) => { dayCounts[d.label] = (weekClasses[d.label] || []).length; });
 
   // Timeline rows: one row per class, in PKT time order.
   const rows = classes.map((c) => ({ cls: c, start: parsePktTimeToMinutes(c.slot.pktTime) }))
@@ -8204,9 +8251,9 @@ function renderTeacherScheduleTimeline(teacher) {
     const liveSession = session && session.status === 'live' ? session : null;
     const displayStatus = liveSession ? 'Live now' : (attendancePillLabel(attLog) || status);
     const pill = displayStatus === 'Live now'
-      ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0E4D45] text-white text-[10px] font-bold whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-white"></span>Live now</span>`
+      ? `<span class="uol-badge live">Live now</span>`
       : displayStatus === 'Completed'
-      ? `<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-[#0E4D45] text-white text-[10px] font-bold">Completed</span>`
+      ? `<span class="uol-badge done">Done</span>`
       : displayStatus === 'Late'
       ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>Late</span>`
       : displayStatus === 'Absent'
@@ -8215,7 +8262,7 @@ function renderTeacherScheduleTimeline(teacher) {
       ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EFEDE6] text-[#334E4B] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#7A8684]"></span>Leave</span>`
       : displayStatus === 'Not logged'
       ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>Not logged</span>`
-      : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EFEDE6] text-[#141F1E] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[#65A30D]"></span>Scheduled</span>`;
+      : `<span class="uol-badge up">Upcoming</span>`;
     // The substitution covering this class — resolved before the
     // attendance and action buttons below, which all read it. A class
     // that was moved is looked up by its original slot too, so a
@@ -8263,59 +8310,62 @@ function renderTeacherScheduleTimeline(teacher) {
     const swapCtl = (isToday && !isSubstitutedAway) ? familySwapControlHtml(s, r.start, selDay.iso, teacher) : '';
     if (swapCtl) footerParts.push(`<div class="flex flex-wrap gap-1.5">${swapCtl}</div>`);
     const cardFooter = footerParts.length ? `
-          <div class="sm:col-span-3 pt-2.5 border-t border-[#ECEAE4] space-y-2.5">${footerParts.join('')}</div>` : '';
+          <div class="uol-card-footer">${footerParts.join('')}</div>` : '';
     const action = isSubstitutedAway ? '' : liveSession
-      ? `<button onclick="endClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer whitespace-nowrap"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>End Class</button>`
+      ? `<button onclick="endClassSession('${s.id}', '${slot.pktTime}')" class="uol-join"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>End Class</button>`
       // Late start (Majid 2026-12-10 01:04 PKT): a class whose time
       // passed today with no lesson logged and no session yet can
       // still be started — the session records the lateness. A class
       // with a completed session keeps '+ Log Lesson' only.
       : isToday && (status === 'Scheduled' || (status === 'Not logged' && !session))
-      ? `<button onclick="startClassSession('${s.id}', '${slot.pktTime}')" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer whitespace-nowrap"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Start Class</button>`
+      ? `<button onclick="startClassSession('${s.id}', '${slot.pktTime}')" class="uol-join"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Start Class</button>`
       : (status === 'Completed' || status === 'Not logged')
-      ? `<button onclick="openSabaqLoggerModal('${s.id}')" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold rounded-full bg-white border border-[#CBD8D3] text-[#0E4D45] hover:bg-[#F1F6F4] transition-colors cursor-pointer whitespace-nowrap">Log Lesson</button>`
+      ? `<button onclick="openSabaqLoggerModal('${s.id}')" class="uol-join ghost">Log Lesson</button>`
       : '';
+    const slotState = liveSession ? 'live' : (displayStatus === 'Completed' || displayStatus === 'Absent' || displayStatus === 'Leave') ? 'done' : 'up';
+    const meetingLine = getClassJoinLink(s) ? 'Online class \u00b7 Meeting link' : 'Meeting link not set';
     return `
-      <div class="grid grid-cols-1 sm:grid-cols-[168px_minmax(0,1fr)_auto] gap-x-4 gap-y-2.5 items-center px-4 py-3.5 bg-white border-t border-[#ECEAE4] first:border-t-0 hover:bg-[#FDFCFA]">
-        <div class="min-w-0">
-          <div class="text-[13px] font-extrabold text-[#141F1E] whitespace-nowrap">${pktRange}</div>
-          <div class="text-[11px] font-semibold text-[#7A8684] mt-0.5">Pakistan time</div>
-        </div>
-        <div class="flex items-center gap-3 min-w-0">
-          <img src="${avatar}" alt="${display.displayName}" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(s.firstName || display.displayName)}';" />
-          <div class="flex-1 min-w-0">
-            <div class="text-sm font-extrabold text-[#141F1E] leading-snug break-words">${display.displayName}</div>
-            <div class="text-[11px] text-[#7A8684] mt-0.5 leading-relaxed">${s.course || 'Quran Class'} • ${durationMin} min • ${slot.day ? slot.day + ' ' : ''}${format24hTo12h(slot.time)} student time</div>
-            ${slot.movedFromLabel ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Moved from ${slot.movedFromLabel}${(AppState.currentRole === 'admin' || AppState.currentRole === 'manager') && slot.overrideId ? ` <button onclick="cancelScheduleMove('${slot.overrideId}')" class="ml-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Cancel move</button>` : ''}</div>` : ''}
-            ${sub ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${isCovering ? `Covering for ${sub.teacherName}` : `Substitute: ${sub.substituteTeacherName}`}</div>` : ''}
-            ${slot.substitutedFrom ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">Covering for ${slot.substitutedFrom}</div>` : ''}
-            ${session ? `<div class="text-[11px] font-semibold text-[#0E4D45] mt-0.5">${classSessionLine(session)}</div>` : ''}
+      <div class="uol-slot ${slotState}">
+        <div class="uol-card">
+          <div class="uol-card-main">
+            <div class="uol-time">${UOL_CLOCK_SVG}<span>${pktRange} PKT</span></div>
+            <span class="uol-code">${escapeHtmlText((s.course || 'Quran Class').toUpperCase())} \u00b7 ${durationMin} MIN</span>
+            <div class="uol-title-row">
+              <img src="${avatar}" alt="" class="uol-avatar" onerror="this.onerror=null; this.src='${getAvatarUrl(s.firstName || display.displayName)}';" />
+              <h5>${escapeHtmlText(display.displayName)}</h5>
+            </div>
+            <div class="uol-meta">${UOL_PERSON_SVG}<span>Student local time ${slot.day ? slot.day + ' ' : ''}${format24hTo12h(slot.time)}</span></div>
+            <div class="uol-meta">${UOL_VIDEO_SVG}<span>${meetingLine}</span></div>
+            ${slot.movedFromLabel ? `<div class="uol-note">Moved from ${escapeHtmlText(slot.movedFromLabel)}${(AppState.currentRole === 'admin' || AppState.currentRole === 'manager') && slot.overrideId ? ` <button onclick="cancelScheduleMove('${slot.overrideId}')" class="uol-mini-btn danger">Cancel move</button>` : ''}</div>` : ''}
+            ${sub ? `<div class="uol-note">${isCovering ? `Covering for ${escapeHtmlText(sub.teacherName)}` : `Substitute: ${escapeHtmlText(sub.substituteTeacherName)}`}</div>` : ''}
+            ${slot.substitutedFrom ? `<div class="uol-note">Covering for ${escapeHtmlText(slot.substitutedFrom)}</div>` : ''}
+            ${session ? `<div class="uol-note">${escapeHtmlText(classSessionLine(session))}</div>` : ''}
           </div>
+          <div class="uol-side">
+            ${pill}
+            ${action}
+          </div>
+          ${cardFooter}
         </div>
-        <div class="flex items-center justify-between sm:justify-end gap-2.5 flex-wrap">
-          ${pill}
-          ${action}
-        </div>
-        ${cardFooter}
       </div>`;
   });
   // "Now" divider for today: sits between the classes already past and
   // the ones still ahead, so the teacher sees where the day stands.
   const nowDivider = isToday && timelineRows.length ? `
-      <div class="flex items-center gap-2.5 px-4 py-1 bg-white" aria-label="Current time">
-        <span class="flex-1 h-px bg-[#F3C2C2]"></span>
-        <span class="text-[11px] font-extrabold text-[#991B1B] whitespace-nowrap">Now ${formatMinutesTo12h(nowMinutes)} PKT</span>
-        <span class="flex-1 h-px bg-[#F3C2C2]"></span>
+      <div class="uol-now" aria-label="Current time">
+        <span class="uol-now-line"></span>
+        <span class="uol-now-label">Now ${formatMinutesTo12h(nowMinutes)} PKT</span>
+        <span class="uol-now-line"></span>
       </div>` : '';
   const nowIndex = rows.findIndex((r) => r.start > nowMinutes);
   const timelineBody = !nowDivider ? timelineRows.join('')
     : nowIndex === -1 ? timelineRows.join('') + nowDivider
     : timelineRows.slice(0, nowIndex).join('') + nowDivider + timelineRows.slice(nowIndex).join('');
   const timeline = classes.length === 0 ? `
-    <div class="p-6 rounded-2xl border border-dashed border-[#ECEAE4] bg-[#F8F6F1]/50 text-center">
-      <p class="text-xs font-bold text-[#141F1E]">No classes on ${selLabel}.</p>
-      <p class="text-[11px] text-[#7A8684] mt-1">Classes appear here from each student's weekly schedule — Admin sets it in Edit Student → Weekly Timetable.</p>
-    </div>` : `<div class="border border-[#ECEAE4] rounded-2xl overflow-hidden bg-white">${timelineBody}</div>`;
+    <div class="uol-empty">
+      <p class="uol-empty-title">No classes on ${selLabel}.</p>
+      <p class="uol-empty-sub">Classes appear here from each student's weekly schedule \u2014 Admin sets it in Edit Student \u2192 Weekly Timetable.</p>
+    </div>` : `<div class="uol-timeline">${timelineBody}</div>`;
 
   // Classes moved away from this day: a muted row shows where they went.
   const movedAway = getMovedAwayEntries(teacher, selDay.iso);
@@ -8325,37 +8375,33 @@ function renderTeacherScheduleTimeline(teacher) {
     const display = { displayName: studentFullName(s) };
     const canCancel = AppState.currentRole === 'admin' || AppState.currentRole === 'manager';
     return `
-      <div class="grid grid-cols-1 sm:grid-cols-[168px_minmax(0,1fr)] gap-x-4 gap-y-1 items-center px-4 py-3.5 mt-3 bg-[#F8F6F1] border border-dashed border-[#ECEAE4] rounded-2xl opacity-90">
-        <div class="min-w-0">
-          <div class="text-[13px] font-extrabold text-[#7A8684] whitespace-nowrap">${String(ov.originalPktLabel || '').replace(/\s*PKT\s*$/i, '')}</div>
-          <div class="text-[11px] font-semibold text-[#7A8684] mt-0.5">Pakistan time</div>
-        </div>
-        <div class="min-w-0">
-          <div class="text-sm font-extrabold text-[#141F1E] leading-snug break-words">${display.displayName}</div>
-          <div class="text-[11px] text-[#7A8684] mt-0.5">Moved to ${formatShortDate(ov.newDate)}, ${String(ov.newPktLabel || '').replace(/\s*PKT\s*$/i, '')} — the class will be held then.</div>
-          ${canCancel ? `<button onclick="cancelScheduleMove('${ov.id}')" class="mt-1.5 px-2.5 py-1 text-[10px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Cancel move</button>` : ''}
+      <div class="uol-slot done uol-moved-away">
+        <div class="uol-card">
+          <div class="uol-card-main">
+            <div class="uol-time">${UOL_CLOCK_SVG}<span>${escapeHtmlText(String(ov.originalPktLabel || '').replace(/\s*PKT\s*$/i, ''))} PKT</span></div>
+            <div class="uol-title-row"><h5>${escapeHtmlText(display.displayName)}</h5></div>
+            <div class="uol-meta"><span>Moved to ${formatShortDate(ov.newDate)}, ${escapeHtmlText(String(ov.newPktLabel || '').replace(/\s*PKT\s*$/i, ''))} \u2014 the class will be held then.</span></div>
+            ${canCancel ? `<button onclick="cancelScheduleMove('${ov.id}')" class="uol-mini-btn danger">Cancel move</button>` : ''}
+          </div>
+          <div class="uol-side"><span class="uol-badge done">Moved</span></div>
         </div>
       </div>`;
   }).join('');
 
+  const selWeekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(new Date(selDay.iso + 'T12:00:00Z'));
   return `
-      <!-- Schedule — simple list, one row per class -->
-      <div class="ts-card p-4 sm:p-6">
-        <div class="flex items-center justify-between gap-3 mb-4">
-          <h3 class="text-base font-bold text-[#141F1E]">Schedule</h3>
-          <span class="text-[11px] font-semibold text-[#7A8684] px-2.5 py-1 rounded-full bg-white border border-[#ECEAE4]">${selDay.monthShort} ${selDay.year}</span>
+      <!-- Schedule — UOL-style header, day pills and timeline cards -->
+      <div class="uol-schedule" aria-label="Daily Timetable">
+        ${renderUolScheduleHeader(days, selDay.iso, todayIso, dayCounts, 'setScheduleDay')}
+        <div class="uol-day-body">
+          <h4>${selWeekday}</h4>
+          <p class="uol-day-sub">${classes.length} class${classes.length === 1 ? '' : 'es'} \u00b7 Pakistan time</p>
+          ${swapSuggestionsHtml}
+          ${timeline}
+          ${movedAwayHtml ? `<div class="uol-timeline uol-moved-list">${movedAwayHtml}</div>` : ''}
+          ${classes.length ? `<p class="uol-endnote">That is all for ${selWeekday}.</p>` : ''}
+          ${unscheduledCount > 0 ? `<p class="uol-endnote">${unscheduledCount} student${unscheduledCount === 1 ? '' : 's'} have no weekly schedule set \u2014 Admin can set it in Edit Student \u2192 Weekly Timetable.</p>` : ''}
         </div>
-        <div class="flex gap-1 sm:gap-2 mb-5">
-          ${strip}
-        </div>
-        <div class="flex items-baseline justify-between gap-3 mb-3">
-          <h4 class="text-sm font-bold text-[#141F1E] shrink-0 whitespace-nowrap">Daily Timetable</h4>
-          <span class="text-[11px] font-semibold text-[#7A8684] text-right">${selLabel} · Pakistan time (PKT)</span>
-        </div>
-        ${swapSuggestionsHtml}
-        ${timeline}
-        ${movedAwayHtml}
-        ${unscheduledCount > 0 ? `<p class="text-[11px] text-[#7A8684] mt-3">${unscheduledCount} student${unscheduledCount === 1 ? '' : 's'} have no weekly schedule set — Admin can set it in Edit Student → Weekly Timetable.</p>` : ''}
       </div>
     `;
 }
@@ -15437,7 +15483,7 @@ function renderApp() {
   document.body.classList.toggle('teacher-front-page', AppState.currentRole === 'teacher' && !['teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave', 'library'].includes(AppState.activeNav));
   document.body.classList.toggle('manager-front-page', AppState.currentRole === 'manager' && !['manager-trials', 'manager-substitute', 'manager-salary', 'manager-students', 'library'].includes(AppState.activeNav));
   document.body.classList.toggle('parent-front-page', AppState.currentRole === 'parent' && !['parent-ledger', 'parent-receipts', 'library'].includes(AppState.activeNav));
-  document.body.classList.toggle('student-front-page', AppState.currentRole === 'student' && !['student-lessons', 'student-progress', 'student-timetable', 'library'].includes(AppState.activeNav));
+  document.body.classList.toggle('student-front-page', AppState.currentRole === 'student' && !['student-lessons', 'student-progress', 'library'].includes(AppState.activeNav));
   if (viewHtml !== null && viewHtml !== renderApp._lastViewHtml) {
     container.innerHTML = viewHtml;
     renderApp._lastViewHtml = viewHtml;
@@ -31349,7 +31395,8 @@ function renderStudentPortalView() {
   const teacher = getStudentTeacher(student);
   const teacherName = teacher ? teacher.name : (student.teacherName || 'Unassigned');
   const isStudentFront = activeNav === 'student-portal';
-  const headerBanner = isStudentFront ? '' : `
+  const isStudentTimetable = activeNav === 'student-timetable';
+  const headerBanner = (isStudentFront || isStudentTimetable) ? '' : `
     <div class="flex items-start justify-between gap-3 pb-3 border-b border-[#E8E6DF]">
       <div class="min-w-0">
         <h1 class="text-xl font-bold text-[#141F1E] leading-tight">${studentFullName(student)}</h1>
@@ -31371,7 +31418,8 @@ function renderStudentPortalView() {
   const isPreview = AppState.authRole === 'admin' && AppState.currentRole === 'student';
   const stripText = `Previewing as <b>${studentFullName(student)}</b> — this is what the student sees`;
   return `
-    <div class="${isStudentFront ? 'teacher-front student-front' : 'max-w-[760px] mx-auto space-y-6'} mb-8">
+    <div class="${isStudentFront ? 'teacher-front student-front' : isStudentTimetable ? 'teacher-front student-front student-timetable-page' : 'max-w-[760px] mx-auto space-y-6'} mb-8">
+      ${isStudentTimetable ? `<div class="student-timetable-switch"><button type="button" onclick="openStudentSwitchChooser()">Switch student</button></div>` : ''}
       ${isPreview ? portalPreviewStripHtml(stripText) : ''}
       ${headerBanner}
       ${bodyContent}
@@ -31688,61 +31736,84 @@ function renderStudentProgressTab(student) {
   `;
 }
 
-// Weekly timetable for one student: their own schedule in their local
-// time only, and one-day moves applied.
+// Weekly timetable for one student (UOL-style header, day pills and
+// timeline cards, approved preview v1 2026-12-21): their own schedule
+// in their local time only, one-day moves applied, Join class on the
+// class day itself through the existing joinStudentClass.
 function renderStudentTimetableTab(student) {
   const { days, week } = getStudentWeekClasses(student);
   const todayIso = getPktTodayIso();
-  const todayIdx = days.findIndex(d => d.iso === todayIso);
-  const weekLabel = days.length ? formatPortalDateLong(days[0].iso) : '';
-  const columns = days.map((day, idx) => {
-    const isToday = idx === todayIdx;
-    const classes = week[day.label] || [];
-    const cellRows = classes.length === 0 ? `
-      <p class="text-[11px] text-[#7A8684]">No class</p>` : classes.map(c => {
-      const slot = c.slot;
-      const localTime = slot.time || formatMinutesTo12h(parsePktTimeToMinutes(slot.pktTime));
-      const dur = scheduleDurationMinutes(slot.duration);
-      return `
-        <div>
-          <p class="text-xs font-bold text-[#0E4D45]">${localTime}</p>
-          <p class="text-[11px] text-[#7A8684] mt-0.5">${dur}m</p>
-        </div>`;
-    }).join('');
+  const pickedDay = AppState.selectedStudentTimetableDay;
+  const pickedFresh = pickedDay && (!AppState.selectedStudentTimetableDaySetOn || AppState.selectedStudentTimetableDaySetOn === todayIso);
+  const selIso = pickedFresh ? pickedDay : todayIso;
+  const selDay = days.find((d) => d.iso === selIso) || days.find((d) => d.iso === todayIso) || days[0];
+  const isToday = selDay.iso === todayIso;
+  const nowMinutes = getNowPktMinutes();
+  const dayCounts = {};
+  days.forEach((d) => { dayCounts[d.label] = (week[d.label] || []).length; });
+  const classes = (week[selDay.label] || []).slice()
+    .sort((a, b) => parsePktTimeToMinutes(a.slot.pktTime) - parsePktTimeToMinutes(b.slot.pktTime));
+  const selWeekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(new Date(selDay.iso + 'T12:00:00Z'));
+  const meetingLine = getStudentClassJoinLink(student) ? 'Online class \u00b7 Meeting link' : 'Meeting link not set';
+
+  const cards = classes.map((c) => {
+    const slot = c.slot;
+    const start = parsePktTimeToMinutes(slot.pktTime);
+    const dur = scheduleDurationMinutes(slot.duration);
+    const localStart = slot.time || formatMinutesTo12h(start);
+    const localStartMin = parsePktTimeToMinutes(localStart);
+    const localRange = localStartMin < 24 * 60
+      ? `${formatMinutesTo12h(localStartMin)} \u2013 ${formatMinutesTo12h(localStartMin + dur)}`
+      : localStart;
+    const slotTeacher = getSlotTeacher(slot, student);
+    const teacherName = slotTeacher.name || student.teacherName || 'Unassigned';
+    const session = getClassSessionFor(student.id, selDay.iso, start);
+    const isLive = !!(session && session.status === 'live');
+    const status = getTimelineClassStatus(student, selDay.iso, start, nowMinutes, isToday);
+    const isDone = status === 'Completed' || !!(session && session.status === 'completed');
+    const badge = isLive ? '<span class="uol-badge live">Live now</span>'
+      : isDone ? '<span class="uol-badge done">Done</span>'
+      : status === 'Not logged' ? '<span class="uol-badge up">Not logged</span>'
+      : '<span class="uol-badge up">Upcoming</span>';
+    const slotState = isLive ? 'live' : isDone ? 'done' : 'up';
+    const joinBtn = isToday && !isDone
+      ? `<button type="button" onclick="joinStudentClass('${student.id}', '${slot.pktTime}')" class="uol-join">Join class</button>`
+      : '';
     return `
-      <div class="rounded-2xl border ${isToday ? 'border-[#0E4D45] bg-[#F8F6F1]' : 'border-[#E8E6DF] bg-white'} p-3">
-        <p class="text-xs font-bold ${isToday ? 'text-[#0E4D45]' : 'text-[#141F1E]'}">${day.label}</p>
-        <p class="text-[11px] text-[#7A8684] mt-0.5 mb-2">${day.dateNum} ${day.monthShort}${isToday ? ' · Today' : ''}</p>
-        <div class="space-y-2">${cellRows}</div>
+      <div class="uol-slot ${slotState}">
+        <div class="uol-card">
+          <div class="uol-card-main">
+            <div class="uol-time">${UOL_CLOCK_SVG}<span>${escapeHtmlText(localRange)}</span></div>
+            <span class="uol-code">${escapeHtmlText(student.id)} \u00b7 ${dur} MIN</span>
+            <div class="uol-title-row"><h5>${escapeHtmlText(student.course || 'Quran Class')}</h5></div>
+            <div class="uol-meta">${UOL_PERSON_SVG}<span>${escapeHtmlText(teacherName)}</span></div>
+            <div class="uol-meta">${UOL_VIDEO_SVG}<span>${meetingLine}</span></div>
+            ${slot.movedFromLabel ? `<div class="uol-note">Moved from ${escapeHtmlText(slot.movedFromLabel)}</div>` : ''}
+            ${session ? `<div class="uol-note">${escapeHtmlText(classSessionLine(session))}</div>` : ''}
+          </div>
+          <div class="uol-side">
+            ${badge}
+            ${joinBtn}
+          </div>
+        </div>
       </div>`;
   }).join('');
-  const listRows = days.map((day, idx) => {
-    const isToday = idx === todayIdx;
-    const classes = week[day.label] || [];
-    if (classes.length === 0) {
-      return `
-      <div class="flex items-baseline gap-3 py-2.5 border-b border-[#ECEAE4]">
-        <p class="w-[52px] shrink-0 text-[13px] font-bold ${isToday ? 'text-[#0E4D45]' : 'text-[#141F1E]'}">${day.label}</p>
-        <p class="text-xs text-[#7A8684]">${day.dateNum} ${day.monthShort} · No class</p>
-      </div>`;
-    }
-    const summary = classes.map(c => {
-      const slot = c.slot;
-      const localTime = slot.time || formatMinutesTo12h(parsePktTimeToMinutes(slot.pktTime));
-      return `${localTime}`;
-    }).join(' · ');
-    return `
-      <div class="flex items-baseline gap-3 py-2.5 border-b border-[#ECEAE4]">
-        <p class="w-[52px] shrink-0 text-[13px] font-bold ${isToday ? 'text-[#0E4D45]' : 'text-[#141F1E]'}">${day.label}</p>
-        <p class="text-xs text-[#7A8684]">${day.dateNum} ${day.monthShort}${isToday ? ' · Today' : ''}</p>
-        <p class="ml-auto text-xs font-bold text-[#0E4D45] whitespace-nowrap">${summary}</p>
-      </div>`;
-  }).join('');
+
+  const body = classes.length === 0 ? `
+    <div class="uol-empty">
+      <p class="uol-empty-title">No class on ${selWeekday}.</p>
+      <p class="uol-empty-sub">Your classes appear here from your weekly timetable.</p>
+    </div>` : `<div class="uol-timeline">${cards}</div>`;
+
   return `
-    <div>
-      <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Week of ${weekLabel} · Your time</p>
-      <div class="hidden lg:grid grid-cols-7 gap-2 mt-4">${columns}</div>
-      <div class="lg:hidden mt-1">${listRows}</div>
+    <div class="uol-schedule" aria-label="My timetable">
+      ${renderUolScheduleHeader(days, selDay.iso, todayIso, dayCounts, 'setStudentTimetableDay')}
+      <div class="uol-day-body">
+        <h4>${selWeekday}</h4>
+        <p class="uol-day-sub">${classes.length} class${classes.length === 1 ? '' : 'es'} \u00b7 your local time</p>
+        ${body}
+        ${classes.length ? `<p class="uol-endnote">${isToday ? `That is all for ${selWeekday}.` : 'Join class appears here on the class day.'}</p>` : ''}
+      </div>
     </div>
   `;
 }

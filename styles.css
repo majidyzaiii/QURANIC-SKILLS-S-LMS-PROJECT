@@ -1924,3 +1924,28 @@ body.teacher-front-page #hero-greeting-row{justify-content:flex-end!important}
  .teacher-donut{width:150px;height:150px}
  .teacher-week-bars{gap:8px}
 }
+
+/* Manager Portal front (approved preview v1, 2026-12-21): same bold
+   welcome/KPI/card style as Admin + Teacher fronts. Mobile bottom
+   green pill + plus untouched. */
+body.manager-front-page #hero-greeting-left{display:none!important}
+body.manager-front-page #top-user-text{display:none!important}
+body.manager-front-page #hero-greeting-row{justify-content:flex-end!important}
+.manager-front-row{display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid #eef0ea}
+.manager-front-row:first-of-type{border-top:none}
+.manager-front-time{font-weight:900;color:#0E4D45;min-width:118px;font-size:14px}
+.manager-front-main{flex:1;min-width:0}
+.manager-front-main b{font-size:15px}
+.manager-front-main p{color:#5b6d66;font-size:13px;margin-top:2px;overflow-wrap:anywhere}
+.manager-front-btn{margin-left:auto;background:#0E4D45;color:#fff;border:none;font-weight:800;font-size:13px;border-radius:999px;padding:9px 18px;cursor:pointer;white-space:nowrap}
+.manager-front-btn.ghost{background:#eef0ea;color:#5b6d66;cursor:default}
+.manager-front-badge{display:inline-block;font-size:11px;font-weight:900;border-radius:999px;padding:3px 10px;margin-left:8px;vertical-align:2px}
+.manager-front-badge.live{background:#C05B2E;color:#fff}
+.manager-front-badge.wait{background:#F3E2C7;color:#8A5A12}
+.manager-front-badge.ok{background:#DCEBE6;color:#0E4D45}
+.manager-front-empty{color:#7a8a84;font-size:14px;font-weight:600;padding:14px 0}
+@media(max-width:640px){
+ .manager-front-row{flex-wrap:wrap;gap:8px 12px}
+ .manager-front-time{min-width:0;width:100%}
+ .manager-front-main{flex:1;min-width:150px}
+}

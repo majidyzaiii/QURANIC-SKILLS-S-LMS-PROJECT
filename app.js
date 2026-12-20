@@ -15432,6 +15432,7 @@ function renderApp() {
   // Teacher front welcome carries the name once, like the Admin
   // Dashboard: header greeting + top profile text hide there only.
   document.body.classList.toggle('teacher-front-page', AppState.currentRole === 'teacher' && !['teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave', 'library'].includes(AppState.activeNav));
+  document.body.classList.toggle('manager-front-page', AppState.currentRole === 'manager' && !['manager-trials', 'manager-substitute', 'manager-salary', 'manager-students', 'library'].includes(AppState.activeNav));
   if (viewHtml !== null && viewHtml !== renderApp._lastViewHtml) {
     container.innerHTML = viewHtml;
     renderApp._lastViewHtml = viewHtml;
@@ -29642,6 +29643,221 @@ function clearCoverStudentSearch() {
 }
 window.clearCoverStudentSearch = clearCoverStudentSearch;
 
+
+// Manager Portal front (approved preview v1, 2026-12-21): welcome card
+// (name once), bold KPI row, live classes, salary-units donut, trials
+// and academy classes this week. Every number is real: live sessions,
+// trial pipeline, approved-leave classes still without a substitute,
+// student timetable and the manager payroll calculation.
+function managerFrontTeacherPortal() {
+  const manager = getCurrentManager();
+  if (AppState.authRole === 'admin' && manager) {
+    AppState.previewTeacherId = manager.teacherRecordId || manager.id;
+    if (typeof savePreviewSession === 'function') savePreviewSession();
+  }
+  switchRole('teacher');
+}
+window.managerFrontTeacherPortal = managerFrontTeacherPortal;
+
+function renderManagerFrontData(manager) {
+  const todayIso = getPktTodayIso();
+  const nowMinutes = getNowPktMinutes();
+  const live = (AppState.liveClasses || []).filter(c => c && (c.status === 'live' || c.isLive));
+  const trials = (typeof TRIAL_PIPELINE !== 'undefined' ? TRIAL_PIPELINE : [])
+    .filter(t => t && t.status !== 'Enrolled \u2713' && t.status !== 'Trial Completed');
+  const activeStudents = (AppState.students || []).filter(st => (st.academicStatus || 'Active') === 'Active');
+  const staffIds = new Set();
+  getTeachingStaff().forEach(t => { if (t && t.id) staffIds.add(String(t.id)); if (t && t.teacherRecordId) staffIds.add(String(t.teacherRecordId)); });
+  const assignedCount = activeStudents.filter(st => Object.keys(getStudentTeacherShares(st)).some(id => staffIds.has(String(id)))).length;
+
+  // Today's academy classes, deduped by student + PKT start (a covered
+  // class joins the covering teacher's day too, but it is one class).
+  const staff = getTeachingStaff();
+  const todayRows = [];
+  const seenToday = new Set();
+  staff.forEach(t => {
+    getTeacherClassesForDate(t, todayIso).forEach(c => {
+      const start = parsePktTimeToMinutes(c.slot.pktTime);
+      const key = c.student.id + '|' + start;
+      if (seenToday.has(key)) return;
+      seenToday.add(key);
+      const slotTeacher = getSlotTeacher(c.slot, c.student);
+      const assigned = staff.find(x => String(x.id) === String(slotTeacher.id)) || staff.find(x => String(x.id) === String(c.student.teacherId)) || t;
+      todayRows.push({ teacher: assigned, student: c.student, slot: c.slot, start, minutes: scheduleDurationMinutes(c.slot.duration) });
+    });
+  });
+  todayRows.sort((a, b) => a.start - b.start || String(a.student.id).localeCompare(String(b.student.id)));
+
+  // Substitute needed = today's classes of a teacher on approved leave
+  // that still have no substitute assigned. (Double classes are handled
+  // from the Substitutes tab, where any class can be given a substitute
+  // even when its teacher is present.)
+  const onLeaveIds = new Set((AppState.leaveRequests || [])
+    .filter(r => r && r.status === 'Approved' && r.fromDate <= todayIso && todayIso <= r.toDate)
+    .map(r => String(r.teacherId || '')).filter(Boolean));
+  const substitutesNeeded = todayRows.filter(r =>
+    onLeaveIds.has(String(r.teacher.id)) &&
+    !getSubstitutionForClass(r.student.id, todayIso, r.start, r.slot)).length;
+  const pendingLeave = (AppState.leaveRequests || []).filter(r => r && r.status === 'Pending').length;
+
+  const liveStudentIds = new Set(live.map(c => String(c.studentId || '')).filter(Boolean));
+  const upcoming = todayRows.filter(r => r.start > nowMinutes && !liveStudentIds.has(String(r.student.id))).slice(0, 3);
+
+  // Academy classes per day this week, deduped the same way.
+  const days = getPktWeekDays();
+  const weekCounts = days.map(d => {
+    const seen = new Set();
+    staff.forEach(t => {
+      (getTeacherWeekClasses(t)[d.label] || []).forEach(c => {
+        seen.add(c.student.id + '|' + parsePktTimeToMinutes(c.slot.pktTime));
+      });
+    });
+    return { label: d.label, iso: d.iso, count: seen.size, isToday: d.iso === todayIso };
+  });
+
+  const calc = manager ? computeManagerPayroll(manager) : null;
+  const monthLabel = `${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
+  return { todayIso, live, trials, activeStudents, assignedCount, substitutesNeeded, pendingLeave, upcoming, weekCounts, calc, monthLabel };
+}
+
+function renderManagerFrontView() {
+  const manager = getCurrentManager();
+  const front = renderManagerFrontData(manager);
+  const calc = front.calc || { units: 0, extraUnits: 0, extraPay: 0, basicSalary: 0, netPayable: 0, activeCount: 0, isPaid: false };
+  const rawName = manager ? String(manager.name || 'Manager') : 'Manager';
+  const name = rawName.replace(/\b(Muallim|Maulana|Mufti|Qari|Ustadh|Hafiz)\b/gi, ' ').replace(/\s+/g, ' ').trim() || rawName;
+  const photo = manager ? (manager.avatar || manager.photo || '') : '';
+  const initial = (name.charAt(0) || 'M').toUpperCase();
+  const todayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' });
+  const weekdayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Asia/Karachi' });
+  const svg = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${inner}</svg>`;
+  const kpi = (label, iconCls, icon, num, sub, onclick) => `
+      <div class="bold-kpi" ${onclick ? `onclick="${onclick}" role="button" tabindex="0"` : ''}>
+        <span class="bold-kpi-ic ${iconCls}">${icon}</span>
+        <small>${label}</small>
+        <b>${num}</b>
+        <span class="bold-kpi-sub">${sub}</span>
+      </div>`;
+
+  const liveRows = front.live.map(c => `
+        <div class="manager-front-row">
+          <div class="manager-front-time">${escapeHtmlText(c.time || 'Now')}</div>
+          <div class="manager-front-main"><b>${escapeHtmlText(c.studentMasked || c.course || 'Class')}<span class="manager-front-badge live">LIVE</span></b>
+          <p>${escapeHtmlText(c.teacherName || '')}${c.course ? ' &middot; ' + escapeHtmlText(c.course) : ''}</p></div>
+          <button type="button" class="manager-front-btn" onclick="simulateJoinRoom('${escapeHtmlText(c.id || '')}')">Join</button>
+        </div>`).join('');
+  const upcomingRows = front.upcoming.map(r => {
+    const display = getStudentDisplay(r.student, 'manager');
+    const minsAway = r.start - getNowPktMinutes();
+    return `
+        <div class="manager-front-row">
+          <div class="manager-front-time">${formatMinutesTo12h(r.start)} &ndash; ${formatMinutesTo12h(r.start + r.minutes)}</div>
+          <div class="manager-front-main"><b>${escapeHtmlText(display.displayName)}</b>
+          <p>${escapeHtmlText(r.teacher.name || '')}${r.student.course ? ' &middot; ' + escapeHtmlText(r.student.course) : ''}${minsAway > 0 && minsAway <= 120 ? ` &middot; starts in ${minsAway} min` : ''}</p></div>
+          <span class="manager-front-btn ghost">Upcoming</span>
+        </div>`;
+  }).join('');
+
+  const units = Number(calc.units) || 0;
+  const extraUnits = Number(calc.extraUnits) || 0;
+  const basicSalary = Number(calc.basicSalary) || 0;
+  const extraPay = Number(calc.extraPay) || 0;
+  const circ = 2 * Math.PI * 66;
+  const payTotal = basicSalary + extraPay;
+  const extraLen = payTotal > 0 ? circ * extraPay / payTotal : 0;
+
+  const trialRows = front.trials.slice(0, 3).map(t => `
+        <div class="manager-front-row">
+          <div class="manager-front-time">${escapeHtmlText(t.preferredTime || t.date || '')}</div>
+          <div class="manager-front-main"><b>${escapeHtmlText(t.studentName || 'Trial candidate')}<span class="manager-front-badge wait">AWAITING</span></b>
+          <p>${escapeHtmlText(t.course || '')}${t.assignedTeacher ? ' &middot; ' + escapeHtmlText(t.assignedTeacher) : ''}</p></div>
+          <button type="button" class="manager-front-btn" onclick="setNavTab('manager-trials')">Follow Up</button>
+        </div>`).join('');
+
+  const maxWeek = Math.max(1, ...front.weekCounts.map(d => d.count));
+  const weekTotal = front.weekCounts.reduce((sum, d) => sum + d.count, 0);
+  const bars = front.weekCounts.map(d => `
+      <div class="teacher-week-bar ${d.isToday ? 'today' : ''}">
+        <b>${d.count}</b>
+        <i style="height:${Math.max(4, Math.round(d.count / maxWeek * 104))}px"></i>
+        <span>${d.label}</span>
+      </div>`).join('');
+
+  return `
+  <div class="teacher-front manager-front">
+    <section class="bold-welcome manager-welcome" aria-label="Welcome">
+      <div class="bold-welcome-pic">${photo ? `<img src="${photo}" alt="" onerror="this.remove()">` : escapeHtmlText(initial)}</div>
+      <div class="bold-welcome-main">
+        <div class="bold-salaam">Assalam-o-Alaikum,</div>
+        <h2>${escapeHtmlText(name)}</h2>
+        <div class="bold-welcome-meta"><span class="bold-admin-pill">Manager</span><span class="bold-date">${todayText}</span>
+          <button type="button" onclick="managerFrontTeacherPortal()" class="teacher-logger-btn">Teacher Portal</button>
+        </div>
+      </div>
+      <div class="bold-welcome-tiles">
+        <div class="bold-tile"><small>Live Classes</small><b>${front.live.length} Live Now</b></div>
+        <div class="bold-tile"><small>Trials</small><b>${front.trials.length} Awaiting</b></div>
+        <div class="bold-tile"><small>Substitutes</small><b>${front.substitutesNeeded} Needed</b></div>
+        <div class="bold-tile"><small>Students</small><b>${front.activeStudents.length} Students</b></div>
+      </div>
+    </section>
+
+    <div class="teacher-kpis manager-kpis">
+      ${kpi('Live Classes', 'rust', svg('<circle cx="12" cy="12" r="3.2"/><path stroke-linecap="round" d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/>'), front.live.length, 'Classes running now', '')}
+      ${kpi('Trials Awaiting', 'gold', svg('<path stroke-linecap="round" stroke-linejoin="round" d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8L12 3Z"/>'), front.trials.length, 'Follow-up pending', "setNavTab('manager-trials')")}
+      ${kpi('Substitutes', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0-4-4m4 4-4 4M16 17H4m0 0 4 4m-4-4 4-4"/>'), front.substitutesNeeded, front.pendingLeave ? `Leave cover needed &middot; ${front.pendingLeave} leave pending` : 'Leave cover needed today', "setNavTab('manager-substitute')")}
+      ${kpi('All Students', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M12 3 2 8l10 5 10-5-10-5Zm-6 7.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5M22 8v6"/>'), front.activeStudents.length, `${front.assignedCount} assigned &middot; ${Math.max(0, front.activeStudents.length - front.assignedCount)} unassigned`, "setNavTab('manager-students')")}
+      ${kpi('Estimated Salary', 'gold', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m4.5-15.5c-.8-1-2.4-1.5-4.5-1.5-2.8 0-4.5 1.3-4.5 3.2 0 4.6 9.3 2.5 9.3 7 0 1.9-1.9 3.3-4.8 3.3-2.2 0-4-.7-4.9-1.8"/>'), `<span class="kpi-amount-cur">Rs.</span>${formatPKRNumber(calc.netPayable)}`, `${front.monthLabel} &middot; ${calc.isPaid ? 'paid' : 'pending'}`, "setNavTab('manager-salary')")}
+    </div>
+
+    <div class="teacher-front-grid">
+      <section class="uni-card manager-live-card" aria-label="Live classes">
+        <h3>Live Classes</h3>
+        <div class="uni-cap">${weekdayText} &middot; Pakistan time &middot; classes running now</div>
+        ${front.live.length ? liveRows : '<p class="manager-front-empty">No class is live now</p>'}
+        ${upcomingRows}
+      </section>
+      <section class="uni-card manager-units-card" aria-label="Salary units">
+        <h3>Salary Units</h3>
+        <div class="uni-cap">${front.monthLabel} &middot; manager salary, same in both portals</div>
+        <div class="teacher-donut-wrap">
+          <svg class="teacher-donut" viewBox="0 0 168 168" role="img" aria-label="${formatPayrollUnits(units)} teaching units">
+            <circle cx="84" cy="84" r="66" fill="none" stroke="#EEF0EA" stroke-width="24"/>
+            ${extraLen > 0 ? `<circle cx="84" cy="84" r="66" fill="none" stroke="#D99A2B" stroke-width="24" stroke-dasharray="${extraLen.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 84 84)" stroke-linecap="round"/>` : ''}
+            <text x="84" y="82" text-anchor="middle" font-size="30" font-weight="900" fill="#1d2b27">${formatPayrollUnits(units)}</text>
+            <text x="84" y="104" text-anchor="middle" font-size="12" fill="#7a8a84">teaching units</text>
+          </svg>
+          <div class="teacher-donut-legend">
+            <p><span class="uni-dot" style="background:#0E4D45"></span>Basic salary &middot; <b>${formatPKR(basicSalary)}</b></p>
+            <p><span class="uni-dot" style="background:#D99A2B"></span>Teaching units &middot; <b>${formatPayrollUnits(extraUnits)} extra</b></p>
+            <p>Unit pay &middot; <b>${formatPKR(extraPay)}</b></p>
+            <p>${calc.activeCount || 0} student${(calc.activeCount || 0) === 1 ? '' : 's'} assigned</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="teacher-front-grid teacher-front-grid-2">
+      <section class="uni-card manager-trials-card" aria-label="Trials awaiting follow-up">
+        <h3>Trials Awaiting Follow-up</h3>
+        <div class="uni-cap">Booked trials that need a decision</div>
+        ${front.trials.length ? trialRows : '<p class="manager-front-empty">No trials awaiting follow-up</p>'}
+        <div class="manager-front-row">
+          <div class="manager-front-time">Substitute</div>
+          <div class="manager-front-main"><b>${front.substitutesNeeded ? `${front.substitutesNeeded} leave cover needed` : 'No substitute needed today'}<span class="manager-front-badge ok">${front.substitutesNeeded ? 'ACTION' : 'OK'}</span></b>
+          <p>${front.substitutesNeeded ? 'Pick a substitute teacher for the approved leave' : 'Any class can still be given a substitute from the Substitutes tab'}</p></div>
+          <button type="button" class="manager-front-btn" onclick="setNavTab('manager-substitute')">${front.substitutesNeeded ? 'Assign' : 'View'}</button>
+        </div>
+      </section>
+      <section class="uni-card manager-week-card" aria-label="Classes this week">
+        <h3>Classes This Week</h3>
+        <div class="uni-cap">Academy classes per day &middot; ${weekTotal} classes a week</div>
+        <div class="teacher-week-bars">${bars}</div>
+      </section>
+    </div>
+  </div>`;
+}
+
 function renderManagerPortalView() {
   const activeNav = AppState.activeNav || 'manager-radar';
   if (activeNav === 'library') return renderQuranLibraryView();
@@ -29868,49 +30084,9 @@ function renderManagerPortalView() {
       </div>
     `;
   } else {
-    // Default: manager-radar
-    bodyContent = `
-      <!-- Live Classes Card -->
-      <div class="ts-card p-6">
-        <div class="flex flex-col items-start gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h3 class="text-base font-bold text-[#141F1E]">Live Classes</h3>
-            <p class="text-xs text-[#7A8684]">Classes in progress now</p>
-          </div>
-          <button onclick="switchRole('manager'); setNavTab('manager-substitute')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer whitespace-nowrap">
-            Assign Substitute
-          </button>
-        </div>
-
-        ${(AppState.liveClasses || []).some(c => c && (c.status === 'live' || c.isLive)) ? '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' : '<p class="text-sm text-[#7A8684] py-8 text-center">No class is live now</p>'}
-          ${(AppState.liveClasses || []).filter(c => c && (c.status === 'live' || c.isLive)).map(c => `
-            <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-[#F8F6F1]/50 flex items-center justify-between">
-              <div>
-                <div class="flex items-center gap-2 mb-1">
-                  <span class="font-bold text-xs text-[#141F1E]">${c.course}</span>
-                  <span class="ts-badge ts-badge-paid">${c.status}</span>
-                </div>
-                <p class="text-[11px] text-[#0E4D45] font-semibold">${c.teacherName}</p>
-                <p class="text-[11px] text-[#7A8684] mt-0.5">Student: <span class="font-medium text-[#141F1E]">${c.studentMasked}</span></p>
-                <div class="flex items-center gap-3 mt-2 text-[10px] text-[#334E4B]">
-                  <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ${c.audio}</span>
-                  <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ${c.video}</span>
-                  <span class="flex items-center gap-1">
-                    <svg class="w-3 h-3 text-[#7A8684]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
-                    <span>${c.time}</span>
-                  </span>
-                </div>
-              </div>
-              <button onclick="simulateJoinRoom('${c.id}')" class="px-3 py-1.5 text-xs font-bold rounded-full bg-[#FFFFFF] border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#0E4D45] hover:text-white transition-all shadow-sm">
-                Monitor Class
-              </button>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `;
+    // Default: manager-radar — the Manager Portal front.
+    bodyContent = renderManagerFrontView();
   }
-
   return `
     <div class="space-y-6 mb-8">
       ${bodyContent}

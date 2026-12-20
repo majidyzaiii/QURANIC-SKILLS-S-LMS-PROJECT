@@ -1766,3 +1766,9 @@ body.unmatched-login > nav#mobile-bottom-nav{display:none!important}
  .ledger-family-header .ledger-family-meta{flex:1 1 100%}
 }
 @media(max-width:640px){.ledger-clean-actions{gap:6px}.ledger-clean-btn{font-size:11.5px;padding:0 2px}}
+
+/* Plus toggle (Majid 2026-12-20): sheet open turns the plus into an X;
+   tapping it again closes the sheet. */
+.mobile-bottom-plus svg{transition:transform .18s ease}
+body.plus-sheet-open .mobile-bottom-plus svg{transform:rotate(45deg)}
+@media (prefers-reduced-motion: reduce){.mobile-bottom-plus svg{transition:none}}

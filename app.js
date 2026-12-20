@@ -15212,6 +15212,14 @@ function navTabClick(tabId) {
   setNavTab(tabId);
 }
 
+function syncMobilePlusState(open) {
+  document.body.classList.toggle('plus-sheet-open', !!open);
+  document.querySelectorAll('.mobile-bottom-plus').forEach(btn => {
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.setAttribute('aria-label', open ? 'Close' : 'Quick actions');
+    btn.setAttribute('title', open ? 'Close' : 'Quick actions');
+  });
+}
 function openMobileNavSheet() {
   closeMobileNavSheet();
   const links = window.__mobileNavLinks || [];
@@ -15224,9 +15232,18 @@ function openMobileNavSheet() {
     ((AppState.currentRole === 'admin' || AppState.currentRole === 'teacher' || AppState.currentRole === 'manager') ? '<button type="button" class="audit-sheet-row" onclick="closeMobileNavSheet(); openCommandPalette()"><span>Quick actions</span></button>' : '') +
     '</div>';
   document.body.appendChild(wrap);
+  syncMobilePlusState(true);
 }
-function closeMobileNavSheet() { const el = document.getElementById('mobile-nav-sheet'); if (el) el.remove(); }
+function closeMobileNavSheet() {
+  const el = document.getElementById('mobile-nav-sheet');
+  if (el) el.remove();
+  syncMobilePlusState(false);
+}
 function navPlusAction() {
+  // Toggle (Majid 2026-12-20): tapping the plus again closes the sheet.
+  if (document.getElementById('mobile-nav-sheet')) { closeMobileNavSheet(); return; }
+  const palette = document.getElementById('command-palette');
+  if (palette && palette.classList.contains('active')) { closeCommandPalette(); return; }
   if ((window.__mobileNavLinks || []).length > 4) openMobileNavSheet();
   else openCommandPalette();
 }
@@ -15247,7 +15264,7 @@ function navPlusPointerDown(event) {
 function navPlusClick() {
   window.__paletteTapGuard = false;
   if (window.__navPointerHandled === '__plus__') { window.__navPointerHandled = null; return; }
-  openCommandPalette();
+  navPlusAction();
 }
 
 function renderNavLinks() {
@@ -15359,7 +15376,7 @@ function renderNavLinks() {
     // palette (quick actions), not navigation. A student or parent has
     // no quick actions, so the pill stays and the "+" goes for them.
     const plusBtn = (links.length <= 4 && (AppState.currentRole === 'student' || AppState.currentRole === 'parent')) ? '' : `
-      <button type="button" onpointerdown="navPlusPointerDown(event)" onclick="navPlusClick()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0 active:scale-95">
+      <button type="button" onpointerdown="navPlusPointerDown(event)" onclick="navPlusClick()" aria-expanded="false" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0 active:scale-95">
         <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14M5 12h14"></path></svg>
       </button>`;
     const bottomHtml = `
@@ -33405,6 +33422,7 @@ if (!__lmsShareMode) {
   window.addEventListener('popstate', e => {
     if (Date.now() - (window.__touchBackAt || 0) < 500) { __lmsRearmBack(); return; }
     window.__popBackAt = Date.now();
+    if (document.getElementById('mobile-nav-sheet')) { closeMobileNavSheet(); __lmsRearmBack(); return; }
     const modal = document.querySelector('.modal-backdrop.active');
     if (modal) { modal.classList.remove('active'); __lmsRearmBack(); return; }
     if (AppState.activeNav === 'library' && typeof LibraryState !== 'undefined' && LibraryState.view !== 'home') {
@@ -33436,6 +33454,7 @@ document.addEventListener('touchend', e => {
   const dx = t.clientX - __edgeX, dy = Math.abs(t.clientY - __edgeY);
   __edgeX = null;
   if (Math.abs(dx) < 70 || dy > 60) return;
+  if (document.getElementById('mobile-nav-sheet')) { closeMobileNavSheet(); window.__touchBackAt = Date.now(); return; }
   const modal = document.querySelector('.modal-backdrop.active');
   if (modal) { modal.classList.remove('active'); window.__touchBackAt = Date.now(); return; }
   if (AppState.activeNav === 'library' && typeof LibraryState !== 'undefined' && LibraryState.view !== 'home') {

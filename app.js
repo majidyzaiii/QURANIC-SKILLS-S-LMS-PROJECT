@@ -15437,6 +15437,7 @@ function renderApp() {
   document.body.classList.toggle('teacher-front-page', AppState.currentRole === 'teacher' && !['teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave', 'library'].includes(AppState.activeNav));
   document.body.classList.toggle('manager-front-page', AppState.currentRole === 'manager' && !['manager-trials', 'manager-substitute', 'manager-salary', 'manager-students', 'library'].includes(AppState.activeNav));
   document.body.classList.toggle('parent-front-page', AppState.currentRole === 'parent' && !['parent-ledger', 'parent-receipts', 'library'].includes(AppState.activeNav));
+  document.body.classList.toggle('student-front-page', AppState.currentRole === 'student' && !['student-lessons', 'student-progress', 'student-timetable', 'library'].includes(AppState.activeNav));
   if (viewHtml !== null && viewHtml !== renderApp._lastViewHtml) {
     container.innerHTML = viewHtml;
     renderApp._lastViewHtml = viewHtml;
@@ -31347,7 +31348,8 @@ function renderStudentPortalView() {
   const todayIso = getPktTodayIso();
   const teacher = getStudentTeacher(student);
   const teacherName = teacher ? teacher.name : (student.teacherName || 'Unassigned');
-  const headerBanner = `
+  const isStudentFront = activeNav === 'student-portal';
+  const headerBanner = isStudentFront ? '' : `
     <div class="flex items-start justify-between gap-3 pb-3 border-b border-[#E8E6DF]">
       <div class="min-w-0">
         <h1 class="text-xl font-bold text-[#141F1E] leading-tight">${studentFullName(student)}</h1>
@@ -31363,17 +31365,219 @@ function renderStudentPortalView() {
   } else if (activeNav === 'student-timetable') {
     bodyContent = renderStudentTimetableTab(student);
   } else {
-    bodyContent = renderStudentTodayTab(student, todayIso);
+    bodyContent = renderStudentFrontTab(student, todayIso);
   }
 
   const isPreview = AppState.authRole === 'admin' && AppState.currentRole === 'student';
   const stripText = `Previewing as <b>${studentFullName(student)}</b> — this is what the student sees`;
   return `
-    <div class="max-w-[760px] mx-auto space-y-6 mb-8">
+    <div class="${isStudentFront ? 'teacher-front student-front' : 'max-w-[760px] mx-auto space-y-6'} mb-8">
       ${isPreview ? portalPreviewStripHtml(stripText) : ''}
       ${headerBanner}
       ${bodyContent}
     </div>
+  `;
+}
+
+// Student Portal front data (approved preview v1, 2026-12-21): the
+// student's own real classes, lessons and attendance only. No new
+// function is added — Join Class, Switch student, Lessons, Progress
+// and Timetable are the existing ones, shown up front.
+function renderStudentFrontData(student, todayIso) {
+  const collect = (dateIso) => getStudentTodayClasses(student, dateIso).map(c => ({
+    dateIso,
+    slot: c.slot,
+    start: parsePktTimeToMinutes(c.slot.pktTime),
+    minutes: scheduleDurationMinutes(c.slot.duration),
+    teacher: getSlotTeacher(c.slot, student),
+    localTime: c.slot.time || formatMinutesTo12h(parsePktTimeToMinutes(c.slot.pktTime))
+  })).sort((a, b) => a.start - b.start);
+  const todayClasses = collect(todayIso);
+  const upcoming = [];
+  for (let off = 0; off < 14 && upcoming.length < 8; off++) {
+    collect(addDaysToIso(todayIso, off)).forEach(c => upcoming.push(c));
+  }
+  upcoming.sort((a, b) => a.dateIso.localeCompare(b.dateIso) || a.start - b.start);
+  const nowMinutes = getNowPktMinutes();
+  const nextClass = upcoming.find(c => c.dateIso > todayIso || c.start + c.minutes > nowMinutes) || upcoming[0] || null;
+  const afterNext = nextClass ? upcoming.find(c => c !== nextClass && (c.dateIso > nextClass.dateIso || c.start > nextClass.start)) : null;
+
+  const { days, week } = getStudentWeekClasses(student);
+  let weekClassCount = 0;
+  const weekClassDays = [];
+  days.forEach(d => {
+    const n = (week[d.label] || []).length;
+    weekClassCount += n;
+    if (n) weekClassDays.push(d.label);
+  });
+
+  const monthPrefix = todayIso.slice(0, 7);
+  const monthLessons = getStudentLessonList(student)
+    .filter(lesson => String(lesson.date || '').startsWith(monthPrefix));
+  const weekBuckets = 4;
+  const lessonWeeks = Array.from({ length: weekBuckets }, (_, i) => ({ label: 'Wk ' + (i + 1), count: 0 }));
+  monthLessons.forEach(lesson => {
+    const day = Number(String(lesson.date || '').slice(8, 10)) || 1;
+    lessonWeeks[Math.min(weekBuckets - 1, Math.floor((day - 1) / 7))].count++;
+  });
+  const todayDay = Number(todayIso.slice(8, 10)) || 1;
+  const currentWeekIdx = Math.min(weekBuckets - 1, Math.floor((todayDay - 1) / 7));
+  const prog = getStudentProgress(student);
+  return {
+    todayClasses, upcoming, nextClass, afterNext,
+    days, week, weekClassCount, weekClassDays,
+    monthLessons: monthLessons.length, lessonWeeks, currentWeekIdx,
+    attendancePct: prog.attendancePct, latestLesson: prog.lastSabaq,
+    monthLabel: `${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`
+  };
+}
+
+function renderStudentFrontTab(student, todayIso) {
+  const front = renderStudentFrontData(student, todayIso);
+  const name = studentFullName(student);
+  const teacher = getStudentTeacher(student);
+  const teacherName = teacher ? teacher.name : (student.teacherName || student.assignedTeacher || 'Teacher not assigned');
+  const course = student.course || 'Quran Class';
+  const photo = String(student.avatar || '').trim();
+  const picHtml = (photo && !isGeneratedAvatar(photo))
+    ? `<img src="${escapeHtmlText(photo)}" alt="${escapeHtmlText(name)}" onerror="this.onerror=null; this.src='${getAvatarUrl(name)}';">`
+    : escapeHtmlText(firstLetterOfName(name));
+  const todayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' });
+  const svg = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${inner}</svg>`;
+  const kpi = (label, iconCls, icon, num, sub, onclick) => `
+      <div class="bold-kpi" ${onclick ? `onclick="${onclick}" role="button" tabindex="0"` : ''}>
+        <span class="bold-kpi-ic ${iconCls}">${icon}</span>
+        <small>${label}</small>
+        <b>${num}</b>
+        <span class="bold-kpi-sub">${sub}</span>
+      </div>`;
+  const dayWord = (dateIso) => dateIso === todayIso ? 'Today'
+    : dateIso === addDaysToIso(todayIso, 1) ? 'Tomorrow' : portalWeekdayName(dateIso);
+  const next = front.nextClass;
+  const nextIsToday = !!(next && next.dateIso === todayIso);
+  const nextSession = nextIsToday ? getClassSessionFor(student.id, todayIso, next.start) : null;
+  const nextDone = !!(nextSession && nextSession.status === 'completed');
+  const otherToday = front.todayClasses.filter(c => !next || c.start !== next.start || !nextIsToday);
+
+  const nextHtml = next ? `
+        <div class="student-next">
+          <div class="student-next-when">
+            <small>${escapeHtmlText(dayWord(next.dateIso))} &middot; ${escapeHtmlText(portalWeekdayName(next.dateIso))}</small>
+            <b>${escapeHtmlText(next.localTime)}</b>
+            <p>${escapeHtmlText(next.teacher.name || teacherName)} &middot; ${next.minutes} min &middot; ${escapeHtmlText(course)}</p>
+          </div>
+          ${nextIsToday && !nextDone
+            ? `<button type="button" class="student-join-btn" onclick="joinStudentClass('${escapeHtmlText(student.id)}', '${escapeHtmlText(next.slot.pktTime)}')">Join class</button>`
+            : nextDone ? '<span class="manager-front-badge ok">Completed</span>' : ''}
+        </div>
+        ${front.afterNext ? `<p class="parent-card-note">Next class after this: <b>${escapeHtmlText(dayWord(front.afterNext.dateIso))} &middot; ${escapeHtmlText(front.afterNext.localTime)}</b></p>` : ''}`
+    : '<p class="manager-front-empty">No class scheduled yet. Your class will appear here when the timetable is set.</p>';
+
+  const otherTodayHtml = otherToday.length ? otherToday.map(c => {
+    const session = getClassSessionFor(student.id, todayIso, c.start);
+    const done = !!(session && session.status === 'completed');
+    return `
+        <div class="manager-front-row">
+          <div class="manager-front-time">${escapeHtmlText(c.localTime)}</div>
+          <div class="manager-front-main"><b>${escapeHtmlText(course)}</b>
+          <p>${escapeHtmlText(c.teacher.name || teacherName)} &middot; ${c.minutes} min${done ? ' &middot; Completed' : ''}</p></div>
+          ${done ? '' : `<button type="button" class="manager-front-btn" onclick="joinStudentClass('${escapeHtmlText(student.id)}', '${escapeHtmlText(c.slot.pktTime)}')">Join class</button>`}
+        </div>`;
+  }).join('') : '';
+
+  // "Next student?" on the shared device, exactly as the old Today
+  // tab showed it after this student joined a class.
+  let nextStudentHtml = '';
+  if (AppState.authRole === 'student') {
+    try {
+      const joined = JSON.parse(sessionStorage.getItem('lms_joined_class') || 'null');
+      if (joined && joined.studentId === student.id && joined.date === todayIso) {
+        const nextChildren = getFamilySiblings(student).filter(s => s.id !== student.id && s.loginEmail);
+        if (nextChildren.length) {
+          nextStudentHtml = `
+    <section class="uni-card student-next-student" aria-label="Next student">
+      <h3>Next student?</h3>
+      <div class="uni-cap">Tap your name below, then enter your password.</div>
+      ${renderStudentSwitchTilesHtml(nextChildren, 'chooseStudentSwitch')}
+    </section>`;
+        }
+      }
+    } catch (e) {}
+  }
+
+  const maxWeek = Math.max(1, ...front.lessonWeeks.map(w => w.count));
+  const bars = front.lessonWeeks.map((w, i) => `
+      <div class="teacher-week-bar ${i === front.currentWeekIdx ? 'today' : ''}">
+        <b>${w.count}</b>
+        <i style="height:${Math.max(4, Math.round(w.count / maxWeek * 104))}px"></i>
+        <span>${w.label}</span>
+      </div>`).join('');
+
+  const weekHtml = front.days.map(d => {
+    const classes = front.week[d.label] || [];
+    const isToday = d.iso === todayIso;
+    const body = classes.length
+      ? classes.map(c => `<b>${escapeHtmlText(c.slot.time || formatMinutesTo12h(parsePktTimeToMinutes(c.slot.pktTime)))}</b><span>${scheduleDurationMinutes(c.slot.duration)} min</span>`).join('')
+      : '<b class="student-day-off">No class</b><span>&mdash;</span>';
+    return `<div class="student-day ${isToday ? 'today' : ''} ${classes.length ? '' : 'off'}"><small>${d.label.toUpperCase()}</small>${body}</div>`;
+  }).join('');
+
+  const attendanceNum = front.attendancePct === null ? 'No data' : front.attendancePct + '%';
+  return `
+    <section class="bold-welcome student-welcome" aria-label="Welcome">
+      <div class="bold-welcome-pic">${picHtml}</div>
+      <div class="bold-welcome-main">
+        <div class="bold-salaam">Assalam-o-Alaikum,</div>
+        <h2>${escapeHtmlText(name)}</h2>
+        <div class="bold-welcome-meta"><span class="bold-admin-pill">Student</span><span class="bold-date">${todayText} &middot; ${escapeHtmlText(student.id)}</span><button type="button" class="teacher-logger-btn" onclick="openStudentSwitchChooser()">Switch student</button></div>
+      </div>
+      <div class="bold-welcome-tiles">
+        <div class="bold-tile"><small>My Teacher</small><b>${escapeHtmlText(parentFrontShortTeacherName(teacherName))}</b></div>
+        <div class="bold-tile"><small>Course</small><b>${escapeHtmlText(course)}</b></div>
+        <div class="bold-tile"><small>Classes This Week</small><b>${front.weekClassDays.length} Day${front.weekClassDays.length === 1 ? '' : 's'}</b></div>
+        <div class="bold-tile"><small>Lessons This Month</small><b>${front.monthLessons} Lesson${front.monthLessons === 1 ? '' : 's'}</b></div>
+      </div>
+    </section>
+
+    <div class="teacher-kpis student-kpis">
+      ${kpi('Next Class', '', svg('<circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>'), next ? escapeHtmlText(dayWord(next.dateIso)) : 'No class', next ? escapeHtmlText(next.localTime) + ' your local time' : 'No class scheduled yet', '')}
+      ${kpi('Classes This Week', 'gold', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/>'), front.weekClassCount, front.weekClassDays.length ? front.weekClassDays.join(', ') : 'No class this week', "setNavTab('student-timetable')")}
+      ${kpi('Lessons This Month', 'rust', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>'), front.monthLessons, front.monthLabel, "setNavTab('student-lessons')")}
+      ${kpi('Attendance', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/>'), attendanceNum, 'This month', "setNavTab('student-progress')")}
+    </div>
+
+    <div class="teacher-front-grid">
+      <section class="uni-card student-today-card" aria-label="Today's class">
+        <h3>${nextIsToday || !next ? "Today's Class" : 'Next Class'}</h3>
+        <div class="uni-cap">Your next class, your local time</div>
+        ${nextHtml}
+        ${otherTodayHtml}
+      </section>
+      <section class="uni-card student-lessons-card" aria-label="Lessons progress">
+        <h3>Lessons Progress</h3>
+        <div class="uni-cap">Lessons completed each week this month</div>
+        <div class="teacher-week-bars">${bars}</div>
+        <p class="parent-card-note">${front.monthLessons} lesson${front.monthLessons === 1 ? '' : 's'} this month &middot; gold bar is this week</p>
+      </section>
+    </div>
+
+    <div class="teacher-front-grid teacher-front-grid-2">
+      <section class="uni-card student-timetable-card" aria-label="My timetable">
+        <h3>My Timetable</h3>
+        <div class="uni-cap">This week, your local time</div>
+        <div class="student-week">${weekHtml}</div>
+        <p class="parent-card-note">Teacher: <b>${escapeHtmlText(teacherName)}</b> &middot; ${escapeHtmlText(course)}</p>
+      </section>
+      <section class="uni-card student-latest-card" aria-label="Latest lesson">
+        <h3>Latest Lesson</h3>
+        <div class="uni-cap">Your most recent lesson report</div>
+        ${front.latestLesson ? studentLessonFullHtml(student, front.latestLesson) : '<p class="manager-front-empty">No lesson logged yet.</p>'}
+        <div class="student-latest-actions">
+          <button type="button" class="manager-front-btn" onclick="setNavTab('student-lessons')">View all lessons</button>
+        </div>
+      </section>
+    </div>
+    ${nextStudentHtml}
   `;
 }
 

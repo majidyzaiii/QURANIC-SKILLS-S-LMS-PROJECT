@@ -2033,3 +2033,98 @@ body.student-front-page #hero-greeting-row{justify-content:flex-end!important}
  .student-day b{font-size:12px}
  .student-day span{display:none}
 }
+
+/* UOL-style Schedule (approved preview v1, 2026-12-21): green header,
+   day pills with the selected day filled white and a gold dot on
+   today, timeline cards with a green left edge. Teacher Schedule +
+   Student Timetable. Mobile bottom green pill + plus untouched. */
+.uol-schedule{color:#1C2B27;min-width:0}
+.uol-sched-head{background:linear-gradient(160deg,#116355 0%,#0E4D45 55%,#0A3A34 100%);border-radius:26px;color:#fff;padding:20px 22px 22px;box-shadow:0 14px 30px rgba(14,77,69,.22)}
+.uol-head-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.uol-iconpill{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.10);color:#fff;border-radius:999px;padding:8px 16px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit}
+.uol-iconpill:hover{background:rgba(255,255,255,.16)}
+.uol-iconpill.round{width:40px;height:40px;padding:0;justify-content:center;border-radius:50%;flex:none}
+.uol-iconpill:disabled{opacity:.4;cursor:default}
+.uol-head-title{text-align:center;min-width:0}
+.uol-head-title h3{font-size:30px;font-weight:900;letter-spacing:.01em;line-height:1.1;color:#fff}
+.uol-head-title p{font-size:13.5px;color:rgba(255,255,255,.78);font-weight:600;margin-top:3px}
+.uol-days{display:flex;align-items:stretch;gap:10px;margin-top:20px}
+.uol-day-arrow{flex:none;width:42px;border-radius:16px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.10);color:#fff;font-size:18px;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center}
+.uol-day-arrow:disabled{opacity:.4;cursor:default}
+.uol-day{flex:1;min-width:0;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.10);border-radius:16px;color:#fff;padding:10px 0 12px;text-align:center;cursor:pointer;font-family:inherit}
+.uol-day:hover{background:rgba(255,255,255,.16)}
+.uol-dow{display:block;font-size:12.5px;font-weight:700;color:rgba(255,255,255,.75)}
+.uol-num{display:block;font-size:21px;font-weight:900;margin-top:2px}
+.uol-dot{display:block;width:6px;height:6px;border-radius:50%;background:#C99A2C;margin:5px auto 0;visibility:hidden}
+.uol-day.today .uol-dot{visibility:visible}
+.uol-day.sel{background:#fff;border-color:#fff;color:#0A3A34;box-shadow:0 8px 18px rgba(0,0,0,.18)}
+.uol-day.sel .uol-dow{color:#6B7A74}
+.uol-day.none{opacity:.55}
+.uol-day.sel.none{opacity:1}
+.uol-day-body{padding:24px 6px 0}
+.uol-day-body>h4{font-size:27px;font-weight:900;color:#1C2B27}
+.uol-day-sub{color:#6B7A74;font-size:14.5px;font-weight:600;margin-top:3px}
+.uol-timeline{position:relative;margin-top:22px;padding-left:34px}
+.uol-timeline::before{content:"";position:absolute;left:9px;top:14px;bottom:14px;width:2px;background:#D8E2DD;border-radius:2px}
+.uol-slot{position:relative;margin-bottom:18px}
+.uol-slot::before{content:"";position:absolute;left:-31px;top:26px;width:12px;height:12px;border-radius:50%;background:#0E4D45;border:3px solid #F9F8F5;box-shadow:0 0 0 2px #C7D8D1;z-index:1}
+.uol-slot.live::before{background:#C99A2C;box-shadow:0 0 0 5px rgba(201,154,44,.25)}
+.uol-slot.done::before{background:#B9C8C1;box-shadow:0 0 0 2px #DCE6E1}
+.uol-card{background:#fff;border:1px solid #E8E6DF;border-left:5px solid #0E4D45;border-radius:20px;padding:18px 20px;box-shadow:0 6px 18px rgba(28,43,39,.06);display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.uol-slot.done .uol-card{border-left-color:#C4D2CB}
+.uol-card-main{flex:1;min-width:200px}
+.uol-time{display:flex;align-items:center;gap:7px;color:#0E4D45;font-weight:900;font-size:15.5px}
+.uol-code{display:inline-block;margin-top:9px;background:#EAF2EF;color:#0E4D45;font-size:12px;font-weight:800;letter-spacing:.04em;padding:4px 11px;border-radius:999px}
+.uol-title-row{display:flex;align-items:center;gap:10px;margin-top:8px;min-width:0}
+.uol-title-row h5{font-size:20px;font-weight:900;color:#1C2B27;overflow-wrap:anywhere;line-height:1.25}
+.uol-avatar{width:36px;height:36px;border-radius:50%;object-fit:cover;flex:none;border:1px solid #ECEAE4}
+.uol-meta{display:flex;align-items:center;gap:8px;color:#6B7A74;font-size:14.5px;font-weight:600;margin-top:7px;overflow-wrap:anywhere}
+.uol-meta svg{flex:none}
+.uol-note{font-size:12px;font-weight:700;color:#0E4D45;margin-top:7px;overflow-wrap:anywhere}
+.uol-side{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:none;margin-left:auto}
+.uol-badge{font-size:11.5px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;padding:5px 12px;border-radius:999px;white-space:nowrap}
+.uol-badge.up{background:#FFF3D6;color:#8A6408}
+.uol-badge.live{background:#E3F2E7;color:#14632F}
+.uol-badge.done{background:#EDF1EE;color:#6B7A74}
+.uol-join{display:inline-flex;align-items:center;gap:6px;border:0;background:#0E4D45;color:#fff;font:inherit;font-size:14.5px;font-weight:800;padding:11px 22px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.uol-join:hover{background:#14534B}
+.uol-join.ghost{background:#fff;color:#0E4D45;border:1.5px solid #0E4D45}
+.uol-join.ghost:hover{background:#F1F6F4}
+.uol-card-footer{flex-basis:100%;padding-top:12px;border-top:1px solid #ECEAE4;display:flex;flex-direction:column;gap:10px}
+.uol-mini-btn{margin-left:6px;padding:2px 10px;font-size:10px;font-weight:800;border-radius:999px;background:#fff;border:1px solid #ECEAE4;color:#0E4D45;cursor:pointer}
+.uol-mini-btn.danger{color:#991B1B}
+.uol-mini-btn.danger:hover{background:#FEE2E2}
+.uol-now{display:flex;align-items:center;gap:10px;margin:-6px 0 12px -34px;padding-left:0}
+.uol-now-line{flex:1;height:1px;background:#F3C2C2}
+.uol-now-label{font-size:11px;font-weight:900;color:#991B1B;white-space:nowrap}
+.uol-empty{margin-top:22px;padding:24px;border-radius:20px;border:1px dashed #D8E2DD;background:#fff;text-align:center}
+.uol-empty-title{font-size:15px;font-weight:900;color:#1C2B27}
+.uol-empty-sub{font-size:13px;color:#6B7A74;font-weight:600;margin-top:5px}
+.uol-endnote{color:#6B7A74;font-size:14px;font-weight:600;padding:2px 0 0 2px;margin-top:4px}
+.uol-moved-list{margin-top:0}
+.student-timetable-switch{display:flex;justify-content:flex-end;margin-bottom:10px}
+.student-timetable-switch button{background:none;border:0;color:#0E4D45;font-size:12.5px;font-weight:800;cursor:pointer;font-family:inherit}
+.student-timetable-switch button:hover{text-decoration:underline}
+@media(max-width:640px){
+ .uol-sched-head{border-radius:24px;padding:16px 14px 18px}
+ .uol-head-title h3{font-size:25px}
+ .uol-head-title p{font-size:12.5px}
+ .uol-iconpill{padding:7px 13px;font-size:13px}
+ .uol-iconpill.round{width:36px;height:36px}
+ .uol-days{gap:6px;margin-top:16px}
+ .uol-day-arrow{display:none}
+ .uol-day{border-radius:14px;padding:8px 0 10px}
+ .uol-dow{font-size:11px}
+ .uol-num{font-size:17px}
+ .uol-day-body{padding:20px 2px 0}
+ .uol-day-body>h4{font-size:23px}
+ .uol-timeline{padding-left:26px;margin-top:18px}
+ .uol-timeline::before{left:6px}
+ .uol-slot::before{left:-24px;top:22px;width:10px;height:10px}
+ .uol-card{padding:15px 16px;border-radius:18px;flex-direction:column;gap:12px}
+ .uol-card-main{min-width:0;width:100%}
+ .uol-title-row h5{font-size:18px}
+ .uol-side{flex-direction:row;align-items:center;width:100%;margin-left:0}
+ .uol-side .uol-join{margin-left:auto}
+ .uol-now{margin-left:-26px}
+}

@@ -1991,3 +1991,45 @@ body.parent-front-page #hero-greeting-row{justify-content:flex-end!important}
  .parent-child-row .manager-front-btn{margin-left:62px}
  .parent-class-row .manager-front-btn{margin-left:0}
 }
+
+/* Student Portal front (approved preview v1, 2026-12-21): same bold
+   welcome/KPI/card style as the other fronts, equal card rows.
+   Mobile bottom green pill + plus untouched. */
+body.student-front-page #hero-greeting-left{display:none!important}
+body.student-front-page #top-user-text{display:none!important}
+body.student-front-page #hero-greeting-row{justify-content:flex-end!important}
+.student-front .bold-tile b{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+.student-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.student-kpis .bold-kpi:last-child{grid-column:auto}
+.student-front .teacher-front-grid{align-items:stretch}
+.student-front .teacher-front-grid>.uni-card{height:100%;display:flex;flex-direction:column}
+.student-lessons-card .teacher-week-bars{flex:1;height:auto;min-height:170px}
+.student-next{background:#0E4D45;color:#fff;border-radius:18px;padding:20px;display:flex;align-items:center;gap:18px}
+.student-next-when small{display:block;color:#bcd6cd;font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase}
+.student-next-when b{display:block;font-size:28px;font-weight:900;line-height:1.15;margin:2px 0}
+.student-next-when p{color:#dcebe6;font-size:14px;overflow-wrap:anywhere}
+.student-join-btn{margin-left:auto;background:#fff;color:#0E4D45;border:none;font-weight:900;font-size:16px;border-radius:999px;padding:14px 30px;cursor:pointer;white-space:nowrap}
+.student-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.student-day{border:1px solid #E8E6DF;border-radius:14px;padding:12px 6px;text-align:center;background:#FBFAF6;min-width:0}
+.student-day small{display:block;color:#7a8a84;font-size:11px;font-weight:800;letter-spacing:1px}
+.student-day b{display:block;font-size:14px;font-weight:900;margin-top:4px;color:#0E4D45;overflow-wrap:anywhere}
+.student-day span{font-size:11px;color:#5b6d66}
+.student-day.today{background:#0E4D45;border-color:#0E4D45}
+.student-day.today small,.student-day.today span{color:#bcd6cd}
+.student-day.today b{color:#fff}
+.student-day.off{opacity:.45}
+.student-day.off b{color:#5b6d66}
+.student-latest-actions{margin-top:auto;padding-top:16px}
+.student-latest-actions .manager-front-btn{margin-left:0}
+.student-next-student{margin-bottom:16px}
+@media(max-width:1100px){.student-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+ .student-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .student-kpis .bold-kpi:last-child{grid-column:auto}
+ .student-next{flex-direction:column;align-items:flex-start}
+ .student-join-btn{margin:6px 0 0;width:100%}
+ .student-week{gap:5px}
+ .student-day{padding:9px 2px}
+ .student-day b{font-size:12px}
+ .student-day span{display:none}
+}

@@ -162,7 +162,8 @@ const AuthState = {
   lastEmail: '',
   lastErrorCode: '',
   resetSentTo: '',
-  verifyCooldownUntil: 0
+  verifyCooldownUntil: 0,
+  deviceBlockedMessage: ''
 };
 
 function getAuth() {
@@ -520,11 +521,13 @@ function renderAcademyTeacherAccounts() {
            </span>`;
       }
     }
+    const loginHtml = (typeof academyLoginHistoryHtml === 'function') ? academyLoginHistoryHtml(entry, isAdmin) : '';
     return `<div class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 border-b border-[#F1EFEA] last:border-0" data-academy-account="${entry.teacherId}">
       <div class="min-w-0 flex-1" style="min-width:180px">
         <p class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(entry.name)} <span class="font-semibold text-[#7A8684]">· ${escapeHtmlText(entry.roleLabel)}</span></p>
         <p class="text-[11px] text-[#0E4D45] font-semibold">${escapeHtmlText(academyAccountEffectiveEmail(entry))}</p>
         <p class="text-[11px] text-[#7A8684]" data-academy-status="${entry.teacherId}">${escapeHtmlText(st.label)}</p>
+        ${loginHtml}
       </div>
       <div class="flex flex-wrap items-center gap-2">${action}</div>
     </div>`;
@@ -781,6 +784,659 @@ function mustChangePasswordBannerHtml() {
 }
 window.currentUserMustChangePassword = currentUserMustChangePassword;
 window.mustChangePasswordBannerHtml = mustChangePasswordBannerHtml;
+
+// ==========================================
+// TEACHER / MANAGER DEVICE RESTRICTION (Majid 2026-12-20)
+// Teachers must use only the academy device given to them — not a
+// mobile and not a home computer. A teacher/manager login is allowed
+// only on a browser device the admin has approved for that teacher.
+// A new browser, a different browser on the same PC, or an incognito
+// window is a new device and needs approval again: this is a browser
+// device ID (localStorage UUID + fingerprint), not a hardware lock,
+// so clearing browser storage also makes it a new device. Mobile
+// devices are blocked even when approved unless the admin explicitly
+// allows mobile for that teacher. Blocked attempts notify the admin
+// (bell + Settings) with Approve / Reject. The admin account and
+// student/parent logins are unrestricted. Firestore rules are
+// auth-only, so this UI gate is not a security boundary against a
+// signed-in user querying Firestore directly.
+// ==========================================
+const LOGIN_DEVICE_PENDING_KEY = 'lms_pending_login_event';
+const LOGIN_DEVICE_APPROVED_CACHE_KEY = 'lms_approved_login_device';
+let LoginEventsState = [];
+let LoginDevicesState = [];
+let AdminLoginListenerStarted = false;
+let AdminLoginUnsubscribers = [];
+let OwnLoginDeviceUnsubscribe = null;
+let DeviceAccessState = { key: '', allowed: false, checking: false };
+let LoginDeviceCheckTimer = null;
+
+function loginDeviceHash(text) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  const str = String(text || '');
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+}
+function parseLoginDevice(ua) {
+  const s = String(ua || '');
+  let browser = 'Browser';
+  if (/SamsungBrowser\//.test(s)) browser = 'Samsung Internet';
+  else if (/Edg\//.test(s)) browser = 'Edge';
+  else if (/OPR\//.test(s) || /Opera/.test(s)) browser = 'Opera';
+  else if (/CriOS\//.test(s) || /Chrome\//.test(s)) browser = 'Chrome';
+  else if (/FxiOS\//.test(s) || /Firefox\//.test(s)) browser = 'Firefox';
+  else if (/Safari\//.test(s)) browser = 'Safari';
+  let os = 'Unknown OS';
+  if (/Windows NT/.test(s)) os = 'Windows';
+  else if (/Android/.test(s)) os = 'Android';
+  else if (/iPhone|iPad|iPod/.test(s)) os = 'iOS';
+  else if (/CrOS/.test(s)) os = 'ChromeOS';
+  else if (/Mac OS X/.test(s)) os = 'Mac';
+  else if (/Linux/.test(s)) os = 'Linux';
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(s);
+  return { browser, os, isMobile, label: os + ' ' + browser };
+}
+let _loginDeviceInfo = null;
+function currentLoginDeviceInfo() {
+  if (_loginDeviceInfo) return _loginDeviceInfo;
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  const parsed = parseLoginDevice(ua);
+  const deviceId = (typeof getAdminDeviceId === 'function') ? getAdminDeviceId() : 'dev-unknown';
+  const screenSize = (typeof screen !== 'undefined') ? (screen.width + 'x' + screen.height) : '';
+  let timezone = '';
+  try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+  const language = (typeof navigator !== 'undefined' && navigator.language) || '';
+  const platform = (typeof navigator !== 'undefined' && navigator.platform) || '';
+  const fingerprintHash = loginDeviceHash([ua, screenSize, timezone, language, platform].join('|'));
+  _loginDeviceInfo = {
+    deviceId,
+    deviceHash: loginDeviceHash(deviceId),
+    fingerprintHash,
+    browser: parsed.browser,
+    os: parsed.os,
+    isMobile: parsed.isMobile,
+    deviceLabel: parsed.label,
+    userAgent: ua.slice(0, 300),
+    screen: screenSize,
+    timezone,
+    language
+  };
+  return _loginDeviceInfo;
+}
+function formatLoginTimePKT(value) {
+  const d = value && typeof value.toDate === 'function' ? value.toDate() : (value ? new Date(value) : null);
+  if (!d || isNaN(d.getTime())) return '—';
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Karachi', day: 'numeric', month: 'short', year: 'numeric',
+      hour: 'numeric', minute: '2-digit', hour12: true
+    }).format(d).replace(',', '');
+    return parts + ' PKT';
+  } catch (e) {
+    return d.toISOString();
+  }
+}
+function currentLoginAccount() {
+  const email = ((AuthState.user && AuthState.user.email) || '').trim().toLowerCase();
+  if (!email) return null;
+  if (AppState.authRole === 'manager' && AppState.currentManager) {
+    const manager = AppState.currentManager;
+    const teacher = (AppState.teachers || []).find(t => String(t.id) === String(manager.teacherRecordId || ''))
+      || (AppState.teachers || []).find(t => String(t.academyLoginEmail || '').trim().toLowerCase() === email)
+      || null;
+    const teacherId = (teacher && teacher.id) || manager.teacherRecordId || manager.id;
+    return {
+      role: 'manager', email, name: manager.name || email,
+      accountId: manager.id, teacherId, accountKey: teacherId,
+      allowMobile: !!(manager.allowMobileLogin || (teacher && teacher.allowMobileLogin)),
+      teacher, manager
+    };
+  }
+  if (AppState.authRole === 'teacher' && AppState.currentTeacher) {
+    const teacher = AppState.currentTeacher;
+    return {
+      role: 'teacher', email, name: teacher.name || email,
+      accountId: teacher.id, teacherId: teacher.id, accountKey: teacher.id,
+      allowMobile: !!teacher.allowMobileLogin,
+      teacher, manager: null
+    };
+  }
+  return null;
+}
+function loginDeviceDocId(accountKey, deviceInfo) {
+  return String(accountKey).replace(/[^A-Za-z0-9_-]/g, '_') + '__' + deviceInfo.deviceHash;
+}
+function pendingLoginEvent() {
+  try {
+    const raw = sessionStorage.getItem(LOGIN_DEVICE_PENDING_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function setPendingLoginEvent(email) {
+  try { sessionStorage.setItem(LOGIN_DEVICE_PENDING_KEY, JSON.stringify({ email: String(email || '').trim().toLowerCase(), ts: Date.now() })); } catch (e) {}
+}
+function clearPendingLoginEvent() {
+  try { sessionStorage.removeItem(LOGIN_DEVICE_PENDING_KEY); } catch (e) {}
+}
+function cacheApprovedLoginDevice(account, deviceInfo) {
+  try {
+    localStorage.setItem(LOGIN_DEVICE_APPROVED_CACHE_KEY, JSON.stringify({
+      accountKey: account.accountKey, email: account.email,
+      deviceId: deviceInfo.deviceId, deviceHash: deviceInfo.deviceHash,
+      allowMobile: !!account.allowMobile, at: new Date().toISOString()
+    }));
+  } catch (e) {}
+}
+function cachedApprovedLoginDevice(account, deviceInfo) {
+  try {
+    const raw = localStorage.getItem(LOGIN_DEVICE_APPROVED_CACHE_KEY);
+    if (!raw) return false;
+    const c = JSON.parse(raw);
+    return c.accountKey === account.accountKey && c.email === account.email
+      && c.deviceId === deviceInfo.deviceId && c.deviceHash === deviceInfo.deviceHash
+      && (!deviceInfo.isMobile || c.allowMobile);
+  } catch (e) { return false; }
+}
+function clearApprovedLoginDeviceCache() {
+  try { localStorage.removeItem(LOGIN_DEVICE_APPROVED_CACHE_KEY); } catch (e) {}
+}
+function isTeacherDeviceAccessAllowed() {
+  if (AppState.authRole !== 'teacher' && AppState.authRole !== 'manager') return true;
+  const account = currentLoginAccount();
+  if (!account) return false;
+  const info = currentLoginDeviceInfo();
+  if (info.isMobile && !account.allowMobile) return false;
+  const key = account.email + '|' + info.deviceId;
+  return DeviceAccessState.allowed && DeviceAccessState.key === key;
+}
+async function writeLoginEvent(account, info, status, opts) {
+  opts = opts || {};
+  if (!db) return null;
+  const now = new Date();
+  const pending = pendingLoginEvent();
+  const ts = opts.timestampMs || now.getTime();
+  const id = 'login-' + String(account.accountKey).replace(/[^A-Za-z0-9_-]/g, '_')
+    + '-' + ts + '-' + info.deviceHash + '-' + status;
+  const ref = db.collection('loginEvents').doc(id);
+  try {
+    const existing = await ref.get();
+    if (existing && existing.exists) return existing.data();
+  } catch (e) {}
+  let adminRead = !opts.adminNotification;
+  if (opts.adminNotification) {
+    // Do not spam the admin for repeated blocked attempts from the
+    // same unapproved device while the first alert is still unread.
+    try {
+      const snap = await db.collection('loginEvents').where('accountKey', '==', account.accountKey).get();
+      let duplicateUnread = false;
+      snap.forEach(doc => {
+        const e = doc.data() || {};
+        if (e.deviceId === info.deviceId && e.status === status && e.adminNotification && !e.adminRead) duplicateUnread = true;
+      });
+      if (duplicateUnread) adminRead = true;
+    } catch (e) {}
+  }
+  const event = {
+    id,
+    accountKey: account.accountKey,
+    accountId: account.accountId,
+    teacherId: account.teacherId,
+    managerId: account.role === 'manager' ? account.accountId : '',
+    name: account.name,
+    loginEmail: account.email,
+    role: account.role,
+    status,
+    timestamp: now.toISOString(),
+    timestampMs: ts,
+    pktLabel: formatLoginTimePKT(now),
+    deviceId: info.deviceId,
+    deviceHash: info.deviceHash,
+    fingerprintHash: info.fingerprintHash,
+    deviceDocId: loginDeviceDocId(account.accountKey, info),
+    browser: info.browser,
+    os: info.os,
+    deviceLabel: info.deviceLabel,
+    isMobile: !!info.isMobile,
+    userAgent: info.userAgent,
+    screen: info.screen,
+    timezone: info.timezone,
+    language: info.language,
+    isNewDevice: !!opts.isNewDevice,
+    isFirstLogin: !!opts.isFirstLogin,
+    adminNotification: !!opts.adminNotification,
+    adminRead
+  };
+  await ref.set(event);
+  return event;
+}
+async function blockTeacherDeviceLogin(account, info, status, message, deviceStatus) {
+  const now = new Date();
+  const docId = loginDeviceDocId(account.accountKey, info);
+  let isNewDevice = false;
+  let isFirstLogin = false;
+  if (db) {
+    try {
+      const ref = db.collection('loginDevices').doc(docId);
+      const snap = await ref.get();
+      const existing = (snap && snap.exists) ? (snap.data() || {}) : null;
+      isNewDevice = !existing;
+      if (isNewDevice) {
+        try {
+          const all = await db.collection('loginDevices').where('accountKey', '==', account.accountKey).get();
+          isFirstLogin = !all || all.empty || all.size === 0;
+        } catch (e) {}
+      }
+      const nextStatus = existing && existing.status === 'rejected' ? 'rejected'
+        : existing && existing.status === 'approved' ? 'approved'
+        : (deviceStatus || 'pending');
+      await ref.set({
+        id: docId, accountKey: account.accountKey, accountId: account.accountId,
+        teacherId: account.teacherId, managerId: account.role === 'manager' ? account.accountId : '',
+        name: account.name, loginEmail: account.email, role: account.role,
+        deviceId: info.deviceId, deviceHash: info.deviceHash, fingerprintHash: info.fingerprintHash,
+        browser: info.browser, os: info.os, deviceLabel: info.deviceLabel,
+        isMobile: !!info.isMobile, userAgent: info.userAgent, screen: info.screen,
+        timezone: info.timezone, language: info.language,
+        status: nextStatus,
+        firstSeenAt: (existing && existing.firstSeenAt) || now.toISOString(),
+        firstSeenMs: (existing && existing.firstSeenMs) || now.getTime(),
+        lastSeenAt: now.toISOString(), lastSeenMs: now.getTime(),
+        lastAttemptAt: now.toISOString(), lastAttemptMs: now.getTime(),
+        blockedCount: ((existing && existing.blockedCount) || 0) + 1,
+        loginCount: (existing && existing.loginCount) || 0
+      }, { merge: true });
+    } catch (e) { console.warn('[LoginDevice] Device record failed:', e && e.message); }
+    try {
+      await writeLoginEvent(account, info, status, {
+        adminNotification: true, isNewDevice, isFirstLogin
+      });
+    } catch (e) { console.warn('[LoginDevice] Login event failed:', e && e.message); }
+  }
+  clearPendingLoginEvent();
+  clearApprovedLoginDeviceCache();
+  DeviceAccessState = { key: account.email + '|' + info.deviceId, allowed: false, checking: false };
+  AuthState.deviceBlockedMessage = message;
+  stopOwnLoginDeviceWatcher();
+  const auth = getAuth();
+  try { if (auth) await auth.signOut(); } catch (e) {}
+  if (typeof renderAuthScreen === 'function') renderAuthScreen();
+}
+async function enforceTeacherDeviceAccess() {
+  if (!AuthState.user) return;
+  if (AppState.authRole !== 'teacher' && AppState.authRole !== 'manager') return;
+  if (db && typeof RoleDataConfirmed !== 'undefined'
+      && !(RoleDataConfirmed.teachers && RoleDataConfirmed.managers)) return;
+  const account = currentLoginAccount();
+  if (!account) return;
+  const info = currentLoginDeviceInfo();
+  const key = account.email + '|' + info.deviceId;
+  if (DeviceAccessState.checking && DeviceAccessState.key === key) return;
+  if (DeviceAccessState.allowed && DeviceAccessState.key === key
+      && !(info.isMobile && !account.allowMobile)) {
+    startOwnLoginDeviceWatcher(account, info);
+    return;
+  }
+  DeviceAccessState = { key, allowed: false, checking: true };
+  const pending = pendingLoginEvent();
+  const isActualSignIn = !!(pending && pending.email === account.email);
+  try {
+    if (info.isMobile && !account.allowMobile) {
+      await blockTeacherDeviceLogin(account, info, 'blocked_mobile',
+        'This device is not approved. Please use your academy device or contact admin.', 'pending');
+      return;
+    }
+    if (!db) {
+      if (cachedApprovedLoginDevice(account, info)) {
+        DeviceAccessState = { key, allowed: true, checking: false };
+        clearPendingLoginEvent();
+        renderApp();
+      } else {
+        await blockTeacherDeviceLogin(account, info, 'blocked_unapproved',
+          'This device is not approved. Please use your academy device or contact admin.', 'pending');
+      }
+      return;
+    }
+    const docId = loginDeviceDocId(account.accountKey, info);
+    const ref = db.collection('loginDevices').doc(docId);
+    let snap = null;
+    try { snap = await ref.get(); } catch (e) {
+      if (cachedApprovedLoginDevice(account, info)) {
+        DeviceAccessState = { key, allowed: true, checking: false };
+        clearPendingLoginEvent();
+        renderApp();
+        return;
+      }
+      throw e;
+    }
+    const existing = (snap && snap.exists) ? (snap.data() || {}) : null;
+    if (existing && existing.status === 'approved') {
+      const now = new Date();
+      DeviceAccessState = { key, allowed: true, checking: false };
+      cacheApprovedLoginDevice(account, info);
+      try {
+        await ref.set({
+          lastSeenAt: now.toISOString(), lastSeenMs: now.getTime(),
+          lastLoginAt: isActualSignIn ? now.toISOString() : (existing.lastLoginAt || ''),
+          lastLoginMs: isActualSignIn ? now.getTime() : (existing.lastLoginMs || 0),
+          loginCount: (existing.loginCount || 0) + (isActualSignIn ? 1 : 0),
+          name: account.name, loginEmail: account.email
+        }, { merge: true });
+      } catch (e) {}
+      if (isActualSignIn) {
+        try {
+          await writeLoginEvent(account, info, 'success', {
+            adminNotification: false, isNewDevice: false,
+            isFirstLogin: !(existing.loginCount > 0),
+            timestampMs: pending.ts || now.getTime()
+          });
+        } catch (e) { console.warn('[LoginDevice] Login event failed:', e && e.message); }
+        clearPendingLoginEvent();
+      }
+      startOwnLoginDeviceWatcher(account, info);
+      renderApp();
+      return;
+    }
+    const status = existing && existing.status === 'rejected' ? 'blocked_rejected' : 'blocked_unapproved';
+    await blockTeacherDeviceLogin(account, info, status,
+      'This device is not approved. Please use your academy device or contact admin.', 'pending');
+  } catch (e) {
+    console.warn('[LoginDevice] Device check failed:', e && e.message);
+    DeviceAccessState = { key, allowed: false, checking: false };
+    AuthState.deviceBlockedMessage = 'This device could not be verified. Please use your academy device or contact admin.';
+    clearPendingLoginEvent();
+    const auth = getAuth();
+    try { if (auth) await auth.signOut(); } catch (err) {}
+    if (typeof renderAuthScreen === 'function') renderAuthScreen();
+  }
+}
+window.enforceTeacherDeviceAccess = enforceTeacherDeviceAccess;
+function startOwnLoginDeviceWatcher(account, info) {
+  if (!db || OwnLoginDeviceUnsubscribe) return;
+  const docId = loginDeviceDocId(account.accountKey, info);
+  try {
+    OwnLoginDeviceUnsubscribe = db.collection('loginDevices').doc(docId).onSnapshot((snap) => {
+      if (!AuthState.user) return;
+      const data = snap && snap.exists ? (snap.data() || {}) : null;
+      if (!data || data.status !== 'approved') {
+        DeviceAccessState = { key: account.email + '|' + info.deviceId, allowed: false, checking: false };
+        AuthState.deviceBlockedMessage = 'This device is not approved. Please use your academy device or contact admin.';
+        clearApprovedLoginDeviceCache();
+        stopOwnLoginDeviceWatcher();
+        const auth = getAuth();
+        if (auth) auth.signOut().catch(() => {});
+        if (typeof renderAuthScreen === 'function') renderAuthScreen();
+      }
+    }, () => {});
+  } catch (e) {}
+}
+function stopOwnLoginDeviceWatcher() {
+  if (OwnLoginDeviceUnsubscribe) {
+    try { OwnLoginDeviceUnsubscribe(); } catch (e) {}
+    OwnLoginDeviceUnsubscribe = null;
+  }
+}
+function maybeLoginDeviceAccessAndNotifications() {
+  if (LoginDeviceCheckTimer) return;
+  LoginDeviceCheckTimer = setTimeout(() => {
+    LoginDeviceCheckTimer = null;
+    try {
+      if (AppState.authRole === 'admin' && AuthState.user) startAdminLoginListener();
+      else stopAdminLoginListener();
+      if (AppState.authRole === 'teacher' || AppState.authRole === 'manager') {
+        enforceTeacherDeviceAccess().catch(() => {});
+      } else if (AuthState.user && typeof RoleDataConfirmed !== 'undefined'
+          && RoleDataConfirmed.teachers && RoleDataConfirmed.managers && RoleDataConfirmed.students) {
+        // Admin / student / parent sign-ins are unrestricted and are
+        // not recorded as teacher login events.
+        const pending = pendingLoginEvent();
+        const email = String(AuthState.user.email || '').trim().toLowerCase();
+        if (pending && pending.email === email) clearPendingLoginEvent();
+      }
+    } catch (e) {}
+  }, 0);
+}
+window.maybeLoginDeviceAccessAndNotifications = maybeLoginDeviceAccessAndNotifications;
+function startAdminLoginListener() {
+  if (AdminLoginListenerStarted || !db || !AuthState.user) return;
+  if (AppState.authRole !== 'admin') return;
+  if (typeof RoleDataConfirmed !== 'undefined'
+      && !(RoleDataConfirmed.teachers && RoleDataConfirmed.managers)) return;
+  AdminLoginListenerStarted = true;
+  try {
+    AdminLoginUnsubscribers.push(
+      db.collection('loginEvents').orderBy('timestampMs', 'desc').limit(200).onSnapshot((snapshot) => {
+        const list = [];
+        snapshot.forEach(doc => { const item = doc.data() || {}; if (!item.id) item.id = doc.id; list.push(item); });
+        list.sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
+        LoginEventsState = list;
+        if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
+        refreshAcademyAccountsIfOpen();
+      }, (err) => { console.warn('[LoginDevice] Events listener:', err && err.message); })
+    );
+    AdminLoginUnsubscribers.push(
+      db.collection('loginDevices').orderBy('lastSeenMs', 'desc').limit(500).onSnapshot((snapshot) => {
+        const list = [];
+        snapshot.forEach(doc => { const item = doc.data() || {}; if (!item.id) item.id = doc.id; list.push(item); });
+        list.sort((a, b) => (b.lastSeenMs || 0) - (a.lastSeenMs || 0));
+        LoginDevicesState = list;
+        if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
+        refreshAcademyAccountsIfOpen();
+      }, (err) => { console.warn('[LoginDevice] Devices listener:', err && err.message); })
+    );
+  } catch (e) {
+    AdminLoginListenerStarted = false;
+    console.warn('[LoginDevice] Admin listener failed:', e && e.message);
+  }
+}
+function stopAdminLoginListener() {
+  AdminLoginUnsubscribers.forEach(fn => { try { fn(); } catch (e) {} });
+  AdminLoginUnsubscribers = [];
+  AdminLoginListenerStarted = false;
+  LoginEventsState = [];
+  LoginDevicesState = [];
+}
+function refreshAcademyAccountsIfOpen() {
+  const modal = document.getElementById('settings-modal');
+  if (!modal || !modal.classList.contains('active')) return;
+  const active = document.activeElement;
+  if (active && /academy-(typed|reset)-/.test(active.id || '') && active.value) return;
+  if (typeof renderAcademyTeacherAccounts === 'function') renderAcademyTeacherAccounts();
+}
+function adminLoginNotifications() {
+  if (AppState.authRole !== 'admin') return [];
+  return LoginEventsState.filter(e => e.adminNotification && !e.adminRead);
+}
+async function markLoginEventsRead(predicate) {
+  const targets = LoginEventsState.filter(e => e.adminNotification && !e.adminRead && predicate(e));
+  targets.forEach(e => { e.adminRead = true; e.adminReadAt = new Date().toISOString(); });
+  if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
+  if (!db) return;
+  await Promise.all(targets.map(e =>
+    db.collection('loginEvents').doc(String(e.id)).set(
+      { adminRead: true, adminReadAt: e.adminReadAt }, { merge: true }).catch(() => {})
+  ));
+}
+async function markLoginNotificationRead(event, eventId) {
+  if (event) event.stopPropagation();
+  await markLoginEventsRead(e => String(e.id) === String(eventId));
+}
+window.markLoginNotificationRead = markLoginNotificationRead;
+async function updateLoginDeviceStatus(deviceDocId, status, extra) {
+  if (AppState.authRole !== 'admin' || !db || !deviceDocId) return false;
+  const now = new Date().toISOString();
+  const patch = Object.assign({ status }, extra || {});
+  if (status === 'approved') { patch.approvedAt = now; patch.approvedBy = (AuthState.user && AuthState.user.email) || 'admin'; }
+  if (status === 'rejected') { patch.rejectedAt = now; patch.rejectedBy = (AuthState.user && AuthState.user.email) || 'admin'; }
+  if (status === 'removed') { patch.removedAt = now; patch.removedBy = (AuthState.user && AuthState.user.email) || 'admin'; }
+  const local = LoginDevicesState.find(d => String(d.id) === String(deviceDocId));
+  if (local) Object.assign(local, patch);
+  try {
+    await db.collection('loginDevices').doc(String(deviceDocId)).set(patch, { merge: true });
+  } catch (e) {
+    showToastNotification('Device update failed: ' + (e.message || e), 'error');
+    return false;
+  }
+  await markLoginEventsRead(e => String(e.deviceDocId) === String(deviceDocId));
+  refreshAcademyAccountsIfOpen();
+  if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
+  return true;
+}
+async function approveLoginDevice(event, deviceDocId, allowMobile) {
+  if (event) event.stopPropagation();
+  const device = LoginDevicesState.find(d => String(d.id) === String(deviceDocId));
+  if (allowMobile && device) {
+    await setTeacherMobileLoginAllowed(device.teacherId || device.accountKey, true, true);
+  }
+  const ok = await updateLoginDeviceStatus(deviceDocId, 'approved');
+  if (ok) showToastNotification('✓ Device approved' + (device ? ' for ' + device.name : '') + '. The teacher can sign in on that device now.');
+}
+window.approveLoginDevice = approveLoginDevice;
+async function rejectLoginDevice(event, deviceDocId) {
+  if (event) event.stopPropagation();
+  const ok = await updateLoginDeviceStatus(deviceDocId, 'rejected');
+  if (ok) showToastNotification('Device rejected. That device stays blocked.');
+}
+window.rejectLoginDevice = rejectLoginDevice;
+async function removeLoginDevice(event, deviceDocId) {
+  if (event) event.stopPropagation();
+  const ok = await updateLoginDeviceStatus(deviceDocId, 'removed');
+  if (ok) showToastNotification('Device removed. That device is blocked and any live session on it is signed out.');
+}
+window.removeLoginDevice = removeLoginDevice;
+async function setTeacherMobileLoginAllowed(teacherId, allowed, silent) {
+  if (AppState.authRole !== 'admin') return false;
+  const entry = ACADEMY_TEACHER_ACCOUNTS.find(e => e.teacherId === teacherId);
+  const teacher = entry ? academyAccountTeacher(entry)
+    : (AppState.teachers || []).find(t => String(t.id) === String(teacherId));
+  const manager = entry ? academyAccountManager(entry) : null;
+  let ok = true;
+  if (teacher) {
+    teacher.allowMobileLogin = !!allowed;
+    if (typeof dbSaveTeacher === 'function') ok = (await dbSaveTeacher(teacher)) && ok;
+  }
+  if (manager) {
+    manager.allowMobileLogin = !!allowed;
+    if (typeof dbSaveManager === 'function') ok = (await dbSaveManager(manager)) && ok;
+  }
+  if (!silent) {
+    showToastNotification(allowed
+      ? 'Mobile login allowed for this teacher. The mobile device still needs approval.'
+      : 'Mobile login blocked for this teacher.');
+    refreshAcademyAccountsIfOpen();
+  }
+  return ok;
+}
+async function toggleTeacherMobileLogin(teacherId, checkbox) {
+  await setTeacherMobileLoginAllowed(teacherId, !!(checkbox && checkbox.checked), false);
+}
+window.toggleTeacherMobileLogin = toggleTeacherMobileLogin;
+window.setTeacherMobileLoginAllowed = setTeacherMobileLoginAllowed;
+function academyLoginHistoryHtml(entry, isAdmin) {
+  if (!isAdmin) return '';
+  const teacher = academyAccountTeacher(entry);
+  const manager = academyAccountManager(entry);
+  const allowMobile = !!((teacher && teacher.allowMobileLogin) || (manager && manager.allowMobileLogin));
+  const devices = LoginDevicesState.filter(d =>
+    String(d.teacherId || d.accountKey) === String(entry.teacherId));
+  const events = LoginEventsState.filter(e =>
+    String(e.teacherId || e.accountKey) === String(entry.teacherId));
+  const lastSuccess = events.find(e => e.status === 'success');
+  const lastAttempt = events[0];
+  const statusLabel = { approved: 'Approved', pending: 'Pending approval', rejected: 'Rejected', removed: 'Removed' };
+  const deviceRows = devices.map(d => {
+    const buttons = [];
+    if (d.status === 'pending' || d.status === 'rejected' || d.status === 'removed') {
+      if (d.isMobile && !allowMobile) {
+        buttons.push(`<button type="button" class="modal-btn-secondary" onclick="approveLoginDevice(event,'${escapeHtmlText(d.id)}',true)">Allow mobile &amp; approve</button>`);
+      } else {
+        buttons.push(`<button type="button" class="modal-btn-secondary" onclick="approveLoginDevice(event,'${escapeHtmlText(d.id)}',false)">Approve</button>`);
+      }
+    }
+    if (d.status === 'pending') {
+      buttons.push(`<button type="button" class="modal-btn-secondary" onclick="rejectLoginDevice(event,'${escapeHtmlText(d.id)}')">Reject</button>`);
+    }
+    if (d.status === 'approved') {
+      buttons.push(`<button type="button" class="modal-btn-secondary" onclick="removeLoginDevice(event,'${escapeHtmlText(d.id)}')">Remove device</button>`);
+    }
+    return `<div class="flex flex-wrap items-center gap-x-2 gap-y-1 py-1" data-login-device="${escapeHtmlText(d.id)}">
+      <span class="text-[11px] font-semibold ${d.status === 'approved' ? 'text-[#0E4D45]' : 'text-[#92400E]'}">${escapeHtmlText(statusLabel[d.status] || d.status || 'Pending approval')}</span>
+      <span class="text-[11px] text-[#141F1E]">${escapeHtmlText(d.deviceLabel || 'Unknown device')}${d.isMobile ? ' · Mobile' : ''}</span>
+      <span class="text-[11px] text-[#7A8684]">Last seen ${escapeHtmlText(formatLoginTimePKT(d.lastSeenAt || d.lastSeenMs))}</span>
+      ${buttons.join('')}
+    </div>`;
+  }).join('');
+  const recent = events.slice(0, 3).map(e => {
+    const what = e.status === 'success' ? 'Signed in'
+      : e.status === 'blocked_mobile' ? 'Mobile login blocked'
+      : e.status === 'blocked_rejected' ? 'Rejected device blocked'
+      : 'Unapproved device blocked';
+    return `<p class="text-[11px] text-[#7A8684]">${escapeHtmlText(what)} · ${escapeHtmlText(e.deviceLabel || '')} · ${escapeHtmlText(e.pktLabel || formatLoginTimePKT(e.timestamp || e.timestampMs))}</p>`;
+  }).join('');
+  return `<div class="mt-1.5" data-login-history="${escapeHtmlText(entry.teacherId)}">
+    <p class="text-[11px] text-[#7A8684]">Last login: <span class="font-semibold text-[#141F1E]">${lastSuccess ? escapeHtmlText((lastSuccess.pktLabel || formatLoginTimePKT(lastSuccess.timestamp)) + ' · ' + (lastSuccess.deviceLabel || '')) : 'No successful login recorded yet'}</span></p>
+    ${lastAttempt && lastAttempt.status !== 'success' ? `<p class="text-[11px] text-[#92400E]">Last blocked attempt: ${escapeHtmlText((lastAttempt.pktLabel || formatLoginTimePKT(lastAttempt.timestamp)) + ' · ' + (lastAttempt.deviceLabel || ''))}</p>` : ''}
+    <label class="flex items-center gap-2 py-1 cursor-pointer">
+      <input type="checkbox" ${allowMobile ? 'checked' : ''} onchange="toggleTeacherMobileLogin('${escapeHtmlText(entry.teacherId)}', this)">
+      <span class="text-[11px] font-semibold text-[#141F1E]">Allow mobile login for this teacher</span>
+      <span class="text-[11px] text-[#7A8684]">(default blocked; device still needs approval)</span>
+    </label>
+    ${devices.length ? deviceRows : '<p class="text-[11px] text-[#7A8684]">No device recorded yet. The first sign-in attempt will appear here for approval.</p>'}
+    ${recent}
+  </div>`;
+}
+window.academyLoginHistoryHtml = academyLoginHistoryHtml;
+function loginNotificationHtml() {
+  const items = adminLoginNotifications();
+  if (!items.length) return '';
+  return items.map(e => {
+    const device = LoginDevicesState.find(d => String(d.id) === String(e.deviceDocId));
+    const when = e.pktLabel || formatLoginTimePKT(e.timestamp || e.timestampMs);
+    let title = 'New device login blocked';
+    let desc = e.name + ' tried to sign in from an unapproved device — ' + (e.deviceLabel || 'Unknown device') + ', ' + when + '.';
+    if (e.status === 'blocked_mobile') {
+      title = 'Mobile login blocked';
+      desc = e.name + ' tried to sign in from a mobile device — ' + (e.deviceLabel || 'Mobile') + ', ' + when + '. Mobile login is blocked for this teacher.';
+    } else if (e.status === 'blocked_rejected') {
+      title = 'Rejected device blocked';
+      desc = e.name + ' tried to sign in from a rejected device — ' + (e.deviceLabel || 'Unknown device') + ', ' + when + '.';
+    }
+    const buttons = [];
+    if (device && (device.status === 'pending' || device.status === 'rejected' || device.status === 'removed')) {
+      if (device.isMobile && e.status === 'blocked_mobile') {
+        buttons.push(`<button type="button" class="modal-btn-primary" onclick="approveLoginDevice(event,'${escapeHtmlText(device.id)}',true)">Allow mobile &amp; approve</button>`);
+      } else {
+        buttons.push(`<button type="button" class="modal-btn-primary" onclick="approveLoginDevice(event,'${escapeHtmlText(device.id)}',false)">Approve device</button>`);
+      }
+      if (device.status === 'pending') {
+        buttons.push(`<button type="button" class="modal-btn-secondary" onclick="rejectLoginDevice(event,'${escapeHtmlText(device.id)}')">Reject</button>`);
+      }
+    }
+    if (device && device.status === 'approved' && device.isMobile && e.status === 'blocked_mobile') {
+      buttons.push(`<button type="button" class="modal-btn-primary" onclick="approveLoginDevice(event,'${escapeHtmlText(device.id)}',true)">Allow mobile login</button>`);
+    }
+    buttons.push(`<button type="button" class="modal-btn-secondary" onclick="markLoginNotificationRead(event,'${escapeHtmlText(e.id)}')">Mark read</button>`);
+    return `<div class="p-3 rounded-xl bg-[#FDF6E0] border border-[#E8D9A8] flex items-start gap-2.5" data-login-notification="${escapeHtmlText(e.id)}">
+      <div class="w-7 h-7 rounded-lg bg-[#FEF3C7] text-[#92400E] flex items-center justify-center flex-shrink-0 text-xs">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center justify-between gap-1">
+          <span class="font-bold text-[#141F1E] text-xs truncate">${escapeHtmlText(title)}</span>
+          <span class="text-[10px] text-[#7A8684] shrink-0">${escapeHtmlText(when)}</span>
+        </div>
+        <p class="text-[11px] text-[#7A8684] mt-0.5 leading-snug">${escapeHtmlText(desc)}</p>
+        <div class="flex flex-wrap gap-1.5 mt-2">${buttons.join('')}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+window.loginNotificationHtml = loginNotificationHtml;
 
 // ==========================================
 // STUDENT LOGIN & STUDENT PORTAL (Majid 2026-12-08)
@@ -1829,7 +2485,9 @@ function renderAuthScreen() {
       <button type="button" onclick="backToLoginFromSwitch()" class="mt-2 w-full text-[11px] font-semibold text-[#7A8684] hover:text-[#141F1E] cursor-pointer">Back to sign in</button>`;
   } else {
     // Login view.
-    const notice = AuthState.revokedNotice
+    const notice = AuthState.deviceBlockedMessage
+      ? '<div class="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 mb-4">' + AuthState.deviceBlockedMessage + '</div>'
+      : AuthState.revokedNotice
       ? '<div class="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 mb-4">This device was signed out from another device. Please sign in again.</div>'
       : (AuthState.permissionDenied
         ? '<div class="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 mb-4">Your session lost access. Please sign in again.</div>'
@@ -1871,6 +2529,8 @@ async function handleAuthSignIn() {
   AuthState.lastErrorCode = '';
   if (!email || !password) { showAuthError('Enter both email and password.'); return; }
   if (!auth) { showAuthError('The sign-in system did not load — please refresh the page.'); return; }
+  AuthState.deviceBlockedMessage = '';
+  if (typeof setPendingLoginEvent === 'function') setPendingLoginEvent(email);
   if (btn) { btn.disabled = true; btn.textContent = 'Signing in…'; }
   const errEl = document.getElementById('auth-error');
   if (errEl) errEl.classList.add('hidden');
@@ -1878,6 +2538,7 @@ async function handleAuthSignIn() {
     await auth.signInWithEmailAndPassword(email, password);
     // onAuthStateChanged takes it from here: verified -> portal, unverified -> verify screen.
   } catch (err) {
+    if (typeof clearPendingLoginEvent === 'function') clearPendingLoginEvent();
     AuthState.lastErrorCode = (err && err.code) || '';
     showAuthError(mapAuthError(err));
     if (btn) { btn.disabled = false; btn.textContent = 'Sign In'; }
@@ -2012,6 +2673,9 @@ function handleAuthStateChange(user) {
     AppState.currentRole = 'admin';
     AppState.activeNav = 'dashboard';
     stopSessionHeartbeat();
+    if (typeof stopOwnLoginDeviceWatcher === 'function') stopOwnLoginDeviceWatcher();
+    if (typeof stopAdminLoginListener === 'function') stopAdminLoginListener();
+    if (typeof DeviceAccessState !== 'undefined') DeviceAccessState = { key: '', allowed: false, checking: false };
     document.body.classList.add('auth-locked');
     document.body.classList.add('role-loading');
     renderAuthScreen();
@@ -2048,6 +2712,7 @@ function handleAuthStateChange(user) {
   } else {
     renderApp();
   }
+  if (typeof maybeLoginDeviceAccessAndNotifications === 'function') maybeLoginDeviceAccessAndNotifications();
 }
 
 // ---- Hide the mobile bottom nav while any modal is open (Majid
@@ -2110,6 +2775,8 @@ async function handleSignOut() {
   // Admin Dashboard). The sign-in screen itself has no hash.
   try { if (window.history && window.history.replaceState) window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
   stopSessionHeartbeat();
+  if (typeof clearPendingLoginEvent === 'function') clearPendingLoginEvent();
+  AuthState.deviceBlockedMessage = '';
   clearStudentSwitchContext();
   AppState.currentStudent = null;
   AppState.previewStudentId = null;
@@ -13082,7 +13749,7 @@ window.renderFullActivityLogContent = renderFullActivityLogContent;
 function toggleNotificationsDropdown(event) {
   // Portal redesign (Majid 2026-12-09): the bell is an admin tool — a
   // student or parent never sees admin notifications.
-  if (AppState.authRole === 'student' || AppState.authRole === 'parent') return;
+  if (AppState.authRole !== 'admin') return;
   if (event) event.stopPropagation();
   const menu = document.getElementById('notifications-dropdown-menu');
   if (!menu) return;
@@ -13107,9 +13774,10 @@ function closeNotificationsDropdown() {
   if (menu) menu.classList.add('hidden');
 }
 
-function markAllNotificationsAsRead(event) {
+async function markAllNotificationsAsRead(event) {
   if (event) event.stopPropagation();
   SYSTEM_NOTIFICATIONS.forEach(n => n.unread = false);
+  if (typeof markLoginEventsRead === 'function') await markLoginEventsRead(() => true);
   const dot = document.getElementById('notification-badge-dot');
   if (dot) dot.classList.add('hidden');
   const countPill = document.getElementById('notification-unread-count');
@@ -13125,11 +13793,13 @@ function renderNotificationsDropdownContent() {
   const container = document.getElementById('notifications-dropdown-list');
   if (!container) return;
 
-  const unreadCount = SYSTEM_NOTIFICATIONS.filter(n => n.unread).length;
+  const loginUnread = (typeof adminLoginNotifications === 'function') ? adminLoginNotifications().length : 0;
+  const unreadCount = SYSTEM_NOTIFICATIONS.filter(n => n.unread).length + loginUnread;
   const dot = document.getElementById('notification-badge-dot');
   if (dot) {
     if (unreadCount === 0) dot.classList.add('hidden');
     else dot.classList.remove('hidden');
+    dot.textContent = unreadCount > 9 ? '9+' : String(unreadCount || '');
   }
   const countPill = document.getElementById('notification-unread-count');
   if (countPill) {
@@ -13139,7 +13809,8 @@ function renderNotificationsDropdownContent() {
       : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F8F6F1] text-[#7A8684]';
   }
 
-  if (SYSTEM_NOTIFICATIONS.length === 0) {
+  const loginHtml = (typeof loginNotificationHtml === 'function') ? loginNotificationHtml() : '';
+  if (SYSTEM_NOTIFICATIONS.length === 0 && !loginHtml) {
     container.innerHTML = `
       <div class="py-8 text-center text-[#7A8684]">
         <div class="w-9 h-9 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mx-auto mb-2 text-xs">
@@ -13152,7 +13823,7 @@ function renderNotificationsDropdownContent() {
     return;
   }
 
-  container.innerHTML = SYSTEM_NOTIFICATIONS.map(n => `
+  container.innerHTML = loginHtml + SYSTEM_NOTIFICATIONS.map(n => `
     <div class="p-3 rounded-xl ${n.unread ? 'bg-[#F8F6F1] border border-[#ECEAE4]' : 'bg-white border border-transparent hover:bg-[#F8F6F1]'} transition-colors flex items-start gap-2.5">
       <div class="w-7 h-7 rounded-lg ${n.type === 'success' ? 'bg-[#E0F2F1] text-[#0E4D45]' : 'bg-blue-50 text-blue-700'} flex items-center justify-center flex-shrink-0 text-xs">
         ${n.type === 'success' ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>' : '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>'}
@@ -13383,6 +14054,10 @@ function isRoleDataSettled() {
 }
 function markRoleDataSettled(which) {
   RoleDataSettled[which] = true;
+  if ((which === 'teachers' || which === 'managers')
+      && typeof maybeLoginDeviceAccessAndNotifications === 'function') {
+    maybeLoginDeviceAccessAndNotifications();
+  }
   if (isRoleDataSettled() && AuthState.awaitingRoleData) finishRoleGate();
 }
 function finishRoleGate() {
@@ -13396,6 +14071,7 @@ function finishRoleGate() {
   }
   AuthState.awaitingRoleData = false;
   if (typeof isPortalUnlocked === 'function' && !isPortalUnlocked()) return;
+  if (typeof maybeLoginDeviceAccessAndNotifications === 'function') maybeLoginDeviceAccessAndNotifications();
   renderApp();
   if (typeof updateRolePillUI === 'function') updateRolePillUI();
 }
@@ -13572,6 +14248,7 @@ function resolveAuthRole() {
     AppState.currentStudent = null;
   }
   if ((AppState.currentRole !== prevRole || AppState.authRole !== prevAuth) && typeof updateRolePillUI === 'function') updateRolePillUI();
+  if (typeof maybeLoginDeviceAccessAndNotifications === 'function') maybeLoginDeviceAccessAndNotifications();
   return AppState.authRole;
 }
 
@@ -14053,6 +14730,15 @@ function renderApp() {
   // guess a portal (Majid 2026-12-10: skeleton, never another portal).
   if (AuthState.awaitingRoleData && !isRoleDataKnown() && AppState.activeNav !== 'library') { renderRoleLoadingState(); return; }
   resolveAuthRole(); // Derive the signed-in account's real role (teacher vs admin) before rendering.
+  // Device restriction: a teacher/manager portal never renders until
+  // this browser device is approved for that teacher (skeleton only).
+  if ((AppState.authRole === 'teacher' || AppState.authRole === 'manager')
+      && typeof isTeacherDeviceAccessAllowed === 'function'
+      && !isTeacherDeviceAccessAllowed()) {
+    renderRoleLoadingState();
+    if (typeof maybeLoginDeviceAccessAndNotifications === 'function') maybeLoginDeviceAccessAndNotifications();
+    return;
+  }
   const container = document.getElementById('main-dynamic-content');
   if (!container) return;
 
@@ -14366,7 +15052,7 @@ function updatePortalChromeVisibility() {
   const previewingStudentOrParent = AppState.authRole === 'admin'
     && (AppState.currentRole === 'student' || AppState.currentRole === 'parent');
   const hide = previewingStudentOrParent
-    || AppState.authRole === 'student' || AppState.authRole === 'parent';
+    || AppState.authRole !== 'admin';
   const bell = document.getElementById('notifications-dropdown-container');
   if (bell && bell.style) bell.style.display = hide ? 'none' : '';
   const stepper = document.getElementById('hero-month-stepper');

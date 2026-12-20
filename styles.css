@@ -404,6 +404,19 @@ body {
 #notifications-dropdown-list { scroll-snap-type: y proximity; }
 #notifications-dropdown-list > div { scroll-snap-align: start; }
 
+/* On phones the bell sits left of the avatar, so a right-anchored 320px
+   dropdown runs off the left edge. Pin it across the screen instead. */
+@media (max-width: 640px) {
+  #notifications-dropdown-menu {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: 60px;
+    width: auto;
+    margin-top: 0;
+  }
+}
+
 /* Settings modal uses the shared 640px form width (20261208-popup-design). */
 
 /* Zero Typing Quick Logger Pills */

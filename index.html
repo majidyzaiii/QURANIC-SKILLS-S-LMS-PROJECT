@@ -51,7 +51,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261220-academy-accounts">
+  <link rel="stylesheet" href="styles.css?v=20261220-login-device-approval">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -94,7 +94,7 @@
           <div class="relative" id="notifications-dropdown-container">
             <button onclick="toggleNotificationsDropdown(event)" id="notifications-dropdown-trigger" class="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#14534B]/60 hover:bg-[#14534B] flex items-center justify-center text-[#A3C2BE] hover:text-white transition-colors cursor-pointer" title="System Notifications & Activity">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>
-              <span id="notification-badge-dot" class="absolute top-2 right-2 w-2 h-2 rounded-full bg-amber-400 hidden"></span>
+              <span id="notification-badge-dot" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-[#141F1E] text-[10px] font-extrabold leading-[18px] text-center hidden"></span>
             </button>
 
             <!-- Floating White Notification Dropdown Menu -->
@@ -2887,7 +2887,7 @@
         <!-- SECTION: ACADEMY TEACHER ACCOUNTS -->
         <div class="modal-section space-y-2">
           <h4 class="modal-section-title">Academy Teacher Accounts</h4>
-          <p class="text-[11px] text-[#7A8684]">Each teacher signs in with his own academy login on any academy PC. No email link is sent — the password is shown once here for the admin's record. The admin alone knows and changes teacher passwords — teachers do not change their own. Give each teacher only his own login and password.</p>
+          <p class="text-[11px] text-[#7A8684]">Each teacher signs in with his own academy login only on his approved academy device. A new device is blocked and appears here and in the notification bell for approval. Mobile login is blocked unless allowed for that teacher below. No email link is sent — the password is shown once here for the admin's record. The admin alone knows and changes teacher passwords — teachers do not change their own. Give each teacher only his own login and password.</p>
           <div id="academy-teacher-accounts-list"></div>
           <div class="flex flex-wrap items-center gap-2 pt-2">
             <input type="password" id="academy-typed-password" placeholder="Optional: type a password (blank = generate each)" autocomplete="off" class="bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs outline-none focus:border-[#0E4D45]" style="min-width:260px">
@@ -3000,7 +3000,7 @@
 
       <!-- Modal Footer -->
       <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex items-center justify-between flex-shrink-0">
-        <div class="flex items-center gap-1.5 text-[11px] text-[#7A8684]">
+        <div class="hidden sm:flex items-center gap-1.5 text-[11px] text-[#7A8684]">
           <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
           <span>Academic Year <strong>2026</strong> Active System</span>
         </div>
@@ -3673,7 +3673,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261220-academy-accounts"></script>
+  <script src="app.js?v=20261220-login-device-approval"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

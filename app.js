@@ -8121,7 +8121,7 @@ function renderTeacherScheduleTimeline(teacher) {
     const c = r.cls;
     const s = c.student;
     const slot = c.slot;
-    const display = getStudentDisplay(s, 'teacher');
+    const display = { displayName: studentFullName(s) };
     const avatar = s.avatar || getAvatarUrl(s.firstName || display.displayName);
     const pktLabel = String(slot.pktTime || '').replace(/\s*PKT\s*$/i, '');
     const durationMin = scheduleDurationMinutes(slot.duration);
@@ -8252,7 +8252,7 @@ function renderTeacherScheduleTimeline(teacher) {
   const movedAwayHtml = movedAway.map(m => {
     const s = m.student;
     const ov = m.override;
-    const display = getStudentDisplay(s, 'teacher');
+    const display = { displayName: studentFullName(s) };
     const canCancel = AppState.currentRole === 'admin' || AppState.currentRole === 'manager';
     return `
       <div class="grid grid-cols-1 sm:grid-cols-[168px_minmax(0,1fr)] gap-x-4 gap-y-1 items-center px-4 py-3.5 mt-3 bg-[#F8F6F1] border border-dashed border-[#ECEAE4] rounded-2xl opacity-90">
@@ -8380,10 +8380,6 @@ function renderTeacherSalaryTab(teacher) {
             <span class="text-xs font-semibold text-[#334E4B]">Advance / Loan</span>
             <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.advanceDeduction)}</span>
           </div>
-          <div class="flex items-center justify-between py-2">
-            <span class="text-xs font-bold text-[#141F1E]">Net Payable</span>
-            <span class="text-sm font-bold text-[#0E4D45] tabular-nums">${formatPKR(calc.netPayable)}</span>
-          </div>
         </div>
         <button onclick="openSalarySlip('${teacher.id}', 'teacher')" class="mt-4 px-5 py-2.5 text-xs font-bold rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors cursor-pointer">View Salary Slip</button>
         ${renderPayrollUnitsDetail(teacher, 'teacher', calc, getPayrollMonthKey(), false)}
@@ -8472,10 +8468,6 @@ function renderManagerSalaryTab(manager) {
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
             <span class="text-xs font-semibold text-[#334E4B]">Advance / Loan</span>
             <span class="text-xs font-bold text-[#DC2626] tabular-nums">− ${formatPKR(calc.advanceDeduction)}</span>
-          </div>
-          <div class="flex items-center justify-between py-2">
-            <span class="text-xs font-bold text-[#141F1E]">Net Payable</span>
-            <span class="text-sm font-bold text-[#0E4D45] tabular-nums">${formatPKR(calc.netPayable)}</span>
           </div>
         </div>
         <button onclick="openSalarySlip('${manager.id}', 'manager')" class="mt-4 px-5 py-2.5 text-xs font-bold rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors cursor-pointer">View Salary Slip</button>
@@ -10073,7 +10065,7 @@ function renderWeeklyTimetableHtml(student) {
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 py-1">
       <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span class="w-2.5 h-2.5 rounded-full bg-[#0E4D45] animate-pulse shrink-0"></span>
-        <span class="font-bold text-[#0E4D45]">Dual Timezone Live Bridge:</span>
+        <span class="font-bold text-[#0E4D45]">Class times:</span>
         <span class="text-[#334E4B]">Student Local (${student.timezone}) \u21c4 Teacher (Pakistan GMT+5)</span>
       </div>
       <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white text-[#0E4D45] border border-[#E8E6DF] shadow-2xs">${tzDiff}</span>
@@ -11510,7 +11502,7 @@ function openAddStudentModal() {
   const courseSelect = document.getElementById('add-student-course');
   if (courseSelect) courseSelect.value = '';
 
-  // Assigned Faculty / Teacher - populate dropdown
+  // Teacher / Teacher - populate dropdown
   const teacherSelect = document.getElementById('add-student-teacher');
   if (teacherSelect) {
     teacherSelect.innerHTML = `<option value="" disabled selected>Select Faculty / Teacher</option>` +
@@ -13524,7 +13516,7 @@ function calculateFIFOWaterfall(studentOrTarget, paymentAmount, targetMonthIndex
     }
   }
 
-  // Pass 1: Prioritize the selected Target Academic Month!
+  // Pass 1: Prioritize the selected Month!
   if (targetMonthIndex !== null && targetMonthIndex >= 0 && targetMonthIndex < 12) {
     for (const sim of studentSimulations) {
       if (remainingMoney <= 0) break;
@@ -15110,7 +15102,7 @@ function renderApp() {
   } else if (AppState.currentRole === 'student') {
     viewHtml = renderStudentPortalView();
   } else if (AppState.currentRole === 'unmatched') {
-    viewHtml = '<div class="ts-card p-6 max-w-lg mx-auto mt-10 text-center"><h3 class="text-base font-bold text-[#141F1E] mb-2">Login not linked yet</h3><p class="text-xs text-[#7A8684]">This academy login is not linked to a teacher, manager, student or parent record. Please contact the admin.</p></div>';
+    viewHtml = '<div class="ts-card p-6 max-w-lg mx-auto mt-10 text-center"><h3 class="text-base font-bold text-[#141F1E] mb-2">Login not linked yet</h3><p class="text-xs text-[#7A8684]">This login is not linked yet. Please contact the admin.</p></div>';
   }
   if (viewHtml && AppState.activeNav !== 'library' && typeof mustChangePasswordBannerHtml === 'function') {
     const banner = mustChangePasswordBannerHtml();
@@ -15183,6 +15175,25 @@ function navTabClick(tabId) {
   if (window.__navPointerHandled === tabId) { window.__navPointerHandled = null; return; }
   setNavTab(tabId);
 }
+
+function openMobileNavSheet() {
+  closeMobileNavSheet();
+  const links = window.__mobileNavLinks || [];
+  const wrap = document.createElement('div');
+  wrap.id = 'mobile-nav-sheet';
+  wrap.className = 'audit-mobile-nav-sheet';
+  wrap.innerHTML = '<button type="button" class="audit-sheet-backdrop" aria-label="Close" onclick="closeMobileNavSheet()"></button>' +
+    '<div class="audit-sheet-panel" role="dialog" aria-label="All pages"><div class="audit-sheet-title">All pages</div>' +
+    links.map(l => '<button type="button" class="audit-sheet-row' + (AppState.activeNav === l.id ? ' is-active' : '') + '" onclick="closeMobileNavSheet(); setNavTab(\'' + l.id + '\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path stroke-linecap="round" stroke-linejoin="round" d="' + l.icon + '"></path></svg><span>' + l.label + '</span></button>').join('') +
+    ((AppState.currentRole === 'admin' || AppState.currentRole === 'teacher' || AppState.currentRole === 'manager') ? '<button type="button" class="audit-sheet-row" onclick="closeMobileNavSheet(); openCommandPalette()"><span>Quick actions</span></button>' : '') +
+    '</div>';
+  document.body.appendChild(wrap);
+}
+function closeMobileNavSheet() { const el = document.getElementById('mobile-nav-sheet'); if (el) el.remove(); }
+function navPlusAction() {
+  if ((window.__mobileNavLinks || []).length > 4) openMobileNavSheet();
+  else openCommandPalette();
+}
 function navPlusPointerDown(event) {
   if (event.pointerType === 'mouse' && event.button !== 0) return;
   event.preventDefault();
@@ -15195,7 +15206,7 @@ function navPlusPointerDown(event) {
   // in the same tap. Guard that one trailing click.
   window.__paletteTapGuard = true;
   setTimeout(() => { window.__paletteTapGuard = false; }, 2000);
-  openCommandPalette();
+  navPlusAction();
 }
 function navPlusClick() {
   window.__paletteTapGuard = false;
@@ -15264,6 +15275,7 @@ function renderNavLinks() {
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
   }
+  window.__mobileNavLinks = links;
   // 1. Desktop Header Horizontal Navigation Pills
   if (navContainer) {
     const headerHtml = links.map(link => {
@@ -15308,7 +15320,7 @@ function renderNavLinks() {
     // Nav fix (Majid 2026-12-09): the detached "+" opens the command
     // palette (quick actions), not navigation. A student or parent has
     // no quick actions, so the pill stays and the "+" goes for them.
-    const plusBtn = (AppState.currentRole === 'student' || AppState.currentRole === 'parent') ? '' : `
+    const plusBtn = (links.length <= 4 && (AppState.currentRole === 'student' || AppState.currentRole === 'parent')) ? '' : `
       <button type="button" onpointerdown="navPlusPointerDown(event)" onclick="navPlusClick()" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0 active:scale-95">
         <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14M5 12h14"></path></svg>
       </button>`;
@@ -16871,7 +16883,7 @@ function libraryEditorRender() {
         + '</div><div style="font-size:calc(14px/var(--bz,1));color:#222;margin:calc(14px/var(--bz,1)) 0 calc(6px/var(--bz,1))">Opacity</div><div style="display:flex;align-items:center;gap:calc(10px/var(--bz,1))"><input type="range" min="10" max="100" value="' + Math.round(libraryHighlightOpacity * 100) + '" oninput="libraryHighlightSetOpacity(this.value)" title="Opacity" style="flex:1;accent-color:#555;height:calc(4px/var(--bz,1));cursor:pointer;min-width:0"><span id="library-highlight-opacity-val" style="font-size:calc(13px/var(--bz,1));color:#222;min-width:calc(38px/var(--bz,1));text-align:right">' + Math.round(libraryHighlightOpacity * 100) + '%</span></div>'
         + '<div style="font-size:calc(14px/var(--bz,1));color:#222;margin:calc(14px/var(--bz,1)) 0 calc(6px/var(--bz,1))">Line thickness</div><div style="display:flex;align-items:center;gap:calc(10px/var(--bz,1))"><input type="range" min="8" max="48" step="1" value="' + libraryHighlightWeight + '" oninput="libraryHighlightSetWeight(this.value)" title="Line thickness" style="flex:1;accent-color:#555;height:calc(4px/var(--bz,1));cursor:pointer;min-width:0"><span id="library-highlight-weight-val" style="font-size:calc(13px/var(--bz,1));color:#222;min-width:calc(38px/var(--bz,1));text-align:right">' + libraryHighlightWeight + ' pt</span></div>'
         + '<div style="min-height:calc(34px/var(--bz,1));display:flex;align-items:center;justify-content:center;margin-top:calc(8px/var(--bz,1))"><div id="library-highlight-band" style="width:100%;height:calc(' + libraryHighlightWeight + 'px/var(--bz,1));background:' + libraryHighlightColor + ';opacity:' + libraryHighlightOpacity + ';border-radius:calc(4px/var(--bz,1))"></div></div>';
-    } else penFly.innerHTML = '<div style="font-size:calc(14px/var(--bz,1));color:#222;margin-bottom:calc(10px/var(--bz,1))">Highlight color</div><div style="display:grid;grid-template-columns:repeat(6,calc(30px/var(--bz,1)));gap:calc(6px/var(--bz,1))">'
+    } else penFly.innerHTML = '<div style="font-size:calc(14px/var(--bz,1));color:#222;margin-bottom:calc(10px/var(--bz,1))">Pen colour</div><div style="display:grid;grid-template-columns:repeat(6,calc(30px/var(--bz,1)));gap:calc(6px/var(--bz,1))">'
       + LIBRARY_EDITOR_COLORS.map(c => '<button type="button" onclick="libraryPenSet(\'' + c + '\')" title="' + c + '" style="width:calc(30px/var(--bz,1));height:calc(30px/var(--bz,1));border:1px solid rgba(0,0,0,.12);border-radius:calc(3px/var(--bz,1));background:' + c + ';cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:' + (lightCols.includes(c) ? '#222' : '#fff') + '">' + (libraryPenColor === c ? '<svg width="16" height="16" style="width:calc(16px/var(--bz,1));height:calc(16px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>' : '') + '</button>').join('')
       + '<label title="Any colour" style="width:calc(30px/var(--bz,1));height:calc(30px/var(--bz,1));border-radius:calc(3px/var(--bz,1));background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:1px solid rgba(0,0,0,.12);cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value, true)" onchange="libraryPenSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
       + '</div><div style="font-size:calc(14px/var(--bz,1));color:#222;margin:calc(14px/var(--bz,1)) 0 calc(6px/var(--bz,1))">Opacity</div><div style="display:flex;align-items:center;gap:calc(10px/var(--bz,1))"><input type="range" min="10" max="100" value="' + Math.round(libraryEditorOpacity * 100) + '" oninput="libraryEditorSetOpacity(this.value)" title="Opacity" style="flex:1;accent-color:#555;height:calc(4px/var(--bz,1));cursor:pointer"><span id="library-editor-opacity-val" style="font-size:calc(13px/var(--bz,1));color:#222;min-width:calc(38px/var(--bz,1));text-align:right">' + Math.round(libraryEditorOpacity * 100) + '%</span></div>'
@@ -18200,10 +18212,10 @@ function librarySidePanel() {
   if (LibraryState.view === 'home') return libraryPenButton(true);
   const label = libraryPanelLabel();
   const blurred = libraryPanelBlurred();
-  const btnStyle = 'width:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#55625C;display:flex;align-items:center;justify-content:center;cursor:pointer';
+  const btnStyle = 'width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#55625C;display:flex;align-items:center;justify-content:center;cursor:pointer';
   const sideBtn = (onclick, title, path) => '<button type="button" onclick="' + onclick + '" title="' + title + '" aria-label="' + title + '" style="' + btnStyle + '"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
   const holdBtn = (dir, title, path) => '<button type="button" onpointerdown="libraryPanelHoldStart(' + dir + ',event)" onpointerup="libraryPanelHoldStop(true)" onpointerleave="libraryPanelHoldStop(false)" onpointercancel="libraryPanelHoldStop(false)" oncontextmenu="return false" title="' + title + '" aria-label="' + title + '" style="' + btnStyle + ';touch-action:none;user-select:none;-webkit-user-select:none"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
-  return '<div id="library-side-panel" style="--bz:' + libraryPenFabZoom() + ';position:fixed;right:0;top:0;bottom:0;z-index:201;width:clamp(calc(44px/var(--bz,1)),calc(12vw/var(--bz,1)),calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;overflow-y:auto;scrollbar-width:none;gap:calc(6px/var(--bz,1));padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:calc(28px/var(--bz,1) + env(safe-area-inset-bottom))">'
+  return '<div id="library-side-panel" style="--bz:' + libraryPenFabZoom() + ';position:fixed;right:0;top:0;bottom:0;z-index:201;width:clamp(calc(52px/var(--bz,1)),calc(14vw/var(--bz,1)),calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;overflow-y:auto;scrollbar-width:none;gap:calc(6px/var(--bz,1));padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:calc(28px/var(--bz,1) + env(safe-area-inset-bottom))">'
     + '<div id="mushaf-editor-slot" style="margin-top:auto;display:flex;flex-direction:column;align-items:center"></div>'
     + '<div id="mushaf-editor-divider" style="display:none;width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>'
     + '<style>#library-panel-input::-webkit-outer-spin-button,#library-panel-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}</style>'
@@ -19146,8 +19158,8 @@ function renderQuranLibraryViewInner() {
         <p class="text-sm text-[#7A8684] mt-1">Masnoon duas for eating, sleeping, wudu, home, mosque and every part of the day.</p>
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('dua', LibraryState.duaQuery)}
-          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[80px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
@@ -19171,9 +19183,9 @@ function renderQuranLibraryViewInner() {
             <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${d[2]}</div>
             ${LibraryState.duaShowPic[d[0]] && d[7] ? `<img src="${d[7]}" alt="${d[1]}" loading="lazy" onerror="this.style.display='none'" class="w-[260px] h-[260px] max-w-full object-cover rounded-full mx-auto mt-4 border-4 border-[#F3EEDF]">` : ''}
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-              <button type="button" onclick="libraryToggleDuaTr(${d[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowTr[d[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
-              <button type="button" onclick="libraryToggleDuaWhen(${d[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowWhen[d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>When to recite</span></button>
-              <button type="button" onclick="libraryToggleDuaPic(${d[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowPic[d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Picture</span></button>
+              <button type="button" onclick="libraryToggleDuaTr(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowTr[d[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
+              <button type="button" onclick="libraryToggleDuaWhen(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowWhen[d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>When to recite</span></button>
+              <button type="button" onclick="libraryToggleDuaPic(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowPic[d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Picture</span></button>
             </div>
             ${LibraryState.duaShowTr[d[0]] ? (lang === 'ur'
               ? `<div dir="rtl" class="text-center text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${d[4]}</div>`
@@ -19205,8 +19217,8 @@ function renderQuranLibraryViewInner() {
         <p class="text-sm text-[#7A8684] mt-1">The Hanafi method of wudu, step by step, for men and for women.</p>
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('wudu', LibraryState.wuduQuery)}
-          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[80px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
@@ -19234,8 +19246,8 @@ function renderQuranLibraryViewInner() {
             ${d[3] ? `<div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${d[3]}</div>` : ''}
             ${LibraryState.wuduShowPic[LibraryState.wuduTab + '-' + d[0]] && d[6] ? `<img src="${d[6]}" alt="${libraryEscape(d[1])}" loading="lazy" onerror="this.style.display='none'" class="w-[260px] h-[260px] max-w-full object-cover rounded-full mx-auto mt-4 border-4 border-[#F3EEDF]">` : ''}
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-              <button type="button" onclick="libraryToggleWuduHow(${d[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.wuduShowHow[LibraryState.wuduTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>How to do it</span></button>
-              <button type="button" onclick="libraryToggleWuduPic(${d[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.wuduShowPic[LibraryState.wuduTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Picture</span></button>
+              <button type="button" onclick="libraryToggleWuduHow(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.wuduShowHow[LibraryState.wuduTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>How to do it</span></button>
+              <button type="button" onclick="libraryToggleWuduPic(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.wuduShowPic[LibraryState.wuduTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Picture</span></button>
             </div>
             ${LibraryState.wuduShowHow[LibraryState.wuduTab + '-' + d[0]] ? `<div class="bg-[#F4F7F5] border border-[#E8E6DF] rounded-[10px] p-4 mt-4 text-center">
               ${lang === 'ur' ? '<div dir="rtl" class="text-center text-[15px] font-bold text-[#0E4D45]" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2.2">طریقہ</div>' : '<div class="text-center text-[11px] font-bold tracking-[0.12em] text-[#0E4D45]">HOW TO DO IT</div>'}
@@ -19263,8 +19275,8 @@ function renderQuranLibraryViewInner() {
         <p class="text-sm text-[#7A8684] mt-1">The Hanafi method of salah, step by step, for men and for women.</p>
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('salah', LibraryState.salahQuery)}
-          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[80px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
@@ -19292,9 +19304,9 @@ function renderQuranLibraryViewInner() {
             ${d[3] ? `<div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${d[3]}</div>` : ''}
             ${LibraryState.salahShowPic[LibraryState.salahTab + '-' + d[0]] && d[6] ? `<img src="${d[6]}" alt="${libraryEscape(d[1])}" loading="lazy" onerror="this.style.display='none'" class="w-[260px] h-[260px] max-w-full object-cover rounded-full mx-auto mt-4 border-4 border-[#F3EEDF]">` : ''}
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-              ${d[7] || d[8] ? `<button type="button" onclick="libraryToggleSalahTr(${d[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowTr[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>` : ''}
-              <button type="button" onclick="libraryToggleSalahHow(${d[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowHow[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>How to do it</span></button>
-              <button type="button" onclick="libraryToggleSalahPic(${d[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowPic[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Picture</span></button>
+              ${d[7] || d[8] ? `<button type="button" onclick="libraryToggleSalahTr(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowTr[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>` : ''}
+              <button type="button" onclick="libraryToggleSalahHow(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowHow[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>How to do it</span></button>
+              <button type="button" onclick="libraryToggleSalahPic(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowPic[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Picture</span></button>
             </div>
             ${LibraryState.salahShowTr[LibraryState.salahTab + '-' + d[0]] && (d[7] || d[8]) ? (lang === 'ur'
               ? `<div dir="rtl" class="text-center text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${d[8]}</div>`
@@ -19323,8 +19335,8 @@ function renderQuranLibraryViewInner() {
         <p class="text-sm text-[#7A8684] mt-1">Forty short hadith — words whose letters are few, but whose meanings are very vast.</p>
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('hadith', LibraryState.hadithQuery)}
-          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[80px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
@@ -19347,8 +19359,8 @@ function renderQuranLibraryViewInner() {
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${LIBRARY_HADITH_TITLES_UR[h[0] - 1]}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${h[1]}</span>`}</div>
             <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${h[2]}</div>
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-              <button type="button" onclick="libraryToggleHadithTr(${h[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.hadithShowTr[h[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
-              <button type="button" onclick="libraryToggleHadithExplain(${h[0]})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.hadithShowExplain[h[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Explanation</span></button>
+              <button type="button" onclick="libraryToggleHadithTr(${h[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.hadithShowTr[h[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
+              <button type="button" onclick="libraryToggleHadithExplain(${h[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.hadithShowExplain[h[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Explanation</span></button>
             </div>
             ${LibraryState.hadithShowTr[h[0]] ? (lang === 'ur'
               ? `<div dir="rtl" class="text-center text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${h[4]}</div>
@@ -19419,8 +19431,8 @@ function renderQuranLibraryViewInner() {
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">The Six Kalimas</h1>
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('kalima', LibraryState.kalimaQuery)}
-          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Translation</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[80px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
             </select>
@@ -19446,8 +19458,8 @@ function renderQuranLibraryViewInner() {
             <div dir="rtl" class="text-center text-[32px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${k.ar}</div>
             <div class="text-center text-[13.5px] italic text-[#7A8684] mt-2">${k.translit}</div>
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-              <button type="button" onclick="libraryToggleKalimaTr(${k.n})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.kalimaShowTr[k.n] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
-              <button type="button" onclick="libraryToggleKalimaPurpose(${k.n})" class="flex items-center gap-1.5 px-1 py-1 text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.kalimaShowPurpose[k.n] ? 'underline underline-offset-4 font-bold' : ''}"><span>Purpose of this kalima</span></button>
+              <button type="button" onclick="libraryToggleKalimaTr(${k.n})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.kalimaShowTr[k.n] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
+              <button type="button" onclick="libraryToggleKalimaPurpose(${k.n})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.kalimaShowPurpose[k.n] ? 'underline underline-offset-4 font-bold' : ''}"><span>Purpose of this kalima</span></button>
             </div>
             ${LibraryState.kalimaShowTr[k.n] ? (lang === 'ur'
               ? `<div dir="rtl" class="text-center text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${k.ur}</div>`
@@ -19617,8 +19629,8 @@ function renderQuranLibraryViewInner() {
       }
       if (!isQaida) __mushafPagesHtml = pages;
     }
-    const sideBtn = (onclick, label, path) => '<button type="button" onclick="' + onclick + '" title="' + label + '" aria-label="' + label + '" style="width:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#55625C;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
-    const holdBtn = (dir, label, path) => '<button type="button" onpointerdown="libraryMushafHoldStart(' + dir + ',event)" onpointerup="libraryMushafHoldStop(true)" onpointerleave="libraryMushafHoldStop(false)" onpointercancel="libraryMushafHoldStop(false)" oncontextmenu="return false" title="' + label + '" aria-label="' + label + '" style="width:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#55625C;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
+    const sideBtn = (onclick, label, path) => '<button type="button" onclick="' + onclick + '" title="' + label + '" aria-label="' + label + '" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#55625C;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
+    const holdBtn = (dir, label, path) => '<button type="button" onpointerdown="libraryMushafHoldStart(' + dir + ',event)" onpointerup="libraryMushafHoldStop(true)" onpointerleave="libraryMushafHoldStop(false)" onpointercancel="libraryMushafHoldStop(false)" oncontextmenu="return false" title="' + label + '" aria-label="' + label + '" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#55625C;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
     return `
     <div class="bg-white flex flex-col" style="position:fixed;inset:0;height:100dvh;width:100vw;z-index:30">
       <div class="relative flex items-center px-2" style="flex:none;z-index:60;background:#fff;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px;min-height:36px">
@@ -19629,7 +19641,7 @@ function renderQuranLibraryViewInner() {
         <div id="mushaf-page-area" data-blurred="${libraryReaderBlurred() ? '1' : ''}" onscroll="libraryMushafScrolled()" style="position:relative;flex:1;min-width:0;overflow:auto;background:#F3F1EC;padding:12px 0 calc(12px + env(safe-area-inset-bottom));user-select:none">
           ${isQaida ? __qaidaPagesHtml : __mushafPagesHtml}
         </div>
-        <div id="mushaf-side-bar" style="--bz:${libraryPenFabZoom()};transform:${librarySideBarTransform()};position:relative;z-index:60;flex:none;width:clamp(calc(44px/var(--bz,1)),calc(12vw/var(--bz,1)),calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;padding:calc(14px/var(--bz,1)) 0 calc(28px/var(--bz,1) + env(safe-area-inset-bottom));gap:calc(6px/var(--bz,1));overflow-y:auto">
+        <div id="mushaf-side-bar" style="--bz:${libraryPenFabZoom()};transform:${librarySideBarTransform()};position:relative;z-index:60;flex:none;width:clamp(calc(52px/var(--bz,1)),calc(14vw/var(--bz,1)),calc(60px/var(--bz,1)));background:#fff;border-left:1px solid #E8E6DF;display:flex;flex-direction:column;align-items:center;padding:calc(14px/var(--bz,1)) 0 calc(28px/var(--bz,1) + env(safe-area-inset-bottom));gap:calc(6px/var(--bz,1));overflow-y:auto">
           <div id="mushaf-editor-slot" style="margin-top:auto;display:flex;flex-direction:column;align-items:center"></div>
           <div id="mushaf-editor-divider" style="display:none;width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
           <style>#mushaf-page-input::-webkit-outer-spin-button,#mushaf-page-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}#mushaf-page-area>div{transition:filter .25s ease}#mushaf-page-area[data-blurred="1"]>div{filter:blur(14px)}</style><input id="mushaf-page-input" type="number" min="1" max="${isQaida ? 31 : 549}" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=libraryReaderPage()" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(calc(34px/var(--bz,1)),calc(10vw/var(--bz,1)),calc(44px/var(--bz,1)));text-align:center;padding:calc(7px/var(--bz,1)) 0;border:1px solid #E8E6DF;border-radius:calc(10px/var(--bz,1));font-size:clamp(calc(12px/var(--bz,1)),calc(3.6vw/var(--bz,1)),calc(14px/var(--bz,1)));background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">
@@ -19637,7 +19649,7 @@ function renderQuranLibraryViewInner() {
           ${holdBtn(-1, 'Previous page (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')}
           ${holdBtn(1, 'Next page (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')}
           <div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
-          <button type="button" id="mushaf-eye-btn" onclick="libraryMushafToggleBlur()" title="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-label="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-pressed="${libraryReaderBlurred() ? 'true' : 'false'}" style="width:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));height:clamp(calc(32px/var(--bz,1)),calc(9vw/var(--bz,1)),calc(40px/var(--bz,1)));border:none;border-radius:calc(12px/var(--bz,1));background:${libraryReaderBlurred() ? '#0E4D45' : 'transparent'};color:${libraryReaderBlurred() ? '#fff' : '#55625C'};display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="currentColor">${libraryReaderBlurred() ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN}</svg></button>
+          <button type="button" id="mushaf-eye-btn" onclick="libraryMushafToggleBlur()" title="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-label="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-pressed="${libraryReaderBlurred() ? 'true' : 'false'}" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:${libraryReaderBlurred() ? '#0E4D45' : 'transparent'};color:${libraryReaderBlurred() ? '#fff' : '#55625C'};display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="currentColor">${libraryReaderBlurred() ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN}</svg></button>
           ${sideBtn('libraryMushafZoom(0.1)', 'Zoom in', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M11 8v6M8 11h6"/>')}
           ${sideBtn('libraryMushafZoom(-0.1)', 'Zoom out', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M8 11h6"/>')}
         </div>
@@ -19715,7 +19727,7 @@ function renderQuranLibraryViewInner() {
       <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-settings-sheet label{display:block;font-size:12px;color:#5C6B66;margin:10px 0 4px}.library-settings-sheet select{width:100%;height:40px;padding:0 10px;border:1px solid #E8E6DF;border-radius:8px;background:#fff;color:#141F1E;font-size:13px;cursor:pointer}</style>
       <div class="library-player fixed -translate-x-1/2 bottom-4 z-50 flex items-end gap-2.5" style="left:calc(50% - clamp(22px,6vw,30px))">
         ${LibraryState.playerSettingsOpen ? `<div class="library-settings-sheet absolute bottom-[72px] left-0 w-[300px] max-w-[calc(100vw-24px)] max-h-[65vh] overflow-y-auto bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">Settings</b><label>Reciter</label><select onchange="librarySetReciter(this.value)"><option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option><option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option><option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option></select><label>Repeat</label><select onchange="librarySetRepeat(this.value)">${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}</select><label>Translation</label><select onchange="librarySetLang(this.value)"><option value="en" ${LibraryState.lang === 'en' ? 'selected' : ''}>English</option><option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>Urdu</option></select><label>Font</label><select onchange="librarySetFont(this.value)"><option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option><option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option><option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option></select><label>Tajweed</label><select onchange="librarySetTajweed(this.value)"><option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option><option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On</option></select><label>Ayah range</label><div class="flex items-center gap-2 text-[12.5px] text-[#5C6B66]"><input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeFrom || ''}" placeholder="1" title="From ayah" onchange="librarySetRange('from', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]">to<input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeTo || ''}" placeholder="${surah.ayahs.length}" title="To ayah" onchange="librarySetRange('to', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]"></div><button type="button" onclick="libraryToggleHideWords()" class="w-full h-10 mt-3 rounded-lg border text-[13px] font-semibold cursor-pointer ${LibraryState.hideWords ? 'bg-[#0E4D45] border-[#0E4D45] text-white' : 'border-[#0E4D45] text-[#0E4D45] bg-white'}">${LibraryState.hideWords ? 'Show words' : 'Hide words'}</button></div>` : ''}
-        <div class="w-[270px] h-14 shrink-0 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)] px-2.5 flex flex-nowrap items-center gap-2">
+        <div class="audit-noble-pill w-[270px] max-w-[calc(100vw-150px)] h-14 shrink-0 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)] px-2.5 flex flex-nowrap items-center gap-2">
           ${LibraryState.playing
             ? `<button type="button" onclick="libraryTogglePause()" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-[13px] font-bold cursor-pointer flex items-center justify-center" title="${LibraryState.paused ? 'Resume' : 'Pause'}">${LibraryState.paused ? '▶' : '❚❚'}</button>`
             : `<button type="button" onclick="libraryPlayAll()" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-[15px] font-bold cursor-pointer flex items-center justify-center" title="Play">▶</button>`}
@@ -20067,10 +20079,10 @@ function renderAdminDashboardView() {
         <div>
           <div class="flex flex-nowrap items-center gap-2 mb-1">
             <span class="kpi-amount text-[#141F1E]"><span class="kpi-countup" data-countup="${dynamicTotalStudents}">${dynamicTotalStudents}</span></span>
-            ${dynamicTotalStudents > 0 ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-[#E0F2F1] text-[#0E4D45] tabular-nums">+${((dynamicTotalStudents / 300) * 3.5).toFixed(2)}%</span>` : ''}
+
           </div>
           <div class="kpi-labels">
-            <p class="text-xs font-medium text-[#7A8684]">Total Active Students</p>
+            <p class="text-xs font-medium text-[#7A8684]">Students</p>
           </div>
         </div>
       </div>
@@ -22707,7 +22719,7 @@ function renderFamilyLedgerPill(fam, isCollapsed = false) {
           </button>
           <button onclick="openReceiveFeeModal('${fam.familyId}')"
             class="px-3 py-[7px] text-[12.5px] font-semibold rounded-[9px] bg-[#0E4D45] hover:bg-[#14534B] text-white border border-[#0E4D45] transition-all cursor-pointer whitespace-nowrap">
-            Pay Group Invoice
+            Pay family fee
           </button>
         </div>
       </div>
@@ -22985,10 +22997,10 @@ function renderAdminFeeMatrixView() {
         <div>
           <div class="flex items-center gap-2 flex-wrap">
             <h2 class="text-base sm:text-xl font-bold text-[#141F1E] leading-tight">12-Month Fee Ledger <span class="text-[#0E4D45]">(${CURRENT_YEAR})</span></h2>
-            <span class="ts-badge ts-badge-paid text-[10px] sm:text-xs">Admin Access</span>
+            
           </div>
           <p class="text-xs text-[#7A8684] mt-1 hidden sm:block">
-            Automated fee settlement, multi-currency ledger, and family group sibling accounting.
+            Monthly fees by student and family.
           </p>
         </div>
 
@@ -23484,7 +23496,7 @@ function renderMobileFamilyLedgerGroup(fam) {
         </button>
         <button onclick="openReceiveFeeModal('${fam.familyId}')"
           class="flex-1 min-w-0 h-[38px] px-2.5 rounded-[9px] bg-[#0E4D45] border border-[#0E4D45] text-xs font-semibold text-white hover:bg-[#14534B] transition-colors cursor-pointer whitespace-nowrap">
-          Pay Group Invoice
+          Pay family fee
         </button>
       </div>
 
@@ -23912,7 +23924,8 @@ function getSelectedDirectoryTeacherView(student, views) {
 function directoryTeacherAvatarHtml(view, sizeClass) {
   const name = view ? view.name : 'Unassigned';
   const teacher = view ? view.teacher : null;
-  const src = teacher?.avatar && !isGeneratedAvatar(teacher.avatar) ? teacher.avatar : getAvatarUrl(name);
+  const src = teacher?.avatar && !isGeneratedAvatar(teacher.avatar) ? teacher.avatar : '';
+  if (!src) return `<span class="${sizeClass || 'w-7 h-7'} rounded-full bg-[#0E4D45] text-white flex items-center justify-center text-[11px] font-bold shrink-0">${firstLetterOfName(name.replace(/^(Muallim|Maulana|Mufti)\s+/gi,'').replace(/^(Maulana|Mufti)\s+/i,''))}</span>`;
   return `<img src="${src}" alt="${escapeHtmlText(name)}" class="${sizeClass || 'w-7 h-7'} rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(name)}';">`;
 }
 
@@ -24121,7 +24134,7 @@ function renderStudentDirectoryRows(students) {
 
         <!-- 1. Student Name (Avatar + Full Name + Subtle QA-1008 Badge + Family Tag Pill) -->
         <td class="py-3.5 px-2.5" data-label="Student">
-          <div class="student-cell-wrap flex items-center gap-1.5 whitespace-nowrap">
+          <div class="student-cell-wrap flex flex-col items-start gap-1 min-w-[150px]">
             <div class="student-cell-toprow flex items-center gap-1.5 min-w-0">
             <img 
               src="${s.avatar ? (isGeneratedAvatar(s.avatar) ? getAvatarUrl(`${s.firstName} ${s.lastName || ''}`) : s.avatar) : getAvatarUrl(`${s.firstName} ${s.lastName || ''}`)}" 
@@ -24129,10 +24142,10 @@ function renderStudentDirectoryRows(students) {
               class="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" 
               onerror="this.onerror=null; this.src='${getAvatarUrl(`${s.firstName} ${s.lastName || ''}`)}';" 
             />
-              <span class="student-cell-name font-semibold text-xs text-[#141F1E]">${s.firstName} ${s.lastName}</span>
+              <span class="student-cell-name font-semibold text-xs text-[#141F1E] whitespace-normal break-words">${s.firstName} ${s.lastName}</span>
             </div>
             <div class="student-cell-subline flex items-center gap-1.5 flex-wrap min-w-0">
-            <span class="student-cell-id px-1.5 py-0.5 rounded-full bg-[#F1EFEA] text-[10px] font-bold text-[#7A8684]">${s.id}</span>
+            <span class="student-cell-id text-[10px] font-semibold text-[#7A8684]">${s.id}</span>
             ${(s.familyId || s.familyTag) ? `
             <button type="button" onclick="filterByFamilyTag('${s.familyId || s.familyTag}', event)" 
               class="student-cell-family px-2 py-0.5 rounded-full bg-[#E8EFEE] hover:bg-[#0E4D45] hover:text-white text-[10px] font-bold text-[#0E4D45] transition-all cursor-pointer shadow-2xs" 
@@ -24832,9 +24845,9 @@ function renderAdminStudentsDirectory() {
   const currentStatus = AppState.studentDirectoryStatusFilter || 'all';
 
   const filterTabs = [
-    { key: 'all', label: 'All Students', count: counts.all },
+    { key: 'all', label: 'All', count: counts.all },
     { key: 'Active', label: 'Active', count: counts.active },
-    { key: 'On Leave', label: 'On Leave / Paused', count: counts.onLeave },
+    { key: 'On Leave', label: 'On Leave', count: counts.onLeave },
     { key: 'Inactive', label: 'Inactive', count: counts.inactive }
   ];
 
@@ -24870,13 +24883,13 @@ function renderAdminStudentsDirectory() {
       <!-- 1. Top Control Toolbar: Row 2 (Filter Pills + Search Bar Row) -->
       <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-4 pb-4 border-b border-[#ECEAE4]">
         <!-- Quick Status Filter Pills matching Customer | Task toggle -->
-        <div class="inline-flex p-1 bg-[#F8F6F1] rounded-full border border-[#ECEAE4] gap-1 overflow-x-auto shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden order-2 md:order-1">
+        <div class="audit-status-tabs inline-flex p-1 bg-[#F8F6F1] rounded-full border border-[#ECEAE4] gap-1 shrink-0 w-full md:w-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden order-2 md:order-1">
           ${filterTabs.map(tab => {
             const isActive = currentStatus === tab.key;
             return `
               <button 
                 onclick="setStudentDirectoryStatusFilter('${tab.key}')" 
-                class="px-3.5 py-1.5 rounded-full text-xs transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                class="audit-status-tab flex-1 md:flex-none justify-center min-h-[40px] px-2 md:px-3.5 py-1.5 rounded-full text-xs transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 ${
                   isActive 
                     ? 'bg-[#0E4D45] text-white font-bold shadow-xs' 
                     : 'text-[#7A8684] hover:text-[#141F1E] hover:bg-white/60 font-medium'
@@ -28343,7 +28356,7 @@ ${renderPayrollCardActions('teacher', t, isPaid, tIdx >= displayedTeachers.lengt
             id="teacher-payroll-search-input"
             value="${AppState.teacherPayrollSearchQuery || ''}"
             oninput="handleTeacherPayrollSearch(this.value)"
-            placeholder="Search faculty..."
+            placeholder="Search teachers..."
             class="w-full pl-10 pr-8 py-2 text-xs rounded-full border border-[#ECEAE4] bg-white text-[#141F1E] placeholder-[#94A3B8] focus:outline-none focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45] transition-all shadow-2xs"
           />
           ${AppState.teacherPayrollSearchQuery ? `
@@ -28687,10 +28700,10 @@ function renderAdminTrialsAndNoticesView() {
         <div>
           <div class="flex items-center gap-3">
             <h2 class="text-xl font-bold text-[#141F1E]">Trials & Notices</h2>
-            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E8EFEE] text-[#0E4D45] border border-[#CBD5E1]">Admin Workspace</span>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E8EFEE] text-[#0E4D45] border border-[#CBD5E1]"></span>
           </div>
           <p class="text-xs text-[#7A8684] mt-1">
-            Evaluate incoming trial candidates, assign certified teachers, and broadcast academy notices.
+            Trial students and academy notices.
           </p>
         </div>
       </div>
@@ -28699,14 +28712,14 @@ function renderAdminTrialsAndNoticesView() {
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div class="p-4 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
           <span class="text-xs text-[#7A8684] font-medium">Pending Trials</span>
-          <p class="text-2xl font-bold text-[#141F1E] mt-1">${pendingTrialsCount} Candidates Awaiting</p>
+          <p class="text-2xl font-bold text-[#141F1E] mt-1">${pendingTrialsCount} waiting</p>
         </div>
         <div class="p-4 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
           <span class="text-xs text-[#7A8684] font-medium">Enrolled Trials</span>
-          <p class="text-2xl font-bold text-[#0E4D45] mt-1">${enrolledTrialsCount} Approved & Active</p>
+          <p class="text-2xl font-bold text-[#0E4D45] mt-1">${enrolledTrialsCount} enrolled</p>
         </div>
         <div class="p-4 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
-          <span class="text-xs text-[#7A8684] font-medium">Academy Broadcasts</span>
+          <span class="text-xs text-[#7A8684] font-medium">Academy Notices</span>
           <p class="text-2xl font-bold text-[#141F1E] mt-1">${ACADEMY_NOTICES.length} Active Notices</p>
         </div>
       </div>
@@ -28716,12 +28729,12 @@ function renderAdminTrialsAndNoticesView() {
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-[#ECEAE4]">
           <div>
             <div class="flex items-center gap-2.5">
-              <h3 class="text-base font-bold text-[#141F1E]">Trial Admissions Pipeline</h3>
+              <h3 class="text-base font-bold text-[#141F1E]">Trials</h3>
               <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E8EFEE] text-[#0E4D45]">
                 ${TRIAL_PIPELINE.length} Total Registered
               </span>
             </div>
-            <p class="text-xs text-[#7A8684] mt-0.5">Active trial candidates awaiting evaluation and enrollment.</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Students waiting for a trial class.</p>
           </div>
           <div class="flex items-center gap-2">
             <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#F8F6F1] text-[#0E4D45] border border-[#ECEAE4]">
@@ -28742,7 +28755,7 @@ function renderAdminTrialsAndNoticesView() {
                 <th class="pb-3 pl-2">Candidate Student</th>
                 <th class="pb-3">Location & Timezone</th>
                 <th class="pb-3">Preferred Time Slot</th>
-                <th class="pb-3">Assigned Faculty</th>
+                <th class="pb-3">Teacher</th>
                 <th class="pb-3">Trial Status</th>
                 <th class="pb-3 pr-2 text-right">Approval Action</th>
               </tr>
@@ -28813,7 +28826,7 @@ function renderAdminTrialsAndNoticesView() {
                       </div>
                     </td>
 
-                    <!-- Assigned Faculty -->
+                    <!-- Teacher -->
                     <td class="py-3.5" data-label="Faculty">
                       ${teacher ? `
                         <div class="flex items-center gap-2">
@@ -28821,13 +28834,13 @@ function renderAdminTrialsAndNoticesView() {
                           <span class="font-semibold text-[#0E4D45] text-xs">${trial.assignedTeacher}</span>
                         </div>
                       ` : `
-                        <div class="flex items-center gap-1.5">
-                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full">
+                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-800 border border-amber-200 self-start">
                             Unassigned
                           </span>
-                          <select onchange="handleAssignTeacherToTrial('${trial.id}', this.value)" class="text-[11px] bg-white border border-[#CBD5E1] rounded-lg px-2 py-0.5 text-[#0E4D45] font-semibold outline-none cursor-pointer">
+                          <select onchange="handleAssignTeacherToTrial('${trial.id}', this.value)" class="audit-trial-assign w-full sm:w-auto min-h-[44px] text-[12px] bg-white border border-[#CBD5E1] rounded-lg px-2 py-2 text-[#0E4D45] font-semibold outline-none cursor-pointer">
                             <option value="">Assign Teacher...</option>
-                            ${getTeachingStaff().length > 0 ? getTeachingStaff().map(t => `<option value="${t.name}">${t.name}</option>`).join('') : '<option value="" disabled>No Faculty Available</option>'}
+                            ${getTeachingStaff().length > 0 ? getTeachingStaff().map(t => `<option value="${t.name}">${t.name}</option>`).join('') : '<option value="" disabled>No teacher available</option>'}
                           </select>
                         </div>
                       `}
@@ -28866,12 +28879,12 @@ function renderAdminTrialsAndNoticesView() {
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-[#ECEAE4]">
           <div>
             <div class="flex items-center gap-2.5">
-              <h3 class="text-base font-bold text-[#141F1E]">Official Academy Notices & Broadcasts</h3>
+              <h3 class="text-base font-bold text-[#141F1E]">Academy Notices</h3>
               <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E8EFEE] text-[#0E4D45]">
                 ${ACADEMY_NOTICES.length} Active
               </span>
             </div>
-            <p class="text-xs text-[#7A8684] mt-0.5">Publish and manage announcements displayed across Student, Parent, and Faculty portals.</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Notices shown in the portals.</p>
           </div>
 
           <button onclick="openPublishNoticeModal()" class="px-4 py-2 rounded-full bg-[#0E4D45] hover:bg-[#14534B] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer self-start sm:self-auto">
@@ -28894,11 +28907,11 @@ function renderAdminTrialsAndNoticesView() {
 
             // Determine badge color tone based on audience
             let audiencePill = 'bg-[#E8EFEE] text-[#0E4D45] border border-[#CBD5E1]';
-            if (notice.audience.includes('Teachers') || notice.audience.includes('Faculty')) {
+            if ((notice.audience || '').includes('Teachers') || (notice.audience || '').includes('Faculty')) {
               audiencePill = 'bg-blue-50 text-blue-800 border border-blue-200/60';
-            } else if (notice.audience.includes('Parents')) {
+            } else if ((notice.audience || '').includes('Parents')) {
               audiencePill = 'bg-amber-50 text-amber-800 border border-amber-200/60';
-            } else if (notice.audience.includes('Qiraat') || notice.audience.includes('Hifz')) {
+            } else if ((notice.audience || '').includes('Qiraat') || (notice.audience || '').includes('Hifz')) {
               audiencePill = 'bg-slate-100 text-slate-700 border border-slate-200';
             }
 
@@ -29266,12 +29279,12 @@ function renderManagerPortalView() {
     `;
   } else if (activeNav === 'manager-students') {
     bodyContent = `
-      <!-- Student Roster with 1-Click System Reminder -->
+      <!-- Students -->
       <div class="ts-card p-6">
         <div class="flex items-center justify-between mb-4">
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Student Roster</h3>
-            <p class="text-xs text-[#7A8684]">Dispatch automated reminders without viewing parent phone numbers</p>
+            <p class="text-xs text-[#7A8684]">Student list</p>
           </div>
         </div>
 
@@ -29313,9 +29326,7 @@ function renderManagerPortalView() {
                       ${renderStudentLedgerStatusPill(s)}
                     </td>
                     <td class="py-3.5 text-right" data-label="Action">
-                      <button onclick="triggerSystemReminder('${s.id}')" class="px-3 py-1.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors">
-                        Send System Reminder
-                      </button>
+
                     </td>
                   </tr>
                 `;
@@ -29352,15 +29363,15 @@ function renderManagerPortalView() {
         <div class="flex flex-col items-start gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Live Classes</h3>
-            <p class="text-xs text-[#7A8684]">Real-time teacher presence and audio/video connectivity monitor</p>
+            <p class="text-xs text-[#7A8684]">Classes in progress now</p>
           </div>
           <button onclick="switchRole('manager'); setNavTab('manager-substitute')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer whitespace-nowrap">
             Assign Substitute
           </button>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          ${LIVE_CLASSES_RADAR.map(c => `
+        ${(AppState.liveClasses || []).some(c => c && (c.status === 'live' || c.isLive)) ? '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' : '<p class="text-sm text-[#7A8684] py-8 text-center">No class is live now</p>'}
+          ${(AppState.liveClasses || []).filter(c => c && (c.status === 'live' || c.isLive)).map(c => `
             <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-[#F8F6F1]/50 flex items-center justify-between">
               <div>
                 <div class="flex items-center gap-2 mb-1">
@@ -29390,7 +29401,6 @@ function renderManagerPortalView() {
 
   return `
     <div class="space-y-6 mb-8">
-      ${headerBanner}
       ${bodyContent}
     </div>
   `;
@@ -29513,7 +29523,7 @@ function renderTeacherPortalView() {
           <h4 class="text-xs font-bold text-[#7A8684] uppercase tracking-wider mb-3">Recent Lesson Submissions</h4>
           <div class="space-y-3">
           ${myStudents.filter(s => s.lastSabaq).map(s => {
-            const display = getStudentDisplay(s, 'teacher');
+            const display = { displayName: studentFullName(s) };
             return `
               <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6 sm:p-5">
                 <div class="flex items-center gap-3 flex-1 min-w-0">
@@ -29565,7 +29575,7 @@ function renderTeacherPortalView() {
             </thead>
             <tbody class="divide-y divide-[#ECEAE4] text-sm">
               ${myStudents.map(s => {
-                const display = getStudentDisplay(s, 'teacher');
+                const display = { displayName: studentFullName(s) };
                 const prog = getStudentProgress(s);
                 return `
                   <tr class="hover:bg-[#F8F6F1]/50 transition-colors">
@@ -29866,7 +29876,7 @@ function studentMonthFee(student, monthRow) {
   if (monthRow && monthRow.packageShare != null && Number(monthRow.packageShare) > 0) return Number(monthRow.packageShare);
   if (monthRow && monthRow.monthlyFee != null && Number(monthRow.monthlyFee) > 0) return Number(monthRow.monthlyFee);
   if (student && Number(student.monthlyFee) > 0) return Number(student.monthlyFee);
-  return 50;
+  return 0;
 }
 
 function renderStudentParentPortalView() {
@@ -29901,25 +29911,25 @@ function renderStudentParentPortalView() {
         <h1 class="text-xl font-bold text-[#141F1E] leading-tight">${activeStudent.guardianName || 'Guardian'}</h1>
         <p class="text-xs text-[#7A8684] mt-1">${familyTag ? 'Family ' + familyTag + ' · ' : ''}${familyStudents.length} ${familyStudents.length === 1 ? 'child' : 'children'}</p>
       </div>
-      <button onclick="cycleParentChild()" class="text-[12px] font-semibold text-[#0E4D45] hover:underline cursor-pointer whitespace-nowrap shrink-0 mt-1">Switch child: ${studentFullName(activeStudent)}</button>
+      ${familyStudents.length > 1 ? `<button onclick="cycleParentChild()" class="min-h-[44px] px-2 text-[12px] font-semibold text-[#0E4D45] hover:underline cursor-pointer shrink-0 text-right">Switch child</button>` : ''}
     </div>`;
   let bodyContent = '';
 
   if (activeNav === 'parent-ledger') {
     bodyContent = renderParentLedgerTab(activeStudent, balanceDue);
     } else if (activeNav === 'parent-receipts') {
-    const familyReceipts = PAYMENT_LEDGER.filter(t => t.studentId === activeStudent.id);
-    const displayReceipts = familyReceipts.length > 0 ? familyReceipts : PAYMENT_LEDGER;
+    const familyIds = new Set(familyStudents.map(x => x.id));
+    const displayReceipts = PAYMENT_LEDGER.filter(t => familyIds.has(t.studentId) || (t.allocations || []).some(a => familyIds.has(a.studentId)));
 
     bodyContent = `
       <!-- Official Receipts Panel -->
       <div class="ts-card p-6">
         <div class="flex items-center justify-between mb-4 pb-4 border-b border-[#ECEAE4]">
           <div>
-            <h3 class="text-base font-bold text-[#141F1E]">Official Academy Receipts & Tax Invoices</h3>
-            <p class="text-xs text-[#7A8684]">Verified payment documentation with downloadable and printable official seals</p>
+            <h3 class="text-base font-bold text-[#141F1E]">Receipts</h3>
+            <p class="text-xs text-[#7A8684]">Payments recorded by the academy</p>
           </div>
-          <span class="ts-badge ts-badge-paid">${displayReceipts.length} Receipts Issued</span>
+          <span class="ts-badge ts-badge-paid">${displayReceipts.length} ${displayReceipts.length === 1 ? 'receipt' : 'receipts'}</span>
         </div>
 
         <div class="overflow-x-auto">
@@ -29936,7 +29946,7 @@ function renderStudentParentPortalView() {
               </tr>
             </thead>
             <tbody class="divide-y divide-[#ECEAE4] text-xs">
-              ${displayReceipts.map(rc => `
+              ${displayReceipts.length === 0 ? '<tr><td colspan="7" class="py-8 text-center text-xs text-[#7A8684]">No receipts yet</td></tr>' : displayReceipts.map(rc => `
                 <tr class="hover:bg-[#F8F6F1]/50 transition-colors">
                   <td class="py-3.5 font-bold text-[#141F1E]" data-label="Receipt #">${rc.id}</td>
                   <td class="py-3.5 text-[#7A8684]" data-label="Date">${rc.date}</td>
@@ -30016,7 +30026,7 @@ function getFamilyMonthSummary(familyStudents, monthName) {
     fee += studentMonthFee(s, row);
     if (row.status === 'paid' || row.status === 'advance') paid++;
   });
-  const status = enrolled === 0 ? 'Not enrolled' : (paid === enrolled ? 'Paid' : (paid === 0 ? 'Unpaid' : 'Partially paid'));
+  const status = enrolled === 0 ? 'Not enrolled' : (fee <= 0 ? 'Fee not set yet' : (paid === enrolled ? 'Paid' : (paid === 0 ? 'Unpaid' : 'Partially paid')));
   return { fee, status, enrolled };
 }
 
@@ -30043,26 +30053,26 @@ function renderFamilyFeesHtml(activeStudent, familyStudents) {
   const balance = familyStudents.reduce((sum, st) => sum + getStudentBalanceDue(st), 0);
   const count = familyStudents.length;
   const childWord = count === 1 ? 'child' : 'children';
-  const big = balance > 0 ? `${s.currency}${balance} due` : 'Nothing due';
+  const big = s.monthlyFee <= 0 ? 'Fee not set yet' : (balance > 0 ? `${s.currency}${balance} due` : 'Nothing due');
   const fees = familyStudents.map(st => studentMonthFee(st));
   const uniform = fees.length > 0 && fees.every(f => f === fees[0]);
   const perChild = uniform ? fees[0] : null;
-  const feePhraseDesktop = `The family fee is ${s.monthlyFeeLabel} a month${perChild !== null ? ` — ${s.currency}${perChild} per child for ${count} ${childWord}` : ` for ${count} ${childWord}`}.`;
-  const feePhraseMobile = `${s.monthlyFeeLabel} a month for ${count} ${childWord}.`;
+  const feePhraseDesktop = s.monthlyFee <= 0 ? 'The academy has not set the fee yet.' : `The family fee is ${s.monthlyFeeLabel} a month${perChild !== null ? ` — ${s.currency}${perChild} per child for ${count} ${childWord}` : ` for ${count} ${childWord}`}.`;
+  const feePhraseMobile = s.monthlyFee <= 0 ? 'Fee not set yet.' : `${s.monthlyFeeLabel} a month for ${count} ${childWord}.`;
   const paidLine = s.paidThroughLabel ? `Paid up to ${s.paidThroughLabel}. ` : (balance > 0 ? `${s.currency}${balance} outstanding. ` : '');
   const curIdx = CURRENT_MONTH_INDEX;
   const prevIdx = (CURRENT_MONTH_INDEX + 11) % 12;
   const cur = getFamilyMonthSummary(familyStudents, MONTHS_LIST[curIdx]);
   const prev = getFamilyMonthSummary(familyStudents, MONTHS_LIST[prevIdx]);
   const miniRows = `
-    <div class="flex justify-between gap-3 py-[7px] border-b border-[#ECEAE4] text-xs"><span class="text-[#334E4B]">${formatPortalMonthLong(CURRENT_YEAR, curIdx)}</span><b class="font-semibold text-[#141F1E]">${s.currency}${cur.fee} · ${cur.status}</b></div>
-    <div class="flex justify-between gap-3 py-[7px] border-b border-[#ECEAE4] text-xs"><span class="text-[#334E4B]">${formatPortalMonthLong(CURRENT_YEAR, prevIdx)}</span><b class="font-semibold text-[#141F1E]">${s.currency}${prev.fee} · ${prev.status}</b></div>
-    <div class="flex justify-between gap-3 py-[7px] text-xs"><span class="text-[#334E4B]">Next payment</span><b class="font-semibold text-[#141F1E]">${s.nextDue} · ${s.monthlyFeeLabel}</b></div>`;
+    <div class="flex justify-between gap-3 py-[7px] border-b border-[#ECEAE4] text-xs"><span class="text-[#334E4B]">${formatPortalMonthLong(CURRENT_YEAR, curIdx)}</span><b class="font-semibold text-[#141F1E]">${cur.fee > 0 ? s.currency + cur.fee + ' · ' + cur.status : 'Fee not set yet'}</b></div>
+    <div class="flex justify-between gap-3 py-[7px] border-b border-[#ECEAE4] text-xs"><span class="text-[#334E4B]">${formatPortalMonthLong(CURRENT_YEAR, prevIdx)}</span><b class="font-semibold text-[#141F1E]">${prev.fee > 0 ? s.currency + prev.fee + ' · ' + prev.status : 'Fee not set yet'}</b></div>
+    <div class="flex justify-between gap-3 py-[7px] text-xs"><span class="text-[#334E4B]">Next payment</span><b class="font-semibold text-[#141F1E]">${s.monthlyFee > 0 ? s.nextDue + ' · ' + s.monthlyFeeLabel : 'Fee not set yet'}</b></div>`;
   return `
     <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4 sm:p-5">
       <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Fees at a glance</p>
       <p class="text-xl font-bold text-[#141F1E] mt-2">${big}</p>
-      <p class="text-xs text-[#334E4B] mt-1 leading-relaxed">${paidLine}<span class="hidden sm:inline">${feePhraseDesktop}</span><span class="sm:hidden">${feePhraseMobile}</span><span class="sm:hidden"> Next payment ${s.nextDue}.</span></p>
+      <p class="text-xs text-[#334E4B] mt-1 leading-relaxed">${paidLine}<span class="hidden sm:inline">${feePhraseDesktop}</span><span class="sm:hidden">${feePhraseMobile}</span>${s.monthlyFee > 0 ? `<span class="sm:hidden"> Next payment ${s.nextDue}.</span>` : ''}</p>
       <div class="hidden sm:block mt-3">${miniRows}</div>
       <div class="mt-4"><button onclick="setNavTab('parent-ledger')" class="h-10 px-[18px] rounded-lg bg-[#0E4D45] text-white text-[13px] font-semibold hover:bg-[#0A3D36] cursor-pointer">View tuition ledger</button></div>
     </div>`;
@@ -30087,12 +30097,12 @@ function renderParentLedgerTab(activeStudent, balanceDue) {
     const fee = enrolled ? studentMonthFee(activeStudent, m) : null;
     const dueLabel = enrolled ? 'Due ' + portalDueDateLabel(monthIdx, CURRENT_YEAR) : 'Not enrolled';
     const statusHtml = enrolled
-      ? `<span class="text-[13px] font-bold ${m.status === 'paid' ? 'text-[#0E4D45]' : m.status === 'partial' ? 'text-[#B45309]' : m.status === 'advance' ? 'text-[#334E4B]' : 'text-[#991B1B]'} whitespace-nowrap">${m.status === 'paid' ? 'Paid' : m.status === 'partial' ? 'Partially paid' : m.status === 'advance' ? 'Paid in advance' : 'Unpaid'}</span>`
+      ? `<span class="text-[13px] font-bold ${m.status === 'paid' ? 'text-[#0E4D45]' : m.status === 'partial' ? 'text-[#B45309]' : m.status === 'advance' ? 'text-[#334E4B]' : 'text-[#991B1B]'} whitespace-nowrap">${fee <= 0 ? 'Fee not set yet' : m.status === 'paid' ? 'Paid' : m.status === 'partial' ? 'Partially paid' : m.status === 'advance' ? 'Paid in advance' : 'Unpaid'}</span>`
       : `<span class="text-[13px] font-bold text-[#7A8684]">—</span>`;
     return `
       <div class="flex items-center gap-3 py-[11px] border-b border-[#ECEAE4]">
         <p class="w-[110px] shrink-0 text-[13px] font-bold ${enrolled ? 'text-[#141F1E]' : 'text-[#7A8684]'}">${formatPortalMonthLong(CURRENT_YEAR, monthIdx)}</p>
-        <p class="w-[64px] shrink-0 text-right text-[13px] font-bold ${enrolled ? 'text-[#141F1E]' : 'text-[#7A8684]'}">${enrolled ? currency + fee : '—'}</p>
+        <p class="w-[64px] shrink-0 text-right text-[13px] font-bold ${enrolled ? 'text-[#141F1E]' : 'text-[#7A8684]'}">${enrolled ? (fee > 0 ? currency + fee : 'Not set') : '—'}</p>
         <p class="flex-1 min-w-0 text-xs text-[#7A8684]">${dueLabel}</p>
         ${statusHtml}
       </div>`;
@@ -30105,12 +30115,12 @@ function renderParentLedgerTab(activeStudent, balanceDue) {
     <div>
       <div class="pb-3 border-b border-[#E8E6DF]">
         <h1 class="text-xl font-bold text-[#141F1E] leading-tight">Tuition Ledger — ${studentFullName(activeStudent)}</h1>
-        <p class="text-xs text-[#7A8684] mt-1">${currency}${monthlyFee} a month · Due on the ${portalOrdinal(dueDay)} of each month · ${CURRENT_YEAR}</p>
+        <p class="text-xs text-[#7A8684] mt-1">${monthlyFee > 0 ? currency + monthlyFee + ' a month · Due' : 'Fee not set yet · Due'} on the ${portalOrdinal(dueDay)} of each month · ${CURRENT_YEAR}</p>
       </div>
       <div class="mt-1">${rows}</div>
       <div class="flex flex-wrap items-center justify-end gap-2.5 mt-4">
         ${lastReceipt ? `<button onclick="openReceiptModal('${lastReceipt.id}')" class="h-10 px-3.5 rounded-lg bg-white border border-[#E8E6DF] text-[13px] font-semibold text-[#141F1E] hover:bg-[#F8F6F1] cursor-pointer">View last receipt</button>` : ''}
-        <button onclick="openReceiveFeeModal('${activeStudent.id}')" class="h-10 px-[18px] rounded-lg bg-[#0E4D45] text-white text-[13px] font-semibold hover:bg-[#0A3D36] cursor-pointer">Pay tuition</button>
+
       </div>
     </div>
   `;
@@ -30139,7 +30149,7 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
     const latest = prog.lastSabaq;
     const latestText = latest ? `${lessonDisplayTitle(latest)} (${formatPortalDateShort(latest.date)})` : 'No lesson logged yet';
     const starsHtml = latest ? renderStars(latest.rating) : '';
-    const monthlyFee = Number(child.monthlyFee) || 50;
+    const monthlyFee = Number(child.monthlyFee) || 0;
     return `
       <div class="flex items-center gap-3 py-[13px] border-b border-[#ECEAE4]">
         ${avatarHtml}
@@ -30151,8 +30161,8 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
         </div>
         <span class="hidden sm:block shrink-0">${starsHtml}</span>
         <div class="shrink-0 text-right">
-          <p class="text-[13px] font-bold ${balance > 0 ? 'text-[#991B1B]' : 'text-[#0E4D45]'}">${balance > 0 ? `${child.currency || ''}${balance} due` : 'Paid'}</p>
-          <p class="text-[11px] font-semibold text-[#7A8684] mt-0.5">${child.currency || ''}${monthlyFee} / <span class="hidden sm:inline">month</span><span class="sm:hidden">mo</span></p>
+          <p class="text-[13px] font-bold ${balance > 0 ? 'text-[#991B1B]' : 'text-[#0E4D45]'}">${balance > 0 ? `${child.currency || ''}${balance} due` : (monthlyFee > 0 ? 'Paid' : '—')}</p>
+          <p class="text-[11px] font-semibold text-[#7A8684] mt-0.5">${monthlyFee > 0 ? `${child.currency || ''}${monthlyFee} / ` : 'Fee not set yet'}${monthlyFee > 0 ? '<span class="hidden sm:inline">month</span><span class="sm:hidden">mo</span>' : ''}</p>
         </div>
       </div>`;
   }).join('');
@@ -30414,7 +30424,7 @@ function switchSiblingChild(studentId) {
 // ==========================================
 
 /**
- * Populates the Target Academic Month selector inside Receive Tuition Fee modal
+ * Populates the Month selector inside Receive Tuition Fee modal
  * Defaults to current academic month (November 2026)
  */
 function populateModalFeeMonthSelect(targetId = null, selectedMonthIdx = CURRENT_MONTH_INDEX) {
@@ -30576,7 +30586,7 @@ function openReceiveFeeModal(preselectedTarget = null) {
     selectEl.value = preselectedTarget;
   }
 
-  // Populate Target Academic Month dropdown (defaults to actual payable month)
+  // Populate Month dropdown (defaults to actual payable month)
   const defaultMonthIdx = getNextPayableMonthIndex(preselectedTarget);
   populateModalFeeMonthSelect(preselectedTarget, defaultMonthIdx);
 
@@ -31053,7 +31063,7 @@ function openMonthDetailModal(studentId, monthIndex) {
             </span>
             <div>
               <span class="text-xs font-bold text-[#141F1E] block">${monthName} ${CURRENT_YEAR} Fee Record</span>
-              <span class="text-[11px] text-[#7A8684]">Target Academic Month</span>
+              <span class="text-[11px] text-[#7A8684]">Month</span>
             </div>
           </div>
           <div>${statusBadge}</div>
@@ -31119,7 +31129,7 @@ function openMonthDetailModal(studentId, monthIndex) {
               </div>
               <div class="min-w-0">
                 <span class="text-xs font-bold text-[#141F1E] group-hover:text-[#0E4D45] block">Record Payment</span>
-                <span class="text-[10px] text-[#7A8684] truncate block">Automated fee settlement</span>
+                <span class="text-[10px] text-[#7A8684] truncate block">Fee recorded</span>
               </div>
             </button>
 
@@ -31476,7 +31486,7 @@ function openSabaqDetailModal(studentId) {
   body.innerHTML = `
     ${studentLessonFullHtml(student, last, 'Asia/Karachi')}
     <div>
-      <div class="mt-2">${renderDetailStars(last.rating || 5)}</div>
+      <div class="mt-2">${renderDetailStars(last.rating || 0)}</div>
       <p class="text-[11px] text-[#7A8684] mt-1">Tap a star to change the rating</p>
     </div>
     ${(last.tags || []).length ? `
@@ -31563,7 +31573,7 @@ function openStudentDetailModal(studentId, event) {
   }
   currentStudentDetailId = student.id;
   AppState.studentDetailTab = AppState.studentDetailTab || 'info';
-  const display = getStudentDisplay(student, 'teacher');
+  const display = getStudentDisplay(student, 'admin');
   // Teacher tile photo: the assigned teacher's real photo, or the first
   // letter of the teacher's name in a teal circle when there is no photo
   // (a generated avatar counts as no photo). The name was already shown.
@@ -31599,7 +31609,7 @@ function openStudentDetailModal(studentId, event) {
           <h3 class="text-base font-bold text-[#141F1E]">${display.displayName}</h3>
           ${ledgerStatusPillHtml(feeStatus.code)}
         </div>
-        <p class="text-xs text-[#7A8684] mt-0.5">${student.course || 'Quran Class'} \u2022 ${student.id}</p>
+        <p class="text-xs text-[#7A8684] mt-0.5">${student.course || 'Quran Class'} · ${student.id}</p>
       </div>
     </div>
     ${AppState.authRole === 'admin' ? `<div class="flex flex-wrap gap-2">
@@ -31607,14 +31617,14 @@ function openStudentDetailModal(studentId, event) {
       <button onclick="closeStudentDetailModal(); previewParentPortal('${student.id}')" class="text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">Preview parent portal</button>
     </div>` : ''}
     <div class="grid grid-cols-2 gap-2">
-      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Student ID</span><p class="modal-detail-value">${student.id}</p></div>
+      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Family</span><p class="modal-detail-value">${student.familyId || student.familyTag || '—'}</p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Enrolled</span><p class="modal-detail-value">${enrolled}</p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5 min-w-0"><span class="modal-detail-label">Teacher</span><p class="modal-detail-value teacher-value ${detailTeacherViews.length > 1 ? 'flex-col !items-start gap-2' : ''}">${detailTeacherTileHtml}</p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Monthly Fee</span><p class="modal-detail-value">${studentFeePKRHtml(student)} /mo</p></div>
     </div>
     <div class="flex gap-1 border-b border-[#ECEAE4] overflow-x-auto whitespace-nowrap">
-      <button type="button" data-student-detail-tab="info" onclick="setStudentDetailTab('info')" class="student-detail-tab">Information</button>
       <button type="button" data-student-detail-tab="timetable" onclick="setStudentDetailTab('timetable')" class="student-detail-tab">Timetable</button>
+      <button type="button" data-student-detail-tab="info" onclick="setStudentDetailTab('info')" class="student-detail-tab">Information</button>
       <button type="button" data-student-detail-tab="attendance" onclick="setStudentDetailTab('attendance')" class="student-detail-tab">Attendance</button>
       <button type="button" data-student-detail-tab="result" onclick="setStudentDetailTab('result')" class="student-detail-tab">Result</button>
       <button type="button" data-student-detail-tab="fees" onclick="setStudentDetailTab('fees')" class="student-detail-tab">Fees</button>
@@ -31716,7 +31726,7 @@ function renderStudentDetailResultTab(student) {
       <span class="modal-detail-label">Last Sabaq</span>
       <p class="modal-detail-value">${lessonDisplayTitle(last)}</p>
       <p class="text-xs text-[#7A8684] mt-1">${fmtDate(last.date)} \u2022 ${last.type || ''}</p>
-      <div class="flex items-center gap-2 mt-2">${sabaqStatusBadge(last)}${renderStars(last.rating || 5)}</div>
+      <div class="flex items-center gap-2 mt-2">${sabaqStatusBadge(last)}${renderStars(last.rating || 0)}</div>
       ${(last.tags || []).length ? `<div class="flex flex-wrap gap-1.5 mt-2">${last.tags.map((t) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${t}</span>`).join('')}</div>` : ''}
       ${last.teacherNote ? `<p class="text-xs text-[#334E4B] italic mt-2">"${last.teacherNote}"</p>` : ''}
     </div>` : `<p class="text-xs text-[#7A8684]">No lessons logged yet.</p>`}

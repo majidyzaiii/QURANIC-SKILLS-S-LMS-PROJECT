@@ -51,7 +51,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261220-academy-accounts-clean">
+  <link rel="stylesheet" href="styles.css?v=20261220-audit-clean">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -291,7 +291,7 @@
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Target Academic Month *</label>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Month *</label>
             <select id="modal-fee-month-select" onchange="updateFIFOPreview()" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2.5 text-[#141F1E] font-semibold outline-none focus:border-[#0E4D45] cursor-pointer">
               <!-- Dynamically populated, defaults to current month -->
             </select>
@@ -299,9 +299,9 @@
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Payment Gateway / Method</label>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Payment method</label>
             <select id="modal-fee-method-select" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2.5 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] cursor-pointer">
-              <option value="Online Portal (Stripe)">Online Portal (Stripe Credit/Debit)</option>
+              <option value="Online Portal (Stripe)">Online payment</option>
               <option value="Direct Bank Transfer">Direct Bank Wire / Transfer</option>
               <option value="PayPal Gateway">PayPal Gateway</option>
               <option value="Cash / Manual QSA Receipt">Cash / Manual Academy Office</option>
@@ -346,7 +346,7 @@
           <span>Confirm & Commit Payment</span>
         </button>
         <div class="flex items-center justify-between text-xs">
-          <span class="text-[11px] text-[#7A8684]">Audited transaction logged to tamper-evident ledger</span>
+          <span class="text-[11px] text-[#7A8684]">Payment will be recorded in the fee ledger.</span>
           <button type="button" onclick="closeReceiveFeeModal()" class="modal-btn-ghost">Cancel</button>
         </div>
       </div>
@@ -679,7 +679,7 @@
               <h3 class="text-base font-bold text-[#141F1E]">Add New Student</h3>
               <span class="text-[11px] font-semibold text-[#7A8684]">Manual ID</span>
             </div>
-            <p class="text-xs text-[#7A8684] mt-0.5">Enroll new student into the academy with automated ledger setup.</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Add a student.</p>
           </div>
         </div>
         <button onclick="closeAddStudentModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -871,7 +871,7 @@
 
           <!-- Assigned Teacher -->
           <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Assigned Faculty / Teacher *</label>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Teacher / Teacher *</label>
             <select 
               id="add-student-teacher" 
               class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
@@ -1228,9 +1228,9 @@
         <div>
           <div class="flex items-center gap-2.5">
             
-            <h3 class="text-base font-bold text-[#141F1E]">Weekly Class Timetable & Dual Timezone</h3>
+            <h3 class="text-base font-bold text-[#141F1E]">Weekly Timetable</h3>
           </div>
-          <p class="text-xs text-[#7A8684] mt-0.5">Day-by-day class schedule with live Pakistan Time (PKT) synchronization.</p>
+          <p class="text-xs text-[#7A8684] mt-0.5">Student time and Pakistan time.</p>
         </div>
         <button onclick="closeViewWeeklyScheduleModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
@@ -1266,7 +1266,7 @@
             
             <h3 class="text-base font-bold text-[#141F1E]">Student Progress</h3>
           </div>
-          <p class="text-xs text-[#7A8684] mt-0.5">Attendance, Sabaq history and Hifz progress for this student.</p>
+          <p class="text-xs text-[#7A8684] mt-0.5">Student progress.</p>
         </div>
         <button onclick="closeTeacherProgressModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
@@ -1296,7 +1296,7 @@
             
             <h3 class="text-base font-bold text-[#141F1E]">Lesson Details</h3>
           </div>
-          <p class="text-xs text-[#7A8684] mt-0.5">The full Sabaq submission for this student.</p>
+          <p class="text-xs text-[#7A8684] mt-0.5">Lesson details.</p>
         </div>
         <button onclick="closeSabaqDetailModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
@@ -1353,7 +1353,7 @@
             
             <h3 class="text-base font-bold text-[#141F1E]">Student Details</h3>
           </div>
-          <p class="text-xs text-[#7A8684] mt-0.5">Full profile, timetable, attendance, lessons and fees for one student.</p>
+          <p class="text-xs text-[#7A8684] mt-0.5">Student details.</p>
         </div>
         <button onclick="closeStudentDetailModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
@@ -1387,7 +1387,7 @@
           
           <div>
             <h3 class="text-base font-bold text-[#141F1E] leading-tight">Edit Student Record</h3>
-            <p id="edit-schedule-subtitle" class="text-xs text-[#7A8684] mt-0.5">Update personal details, contact information, tuition fee, and weekly timetable.</p>
+            <p id="edit-schedule-subtitle" class="text-xs text-[#7A8684] mt-0.5">Student details and timetable.</p>
           </div>
         </div>
         <button 
@@ -1958,7 +1958,7 @@
               <h3 class="text-base font-bold text-[#141F1E]">Add New Teacher</h3>
               <span class="text-[11px] font-semibold text-[#7A8684]">Manual ID</span>
             </div>
-            <p class="text-xs text-[#7A8684] mt-0.5">Onboard certified Quran faculty into academy payroll and teaching roster.</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Add a teacher.</p>
           </div>
         </div>
         <button onclick="closeAddTeacherModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -2404,7 +2404,7 @@
               <h3 class="text-base font-bold text-[#141F1E]">Add New Manager</h3>
               <span class="text-[11px] font-semibold text-[#7A8684]">Manual ID</span>
             </div>
-            <p class="text-xs text-[#7A8684] mt-0.5">Onboard an academy manager into payroll and the teaching roster.</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Add a manager.</p>
           </div>
         </div>
         <button onclick="closeAddManagerModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -2656,7 +2656,7 @@
           
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Payroll Settings</h3>
-            <p class="text-xs text-[#7A8684] mt-0.5">Global salary rules for teachers and managers (PKR).</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Salary rules in PKR.</p>
           </div>
         </div>
         <button onclick="closePayrollSettingsModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -2831,7 +2831,7 @@
           
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Academy Configuration & System Settings</h3>
-            <p class="text-xs text-[#7A8684] mt-0.5">Academy profile, fee rules, privacy controls, currency, payroll & backup.</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Academy, fees, payroll and backup.</p>
           </div>
         </div>
         <button onclick="closeSettingsModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -2842,15 +2842,15 @@
         
         <!-- SECTION 1: ACADEMY PROFILE & GATEWAY -->
         <div class="modal-section space-y-2">
-          <h4 class="modal-section-title">Academy Identity & WhatsApp Gateway</h4>
+          <h4 class="modal-section-title">Academy and WhatsApp</h4>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Academy Title</label>
               <input type="text" id="setting-academy-name" value="Quranic Skills Academy" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
             </div>
             <div>
-              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Official WhatsApp Notification Sender</label>
-              <input type="text" id="setting-academy-whatsapp" oninput="formatPhoneInput(this)" inputmode="tel" value="+44 7700 900123" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45]">
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Academy WhatsApp number</label>
+              <input type="text" id="setting-academy-whatsapp" oninput="formatPhoneInput(this)" inputmode="tel" value="+44 7438 622542" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#0E4D45] font-bold outline-none focus:border-[#0E4D45]">
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -3155,7 +3155,7 @@
           
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Academy Notifications & Alerts</h3>
-            <p class="text-xs text-[#7A8684] mt-0.5">Live operational logs, automated fee alerts & trial requests.</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Notices and requests.</p>
           </div>
         </div>
         <button onclick="closeNotificationsModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -3236,7 +3236,7 @@
           
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Academy Activity Log & Audit Trail</h3>
-            <p class="text-xs text-[#7A8684] mt-0.5">Comprehensive audit trail of tuition settlements, student enrollments, faculty updates, and notices.</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Recent activity.</p>
           </div>
         </div>
         <button type="button" onclick="closeFullActivityLogModal()" class="modal-close" title="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -3297,7 +3297,7 @@
           
           <div>
             <h3 id="publish-notice-modal-title" class="text-base font-bold text-[#141F1E]">Post Academy Notice</h3>
-            <p class="text-xs text-[#7A8684] mt-0.5">Broadcast official announcements to students, parents, and faculty.</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Write a notice.</p>
           </div>
         </div>
         <button onclick="closePublishNoticeModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -3395,7 +3395,7 @@
           
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Add Trial Candidate</h3>
-            <p class="text-xs text-[#7A8684] mt-0.5">Schedule and register an incoming student trial assessment.</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Book a trial class.</p>
           </div>
         </div>
         <button onclick="closeAddTrialModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -3434,9 +3434,9 @@
           </select>
         </div>
 
-        <!-- Assigned Faculty -->
+        <!-- Teacher -->
         <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-1">Assigned Faculty / Teacher *</label>
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1">Teacher / Teacher *</label>
           <select 
             id="add-trial-teacher" 
             class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] focus:bg-white transition-all cursor-pointer"
@@ -3500,7 +3500,7 @@
           
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Add Class Session</h3>
-            <p class="text-xs text-[#7A8684] mt-0.5">Schedule a live or ad-hoc class monitoring session.</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Schedule a class.</p>
           </div>
         </div>
         <button type="button" onclick="closeAddLiveClassModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -3730,7 +3730,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261220-academy-accounts-clean"></script>
+  <script src="app.js?v=20261220-audit-clean"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

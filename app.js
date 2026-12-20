@@ -14788,6 +14788,7 @@ async function fetchRoleDataOnce() {
 function renderRoleLoadingState() {
   // Skeleton only: no bottom nav or plus until the role is confirmed.
   document.body.classList.add('role-loading');
+  document.body.classList.remove('admin-dashboard');
   const container = document.getElementById('main-dynamic-content');
   if (container) {
     container.innerHTML = renderSkeletonLoader({ type: 'dashboard' });
@@ -15424,6 +15425,10 @@ function renderApp() {
   // fall back to the dashboard, so they count as showing it.)
   const showingDashboard = AppState.currentRole === 'admin' &&
     !['fee-matrix', 'students', 'teachers', 'trials-notices', 'library'].includes(AppState.activeNav);
+  // Bold dashboard (approved preview v3, 2026-12-21): the welcome card
+  // carries the greeting/name once, so the header greeting and top
+  // profile text hide on the Admin Dashboard only.
+  document.body.classList.toggle('admin-dashboard', showingDashboard);
   if (viewHtml !== null && viewHtml !== renderApp._lastViewHtml) {
     container.innerHTML = viewHtml;
     renderApp._lastViewHtml = viewHtml;
@@ -15802,6 +15807,11 @@ function handleKpiCardClick(type) {
   if (type === 'students') {
     AppState.activeNav = 'students';
     AppState.searchQuery = '';
+    renderApp();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } else if (type === 'estimated-fees') {
+    AppState.activeNav = 'fee-matrix';
+    AppState.selectedFilter = 'all';
     renderApp();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } else if (type === 'fee-collected') {
@@ -20402,32 +20412,18 @@ function renderFeeCollectionChartWidgetMarkup(monthIndex, year) {
     <div class="flex items-end gap-1 mt-5">${bars}</div>`;
 }
 
-
-// Admin Dashboard university look (approved preview 2026-12-21): welcome
-// hero, KPI icon cards, needs-attention, donut / line / bar charts, all
-// from real state. Admin dashboard only; other portals unchanged.
-function dashboardUniShortName(name) {
+// Teacher charts kept from the university-look dashboard at the owner's
+// word (2026-12-21): payroll units line + students-by-teacher bars only,
+// on the previous dashboard. Real state; shared students count for each
+// of their teachers, units from the payroll calculation.
+function dashboardTeacherShortName(name) {
   const clean = String(name || '').replace(/\b(Muallim|Maulana|Mufti|Qari|Ustadh)\b/gi, ' ').replace(/\s+/g, ' ').trim();
   if (/^Majid Ur Rehman/i.test(clean)) return 'Majid Ur R.';
   const parts = clean.split(' ').filter(Boolean);
   if (parts[0] === 'Muhammad' && parts[1]) return parts[1];
   return parts[0] || 'Teacher';
 }
-function dashboardUniAction(kind) {
-  if (kind === 'accounts') {
-    window.__settingsOpenSection = 'accounts';
-    if (typeof openSettingsModal === 'function') openSettingsModal();
-    return;
-  }
-  if (kind === 'fees') { AppState.activeNav = 'fee-matrix'; AppState.selectedFilter = 'all'; }
-  else if (kind === 'notices') { AppState.activeNav = 'trials'; }
-  else if (kind === 'staff') { AppState.activeNav = 'teachers'; }
-  else { AppState.activeNav = 'students'; AppState.searchQuery = ''; }
-  renderApp();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-window.dashboardUniAction = dashboardUniAction;
-function renderAdminUniDashboardTop(m) {
+function renderDashboardTeacherChartsMarkup() {
   const esc = escapeHtmlText;
   const teachers = (AppState.teachers || []).filter(t => t && t.id)
     .slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
@@ -20442,25 +20438,13 @@ function renderAdminUniDashboardTop(m) {
     ids.forEach(id => { byTeacher[String(id)]++; });
   });
   const assigned = assignedIds.size;
-  const unassigned = Math.max(0, activeStudents.length - assigned);
-  const families = new Set(activeStudents.map(x => String(x.familyTag || x.familyId || '').trim()).filter(Boolean)).size;
-  const feeNotSet = activeStudents.filter(x => !(Number(x.monthlyFee) > 0)).length;
-  const guardianPending = activeStudents.filter(x => x.guardianPlaceholder).length;
-  const accountEntries = (typeof academyTeacherAccountEntries === 'function') ? academyTeacherAccountEntries() : [];
-  const accountsPending = accountEntries.filter(e => !e.inactive && academyAccountStatus(e).code === 'not-created').length;
-  const notices = (typeof ACADEMY_NOTICES !== 'undefined' && Array.isArray(ACADEMY_NOTICES)) ? ACADEMY_NOTICES.length : 0;
-  const manager = (AppState.managers || [])[0] || null;
-  const adminName = (typeof getAdminDisplayName === 'function') ? getAdminDisplayName() : 'Admin';
-  const adminPhoto = (typeof getAdminPhotoUrl === 'function') ? getAdminPhotoUrl() : '';
-  const unitsRows = teachers.map(t => {
+  const rows = teachers.map(t => {
     let units = 0;
     try { units = Number(computeTeacherPayroll(t, CURRENT_MONTH_INDEX).units) || 0; } catch (e) { units = 0; }
-    return { name: dashboardUniShortName(t.name), students: byTeacher[String(t.id)] || 0, units };
+    return { name: dashboardTeacherShortName(t.name), students: byTeacher[String(t.id)] || 0, units };
   });
-  const totalUnits = unitsRows.reduce((a, r) => a + r.units, 0);
-  const donutC = 2 * Math.PI * 60;
-  const donutDash = activeStudents.length ? (assigned / activeStudents.length) * donutC : 0;
-  const chart = (rows, key, fmt) => {
+  const totalUnits = rows.reduce((a, r) => a + r.units, 0);
+  const chart = (key, fmt) => {
     const W = Math.max(360, rows.length * 72), H = 215, base = 155, top = 18;
     const maxRaw = Math.max(1, ...rows.map(r => r[key]));
     const max = maxRaw <= 10 ? 5 : Math.ceil(maxRaw / 10) * 10;
@@ -20481,63 +20465,13 @@ function renderAdminUniDashboardTop(m) {
     const dots = rows.map((r, i) => `<circle cx="${x(i)}" cy="${y(r[key])}" r="5"/>`).join('');
     return `<svg class="uni-chart uni-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Payroll units by teacher"><g class="uni-grid">${grid}</g><path d="${area}" fill="rgba(14,77,69,.10)"/><polyline points="${pts}" fill="none" stroke="#0E4D45" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><g fill="#fff" stroke="#0E4D45" stroke-width="2.5">${dots}</g><g class="uni-chart-labels">${labels}</g></svg>`;
   };
-  const attn = [];
-  if (unassigned) attn.push(['students', `${unassigned} student${unassigned === 1 ? '' : 's'} unassigned`, 'Not in the timetable yet']);
-  if (feeNotSet) attn.push(['fees', 'Fees not set', `${feeNotSet} of ${activeStudents.length} students are at Rs. 0`]);
-  if (guardianPending) attn.push(['students', 'Guardian details pending', `${guardianPending} placeholder name${guardianPending === 1 ? '' : 's'} to replace`]);
-  if (accountsPending) attn.push(['accounts', 'Teacher accounts not created', `${accountsPending} academy login${accountsPending === 1 ? '' : 's'} still to create`]);
-  const attnHtml = attn.length ? attn.map(a => `
-    <div class="uni-attn-item"><div class="uni-attn-bar"></div><div class="uni-attn-text"><b>${esc(a[1])}</b><span>${esc(a[2])}</span></div><button type="button" class="uni-view" onclick="dashboardUniAction('${a[0]}')">View</button></div>`).join('')
-    : '<div class="uni-attn-item"><div class="uni-attn-bar uni-attn-ok"></div><div class="uni-attn-text"><b>All clear</b><span>Nothing needs your attention right now</span></div></div>';
-  const feeKpi = feeNotSet === activeStudents.length && activeStudents.length
-    ? `<div class="uni-kpi-num uni-kpi-num-sm">Fee not set yet</div><div class="uni-kpi-sub">Fees are Rs. 0 for all students</div>`
-    : `<div class="uni-kpi-num">Rs. ${formatPKRNumber(m.feeCollected)}</div><div class="uni-kpi-sub">${m.paidHeadcount} of ${m.totalStudents} students paid${feeNotSet ? ` · ${feeNotSet} fee not set` : ''}</div>`;
-  const icon = p => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
   return `
-  <section class="uni-dash" aria-label="Admin dashboard overview">
-    <div class="uni-hero">
-      <div class="uni-hero-pic">${adminPhoto ? `<img src="${esc(adminPhoto)}" alt="">` : esc((typeof getAdminInitials === 'function') ? getAdminInitials(adminName) : 'A')}</div>
-      <div class="uni-hero-main">
-        <div class="uni-welcome">WELCOME BACK</div>
-        <h2>${esc(adminName)}</h2>
-        <div class="uni-hero-sub">Super Administrator · Quranic Skills</div>
-        <span class="uni-admin-pill">Admin</span>
-      </div>
-      <div class="uni-hero-tiles">
-        <div class="uni-hero-tile"><div>Students</div><b>${activeStudents.length} Active</b></div>
-        <div class="uni-hero-tile"><div>Families</div><b>${families} Families</b></div>
-        <div class="uni-hero-tile"><div>Teachers</div><b>${teachers.length} Teachers</b></div>
-        <div class="uni-hero-tile"><div>Manager</div><b>${esc(manager ? dashboardUniShortName(manager.name) === 'Junaid' ? 'Junaid Shams' : String(manager.name || '').replace(/\b(Muallim|Maulana|Mufti)\b/gi, '').replace(/\s+/g, ' ').trim() : 'Not set')}</b></div>
-      </div>
-    </div>
-    <div class="uni-kpis">
-      <button type="button" class="uni-card uni-kpi" onclick="dashboardUniAction('students')"><span class="uni-kpi-row"><span><span class="uni-kpi-label">STUDENTS</span><span class="uni-kpi-num">${activeStudents.length}</span><span class="uni-kpi-sub">${assigned} assigned · ${unassigned} unassigned</span></span><span class="uni-tile-ic uni-t-teal">${icon('<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5"/><path d="M22 9v5"/>')}</span></span></button>
-      <button type="button" class="uni-card uni-kpi" onclick="dashboardUniAction('staff')"><span class="uni-kpi-row"><span><span class="uni-kpi-label">ALL STAFF</span><span class="uni-kpi-num">${m.allStaffCount}</span><span class="uni-kpi-sub">${m.teacherCount} teachers · ${m.managerCount} manager${m.managerCount === 1 ? '' : 's'}</span></span><span class="uni-tile-ic uni-t-soft">${icon('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><path d="M16 5.2a3.5 3.5 0 010 6.6M18.5 15.4c1.6.7 2.7 2.2 3.1 4.6"/>')}</span></span></button>
-      <button type="button" class="uni-card uni-kpi" onclick="dashboardUniAction('fees')"><span class="uni-kpi-row"><span><span class="uni-kpi-label">FEE STATUS</span>${feeKpi}</span><span class="uni-tile-ic uni-t-gold">${icon('<path d="M6 2h12v20l-2-1.5L14 22l-2-1.5L10 22l-2-1.5L6 22z"/><path d="M9 7h6M9 11h6"/>')}</span></span></button>
-      <button type="button" class="uni-card uni-kpi" onclick="dashboardUniAction('notices')"><span class="uni-kpi-row"><span><span class="uni-kpi-label">NOTICES</span><span class="uni-kpi-num">${notices}</span><span class="uni-kpi-sub">${notices ? 'Active notices' : 'Nothing new'}</span></span><span class="uni-tile-ic uni-t-clay">${icon('<path d="M18 16v-5a6 6 0 10-12 0v5l-2 3h16z"/><path d="M10 21a2.2 2.2 0 004 0"/>')}</span></span></button>
-    </div>
-    <div class="uni-grid2">
-      <div class="uni-card"><h3>Needs your attention</h3>${attnHtml}</div>
-      <div class="uni-card"><h3>Students assigned</h3><div class="uni-cap">By timetable</div>
-        <div class="uni-donut-wrap">
-          <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="${assigned} of ${activeStudents.length} students assigned">
-            <circle cx="75" cy="75" r="60" fill="none" stroke="#E4E9E5" stroke-width="20"/>
-            <circle cx="75" cy="75" r="60" fill="none" stroke="#0E4D45" stroke-width="20" stroke-linecap="round" stroke-dasharray="${donutDash.toFixed(1)} ${donutC.toFixed(1)}" transform="rotate(-90 75 75)"/>
-            <text x="75" y="72" text-anchor="middle" font-size="26" font-weight="800" fill="#1d2b27">${assigned}</text>
-            <text x="75" y="92" text-anchor="middle" font-size="12" fill="#6b7a74">of ${activeStudents.length}</text>
-          </svg>
-          <div><div><span class="uni-dot" style="background:#0E4D45"></span>Assigned · <b>${assigned}</b></div>
-          <div style="margin-top:8px"><span class="uni-dot" style="background:#E4E9E5"></span>Unassigned · <b>${unassigned}</b></div></div>
-        </div>
-      </div>
-    </div>
     <div class="uni-grid2b">
-      <div class="uni-card"><h3>Payroll units by teacher</h3><div class="uni-cap">Total ${formatPayrollUnits(totalUnits)} units this month</div>${chart(unitsRows, 'units', v => formatPayrollUnits(v))}</div>
-      <div class="uni-card"><h3>Students by teacher</h3><div class="uni-cap">Assigned students in the timetable</div>${chart(unitsRows, 'students', v => String(v))}
+      <div class="uni-card" id="payroll-units-chart-card"><h3>Payroll units by teacher</h3><div class="uni-cap">Total ${formatPayrollUnits(totalUnits)} units this month</div>${chart('units', v => formatPayrollUnits(v))}</div>
+      <div class="uni-card" id="students-by-teacher-chart-card"><h3>Students by teacher</h3><div class="uni-cap">Assigned students in the timetable</div>${chart('students', v => String(v))}
         <div class="uni-legend"><span><span class="uni-dot" style="background:#0E4D45"></span>Assigned students</span><span>${assigned} of ${activeStudents.length} assigned</span></div>
       </div>
-    </div>
-  </section>`;
+    </div>`;
 }
 
 function renderAdminDashboardView() {
@@ -20653,6 +20587,19 @@ function renderAdminDashboardView() {
   const staffLinkedTeacherIds = new Set((AppState.managers || []).map(m => String((m && m.teacherRecordId) || '')).filter(Boolean));
   const allStaffCount = staffTeacherCount + (AppState.managers || []).filter(m => m && m.id && !staffLinkedTeacherIds.has(String(m.id)) && !(AppState.teachers || []).some(t => String(t.id) === String(m.teacherRecordId || ''))).length;
 
+  // Bold dashboard welcome card data (preview v3): real counts only.
+  const boldActiveStudents = (AppState.students || []).filter(x => (x.academicStatus || 'Active') === 'Active');
+  const boldTeacherIds = new Set((AppState.teachers || []).filter(t => t && t.id).map(t => String(t.id)));
+  const boldAssignedCount = boldActiveStudents.filter(st => Object.keys(getStudentTeacherShares(st)).some(id => boldTeacherIds.has(String(id)))).length;
+  const boldFamilyCount = new Set(boldActiveStudents.map(st => String(st.familyTag || st.familyId || st.id))).size;
+  const boldManager = (AppState.managers || []).find(m => m && m.id) || null;
+  const boldManagerName = boldManager ? String(boldManager.name || '').replace(/\b(Muallim|Maulana|Mufti|Qari|Ustadh)\b/gi, ' ').replace(/\s+/g, ' ').trim() : 'Not set';
+  const boldAdminName = (typeof getAdminDisplayName === 'function' ? getAdminDisplayName() : '') || 'Admin';
+  const boldAdminPhoto = (typeof getAdminPhotoUrl === 'function' ? getAdminPhotoUrl() : '') || '';
+  const boldAdminInitial = (typeof getAdminInitials === 'function' ? getAdminInitials(boldAdminName) : boldAdminName.charAt(0)) || 'A';
+  const boldTodayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' });
+  const boldEstimatedFeesPKR = dynamicBilledPKR;
+
   // Currency info bar values (PKR base; rates for the stored month).
   const currencySettingsNow = getCurrencySettings();
   const usdRateNow = getCurrencyRate('USD');
@@ -20660,7 +20607,74 @@ function renderAdminDashboardView() {
   const currencyMonthText = currencyMonthLabel(currencySettingsNow.month);
 
   return `
-    ${renderAdminUniDashboardTop({ totalStudents: dynamicTotalStudents, feeCollected: dynamicFeeCollectedPKR, paidHeadcount, allStaffCount, teacherCount: staffTeacherCount, managerCount: staffManagerCount })}
+  <div class="dashboard-bold">
+    <!-- Merged welcome card (preview v3): greeting and name once here;
+         the header greeting hides on this dashboard. -->
+    <section class="bold-welcome" aria-label="Welcome">
+      <div class="bold-welcome-pic">${boldAdminPhoto ? `<img src="${boldAdminPhoto}" alt="">` : escapeHtmlText(boldAdminInitial)}</div>
+      <div class="bold-welcome-main">
+        <div class="bold-salaam">Assalam-o-Alaikum,</div>
+        <h2>${escapeHtmlText(boldAdminName)}</h2>
+        <div class="bold-role">Super Administrator · Quranic Skills</div>
+        <div class="bold-welcome-meta"><span class="bold-admin-pill">Admin</span><span class="bold-date">${boldTodayText}</span></div>
+      </div>
+      <div class="bold-welcome-tiles">
+        <div class="bold-tile"><small>Students</small><b>${boldActiveStudents.length} Active</b></div>
+        <div class="bold-tile"><small>Families</small><b>${boldFamilyCount} Families</b></div>
+        <div class="bold-tile"><small>Teachers</small><b>${staffTeacherCount} Teachers</b></div>
+        <div class="bold-tile"><small>Manager</small><b>${escapeHtmlText(boldManagerName)}</b></div>
+      </div>
+    </section>
+
+    <!-- Bold fee KPI row (preview v3): label, icon tile, big number. -->
+    <div class="kpi-cards-grid dashboard-kpi-grid dashboard-bold-kpis">
+      <div onclick="handleKpiCardClick('students')" class="bold-kpi" title="Click to view student directory">
+        <span class="bold-kpi-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3 2 8l10 5 10-5-10-5Zm-6 7.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5M22 8v6"/></svg></span>
+        <small>Students</small>
+        <b><span class="kpi-countup" data-countup="${dynamicTotalStudents}">${dynamicTotalStudents}</span></b>
+        <span class="bold-kpi-sub">${boldAssignedCount} assigned · ${Math.max(0, boldActiveStudents.length - boldAssignedCount)} unassigned</span>
+      </div>
+      <div onclick="handleKpiCardClick('estimated-fees')" class="bold-kpi" title="Click to view fee ledger">
+        <span class="bold-kpi-ic gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1Zm2 5h6M9 12h6"/></svg></span>
+        <small>Estimated Fees</small>
+        <b><span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${boldEstimatedFeesPKR}" data-countup-format="pkr">${formatPKRNumber(boldEstimatedFeesPKR)}</span></b>
+        <span class="bold-kpi-sub">${boldEstimatedFeesPKR > 0 ? activeFullMonthName + ' ' + activeYear : 'Fee not set yet'}</span>
+      </div>
+      <div onclick="handleKpiCardClick('fee-collected')" class="bold-kpi" title="Click to view paid fee ledger">
+        <span class="bold-kpi-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m4.5-15.5c-.8-1-2.4-1.5-4.5-1.5-2.8 0-4.5 1.3-4.5 3.2 0 4.6 9.3 2.5 9.3 7 0 1.9-1.9 3.3-4.8 3.3-2.2 0-4-.7-4.9-1.8"/></svg></span>
+        <small>Fee Collected</small>
+        <b><span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${dynamicFeeCollectedPKR}" data-countup-format="pkr">${formatPKRNumber(dynamicFeeCollectedPKR)}</span>${amountCollectionPct > 0 ? `<span class="bold-kpi-badge">${amountCollectionPct}%</span>` : ''}</b>
+        <span class="bold-kpi-sub">${paidHeadcount} of ${grandTotal} students paid</span>
+      </div>
+      <div onclick="handleKpiCardClick('partial-due')" class="bold-kpi" title="Click to view partial & pending balances">
+        <span class="bold-kpi-ic gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/></svg></span>
+        <small>Due</small>
+        <b><span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${dynamicBalanceDuePKR}" data-countup-format="pkr">${formatPKRNumber(dynamicBalanceDuePKR)}</span>${dynamicPartialCount > 0 ? `<span class="bold-kpi-badge gold">${dynamicPartialCount} Due</span>` : ''}</b>
+        <span class="bold-kpi-sub">Partial / balance</span>
+      </div>
+      <div onclick="handleKpiCardClick('defaulters')" class="bold-kpi" title="Click to view overdue student accounts">
+        <span class="bold-kpi-ic rust"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4 2.5 20h19L12 4Zm0 6v4m0 3.5v.5"/></svg></span>
+        <small>Overdue</small>
+        <b><span class="kpi-countup" data-countup="${dynamicDefaulterCount}">${dynamicDefaulterCount}</span></b>
+        <span class="bold-kpi-sub">${dynamicDefaulterCount} students overdue${overdueDuePKR > 0 ? ' · ' + formatPKRAmount(overdueDuePKR) : ''}</span>
+      </div>
+      <div onclick="handleKpiCardClick('staff')" class="bold-kpi" title="Click to view staff payroll">
+        <span class="bold-kpi-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M16 19a4 4 0 0 0-8 0M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7 8a4 4 0 0 0-3-3.9M17.5 4.6a3.5 3.5 0 0 1 0 6.8M5 19a4 4 0 0 1 3-3.9M6.5 4.6a3.5 3.5 0 0 0 0 6.8"/></svg></span>
+        <small>All Staff</small>
+        <b><span class="kpi-countup" data-countup="${allStaffCount}">${allStaffCount}</span></b>
+        <span class="bold-kpi-sub">${staffTeacherCount} teachers · ${staffManagerCount} manager${staffManagerCount === 1 ? '' : 's'}</span>
+      </div>
+    </div>
+    <!-- Currency: every fee amount on this Dashboard is shown in PKR -->
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 mb-4 px-1 text-[11px] text-[#7A8684]">
+      <span class="inline-flex items-center gap-1.5 font-bold text-[#0E4D45]">All amounts in PKR</span>
+      ${usdRateNow ? `<span>1 USD = Rs. ${Number(usdRateNow).toFixed(2)}</span>` : ''}
+      ${gbpRateNow ? `<span>1 GBP = Rs. ${Number(gbpRateNow).toFixed(2)}</span>` : ''}
+      <span>Rates ${currencyMonthText}${currencyRatesStale ? ' — could not update' : ''}</span>
+    </div>
+
+    ${renderDashboardTeacherChartsMarkup()}
+
     ${excludedCurrencyList.length > 0 ? `
     <div class="mb-6 px-4 py-2.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-[11px] text-[#92400E] font-medium flex flex-wrap items-center gap-2">
       <span>Amounts in ${excludedCurrencyList.join(', ')} are excluded from the PKR totals — exchange rate not set.</span>
@@ -20906,6 +20920,7 @@ function renderAdminDashboardView() {
     <div id="live-class-monitoring-card" class="ts-card p-6">
       ${renderLiveClassMonitoringMarkup()}
     </div>
+  </div>
   `;
 }
 

@@ -1949,3 +1949,37 @@ body.manager-front-page #hero-greeting-row{justify-content:flex-end!important}
  .manager-front-time{min-width:0;width:100%}
  .manager-front-main{flex:1;min-width:150px}
 }
+
+
+/* Parent Portal front (approved preview v1, 2026-12-21): same bold
+   welcome/KPI/card style as Admin + Teacher + Manager fronts.
+   Mobile bottom green pill stays at the bottom, with no plus button. */
+body.parent-front-page #hero-greeting-left{display:none!important}
+body.parent-front-page #top-user-text{display:none!important}
+body.parent-front-page #hero-greeting-row{justify-content:flex-end!important}
+.parent-front .bold-tile b{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+.parent-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.parent-kpis .bold-kpi:last-child{grid-column:auto}
+.parent-fee-num{font-size:24px}
+.parent-fee-badge{display:inline-block;font-size:12px;font-weight:900;border-radius:999px;padding:4px 12px;vertical-align:4px;letter-spacing:0}
+.parent-fee-badge.grey{background:#ECEAE2;color:#5B6D66}
+.parent-fee-badge.green{background:#E3F0E8;color:#0E4D45}
+.parent-fee-badge.red{background:#F7E3DA;color:#C05B2E}
+.parent-child-pic{width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none;border:1px solid #ECEAE4}
+.parent-child-initial{background:#0E4D45;color:#fff;font-weight:900;font-size:18px;display:flex;align-items:center;justify-content:center}
+.parent-child-row .manager-front-btn:disabled{cursor:default;opacity:.75}
+.parent-time-change-btn{cursor:pointer}
+.parent-time-change-btn:hover{background:#E2E8E2}
+.parent-card-note{color:#5B6D66;font-size:13px;line-height:1.55;margin-top:12px}
+.parent-fee-big{font-size:24px;font-weight:900;margin:6px 0 4px;color:#1D2B27}
+.parent-fee-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.parent-fee-actions .manager-front-btn{margin-left:0}
+@media(max-width:1100px){.parent-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+ .parent-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .parent-kpis .bold-kpi:last-child{grid-column:auto}
+ .parent-fee-num{font-size:20px}
+ .parent-child-row{flex-wrap:wrap}
+ .parent-child-row .manager-front-btn{margin-left:62px}
+ .parent-class-row .manager-front-btn{margin-left:0}
+}

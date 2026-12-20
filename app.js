@@ -447,6 +447,7 @@ function academyAccountEntryById(teacherId) {
 let AcademyTempPasswords = []; // memory only, cleared when the modal closes
 let AcademyAccountsPending = ''; // '' | 'all' | teacherId | 'reset:<teacherId>'
 let AcademyAccountsBusy = false;
+let AcademyAccountsExpanded = {}; // teacherId -> details open (clean rows)
 
 function academyAccountTeacher(entry) {
   return (AppState.teachers || []).find(t => String(t.id || '') === String(entry.teacherRecordId || entry.teacherId))
@@ -684,6 +685,17 @@ function generateTemporaryPassword() {
   return 'Qs-' + pick(4) + '-' + pick(4) + '-' + pick(2);
 }
 
+function toggleAcademyAccountDetails(teacherId) {
+  AcademyAccountsExpanded[teacherId] = !AcademyAccountsExpanded[teacherId];
+  renderAcademyTeacherAccounts();
+}
+window.toggleAcademyAccountDetails = toggleAcademyAccountDetails;
+
+// Clean Settings rows (approved preview 2026-12-20): one tidy row per
+// teacher — name/role, academy ID, status pill, one action button and
+// a small chevron. Last login, devices, allow-mobile, history and the
+// forgot-password replacement live behind the chevron. A pending
+// device shows a yellow strip with Approve/Reject only while pending.
 function renderAcademyTeacherAccounts() {
   const box = document.getElementById('academy-teacher-accounts-list');
   if (!box) return;
@@ -691,53 +703,85 @@ function renderAcademyTeacherAccounts() {
   box.innerHTML = academyTeacherAccountEntries().map(entry => {
     const st = academyAccountStatus(entry);
     const created = st.code === 'created';
+    const exists = st.code === 'exists';
     const pending = AcademyAccountsPending === entry.teacherId;
     const resetPending = AcademyAccountsPending === 'reset:' + entry.teacherId;
+    const replacePending = AcademyAccountsPending === 'replace:' + entry.teacherId;
+    const expanded = !!AcademyAccountsExpanded[entry.teacherId];
+    const pill = created
+      ? '<span class="academy-clean-pill academy-clean-pill-yes" data-academy-status="' + entry.teacherId + '">Created</span>'
+      : exists
+        ? '<span class="academy-clean-pill academy-clean-pill-warn" data-academy-status="' + entry.teacherId + '">Account exists</span>'
+        : st.code === 'inactive'
+          ? '<span class="academy-clean-pill academy-clean-pill-no" data-academy-status="' + entry.teacherId + '">Inactive</span>'
+          : '<span class="academy-clean-pill academy-clean-pill-no" data-academy-status="' + entry.teacherId + '">Not created</span>';
     let action = '';
-    if (isAdmin && !created && st.code !== 'missing-record' && st.code !== 'inactive') {
-      action = pending
-        ? `<button type="button" class="modal-btn-primary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountCreate('${entry.teacherId}')">Confirm create</button>
-           <button type="button" class="modal-btn-secondary" onclick="cancelAcademyAccountPending()">Cancel</button>`
-        : `<button type="button" class="modal-btn-secondary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="requestAcademyAccountCreate('${entry.teacherId}')">${st.code === 'exists' ? 'Check again' : 'Create account'}</button>`;
+    if (isAdmin && !created && !exists && st.code !== 'missing-record' && st.code !== 'inactive') {
+      action = `<button type="button" class="modal-btn-primary academy-clean-btn" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="requestAcademyAccountCreate('${entry.teacherId}')">Create account</button>`;
     }
-    if (isAdmin && (created || st.code === 'exists')) {
-      action += resetPending
-        ? `<span class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-             <input type="password" id="academy-reset-current-${entry.teacherId}" placeholder="Current password" autocomplete="off" class="bg-white border border-[#E8E6DF] rounded-lg h-9 px-2.5 text-xs outline-none focus:border-[#0E4D45]">
-             <input type="password" id="academy-reset-new-${entry.teacherId}" placeholder="New password (blank = generate)" autocomplete="off" class="bg-white border border-[#E8E6DF] rounded-lg h-9 px-2.5 text-xs outline-none focus:border-[#0E4D45]">
-             <button type="button" class="modal-btn-primary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountReset('${entry.teacherId}')">Set new password</button>
-             <button type="button" class="modal-btn-secondary" onclick="cancelAcademyAccountPending()">Cancel</button>
-           </span>`
-        : `<button type="button" class="modal-btn-secondary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="requestAcademyAccountReset('${entry.teacherId}')">Change password (admin)</button>
-           <button type="button" class="modal-btn-secondary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="requestAcademyAccountReplacement('${entry.teacherId}')">Forgot password — new login ID</button>`;
-      if (AcademyAccountsPending === 'replace:' + entry.teacherId) {
-        action = `<span class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-             <span class="text-[11px] font-semibold text-[#141F1E]">Create a replacement login ID with a new password? The old login will stop working in the LMS.</span>
-             <button type="button" class="modal-btn-primary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountReplacement('${entry.teacherId}')">Confirm — new login ID</button>
-             <button type="button" class="modal-btn-secondary" onclick="cancelAcademyAccountPending()">Cancel</button>
-           </span>`;
-      }
+    if (isAdmin && (created || exists)) {
+      action = `<button type="button" class="modal-btn-secondary academy-clean-btn" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="requestAcademyAccountReset('${entry.teacherId}')">Change password</button>`;
     }
-    const loginHtml = (typeof academyLoginHistoryHtml === 'function') ? academyLoginHistoryHtml(entry, isAdmin) : '';
-    return `<div class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 border-b border-[#F1EFEA] last:border-0" data-academy-account="${entry.teacherId}">
-      <div class="min-w-0 flex-1" style="min-width:180px">
-        <p class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(entry.name)} <span class="font-semibold text-[#7A8684]">· ${escapeHtmlText(entry.roleLabel)}</span></p>
-        ${isAdmin && !created && st.code !== 'exists' && st.code !== 'missing-record' && st.code !== 'inactive'
-          ? `<input type="email" value="${escapeHtmlText(academyAccountEffectiveEmail(entry))}"
-               aria-label="Academy login ID for ${escapeHtmlText(entry.name)}"
-               oninput="setAcademyLoginIdDraft('${escapeHtmlText(entry.teacherId)}', this.value)"
-               class="bg-white border border-[#E8E6DF] rounded-lg h-8 px-2.5 text-[11px] font-semibold text-[#0E4D45] outline-none focus:border-[#0E4D45] w-full max-w-[280px]">`
-          : `<p class="text-[11px] text-[#0E4D45] font-semibold">${escapeHtmlText(academyAccountEffectiveEmail(entry))}</p>`}
-        <p class="text-[11px] text-[#7A8684]" data-academy-status="${entry.teacherId}">${escapeHtmlText(st.label)}</p>
-        ${loginHtml}
+    // Confirm / password panels sit under the row, never inside it.
+    let panel = '';
+    if (pending) {
+      panel = `<div class="academy-clean-panel">
+        <span class="academy-clean-panel-txt">Create the login account for ${escapeHtmlText(entry.name)}? The password will be shown once for your record.</span>
+        <button type="button" class="modal-btn-primary academy-clean-btn" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountCreate('${entry.teacherId}')">Confirm create</button>
+        <button type="button" class="modal-btn-secondary academy-clean-btn" onclick="cancelAcademyAccountPending()">Cancel</button>
+      </div>`;
+    } else if (resetPending) {
+      panel = `<div class="academy-clean-panel">
+        <input type="password" id="academy-reset-current-${entry.teacherId}" placeholder="Current password" autocomplete="off" class="academy-clean-input">
+        <input type="password" id="academy-reset-new-${entry.teacherId}" placeholder="New password (blank = generate)" autocomplete="off" class="academy-clean-input">
+        <button type="button" class="modal-btn-primary academy-clean-btn" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountReset('${entry.teacherId}')">Set new password</button>
+        <button type="button" class="modal-btn-secondary academy-clean-btn" onclick="cancelAcademyAccountPending()">Cancel</button>
+      </div>`;
+    } else if (replacePending) {
+      panel = `<div class="academy-clean-panel">
+        <span class="academy-clean-panel-txt">Create a replacement login ID with a new password? The old login will stop working in the LMS.</span>
+        <button type="button" class="modal-btn-primary academy-clean-btn" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountReplacement('${entry.teacherId}')">Confirm — new login ID</button>
+        <button type="button" class="modal-btn-secondary academy-clean-btn" onclick="cancelAcademyAccountPending()">Cancel</button>
+      </div>`;
+    }
+    // Pending devices: yellow strip, only while a device is pending.
+    const teacherRec = academyAccountTeacher(entry);
+    const managerRec = academyAccountManager(entry);
+    const allowMobile = !!((teacherRec && teacherRec.allowMobileLogin) || (managerRec && managerRec.allowMobileLogin));
+    const pendingDevices = isAdmin ? LoginDevicesState.filter(d =>
+      String(d.teacherId || d.accountKey) === String(entry.teacherId) && d.status === 'pending') : [];
+    const pendingHtml = pendingDevices.map(d => `<div class="academy-clean-pending" data-pending-device="${escapeHtmlText(d.id)}">
+        <div class="academy-clean-pending-txt"><b>New device waiting for approval</b>
+          <span>${escapeHtmlText(d.deviceLabel || 'Unknown device')}${d.isMobile ? ' · Mobile' : ''} · ${escapeHtmlText(formatLoginTimePKT(d.lastSeenAt || d.lastSeenMs))} · ${escapeHtmlText(entry.name)}</span></div>
+        ${d.isMobile && !allowMobile
+          ? `<button type="button" class="modal-btn-primary academy-clean-btn" onclick="approveLoginDevice(event,'${escapeHtmlText(d.id)}',true)">Allow mobile &amp; approve</button>`
+          : `<button type="button" class="modal-btn-primary academy-clean-btn" onclick="approveLoginDevice(event,'${escapeHtmlText(d.id)}',false)">Approve device</button>`}
+        <button type="button" class="modal-btn-secondary academy-clean-btn" onclick="rejectLoginDevice(event,'${escapeHtmlText(d.id)}')">Reject</button>
+      </div>`).join('');
+    const detailHtml = expanded ? `<div class="academy-clean-detail" data-academy-detail="${entry.teacherId}">
+        ${(typeof academyLoginHistoryHtml === 'function') ? academyLoginHistoryHtml(entry, isAdmin) : ''}
+        ${isAdmin && (created || exists) ? `<div class="pt-1"><button type="button" class="modal-btn-secondary academy-clean-btn" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="requestAcademyAccountReplacement('${entry.teacherId}')">Forgot password — new login ID</button></div>` : ''}
+      </div>` : '';
+    const idHtml = (isAdmin && !created && !exists && st.code !== 'missing-record' && st.code !== 'inactive')
+      ? `<input type="email" value="${escapeHtmlText(academyAccountEffectiveEmail(entry))}"
+           aria-label="Academy login ID for ${escapeHtmlText(entry.name)}"
+           oninput="setAcademyLoginIdDraft('${escapeHtmlText(entry.teacherId)}', this.value)"
+           class="academy-clean-id-input">`
+      : `<p class="academy-clean-id">${escapeHtmlText(academyAccountEffectiveEmail(entry))}</p>`;
+    return `<div class="academy-clean-row" data-academy-account="${entry.teacherId}">
+      <div class="academy-clean-who">
+        <p class="academy-clean-name">${escapeHtmlText(entry.name)} <span class="academy-clean-role">· ${escapeHtmlText(entry.roleLabel)}</span></p>
+        ${idHtml}
       </div>
-      <div class="flex flex-wrap items-center gap-2">${action}</div>
-    </div>`;
+      ${pill}
+      ${action}
+      <button type="button" class="academy-clean-chev${expanded ? ' academy-clean-chev-open' : ''}" aria-expanded="${expanded ? 'true' : 'false'}" title="Details" onclick="toggleAcademyAccountDetails('${entry.teacherId}')">⌄</button>
+    </div>${pendingHtml}${panel}${detailHtml}`;
   }).join('') + (AcademyAccountsPending === 'all' ? `
-    <div class="flex flex-wrap items-center gap-2 pt-3">
-      <p class="text-[11px] font-semibold text-[#141F1E] w-full">Create academy accounts for all teachers who do not have one yet? Passwords will be shown once for your record.</p>
-      <button type="button" class="modal-btn-primary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountsCreateAll()">Confirm — create all</button>
-      <button type="button" class="modal-btn-secondary" onclick="cancelAcademyAccountPending()">Cancel</button>
+    <div class="academy-clean-panel">
+      <span class="academy-clean-panel-txt">Create academy accounts for all teachers who do not have one yet? Passwords will be shown once for your record.</span>
+      <button type="button" class="modal-btn-primary academy-clean-btn" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountsCreateAll()">Confirm — create all</button>
+      <button type="button" class="modal-btn-secondary academy-clean-btn" onclick="cancelAcademyAccountPending()">Cancel</button>
     </div>` : '');
 }
 window.renderAcademyTeacherAccounts = renderAcademyTeacherAccounts;
@@ -1594,7 +1638,7 @@ function academyLoginHistoryHtml(entry, isAdmin) {
   const lastSuccess = events.find(e => e.status === 'success');
   const lastAttempt = events[0];
   const statusLabel = { approved: 'Approved', pending: 'Pending approval', rejected: 'Rejected', removed: 'Removed' };
-  const deviceRows = devices.map(d => {
+  const deviceRows = devices.filter(d => d.status !== 'pending').map(d => {
     const buttons = [];
     if (d.status === 'pending' || d.status === 'rejected' || d.status === 'removed') {
       if (d.isMobile && !allowMobile) {
@@ -1629,9 +1673,9 @@ function academyLoginHistoryHtml(entry, isAdmin) {
     <label class="flex items-center gap-2 py-1 cursor-pointer">
       <input type="checkbox" ${allowMobile ? 'checked' : ''} onchange="toggleTeacherMobileLogin('${escapeHtmlText(entry.teacherId)}', this)">
       <span class="text-[11px] font-semibold text-[#141F1E]">Allow mobile login for this teacher</span>
-      <span class="text-[11px] text-[#7A8684]">(default blocked; device still needs approval)</span>
+
     </label>
-    ${devices.length ? deviceRows : '<p class="text-[11px] text-[#7A8684]">No device recorded yet. The first sign-in attempt will appear here for approval.</p>'}
+    ${deviceRows || '<p class="text-[11px] text-[#7A8684]">No approved device yet.</p>'}
     ${recent}
   </div>`;
 }

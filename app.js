@@ -806,6 +806,7 @@ function validateAcademyLoginId(entry) {
 
 function validateEditAcademyLoginId(kind, val) {
   const email = String(val || '').trim().toLowerCase();
+  if (!email) return null;
   if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(email)) {
     return 'Academy Login ID must look like name@quranicskills.com.';
   }
@@ -6026,6 +6027,10 @@ function validateSharedForm(rules) {
 
     if (rule.required && !val) {
       error = rule.label ? `${rule.label} is required.` : 'This field is required.';
+    } else if (!val) {
+      // Optional fields may stay blank. Format checks run only when
+      // the admin actually fills the field.
+      error = null;
     } else if (rule.minNumber !== undefined && (isNaN(Number(val)) || Number(val) < rule.minNumber)) {
       error = `${rule.label || 'Value'} must be at least ${rule.minNumber}.`;
     } else if (rule.minLength && val.length < rule.minLength) {
@@ -6052,6 +6057,32 @@ function validateSharedForm(rules) {
   return isValid;
 }
 window.validateSharedForm = validateSharedForm;
+
+// Blank ID fields get the next academy ID automatically. Only the
+// person's name is essential when adding a student, teacher or manager.
+function nextAutoRecordId(prefix, recordGroups) {
+  const used = new Set();
+  let highest = 0;
+  (recordGroups || []).forEach(group => {
+    (group || []).forEach(record => {
+      const id = String((record && record.id) || '').trim();
+      if (!id) return;
+      used.add(id.toLowerCase());
+      if (id.toUpperCase().startsWith(prefix)) {
+        const suffix = Number(id.slice(prefix.length));
+        if (Number.isInteger(suffix) && suffix > highest) highest = suffix;
+      }
+    });
+  });
+  let next = highest + 1;
+  let candidate = prefix + String(next).padStart(3, '0');
+  while (used.has(candidate.toLowerCase())) {
+    next += 1;
+    candidate = prefix + String(next).padStart(3, '0');
+  }
+  return candidate;
+}
+window.nextAutoRecordId = nextAutoRecordId;
 
 // ---- Shared input validators & masks (Majid 2026-12-07) -------------------
 // CNIC auto-dashes as 5-7-1, phone lengths per country code, email and URL
@@ -10688,14 +10719,14 @@ function populateTimezoneOptions(selectEl, country, currentValue) {
       selectEl.value = migrated;
       return migrated;
     }
-    selectEl.innerHTML = '<option value="" disabled selected>Select a country first</option>';
+    selectEl.innerHTML = '<option value="" selected>Select Timezone</option>';
     selectEl.value = '';
     return '';
   }
   const values = zones.map(z => z.value);
   const inList = Boolean(migrated) && values.indexOf(migrated) !== -1;
   const selected = inList ? migrated : (migrated || values[0]);
-  let html = zones.map(z => '<option value="' + z.value + '"' + (z.value === selected ? ' selected' : '') + '>' + z.label + '</option>').join('');
+  let html = '<option value="">Select Timezone</option>' + zones.map(z => '<option value="' + z.value + '"' + (z.value === selected ? ' selected' : '') + '>' + z.label + '</option>').join('');
   if (migrated && !inList) {
     html += '<option value="' + migrated + '" selected>' + migrated + ' (previous value)</option>';
   }
@@ -10741,7 +10772,7 @@ function populateCountryOptions(selectEl, selectedVal, placeholder = 'Select Cou
   });
 
   const hasSelection = Boolean(selectedVal);
-  let html = `<option value="" disabled ${!hasSelection ? 'selected' : ''}>${placeholder}</option>`;
+  let html = `<option value="" ${!hasSelection ? 'selected' : ''}>${placeholder}</option>`;
   let matchFound = false;
   for (const [groupName, countries] of Object.entries(groups)) {
     html += `<optgroup label="${groupName}">`;
@@ -10843,7 +10874,7 @@ function openEditStudentModal(studentId) {
   if (idBadge) idBadge.textContent = `ID: ${student.id}`;
 
   const famBadge = document.getElementById('edit-schedule-family-badge');
-  if (famBadge) famBadge.textContent = student.familyId || 'FAM-101';
+  if (famBadge) famBadge.textContent = student.familyId || '---';
 
   // Student Names
   const firstNameInput = document.getElementById('edit-schedule-first-name');
@@ -10860,7 +10891,7 @@ function openEditStudentModal(studentId) {
   if (phoneInput) phoneInput.value = student.phone || '';
 
   const whatsappInput = document.getElementById('edit-schedule-whatsapp');
-  if (whatsappInput) whatsappInput.value = student.whatsapp || student.phone || '';
+  if (whatsappInput) whatsappInput.value = student.whatsapp || '';
 
   const emailInput = document.getElementById('edit-schedule-email');
   if (emailInput) emailInput.value = student.email || '';
@@ -10892,7 +10923,7 @@ function openEditStudentModal(studentId) {
   // Populate the Timezone dropdown for the student's country. A stored
   // legacy label (e.g. 'GMT-5 (CST)') is upgraded to its IANA zone.
   const tzInput = document.getElementById('edit-schedule-timezone');
-  const currentTz = student.timezone || COUNTRY_TIMEZONE_MAP[student.country] || 'GMT+1 (BST)';
+  const currentTz = student.timezone || '';
   if (tzInput) {
     populateTimezoneOptions(tzInput, student.country, currentTz);
   }
@@ -10938,7 +10969,7 @@ function openEditStudentModal(studentId) {
   // Set course
   const courseSelect = document.getElementById('edit-schedule-course');
   if (courseSelect) {
-    const targetCourse = student.course || 'Qaida for Beginners';
+    const targetCourse = student.course || '';
     courseSelect.value = targetCourse;
   }
 
@@ -10965,10 +10996,10 @@ function openEditStudentModal(studentId) {
 
   // Tuition Fee & Currency
   const currencySelect = document.getElementById('edit-schedule-currency');
-  if (currencySelect) currencySelect.value = student.currencyCode || 'USD';
+  if (currencySelect) currencySelect.value = student.currencyCode || '';
 
   const feeInput = document.getElementById('edit-schedule-fee');
-  if (feeInput) feeInput.value = student.monthlyFee !== undefined ? student.monthlyFee : 50;
+  if (feeInput) feeInput.value = (student.monthlyFee !== undefined && student.monthlyFee !== null) ? student.monthlyFee : '';
 
   const familyIdInput = document.getElementById('edit-schedule-family-id');
   if (familyIdInput) familyIdInput.value = student.familyId || '';
@@ -11018,47 +11049,42 @@ function handleSaveEditSchedule() {
   const student = AppState.students.find(s => s.id === originalId);
   if (!student) return;
 
-  const newId = document.getElementById('edit-schedule-student-id-input')?.value?.trim();
+  const newId = document.getElementById('edit-schedule-student-id-input')?.value?.trim() || originalId;
   const firstName = document.getElementById('edit-schedule-first-name')?.value?.trim();
   const lastName = document.getElementById('edit-schedule-last-name')?.value?.trim() || '';
   const guardianName = document.getElementById('edit-schedule-guardian-name')?.value?.trim();
   const phone = document.getElementById('edit-schedule-phone')?.value?.trim();
-  const whatsapp = document.getElementById('edit-schedule-whatsapp')?.value?.trim() || phone;
-  const email = document.getElementById('edit-schedule-email')?.value?.trim() || student.email || '';
+  const whatsapp = document.getElementById('edit-schedule-whatsapp')?.value?.trim() || '';
+  const email = document.getElementById('edit-schedule-email')?.value?.trim() || '';
   const addressEl = document.getElementById('edit-schedule-address');
   const address = addressEl ? addressEl.value.trim() : (student.address || '');
   
-  let selectedCountry = document.getElementById('edit-schedule-country')?.value || student.country;
+  let selectedCountry = document.getElementById('edit-schedule-country')?.value || '';
   if (selectedCountry === 'Other') {
     const customVal = document.getElementById('edit-schedule-custom-country')?.value?.trim();
     if (customVal) selectedCountry = customVal;
   }
   const newCountry = selectedCountry;
-  const newTimezone = document.getElementById('edit-schedule-timezone')?.value?.trim() || student.timezone;
+  const newTimezone = document.getElementById('edit-schedule-timezone')?.value?.trim() || '';
   const newTeacherId = document.getElementById('edit-schedule-teacher')?.value;
-  const newCourse = document.getElementById('edit-schedule-course')?.value;
-  const currencyCode = document.getElementById('edit-schedule-currency')?.value || student.currencyCode || 'USD';
+  const newCourse = document.getElementById('edit-schedule-course')?.value || '';
+  const currencyCode = document.getElementById('edit-schedule-currency')?.value || '';
   const rawEditFee = document.getElementById('edit-schedule-fee')?.value;
   const monthlyFee = (rawEditFee === '' || rawEditFee === null || rawEditFee === undefined)
-    ? studentMonthlyFee(student)
+    ? 0
     : Number(rawEditFee);
-  const familyId = document.getElementById('edit-schedule-family-id')?.value?.trim() || student.familyId;
+  const familyId = document.getElementById('edit-schedule-family-id')?.value?.trim() || '';
   const newWeeklySchedule = getMatrixScheduleData('edit-schedule-matrix-container', newTeacherId);
 
-  if (!newId) {
-    alert('Please enter a valid Student ID / Roll Number.');
-    return;
-  }
-
-  if (!firstName || !guardianName || !phone) {
-    alert('Please enter Student First Name, Guardian Full Name, and Primary Phone.');
+  if (!firstName) {
+    alert('Please enter Student First Name.');
     return;
   }
 
   // Format checks on the contact fields (same rules as Add Student):
   // phone length per the selected country, email format, fee positive.
   const scheduleValid = validateSharedForm([
-    { id: 'edit-schedule-phone', required: true, label: 'Primary Phone Number', customValidator: (val) => validatePhoneValue(val, newCountry) },
+    { id: 'edit-schedule-phone', label: 'Primary Phone Number', customValidator: (val) => validatePhoneValue(val, newCountry) },
     { id: 'edit-schedule-whatsapp', label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, newCountry) },
     { id: 'edit-schedule-email', label: 'Email Address', customValidator: (val) => validateEmailValue(val) },
     { id: 'edit-schedule-fee', label: 'Monthly Fee', customValidator: (val) => {
@@ -11150,7 +11176,7 @@ function handleSaveEditSchedule() {
 
   // Update Fee & Currency
   student.currencyCode = currencyCode;
-  student.currency = getCurrencySymbol(currencyCode);
+  student.currency = currencyCode ? getCurrencySymbol(currencyCode) : '';
   if (monthlyFee !== student.monthlyFee) {
     student.monthlyFee = monthlyFee;
     if (Array.isArray(student.months)) {
@@ -11195,7 +11221,7 @@ function handleSaveEditSchedule() {
   student.familyId = familyId;
   let parentLoginNote = '';
   if (prevFamilyId !== familyId) {
-    const newFamilyLogin = (AppState.students || [])
+    const newFamilyLogin = !familyId ? null : (AppState.students || [])
       .filter(s => s.id !== student.id && (s.familyId === familyId || s.familyTag === familyId))
       .map(s => ({ email: String(s.parentLoginEmail || '').trim(), at: s.parentLoginCreatedAt || '' }))
       .find(x => x.email);
@@ -11767,7 +11793,12 @@ function handlePhotoDrop(event, type) {
 }
 
 async function handleSaveNewStudent() {
-  const studentId = document.getElementById('add-student-id')?.value?.trim();
+  let studentId = document.getElementById('add-student-id')?.value?.trim();
+  if (!studentId) {
+    studentId = nextAutoRecordId('QSK-STU-', [AppState.students]);
+    const idInput = document.getElementById('add-student-id');
+    if (idInput) idInput.value = studentId;
+  }
   const fullName = document.getElementById('add-student-full-name')?.value?.trim();
   const guardianName = document.getElementById('add-student-guardian-name')?.value?.trim();
   const whatsapp = document.getElementById('add-student-whatsapp')?.value?.trim();
@@ -11778,29 +11809,32 @@ async function handleSaveNewStudent() {
   const course = document.getElementById('add-student-course')?.value;
   const currencyCode = document.getElementById('add-student-currency')?.value;
   const rawFee = document.getElementById('add-student-fee')?.value;
-  const monthlyFee = Number(rawFee);
+  const monthlyFee = (rawFee === '' || rawFee === null || rawFee === undefined) ? 0 : Number(rawFee);
   const rawDuration = Number(document.getElementById('add-student-class-duration')?.value);
   const classDuration = (isFinite(rawDuration) && rawDuration > 0 && rawDuration <= 240) ? rawDuration : 30;
 
   clearAllFormErrors('add-student-modal');
 
   const validationRules = [
-    { id: 'add-student-id', required: true, label: 'Student ID', customValidator: (val) => {
+    { id: 'add-student-id', label: 'Student ID', customValidator: (val) => {
       if (AppState.students.some(s => s.id.toLowerCase() === val.toLowerCase())) {
         return `Student ID "${val}" already exists! Choose a unique ID.`;
       }
       return null;
     }},
-    { id: 'add-student-full-name', required: true, minLength: 2, label: 'Student Full Name' },
-    { id: 'add-student-guardian-name', required: true, minLength: 2, label: 'Father / Guardian Name' },
-    { id: 'add-student-whatsapp', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, country) },
-    { id: 'add-student-email', required: true, label: 'Email Address', customValidator: (val) => validateEmailValue(val) },
-    { id: 'add-student-country', required: true, label: 'Country' },
-    { id: 'add-student-timezone', required: true, label: 'Timezone' },
-    { id: 'add-student-family-id', required: true, label: 'Family ID Tag' },
-    { id: 'add-student-course', required: true, label: 'Course / Track' },
-    { id: 'add-student-currency', required: true, label: 'Currency' },
-    { id: 'add-student-fee', required: true, minNumber: 0, label: 'Monthly Fee' } // 0 is allowed: no fee set yet / free student
+    { id: 'add-student-full-name', required: true, label: 'Student Full Name' },
+    { id: 'add-student-guardian-name', label: 'Father / Guardian Name' },
+    { id: 'add-student-whatsapp', label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, country) },
+    { id: 'add-student-email', label: 'Email Address', customValidator: (val) => validateEmailValue(val) },
+    { id: 'add-student-country', label: 'Country' },
+    { id: 'add-student-timezone', label: 'Timezone' },
+    { id: 'add-student-family-id', label: 'Family ID Tag' },
+    { id: 'add-student-course', label: 'Course / Track' },
+    { id: 'add-student-currency', label: 'Currency' },
+    { id: 'add-student-fee', label: 'Monthly Fee', customValidator: (val) => {
+      const n = Number(val);
+      return (!isNaN(n) && n >= 0) ? null : 'Monthly Fee cannot be negative. Leave it blank for no fee.';
+    } }
   ];
 
   if (!validateSharedForm(validationRules)) {
@@ -11818,14 +11852,16 @@ async function handleSaveNewStudent() {
   const firstName = nameParts[0];
   const lastName = nameParts.slice(1).join(' ') || '';
 
-  const currency = getCurrencySymbol(currencyCode);
+  const currency = currencyCode ? getCurrencySymbol(currencyCode) : '';
 
+  // No timetable is invented for a new student; classes are added
+  // later from Edit Student when the admin is ready.
   const defaultWeeklySchedule = {
-    mon: { active: true, time: '10:00 AM - 10:45 AM' },
+    mon: { active: false, time: '' },
     tue: { active: false, time: '' },
-    wed: { active: true, time: '10:00 AM - 10:45 AM' },
+    wed: { active: false, time: '' },
     thu: { active: false, time: '' },
-    fri: { active: true, time: '10:00 AM - 10:45 AM' },
+    fri: { active: false, time: '' },
     sat: { active: false, time: '' },
     sun: { active: false, time: '' }
   };
@@ -11849,7 +11885,7 @@ async function handleSaveNewStudent() {
   const address = addressVal || '';
 
   const selectedTeacherId = document.getElementById('add-student-teacher')?.value;
-  const teacherId = selectedTeacherId || ((AppState.teachers && AppState.teachers.length > 0) ? AppState.teachers[0].id : 'T-UNASSIGNED');
+  const teacherId = selectedTeacherId || '';
   const teacherObj = (AppState.teachers || []).find(t => 
     String(t.id).trim().toLowerCase() === String(teacherId).trim().toLowerCase() ||
     String(t.name).trim().toLowerCase() === String(teacherId).trim().toLowerCase()
@@ -11871,7 +11907,7 @@ async function handleSaveNewStudent() {
     timezone: timezone,
     familyId: familyId,
     familyTag: familyId,
-    teacherId: teacherObj ? teacherObj.id : teacherId,
+    teacherId: teacherObj ? teacherObj.id : '',
     teacherName: teacherName,
     assignedTeacher: teacherName,
     course: course,
@@ -11963,7 +11999,7 @@ async function handleSaveNewStudent() {
     // new child in their portal with the same email and password. The
     // password itself is never stored or copied: it lives only in the
     // family's Auth account.
-    const familyParent = (AppState.students || [])
+    const familyParent = !familyId ? null : (AppState.students || [])
       .filter(s => s.id !== newStudent.id && (s.familyId === familyId || s.familyTag === familyId))
       .map(s => ({ email: String(s.parentLoginEmail || '').trim(), at: s.parentLoginCreatedAt || '' }))
       .find(x => x.email);
@@ -11978,7 +12014,7 @@ async function handleSaveNewStudent() {
 
   addSystemNotification({
     title: 'Student Enrolled',
-    desc: `Enrolled ${firstName} ${lastName} (${studentId}) in ${course} with faculty ${teacherName} (${currency}${newStudent.monthlyFee}/mo).`,
+    desc: `Enrolled ${firstName} ${lastName} (${studentId})${course ? ' in ' + course : ''}${teacherName !== 'Unassigned' ? ' with faculty ' + teacherName : ''} (${currency}${newStudent.monthlyFee}/mo).`,
     type: 'student'
   });
 
@@ -12072,7 +12108,12 @@ window.suggestAddTeacherLoginId = suggestAddTeacherLoginId;
 window.closeAddTeacherModal = closeAddTeacherModal;
 
 async function handleSaveNewTeacher() {
-  const teacherId = document.getElementById('add-teacher-id')?.value?.trim();
+  let teacherId = document.getElementById('add-teacher-id')?.value?.trim();
+  if (!teacherId) {
+    teacherId = nextAutoRecordId('QSK-EMP-', [AppState.teachers, AppState.managers]);
+    const idInput = document.getElementById('add-teacher-id');
+    if (idInput) idInput.value = teacherId;
+  }
   const name = document.getElementById('add-teacher-name')?.value?.trim();
   const fatherName = document.getElementById('add-teacher-father-name')?.value?.trim();
   const cnic = document.getElementById('add-teacher-cnic')?.value?.trim();
@@ -12087,16 +12128,16 @@ async function handleSaveNewTeacher() {
   clearAllFormErrors('add-teacher-modal');
 
   const validationRules = [
-    { id: 'add-teacher-id', required: true, label: 'Teacher ID', customValidator: (val) => {
+    { id: 'add-teacher-id', label: 'Teacher ID', customValidator: (val) => {
       if (AppState.teachers.some(t => t.id.toLowerCase() === val.toLowerCase())) {
         return `Teacher ID "${val}" already exists! Please choose a unique ID.`;
       }
       return null;
     }},
-    { id: 'add-teacher-name', required: true, minLength: 2, label: 'Teacher Full Name' },
-    { id: 'add-teacher-father-name', required: true, label: 'Father Name' },
-    { id: 'add-teacher-cnic', required: true, label: 'CNIC (National ID)', customValidator: (val) => validateCnicValue(val) },
-    { id: 'add-teacher-email', required: true, label: 'Academy Login ID', customValidator: (val) => {
+    { id: 'add-teacher-name', required: true, label: 'Teacher Full Name' },
+    { id: 'add-teacher-father-name', label: 'Father Name' },
+    { id: 'add-teacher-cnic', label: 'CNIC (National ID)', customValidator: (val) => validateCnicValue(val) },
+    { id: 'add-teacher-email', label: 'Academy Login ID', customValidator: (val) => {
       const clean = String(val || '').trim().toLowerCase();
       if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(clean)) {
         return 'Login ID must look like name@quranicskills.com.';
@@ -12110,7 +12151,7 @@ async function handleSaveNewTeacher() {
       const clean = String(val || '').trim();
       return (!clean || clean.length >= 6) ? null : 'Login password must be at least 6 characters, or leave it blank to generate one.';
     }},
-    { id: 'add-teacher-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, 'Pakistan') },
+    { id: 'add-teacher-phone', label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, 'Pakistan') },
     { id: 'add-teacher-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
     { id: 'add-teacher-joining-date', label: 'Joining Date', customValidator: (val) => {
       if (!val) return null;
@@ -12178,7 +12219,9 @@ async function handleSaveNewTeacher() {
     return;
   }
   const login = email ? await createTeacherLogin(email, name, loginPassword) : { status: 'skipped' };
-  if (login.status === 'created') {
+  if (login.status === 'skipped') {
+    showToastNotification(`✓ Teacher ${name} (${teacherId}) added! Login account not created yet — create it any time from Settings → Academy Teacher Accounts.`);
+  } else if (login.status === 'created') {
     const rec = (AppState.teachers || []).find(t => t.id === teacherId);
     if (rec) { rec.academyLoginEmail = email; rec.academyLoginCreatedAt = new Date().toISOString(); rec.mustChangePassword = false; await dbSaveTeacher(rec); }
     showToastNotification(`✓ Teacher ${name} (${teacherId}) added! Login created — note the password shown now for your record.`);
@@ -12322,7 +12365,7 @@ window.closeEditTeacherModal = closeEditTeacherModal;
 
 async function handleSaveEditTeacher() {
   const originalId = document.getElementById('edit-teacher-original-id')?.value;
-  const newTeacherId = document.getElementById('edit-teacher-id')?.value?.trim() || '';
+  const newTeacherId = document.getElementById('edit-teacher-id')?.value?.trim() || originalId;
   const teacher = (AppState.teachers || []).find(t => t.id === originalId);
   if (!teacher) return;
 
@@ -12339,12 +12382,12 @@ async function handleSaveEditTeacher() {
   // Same validation as Add Teacher, plus the Teacher ID rule: a new ID
   // must be unique among teachers and managers (validateTeacherIdValue).
   const validationRules = [
-    { id: 'edit-teacher-id', required: true, label: 'Teacher ID', customValidator: (val) => validateTeacherIdValue(val, originalId) },
-    { id: 'edit-teacher-name', required: true, minLength: 2, label: 'Teacher Full Name' },
-    { id: 'edit-teacher-father-name', required: true, label: 'Father Name' },
-    { id: 'edit-teacher-cnic', required: true, label: 'CNIC (National ID)', customValidator: (val) => validateCnicValue(val) },
-    { id: 'edit-teacher-email', required: true, label: 'Academy Login ID', customValidator: (val) => validateEditAcademyLoginId('teacher', val) },
-    { id: 'edit-teacher-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, teacher.country || 'Pakistan') },
+    { id: 'edit-teacher-id', label: 'Teacher ID', customValidator: (val) => validateTeacherIdValue(val, originalId) },
+    { id: 'edit-teacher-name', required: true, label: 'Teacher Full Name' },
+    { id: 'edit-teacher-father-name', label: 'Father Name' },
+    { id: 'edit-teacher-cnic', label: 'CNIC (National ID)', customValidator: (val) => validateCnicValue(val) },
+    { id: 'edit-teacher-email', label: 'Academy Login ID', customValidator: (val) => validateEditAcademyLoginId('teacher', val) },
+    { id: 'edit-teacher-phone', label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, teacher.country || 'Pakistan') },
     { id: 'edit-teacher-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
     { id: 'edit-teacher-joining-date', label: 'Joining Date', customValidator: (val) => {
       if (!val) return null;
@@ -12759,7 +12802,12 @@ function clearManagerDraft() {
 window.clearManagerDraft = clearManagerDraft;
 
 async function handleSaveNewManager() {
-  const managerId = document.getElementById('add-manager-id')?.value?.trim();
+  let managerId = document.getElementById('add-manager-id')?.value?.trim();
+  if (!managerId) {
+    managerId = nextAutoRecordId('QSK-EMP-', [AppState.teachers, AppState.managers]);
+    const idInput = document.getElementById('add-manager-id');
+    if (idInput) idInput.value = managerId;
+  }
   const name = document.getElementById('add-manager-name')?.value?.trim();
   const email = document.getElementById('add-manager-email')?.value?.trim();
   const phone = document.getElementById('add-manager-phone')?.value?.trim();
@@ -12768,7 +12816,7 @@ async function handleSaveNewManager() {
   clearAllFormErrors('add-manager-modal');
 
   const validationRules = [
-    { id: 'add-manager-id', required: true, label: 'Manager ID', customValidator: (val) => {
+    { id: 'add-manager-id', label: 'Manager ID', customValidator: (val) => {
       // IDs must be unique across managers AND teachers: a shared id would
       // make a student match two people in getTeacherActiveStudents.
       if ((AppState.managers || []).some(m => m.id.toLowerCase() === val.toLowerCase()) ||
@@ -12777,9 +12825,9 @@ async function handleSaveNewManager() {
       }
       return null;
     }},
-    { id: 'add-manager-name', required: true, minLength: 2, label: 'Manager Full Name' },
-    { id: 'add-manager-email', required: true, label: 'Gmail / Email Address', customValidator: (val) => validateEmailValue(val) },
-    { id: 'add-manager-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val) },
+    { id: 'add-manager-name', required: true, label: 'Manager Full Name' },
+    { id: 'add-manager-email', label: 'Academy Login ID', customValidator: (val) => /^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(String(val || '').trim().toLowerCase()) ? null : 'Login ID must look like name@quranicskills.com.' },
+    { id: 'add-manager-phone', label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val) },
     { id: 'add-manager-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
   ];
 
@@ -12827,7 +12875,9 @@ async function handleSaveNewManager() {
   // manager's device the record would be missing and the email would not
   // match any manager, so the app would wrongly treat them as admin.
   const login = email ? await createManagerLogin(email, name) : { status: 'skipped' };
-  if (login.status === 'created') {
+  if (login.status === 'skipped') {
+    showToastNotification(`✓ Manager ${name} (${managerId}) added! Login account not created yet — create it any time from Edit Manager.`);
+  } else if (login.status === 'created') {
     const rec = (AppState.managers || []).find(m => m.id === managerId);
     if (rec) { rec.academyLoginEmail = email; rec.academyLoginCreatedAt = new Date().toISOString(); rec.mustChangePassword = false; await dbSaveManager(rec); }
     showToastNotification(`✓ Manager ${name} (${managerId}) added! Login created — note the password shown now for your record.`);
@@ -12904,9 +12954,9 @@ async function handleSaveEditManager() {
 
   // Same validation as Add Manager, minus Manager ID (not editable).
   const validationRules = [
-    { id: 'edit-manager-name', required: true, minLength: 2, label: 'Manager Full Name' },
-    { id: 'edit-manager-email', required: true, label: 'Academy Login ID', customValidator: (val) => validateEditAcademyLoginId('manager', val) },
-    { id: 'edit-manager-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val) },
+    { id: 'edit-manager-name', required: true, label: 'Manager Full Name' },
+    { id: 'edit-manager-email', label: 'Academy Login ID', customValidator: (val) => validateEditAcademyLoginId('manager', val) },
+    { id: 'edit-manager-phone', label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val) },
     { id: 'edit-manager-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
   ];
 

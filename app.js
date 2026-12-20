@@ -20615,7 +20615,6 @@ function renderAdminDashboardView() {
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
         <h2>${escapeHtmlText(boldAdminName)}</h2>
-        <div class="bold-role">Super Administrator · Quranic Skills</div>
         <div class="bold-welcome-meta"><span class="bold-admin-pill">Admin</span><span class="bold-date">${boldTodayText}</span></div>
       </div>
       <div class="bold-welcome-tiles">

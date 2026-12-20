@@ -257,64 +257,10 @@ window.createTeacherLogin = createTeacherLogin;
 // therefore says "not found" instead of claiming no account exists, and
 // the create attempt is the authority: createLoginForEditTeacher sets the
 // existing state directly when the create fails with "already exists".
-async function checkTeacherLoginStatus(email) {
-  const statusEl = document.getElementById('edit-teacher-login-status');
-  const btnEl = document.getElementById('edit-teacher-login-btn');
-  const clean = String(email || '').trim();
-  if (!statusEl) return;
-  if (!clean || !clean.includes('@')) {
-    statusEl.textContent = 'Enter a valid email to check the login status.';
-    if (btnEl) btnEl.classList.add('hidden');
-    return;
-  }
-  const auth = getAuth();
-  if (!auth || typeof auth.fetchSignInMethodsForEmail !== 'function') {
-    statusEl.textContent = 'The login status could not be checked right now.';
-    if (btnEl) btnEl.classList.add('hidden');
-    return;
-  }
-  try {
-    const methods = await auth.fetchSignInMethodsForEmail(clean);
-    if (methods && methods.length > 0) {
-      statusEl.textContent = 'A login account exists — the teacher signs in with his password. If he forgot it, contact the admin for a replacement login ID.';
-      if (btnEl) btnEl.classList.add('hidden');
-    } else {
-      statusEl.textContent = 'No login account found for this email yet.';
-      if (btnEl) btnEl.classList.remove('hidden');
-    }
-  } catch (e) {
-    statusEl.textContent = 'The login status could not be checked — please try again.';
-    if (btnEl) btnEl.classList.add('hidden');
-  }
-}
+async function checkTeacherLoginStatus(email) { renderEditAcademyLogin('teacher'); }
 window.checkTeacherLoginStatus = checkTeacherLoginStatus;
 
-async function createLoginForEditTeacher() {
-  const email = document.getElementById('edit-teacher-email')?.value?.trim();
-  const btnEl = document.getElementById('edit-teacher-login-btn');
-  const statusEl = document.getElementById('edit-teacher-login-status');
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Creating...'; }
-  const result = await createTeacherLogin(email);
-  if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
-  if (result.status === 'created') {
-    showToastNotification(`✓ Login account created for ${email} — note the password shown now for your record.`);
-    if (typeof openAcademyTempPasswordsModal === 'function') openAcademyTempPasswordsModal();
-    // The account now exists for certain — say so directly instead of
-    // re-running the check, which cannot see accounts under Firebase's
-    // email-enumeration protection (see checkTeacherLoginStatus).
-    if (statusEl) statusEl.textContent = 'A login account exists — the teacher signs in with his password. If he forgot it, contact the admin for a replacement login ID.';
-    if (btnEl) btnEl.classList.add('hidden');
-  } else if (result.status === 'exists') {
-    showToastNotification('A login already exists for this email.');
-    // The create attempt proved the account exists — show that, instead of
-    // re-running the check and showing the wrong warning again.
-    if (statusEl) statusEl.textContent = 'A login account exists — the teacher signs in with his password. If he forgot it, contact the admin for a replacement login ID.';
-    if (btnEl) btnEl.classList.add('hidden');
-  } else {
-    showToastNotification(`Login account could not be created: ${result.message}`, 'error');
-    await checkTeacherLoginStatus(email);
-  }
-}
+async function createLoginForEditTeacher() { return createLoginForEdit('teacher'); }
 window.createLoginForEditTeacher = createLoginForEditTeacher;
 
 // ----------------------------------------------------------
@@ -340,63 +286,10 @@ window.createManagerLogin = createManagerLogin;
 // protection on, fetchSignInMethodsForEmail returns [] even for an
 // existing account, so an empty result means "not found", not "does not
 // exist". The create attempt is the authority for the status.
-async function checkManagerLoginStatus(email) {
-  const statusEl = document.getElementById('edit-manager-login-status');
-  const btnEl = document.getElementById('edit-manager-login-btn');
-  const clean = String(email || '').trim();
-  if (!statusEl) return;
-  if (!clean || !clean.includes('@')) {
-    statusEl.textContent = 'Enter a valid email to check the login status.';
-    if (btnEl) btnEl.classList.add('hidden');
-    return;
-  }
-  const auth = getAuth();
-  if (!auth || typeof auth.fetchSignInMethodsForEmail !== 'function') {
-    statusEl.textContent = 'The login status could not be checked right now.';
-    if (btnEl) btnEl.classList.add('hidden');
-    return;
-  }
-  try {
-    const methods = await auth.fetchSignInMethodsForEmail(clean);
-    if (methods && methods.length > 0) {
-      statusEl.textContent = 'A login account exists — the manager signs in with his password. If he forgot it, contact the admin for a replacement login ID.';
-      if (btnEl) btnEl.classList.add('hidden');
-    } else {
-      statusEl.textContent = 'No login account found for this email yet.';
-      if (btnEl) btnEl.classList.remove('hidden');
-    }
-  } catch (e) {
-    statusEl.textContent = 'The login status could not be checked — please try again.';
-    if (btnEl) btnEl.classList.add('hidden');
-  }
-}
+async function checkManagerLoginStatus(email) { renderEditAcademyLogin('manager'); }
 window.checkManagerLoginStatus = checkManagerLoginStatus;
 
-async function createLoginForEditManager() {
-  const email = document.getElementById('edit-manager-email')?.value?.trim();
-  const btnEl = document.getElementById('edit-manager-login-btn');
-  const statusEl = document.getElementById('edit-manager-login-status');
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Creating...'; }
-  const result = await createManagerLogin(email);
-  if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
-  if (result.status === 'created') {
-    showToastNotification(`✓ Login account created for ${email} — note the password shown now for your record.`);
-    if (typeof openAcademyTempPasswordsModal === 'function') openAcademyTempPasswordsModal();
-    // The account now exists for certain — say so directly instead of
-    // re-running the check (see checkManagerLoginStatus).
-    if (statusEl) statusEl.textContent = 'A login account exists — the manager signs in with his password. If he forgot it, contact the admin for a replacement login ID.';
-    if (btnEl) btnEl.classList.add('hidden');
-  } else if (result.status === 'exists') {
-    showToastNotification('A login already exists for this email.');
-    // The create attempt proved the account exists — show that, instead of
-    // re-running the check and showing the wrong warning again.
-    if (statusEl) statusEl.textContent = 'A login account exists — the manager signs in with his password. If he forgot it, contact the admin for a replacement login ID.';
-    if (btnEl) btnEl.classList.add('hidden');
-  } else {
-    showToastNotification(`Login account could not be created: ${result.message}`, 'error');
-    await checkManagerLoginStatus(email);
-  }
-}
+async function createLoginForEditManager() { return createLoginForEdit('manager'); }
 window.createLoginForEditManager = createLoginForEditManager;
 
 // ----------------------------------------------------------
@@ -597,6 +490,183 @@ function academyAccountStatus(entry) {
   return { code: 'not-created', label: 'Not created yet' };
 }
 
+
+// Edit Teacher / Edit Manager Academy Login section. Old teachers had
+// this buried mid-form under a "Gmail" label with the create button
+// hidden until a status check, so it was easy to miss. It now sits at
+// the top of both edit modals with the exact/suggested academy ID
+// prefilled, a clear Not created / Created status, admin password
+// create/change, device-approval summary and a Settings shortcut.
+// No email link is ever sent for these accounts.
+function editAcademyEntry(kind) {
+  const originalId = (document.getElementById('edit-' + kind + '-original-id') || {}).value || '';
+  const entries = academyTeacherAccountEntries();
+  if (kind === 'manager') {
+    return entries.find(e => String(e.managerId || '') === String(originalId))
+      || entries.find(e => String(e.teacherId) === String(originalId)) || null;
+  }
+  return entries.find(e => String(e.teacherRecordId || e.teacherId) === String(originalId))
+    || entries.find(e => String(e.teacherId) === String(originalId)) || null;
+}
+function editAcademyDeviceSummary(entry) {
+  const devices = (typeof LoginDevicesState !== 'undefined' ? LoginDevicesState : [])
+    .filter(d => String(d.teacherId || d.accountKey) === String(entry.teacherId));
+  const events = (typeof LoginEventsState !== 'undefined' ? LoginEventsState : [])
+    .filter(e => String(e.teacherId || e.accountKey) === String(entry.teacherId));
+  const count = (status) => devices.filter(d => d.status === status).length;
+  const lastSuccess = events.find(e => e.status === 'success');
+  const parts = [];
+  if (count('approved')) parts.push(count('approved') + ' approved device' + (count('approved') === 1 ? '' : 's'));
+  if (count('pending')) parts.push(count('pending') + ' pending approval');
+  if (count('rejected')) parts.push(count('rejected') + ' rejected');
+  if (count('removed')) parts.push(count('removed') + ' removed');
+  let text = 'Device approval: ' + (parts.length ? parts.join(' · ') + '.' :
+    'no device recorded yet. The first sign-in on the academy device will need admin approval.');
+  text += ' Mobile login is blocked unless allowed in Settings.';
+  if (lastSuccess) {
+    text += ' Last login: ' + (lastSuccess.pktLabel || formatLoginTimePKT(lastSuccess.timestamp || lastSuccess.timestampMs))
+      + (lastSuccess.deviceLabel ? ' · ' + lastSuccess.deviceLabel : '') + '.';
+  }
+  return text;
+}
+function renderEditAcademyLogin(kind) {
+  const entry = editAcademyEntry(kind);
+  const prefix = 'edit-' + kind;
+  const emailInput = document.getElementById(prefix + '-email');
+  const pill = document.getElementById(prefix + '-login-status-pill');
+  const statusEl = document.getElementById(prefix + '-login-status');
+  const createBtn = document.getElementById(prefix + '-login-btn');
+  const passwordWrap = document.getElementById(prefix + '-login-password-wrap');
+  const changeWrap = document.getElementById(prefix + '-login-change-wrap');
+  const changeBtn = document.getElementById(prefix + '-login-change-btn');
+  const deviceEl = document.getElementById(prefix + '-login-device-summary');
+  if (!entry || !emailInput) return;
+  const st = academyAccountStatus(entry);
+  const created = st.code === 'created' || st.code === 'exists';
+  // Prefill exact/suggested ID; keep admin typing before creation.
+  const effective = academyAccountEffectiveEmail(entry);
+  const editingId = document.activeElement === emailInput && !created;
+  if (!editingId && (created || !emailInput.value || !emailInput.value.trim().toLowerCase().endsWith('@quranicskills.com'))) {
+    emailInput.value = effective;
+  }
+  emailInput.readOnly = created;
+  emailInput.classList.toggle('cursor-not-allowed', created);
+  emailInput.classList.toggle('bg-[#EEF3F2]', created);
+  if (pill) {
+    pill.textContent = st.code === 'created' ? 'Created'
+      : st.code === 'exists' ? 'Account exists'
+      : st.code === 'inactive' ? 'Inactive'
+      : 'Not created yet';
+    pill.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full ' + (created
+      ? 'bg-[#DDEEE8] text-[#0E4D45]' : 'bg-[#FEF3C7] text-[#92400E]');
+  }
+  if (statusEl) {
+    statusEl.textContent = st.code === 'created'
+      ? 'Account created. The password is with the admin; the ' + kind + ' does not change it.'
+      : st.code === 'exists'
+        ? 'An account already exists for this login ID. Use Change password (admin) with the current password.'
+        : st.code === 'inactive'
+          ? 'Inactive record — account not created.'
+          : 'Not created yet. Create the login account here; the password will be shown once for the admin record.';
+  }
+  const canCreate = AppState.authRole === 'admin' && !created && st.code !== 'inactive' && st.code !== 'missing-record';
+  if (createBtn) createBtn.classList.toggle('hidden', !canCreate);
+  if (passwordWrap) passwordWrap.classList.toggle('hidden', !canCreate);
+  if (changeWrap) changeWrap.classList.toggle('hidden', !created);
+  if (changeWrap) changeWrap.classList.toggle('grid', created);
+  if (changeBtn) changeBtn.classList.toggle('hidden', !created || AppState.authRole !== 'admin');
+  if (deviceEl) deviceEl.textContent = editAcademyDeviceSummary(entry);
+}
+window.renderEditAcademyLogin = renderEditAcademyLogin;
+function openAcademyAccountsSettings(kind) {
+  if (kind === 'manager') closeEditManagerModal(); else closeEditTeacherModal();
+  openSettingsModal();
+  setTimeout(() => {
+    const entry = editAcademyEntry(kind);
+    const row = entry && document.querySelector('[data-academy-account="' + entry.teacherId + '"]');
+    const target = row || document.getElementById('academy-teacher-accounts-section');
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (row) {
+      row.style.outline = '2px solid #0E4D45';
+      row.style.outlineOffset = '4px';
+      setTimeout(() => { row.style.outline = ''; row.style.outlineOffset = ''; }, 2500);
+    }
+  }, 350);
+}
+window.openAcademyAccountsSettings = openAcademyAccountsSettings;
+async function createLoginForEdit(kind) {
+  if (AppState.authRole !== 'admin' || AcademyAccountsBusy) return;
+  const entry = editAcademyEntry(kind);
+  if (!entry) return;
+  const prefix = 'edit-' + kind;
+  const email = String((document.getElementById(prefix + '-email') || {}).value || '').trim().toLowerCase();
+  const typed = String((document.getElementById(prefix + '-login-password') || {}).value || '').trim();
+  if (typed && typed.length < 6) {
+    showToastNotification('Password must be at least 6 characters, or leave it blank to generate one.', 'error');
+    return;
+  }
+  AcademyLoginIdDrafts[entry.teacherId] = email;
+  const btnEl = document.getElementById(prefix + '-login-btn');
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Creating...'; }
+  AcademyAccountsBusy = true;
+  const r = await createOneAcademyAccount(entry, typed);
+  AcademyAccountsBusy = false;
+  if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
+  const passwordEl = document.getElementById(prefix + '-login-password');
+  if (passwordEl) passwordEl.value = '';
+  renderEditAcademyLogin(kind);
+  if (typeof renderAcademyTeacherAccounts === 'function') renderAcademyTeacherAccounts();
+  if (r.status === 'created') {
+    showToastNotification('Login account created for ' + email + ' — note the password shown now for your record.');
+    openAcademyTempPasswordsModal();
+  } else if (r.status === 'exists') {
+    showToastNotification('An account already exists for ' + email + ' — its password is unknown and was not changed.', 'error');
+  } else {
+    showToastNotification('Account could not be created: ' + (r.message || 'unknown error'), 'error');
+  }
+}
+async function changePasswordForEdit(kind) {
+  if (AppState.authRole !== 'admin' || AcademyAccountsBusy) return;
+  const entry = editAcademyEntry(kind);
+  if (!entry) return;
+  const prefix = 'edit-' + kind;
+  const current = String((document.getElementById(prefix + '-login-current-password') || {}).value || '');
+  const typedNew = String((document.getElementById(prefix + '-login-new-password') || {}).value || '').trim();
+  if (!current) {
+    showToastNotification('Enter the current password first. Without it the password cannot be changed from here.', 'error');
+    return;
+  }
+  if (typedNew && typedNew.length < 6) {
+    showToastNotification('New password must be at least 6 characters, or leave it blank to generate one.', 'error');
+    return;
+  }
+  const btnEl = document.getElementById(prefix + '-login-change-btn');
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Changing...'; }
+  AcademyAccountsBusy = true;
+  const temp = typedNew || generateTemporaryPassword();
+  const result = await setStudentPassword(academyAccountEffectiveEmail(entry), current, temp);
+  AcademyAccountsBusy = false;
+  if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Change password (admin)'; }
+  if (result.status === 'updated') {
+    const teacher = academyAccountTeacher(entry);
+    const manager = academyAccountManager(entry);
+    const now = new Date().toISOString();
+    if (teacher) { teacher.mustChangePassword = false; teacher.academyLoginCreatedAt = teacher.academyLoginCreatedAt || now; delete teacher.academyLoginExistsAt; if (typeof dbSaveTeacher === 'function') await dbSaveTeacher(teacher); }
+    if (manager) { manager.mustChangePassword = false; manager.academyLoginCreatedAt = manager.academyLoginCreatedAt || now; delete manager.academyLoginExistsAt; if (typeof dbSaveManager === 'function') await dbSaveManager(manager); }
+    ['-login-current-password', '-login-new-password'].forEach(suffix => {
+      const el = document.getElementById(prefix + suffix); if (el) el.value = '';
+    });
+    AcademyTempPasswords.push({ name: entry.name, email: academyAccountEffectiveEmail(entry), password: temp });
+    renderEditAcademyLogin(kind);
+    if (typeof renderAcademyTeacherAccounts === 'function') renderAcademyTeacherAccounts();
+    openAcademyTempPasswordsModal();
+  } else {
+    showToastNotification('Password was not changed: ' + (result.message || 'unknown error'), 'error');
+  }
+}
+window.changePasswordForEditTeacher = function() { return changePasswordForEdit('teacher'); };
+window.changePasswordForEditManager = function() { return changePasswordForEdit('manager'); };
+
 // Readable but strong temporary password, e.g. Qs-K7MP-4TX9-82.
 function generateTemporaryPassword() {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -689,6 +759,21 @@ function validateAcademyLoginId(entry) {
   return '';
 }
 
+function validateEditAcademyLoginId(kind, val) {
+  const email = String(val || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(email)) {
+    return 'Academy Login ID must look like name@quranicskills.com.';
+  }
+  const entry = editAcademyEntry(kind);
+  if (entry && academyAccountStatus(entry).code !== 'created'
+      && academyAccountStatus(entry).code !== 'exists') {
+    AcademyLoginIdDrafts[entry.teacherId] = email;
+    const invalid = validateAcademyLoginId(entry);
+    if (invalid) return invalid;
+  }
+  return null;
+}
+window.validateEditAcademyLoginId = validateEditAcademyLoginId;
 function requestAcademyAccountCreate(teacherId) { AcademyAccountsPending = teacherId; renderAcademyTeacherAccounts(); }
 function requestAcademyAccountsCreateAll() { AcademyAccountsPending = 'all'; renderAcademyTeacherAccounts(); }
 function requestAcademyAccountReset(teacherId) { AcademyAccountsPending = 'reset:' + teacherId; renderAcademyTeacherAccounts(); }
@@ -738,11 +823,12 @@ function academyTypedPassword() {
   const v = el ? String(el.value || '').trim() : '';
   return v.length >= 6 ? v : '';
 }
-async function createOneAcademyAccount(entry) {
+async function createOneAcademyAccount(entry, passwordOverride) {
   const loginEmail = academyAccountEffectiveEmail(entry);
   const invalid = validateAcademyLoginId(entry);
   if (invalid) return { entry, status: 'failed', message: invalid };
-  const temp = academyTypedPassword() || generateTemporaryPassword();
+  const typedOverride = String(passwordOverride || '').trim();
+  const temp = (typedOverride.length >= 6 ? typedOverride : '') || academyTypedPassword() || generateTemporaryPassword();
   // createStudentLogin is the generic academy-login creator: secondary
   // Auth app (admin stays signed in), no verification email.
   const result = await createStudentLogin(loginEmail, temp);
@@ -1395,6 +1481,11 @@ function stopAdminLoginListener() {
   LoginDevicesState = [];
 }
 function refreshAcademyAccountsIfOpen() {
+  ['teacher', 'manager'].forEach(kind => {
+    const editModal = document.getElementById('edit-' + kind + '-modal');
+    if (editModal && editModal.classList.contains('active')
+        && typeof renderEditAcademyLogin === 'function') renderEditAcademyLogin(kind);
+  });
   const modal = document.getElementById('settings-modal');
   if (!modal || !modal.classList.contains('active')) return;
   const active = document.activeElement;
@@ -12108,8 +12199,8 @@ function openEditTeacherModal(teacherId) {
   if (cnicInput) cnicInput.value = formatCnicValue(teacher.cnic || '');
 
   const emailInput = document.getElementById('edit-teacher-email');
-  if (emailInput) emailInput.value = teacher.email || '';
-  checkTeacherLoginStatus(teacher.email || '');
+  if (emailInput) emailInput.value = '';
+  renderEditAcademyLogin('teacher');
 
   const phoneInput = document.getElementById('edit-teacher-phone');
   if (phoneInput) phoneInput.value = teacher.phone || teacher.whatsapp || '';
@@ -12177,7 +12268,7 @@ async function handleSaveEditTeacher() {
     { id: 'edit-teacher-name', required: true, minLength: 2, label: 'Teacher Full Name' },
     { id: 'edit-teacher-father-name', required: true, label: 'Father Name' },
     { id: 'edit-teacher-cnic', required: true, label: 'CNIC (National ID)', customValidator: (val) => validateCnicValue(val) },
-    { id: 'edit-teacher-email', required: true, label: 'Gmail / Email Address', customValidator: (val) => validateEmailValue(val) },
+    { id: 'edit-teacher-email', required: true, label: 'Academy Login ID', customValidator: (val) => validateEditAcademyLoginId('teacher', val) },
     { id: 'edit-teacher-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val, teacher.country || 'Pakistan') },
     { id: 'edit-teacher-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
     { id: 'edit-teacher-joining-date', label: 'Joining Date', customValidator: (val) => {
@@ -12196,11 +12287,15 @@ async function handleSaveEditTeacher() {
   // Gather the edited values first — the teacher record itself is only
   // changed once the save (or the rename) is confirmed to go ahead, so
   // cancelling a rename leaves the record untouched.
+  const academyEntry = editAcademyEntry('teacher');
   const edits = {
     name,
     fatherName,
     cnic,
-    email,
+    // Junaid (manager + teacher): login email stays on the manager
+    // record only; the teacher record keeps it as academyLoginEmail.
+    email: (academyEntry && academyEntry.isManager) ? '' : email.trim().toLowerCase(),
+    academyLoginEmail: email.trim().toLowerCase(),
     meetingLink: document.getElementById('edit-teacher-meeting-link')?.value?.trim() || '',
     joiningDate,
     teacherType,
@@ -12701,8 +12796,8 @@ function openEditManagerModal(managerId) {
   if (nameInput) nameInput.value = manager.name || '';
 
   const emailInput = document.getElementById('edit-manager-email');
-  if (emailInput) emailInput.value = manager.email || '';
-  checkManagerLoginStatus(manager.email || '');
+  if (emailInput) emailInput.value = '';
+  renderEditAcademyLogin('manager');
 
   const phoneInput = document.getElementById('edit-manager-phone');
   if (phoneInput) phoneInput.value = manager.phone || manager.whatsapp || '';
@@ -12735,7 +12830,7 @@ async function handleSaveEditManager() {
   // Same validation as Add Manager, minus Manager ID (not editable).
   const validationRules = [
     { id: 'edit-manager-name', required: true, minLength: 2, label: 'Manager Full Name' },
-    { id: 'edit-manager-email', required: true, label: 'Gmail / Email Address', customValidator: (val) => validateEmailValue(val) },
+    { id: 'edit-manager-email', required: true, label: 'Academy Login ID', customValidator: (val) => validateEditAcademyLoginId('manager', val) },
     { id: 'edit-manager-phone', required: true, label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val) },
     { id: 'edit-manager-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
   ];
@@ -12747,7 +12842,8 @@ async function handleSaveEditManager() {
   const oldName = manager.name;
 
   manager.name = name;
-  manager.email = email;
+  manager.email = email.trim().toLowerCase();
+  manager.academyLoginEmail = email.trim().toLowerCase();
   manager.meetingLink = document.getElementById('edit-manager-meeting-link')?.value?.trim() || '';
   manager.phone = phone;
   manager.whatsapp = phone;

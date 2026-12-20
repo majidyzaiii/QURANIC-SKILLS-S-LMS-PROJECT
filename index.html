@@ -51,7 +51,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261220-new-teacher-account">
+  <link rel="stylesheet" href="styles.css?v=20261220-edit-teacher-account">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -2182,6 +2182,50 @@
       <!-- Modal Body (2-Column Grid) -->
       <div class="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
         <input type="hidden" id="edit-teacher-original-id" value="">
+        <!-- Academy Login (prominent: old teachers create their account here) -->
+        <section id="edit-teacher-academy-section" class="rounded-xl border border-[#CFE0DC] bg-[#F3F8F7] p-4 space-y-3" aria-label="Academy Login">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-[#141F1E]">Academy Login</h4>
+              <p class="text-[11px] text-[#66736F] mt-0.5">Login ID and password are set by the admin. No email link is sent.</p>
+            </div>
+            <span id="edit-teacher-login-status-pill" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E]">Not created yet</span>
+          </div>
+          <p id="edit-teacher-login-status" class="text-[11px] text-[#66736F]">Checking account status...</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-teacher-email">Academy Login ID *</label>
+              <input type="email" id="edit-teacher-email" placeholder="name@quranicskills.com" autocomplete="off"
+                oninput="renderEditAcademyLogin('teacher')"
+                class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs font-semibold text-[#0E4D45] outline-none focus:border-[#0E4D45] transition-all">
+            </div>
+            <div id="edit-teacher-login-password-wrap">
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-teacher-login-password">Admin password (optional)</label>
+              <input type="password" id="edit-teacher-login-password" placeholder="Blank = generate password" autocomplete="new-password"
+                class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
+              <p class="text-[11px] text-[#66736F] mt-1">The password is shown once after creation for the admin record.</p>
+            </div>
+          </div>
+          <div id="edit-teacher-login-change-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-teacher-login-current-password">Current password</label>
+              <input type="password" id="edit-teacher-login-current-password" placeholder="Current admin password" autocomplete="off"
+                class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-teacher-login-new-password">New password (optional)</label>
+              <input type="password" id="edit-teacher-login-new-password" placeholder="Blank = generate password" autocomplete="new-password"
+                class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
+            </div>
+          </div>
+          <div id="edit-teacher-login-device-summary" class="text-[11px] text-[#66736F] bg-white border border-[#E3ECEA] rounded-lg px-3 py-2">Device approval: no device recorded yet. The first sign-in on the academy device will need admin approval.</div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="edit-teacher-login-btn" onclick="createLoginForEditTeacher()" class="modal-btn-primary">Create login account</button>
+            <button type="button" id="edit-teacher-login-change-btn" onclick="changePasswordForEditTeacher()" class="modal-btn-secondary hidden">Change password (admin)</button>
+            <button type="button" onclick="openAcademyAccountsSettings('teacher')" class="modal-btn-secondary">Academy Teacher Accounts in Settings</button>
+          </div>
+        </section>
+
 
         <!-- Teacher Photo (with the shared Crop & Frame Photo cropper) -->
         <div>
@@ -2264,27 +2308,6 @@
             >
           </div>
 
-          <!-- Gmail / Email Address -->
-          <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Gmail / Email Address *</label>
-            <input
-              type="email"
-              id="edit-teacher-email"
-              placeholder=""
-              onchange="checkTeacherLoginStatus(this.value)"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
-            >
-          </div>
-
-          <!-- Teacher login -->
-          <div class="sm:col-span-2">
-            <p class="text-[11px] font-bold text-[#141F1E]">Teacher login</p>
-            <p id="edit-teacher-login-status" class="text-[11px] text-[#7A8684] mt-0.5">Checking...</p>
-            <button type="button" id="edit-teacher-login-btn" onclick="createLoginForEditTeacher()"
-              class="modal-btn-primary hidden mt-2">
-              Create login account
-            </button>
-          </div>
 
           <!-- WhatsApp Number -->
           <div>
@@ -2506,6 +2529,50 @@
       <!-- Modal Body (2-Column Grid) -->
       <div class="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
         <input type="hidden" id="edit-manager-original-id" value="">
+        <!-- Academy Login (prominent: old teachers create their account here) -->
+        <section id="edit-manager-academy-section" class="rounded-xl border border-[#CFE0DC] bg-[#F3F8F7] p-4 space-y-3" aria-label="Academy Login">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-[#141F1E]">Academy Login</h4>
+              <p class="text-[11px] text-[#66736F] mt-0.5">Login ID and password are set by the admin. No email link is sent.</p>
+            </div>
+            <span id="edit-manager-login-status-pill" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E]">Not created yet</span>
+          </div>
+          <p id="edit-manager-login-status" class="text-[11px] text-[#66736F]">Checking account status...</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-manager-email">Academy Login ID *</label>
+              <input type="email" id="edit-manager-email" placeholder="name@quranicskills.com" autocomplete="off"
+                oninput="renderEditAcademyLogin('manager')"
+                class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs font-semibold text-[#0E4D45] outline-none focus:border-[#0E4D45] transition-all">
+            </div>
+            <div id="edit-manager-login-password-wrap">
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-manager-login-password">Admin password (optional)</label>
+              <input type="password" id="edit-manager-login-password" placeholder="Blank = generate password" autocomplete="new-password"
+                class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
+              <p class="text-[11px] text-[#66736F] mt-1">The password is shown once after creation for the admin record.</p>
+            </div>
+          </div>
+          <div id="edit-manager-login-change-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-manager-login-current-password">Current password</label>
+              <input type="password" id="edit-manager-login-current-password" placeholder="Current admin password" autocomplete="off"
+                class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-manager-login-new-password">New password (optional)</label>
+              <input type="password" id="edit-manager-login-new-password" placeholder="Blank = generate password" autocomplete="new-password"
+                class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
+            </div>
+          </div>
+          <div id="edit-manager-login-device-summary" class="text-[11px] text-[#66736F] bg-white border border-[#E3ECEA] rounded-lg px-3 py-2">Device approval: no device recorded yet. The first sign-in on the academy device will need admin approval.</div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="edit-manager-login-btn" onclick="createLoginForEditManager()" class="modal-btn-primary">Create login account</button>
+            <button type="button" id="edit-manager-login-change-btn" onclick="changePasswordForEditManager()" class="modal-btn-secondary hidden">Change password (admin)</button>
+            <button type="button" onclick="openAcademyAccountsSettings('manager')" class="modal-btn-secondary">Academy Teacher Accounts in Settings</button>
+          </div>
+        </section>
+
 
         <!-- 2-Column Grid Fields -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2532,27 +2599,6 @@
             >
           </div>
 
-          <!-- Gmail / Email Address -->
-          <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Gmail / Email Address *</label>
-            <input
-              type="email"
-              id="edit-manager-email"
-              placeholder=""
-              onchange="checkManagerLoginStatus(this.value)"
-              class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
-            >
-          </div>
-
-          <!-- Manager login -->
-          <div class="sm:col-span-2">
-            <p class="text-[11px] font-bold text-[#141F1E]">Manager login</p>
-            <p id="edit-manager-login-status" class="text-[11px] text-[#7A8684] mt-0.5">Checking...</p>
-            <button type="button" id="edit-manager-login-btn" onclick="createLoginForEditManager()"
-              class="modal-btn-primary hidden mt-2">
-              Create login account
-            </button>
-          </div>
 
           <!-- WhatsApp Number -->
           <div>
@@ -2898,7 +2944,7 @@
         </div>
 
         <!-- SECTION: ACADEMY TEACHER ACCOUNTS -->
-        <div class="modal-section space-y-2">
+        <div id="academy-teacher-accounts-section" class="modal-section space-y-2">
           <h4 class="modal-section-title">Academy Teacher Accounts</h4>
           <p class="text-[11px] text-[#7A8684]">Each teacher signs in with his own academy login only on his approved academy device. A new device is blocked and appears here and in the notification bell for approval. Mobile login is blocked unless allowed for that teacher below. No email link is sent — the password is shown once here for the admin's record. The admin alone knows and changes teacher passwords — teachers do not change their own. Give each teacher only his own login and password.</p>
           <div id="academy-teacher-accounts-list"></div>
@@ -3686,7 +3732,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261220-new-teacher-account"></script>
+  <script src="app.js?v=20261220-edit-teacher-account"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

@@ -15445,25 +15445,24 @@ function libraryEditorRender() {
       ['sun', 'Sun', '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.5 4.5l2 2M17.5 17.5l2 2M19.5 4.5l-2 2M6.5 17.5l-2 2"/>'],
       ['wave', 'Wave', 'M2 12c3-6 6-6 10 0s7 6 10 0'],
       ['dashed-circle', 'Dashed circle', '<circle cx="12" cy="12" r="9" stroke-dasharray="3.5 3"/>']];
-    shapeFly.style.width = 'calc(308px/var(--bz,1))';
+    shapeFly.style.width = 'calc(232px/var(--bz,1))';
     shapeFly.style.maxWidth = 'calc(100vw - 60px/var(--bz,1))';
-    shapeFly.style.background = '#FFFEFA';
-    shapeFly.style.border = '1px solid #E8E6DF';
-    shapeFly.style.borderRadius = 'calc(16px/var(--bz,1))';
-    shapeFly.style.padding = 'calc(14px/var(--bz,1))';
-    shapeFly.style.boxShadow = '0 22px 55px rgba(14,77,69,.20)';
+    shapeFly.style.background = '#fff';
+    shapeFly.style.border = '1px solid #DDD';
+    shapeFly.style.borderRadius = 'calc(12px/var(--bz,1))';
+    shapeFly.style.padding = 'calc(10px/var(--bz,1))';
+    shapeFly.style.boxShadow = '0 6px 24px rgba(0,0,0,.18)';
     shapeFly.style.boxSizing = 'border-box';
     const shapeCell = sh => {
       const on = libraryEditorShape === sh[0];
-      return '<button type="button" onclick="libraryEditorSetShape(\'' + sh[0] + '\')" title="' + sh[1] + '" aria-label="' + sh[1] + '" style="border:none;border-radius:calc(10px/var(--bz,1));background:' + (on ? '#0E4D45' : 'transparent') + ';color:' + (on ? '#fff' : '#33524C') + ';cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(4px/var(--bz,1));padding:calc(7px/var(--bz,1)) calc(2px/var(--bz,1)) calc(5px/var(--bz,1));font-family:inherit">'
-        + libraryEditorShapeIcon(sh[2])
-        + '<span style="font-size:calc(8.5px/var(--bz,1));line-height:1.1;text-align:center;color:' + (on ? '#D7ECE7' : '#7A8782') + '">' + sh[1] + '</span></button>';
+      return '<button type="button" onclick="libraryEditorSetShape(\'' + sh[0] + '\')" title="' + sh[1] + '" aria-label="' + sh[1] + '" style="border:none;border-radius:calc(8px/var(--bz,1));background:' + (on ? '#0E4D45' : 'transparent') + ';color:' + (on ? '#fff' : '#33524C') + ';cursor:pointer;display:flex;align-items:center;justify-content:center;height:calc(32px/var(--bz,1));padding:0;font-family:inherit">'
+        + libraryEditorShapeIcon(sh[2]) + '</button>';
     };
-    const shapeGrid = list => '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:calc(6px/var(--bz,1))">'
+    const shapeGrid = list => '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:calc(4px/var(--bz,1))">'
       + list.map(shapeCell).join('') + '</div>';
-    shapeFly.innerHTML = '<div style="max-height:calc(430px/var(--bz,1));overflow-y:auto">'
+    shapeFly.innerHTML = '<div style="max-height:calc(320px/var(--bz,1));overflow-y:auto">'
       + shapeGrid(shapes.slice(0, 9))
-      + '<div style="height:1px;background:#E8E6DF;margin:calc(10px/var(--bz,1)) calc(2px/var(--bz,1))"></div>'
+      + '<div style="height:1px;background:#E8E6DF;margin:calc(7px/var(--bz,1)) calc(2px/var(--bz,1))"></div>'
       + shapeGrid(shapes.slice(9))
       + '</div>';
   }
@@ -15669,7 +15668,7 @@ window.libraryEmojiSetSize = libraryEmojiSetSize;
 function libraryEmojiLoadData() {
   if (libraryEmojiData || libraryEmojiLoading) return;
   libraryEmojiLoading = true;
-  fetch('emoji-data.json?v=20261220-toolbar-icons-fix')
+  fetch('emoji-data.json?v=20261220-popups-compact')
     .then(r => { if (!r.ok) throw new Error('emoji data ' + r.status); return r.json(); })
     .then(d => { libraryEmojiData = d; libraryEmojiLoading = false; if (libraryEditorPanel === 'emoji') libraryEditorRender(); })
     .catch(() => { libraryEmojiLoading = false; if (libraryEditorPanel === 'emoji') libraryEditorRender(); });
@@ -15684,18 +15683,18 @@ window.libraryEmojiSearch = libraryEmojiSearch;
 function libraryEmojiBtn(onclick, emoji, title, size) {
   const px = size || 38;
   const on = libraryEmojiBase === emoji;
-  const glyphPx = libraryEmojiIsFlag(emoji) ? Math.round(px * 0.84) : 24;
+  const glyphPx = libraryEmojiIsFlag(emoji) ? Math.round(px * 0.84) : 22;
   const label = title && title !== emoji ? title : 'Emoji';
   return '<button type="button" onclick="' + onclick + '" title="' + libraryEmojiEsc(label) + '" aria-label="' + libraryEmojiEsc(label) + '" style="width:calc(' + px + 'px/var(--bz,1));height:calc(' + px + 'px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:' + (on ? '#EEF3F1' : 'transparent') + ';outline:' + (on ? 'calc(2px/var(--bz,1)) solid #0E4D45' : 'none') + ';outline-offset:calc(-2px/var(--bz,1));cursor:pointer;padding:0;line-height:1;display:flex;align-items:center;justify-content:center">' + libraryEmojiGlyph(emoji, glyphPx, label) + '</button>';
 }
 function libraryEmojiSizeControls() {
-  return '<span style="font-size:calc(13px/var(--bz,1));color:#5B6B67">Size</span>'
-    + '<span title="Selected emoji" style="display:flex;align-items:center">' + libraryEmojiGlyph(libraryEmojiSel, libraryEmojiIsFlag(libraryEmojiSel) ? 34 : 26) + '</span>'
+  return '<span style="font-size:calc(12px/var(--bz,1));color:#5B6B67">Size</span>'
+    + '<span title="Selected emoji" style="display:flex;align-items:center">' + libraryEmojiGlyph(libraryEmojiSel, libraryEmojiIsFlag(libraryEmojiSel) ? 30 : 22) + '</span>'
     + '<input type="range" min="20" max="96" step="2" value="' + libraryEmojiSize + '" oninput="libraryEmojiSetSize(this.value)" title="Size" aria-label="Emoji size" style="flex:1;accent-color:#0E4D45;min-width:calc(44px/var(--bz,1));cursor:pointer">'
-    + '<span class="library-emoji-size-val" style="font-size:calc(13px/var(--bz,1));color:#5B6B67;min-width:calc(42px/var(--bz,1));text-align:right">' + libraryEmojiSize + ' pt</span>';
+    + '<span class="library-emoji-size-val" style="font-size:calc(12px/var(--bz,1));color:#5B6B67;min-width:calc(36px/var(--bz,1));text-align:right">' + libraryEmojiSize + ' pt</span>';
 }
 function libraryEmojiSizeRow() {
-  return '<div style="display:flex;align-items:center;gap:calc(10px/var(--bz,1));margin-top:calc(16px/var(--bz,1));padding-top:calc(14px/var(--bz,1));border-top:1px solid #E8E6DF">'
+  return '<div style="display:flex;align-items:center;gap:calc(8px/var(--bz,1));margin-top:calc(10px/var(--bz,1));padding-top:calc(9px/var(--bz,1));border-top:1px solid #E8E6DF">'
     + libraryEmojiSizeControls() + '</div>';
 }
 function libraryEmojiGridHtml() {
@@ -15705,9 +15704,9 @@ function libraryEmojiGridHtml() {
       + '</div>';
   }
   const items = libraryEmojiData.items;
-  const grid = btns => '<div style="display:grid;grid-template-columns:repeat(8,calc(38px/var(--bz,1)));justify-content:space-between;gap:calc(2px/var(--bz,1))">' + btns + '</div>';
+  const grid = btns => '<div style="display:grid;grid-template-columns:repeat(8,calc(34px/var(--bz,1)));justify-content:space-between;gap:calc(2px/var(--bz,1))">' + btns + '</div>';
   const section = (label, inner) => inner
-    ? '<div style="font-size:calc(13.5px/var(--bz,1));font-weight:600;color:#0E4D45;margin:calc(14px/var(--bz,1)) 0 calc(6px/var(--bz,1))">' + label + '</div>' + inner
+    ? '<div style="font-size:calc(12.5px/var(--bz,1));font-weight:600;color:#0E4D45;margin:calc(10px/var(--bz,1)) 0 calc(5px/var(--bz,1))">' + label + '</div>' + inner
     : '';
   const q = libraryEmojiQuery.trim().toLowerCase();
   if (q) {
@@ -15725,7 +15724,7 @@ function libraryEmojiGridHtml() {
           + '<span style="font-size:calc(14px/var(--bz,1));color:#173F39">' + libraryEmojiEsc(name) + '<small style="display:block;font-size:calc(11px/var(--bz,1));color:#7A8782;margin-top:calc(1px/var(--bz,1))">Flag</small></span></button>';
         nf++;
       } else if (n < 240) {
-        btns += libraryEmojiBtn('libraryEmojiPickItem(' + i + ')', it[0], it[1], 38);
+        btns += libraryEmojiBtn('libraryEmojiPickItem(' + i + ')', it[0], it[1], 34);
         n++;
       }
     }
@@ -15733,10 +15732,10 @@ function libraryEmojiGridHtml() {
     return section('Search results', inner) || '<div style="padding:calc(18px/var(--bz,1));text-align:center;font-size:calc(13px/var(--bz,1));color:#5C6B66">No emojis found</div>';
   }
   let html = '';
-  const animatedSection = () => section('Animated reactions', grid(LIBRARY_EMOJI_ANIMATED.map((e, i) => libraryEmojiBtn('libraryEmojiPickAnimated(' + i + ')', e, 'Animated reaction', 38)).join('')));
+  const animatedSection = () => section('Animated reactions', grid(LIBRARY_EMOJI_ANIMATED.map((e, i) => libraryEmojiBtn('libraryEmojiPickAnimated(' + i + ')', e, 'Animated reaction', 34)).join('')));
   const freqSection = () => {
     const freq = libraryEmojiFreq();
-    return freq.length ? section('Frequently used', grid(freq.map((e, i) => libraryEmojiBtn('libraryEmojiPickFreq(' + i + ')', e, 'Frequently used', 38)).join(''))) : '';
+    return freq.length ? section('Frequently used', grid(freq.map((e, i) => libraryEmojiBtn('libraryEmojiPickFreq(' + i + ')', e, 'Frequently used', 34)).join(''))) : '';
   };
   if (libraryEmojiCat === 0) return animatedSection() + freqSection();
   if (libraryEmojiCat === 1) {
@@ -15746,7 +15745,7 @@ function libraryEmojiGridHtml() {
   if (dataCat === 0) html += animatedSection() + freqSection();
   let btns = '';
   for (let i = 0; i < items.length; i++) {
-    if (items[i][2] === dataCat) btns += libraryEmojiBtn('libraryEmojiPickItem(' + i + ')', items[i][0], items[i][1], 38);
+    if (items[i][2] === dataCat) btns += libraryEmojiBtn('libraryEmojiPickItem(' + i + ')', items[i][0], items[i][1], 34);
   }
   html += section(libraryEmojiData.cats[dataCat][0], grid(btns));
   return html;
@@ -15763,71 +15762,71 @@ function libraryEditorRenderEmoji() {
   fly.style.boxShadow = '0 6px 24px rgba(0,0,0,.18)';
   fly.style.color = '#173F39';
   fly.style.boxSizing = 'border-box';
-  const label = t => '<div style="text-align:center;color:#0E4D45;font-size:calc(15px/var(--bz,1));font-weight:600;position:relative">' + t + '</div>';
+  const label = t => '<div style="text-align:center;color:#0E4D45;font-size:calc(13px/var(--bz,1));font-weight:600;position:relative">' + t + '</div>';
   const dotsBtn = (view, title, h) => '<button type="button" onclick="libraryEmojiSetView(\'' + view + '\')" title="' + title + '" aria-label="' + title + '" style="height:calc(' + (h || 40) + 'px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:#EEF3F1;color:#33524C;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">' + libraryFluentIcon('more', 20) + '</button>';
-  const backBtn = '<button type="button" onclick="libraryEmojiSetView(\'small\')" title="Back" aria-label="Back" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));flex:none;border:none;border-radius:calc(9px/var(--bz,1));background:#EEF3F1;color:#0E4D45;cursor:pointer;font-size:calc(17px/var(--bz,1));padding:0;display:flex;align-items:center;justify-content:center;font-family:inherit">‹</button>';
+  const backBtn = '<button type="button" onclick="libraryEmojiSetView(\'small\')" title="Back" aria-label="Back" style="width:calc(28px/var(--bz,1));height:calc(28px/var(--bz,1));flex:none;border:none;border-radius:calc(8px/var(--bz,1));background:#EEF3F1;color:#0E4D45;cursor:pointer;font-size:calc(15px/var(--bz,1));padding:0;display:flex;align-items:center;justify-content:center;font-family:inherit">‹</button>';
   if (libraryEmojiView === 'effects') {
-    fly.style.width = 'calc(308px/var(--bz,1))';
+    fly.style.width = 'calc(264px/var(--bz,1))';
     fly.style.maxWidth = 'calc(100vw - 60px/var(--bz,1))';
     fly.style.maxHeight = 'calc(100dvh - 24px/var(--bz,1))';
-    fly.style.padding = 'calc(16px/var(--bz,1)) calc(14px/var(--bz,1)) calc(14px/var(--bz,1))';
+    fly.style.padding = 'calc(12px/var(--bz,1)) calc(10px/var(--bz,1)) calc(10px/var(--bz,1))';
     fly.innerHTML = '<div style="display:flex;align-items:center;gap:calc(8px/var(--bz,1))">' + backBtn
-      + '<div style="flex:1">' + label('Send with effect') + '</div><span style="width:calc(32px/var(--bz,1))"></span></div>'
-      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:calc(8px/var(--bz,1));margin-top:calc(12px/var(--bz,1))">'
-      + LIBRARY_EMOJI_EFFECTS.map(fx => '<button type="button" onclick="libraryEmojiPlayEffect(\'' + fx[0] + '\')" title="' + fx[2] + '" aria-label="' + fx[2] + '" style="border:none;border-radius:calc(11px/var(--bz,1));background:#F3F5F4;cursor:pointer;display:flex;align-items:center;gap:calc(9px/var(--bz,1));padding:calc(9px/var(--bz,1)) calc(10px/var(--bz,1));text-align:left;font-size:calc(13px/var(--bz,1));color:#173F39;font-family:inherit">'
-        + libraryEmojiGlyph(fx[1], 23)
+      + '<div style="flex:1">' + label('Send with effect') + '</div><span style="width:calc(28px/var(--bz,1))"></span></div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:calc(6px/var(--bz,1));margin-top:calc(8px/var(--bz,1))">'
+      + LIBRARY_EMOJI_EFFECTS.map(fx => '<button type="button" onclick="libraryEmojiPlayEffect(\'' + fx[0] + '\')" title="' + fx[2] + '" aria-label="' + fx[2] + '" style="border:none;border-radius:calc(9px/var(--bz,1));background:#F3F5F4;cursor:pointer;display:flex;align-items:center;gap:calc(7px/var(--bz,1));padding:calc(7px/var(--bz,1)) calc(8px/var(--bz,1));text-align:left;font-size:calc(12px/var(--bz,1));color:#173F39;font-family:inherit">'
+        + libraryEmojiGlyph(fx[1], 20)
         + '<span>' + fx[2] + '</span></button>').join('')
       + '</div>';
     return;
   }
   if (libraryEmojiView === 'picker') {
-    fly.style.width = 'min(calc(360px/var(--bz,1)),calc(100vw - 16px/var(--bz,1)))';
+    fly.style.width = 'min(calc(320px/var(--bz,1)),calc(100vw - 16px/var(--bz,1)))';
     fly.style.maxWidth = 'calc(100vw - 16px/var(--bz,1))';
-    fly.style.maxHeight = 'min(calc(640px/var(--bz,1)),calc(100dvh - 16px/var(--bz,1)))';
-    fly.style.padding = 'calc(12px/var(--bz,1))';
+    fly.style.maxHeight = 'min(calc(520px/var(--bz,1)),calc(100dvh - 16px/var(--bz,1)))';
+    fly.style.padding = 'calc(10px/var(--bz,1))';
     const tabBtn = (t, i) => {
       const on = libraryEmojiCat === i && !libraryEmojiQuery;
-      return '<button type="button" onclick="libraryEmojiSetCat(' + i + ')" title="' + t[0] + '" aria-label="' + t[0] + '" style="flex:1;min-width:0;height:calc(34px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;box-shadow:' + (on ? 'inset 0 calc(-2.5px/var(--bz,1)) 0 #0E4D45' : 'none') + ';color:' + (on ? '#0E4D45' : '#7A8782') + ';cursor:pointer;padding:calc(5px/var(--bz,1));display:flex;align-items:center;justify-content:center">'
-        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:calc(21px/var(--bz,1));height:calc(21px/var(--bz,1));display:block">' + t[1] + '</svg></button>';
+      return '<button type="button" onclick="libraryEmojiSetCat(' + i + ')" title="' + t[0] + '" aria-label="' + t[0] + '" style="flex:1;min-width:0;height:calc(30px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;box-shadow:' + (on ? 'inset 0 calc(-2.5px/var(--bz,1)) 0 #0E4D45' : 'none') + ';color:' + (on ? '#0E4D45' : '#7A8782') + ';cursor:pointer;padding:calc(5px/var(--bz,1));display:flex;align-items:center;justify-content:center">'
+        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:calc(19px/var(--bz,1));height:calc(19px/var(--bz,1));display:block">' + t[1] + '</svg></button>';
     };
-    fly.innerHTML = '<div style="position:sticky;top:calc(-12px/var(--bz,1));background:#fff;padding:calc(12px/var(--bz,1)) 0 calc(6px/var(--bz,1));margin-top:calc(-12px/var(--bz,1));z-index:2">'
-      + '<div style="display:flex;justify-content:space-between;gap:calc(1px/var(--bz,1));margin-bottom:calc(10px/var(--bz,1));border-bottom:1px solid #EFEBE0;padding-bottom:calc(4px/var(--bz,1))">'
+    fly.innerHTML = '<div style="position:sticky;top:calc(-10px/var(--bz,1));background:#fff;padding:calc(10px/var(--bz,1)) 0 calc(5px/var(--bz,1));margin-top:calc(-10px/var(--bz,1));z-index:2">'
+      + '<div style="display:flex;justify-content:space-between;gap:calc(1px/var(--bz,1));margin-bottom:calc(7px/var(--bz,1));border-bottom:1px solid #EFEBE0;padding-bottom:calc(3px/var(--bz,1))">'
       + LIBRARY_EMOJI_TABS.map(tabBtn).join('')
       + '</div>'
       + '<div style="display:flex;align-items:center;gap:calc(8px/var(--bz,1))">' + backBtn
-      + '<div style="flex:1;min-width:0;display:flex;align-items:center;gap:calc(8px/var(--bz,1));background:#F7F7F7;border:1px solid #E8E6DF;border-radius:calc(999px/var(--bz,1));padding:0 calc(14px/var(--bz,1));height:calc(38px/var(--bz,1));box-sizing:border-box">'
+      + '<div style="flex:1;min-width:0;display:flex;align-items:center;gap:calc(8px/var(--bz,1));background:#F7F7F7;border:1px solid #E8E6DF;border-radius:calc(999px/var(--bz,1));padding:0 calc(12px/var(--bz,1));height:calc(34px/var(--bz,1));box-sizing:border-box">'
       + '<span style="color:#7A8782;font-size:calc(15px/var(--bz,1))">\u2315</span>'
-      + '<input type="search" value="' + libraryEmojiEsc(libraryEmojiQuery) + '" oninput="libraryEmojiSearch(this.value)" placeholder="Search Emoji" aria-label="Search Emoji" style="flex:1;min-width:0;border:none;outline:none;background:none;font-size:calc(14px/var(--bz,1));font-family:inherit;color:#173F39;padding:0">'
+      + '<input type="search" value="' + libraryEmojiEsc(libraryEmojiQuery) + '" oninput="libraryEmojiSearch(this.value)" placeholder="Search Emoji" aria-label="Search Emoji" style="flex:1;min-width:0;border:none;outline:none;background:none;font-size:calc(13px/var(--bz,1));font-family:inherit;color:#173F39;padding:0">'
       + '</div></div></div>'
       + '<div id="library-emoji-grid">' + libraryEmojiGridHtml() + '</div>'
-      + '<div style="position:sticky;bottom:calc(-12px/var(--bz,1));background:#fff;padding:calc(8px/var(--bz,1)) 0 calc(12px/var(--bz,1));margin:calc(8px/var(--bz,1)) 0 calc(-12px/var(--bz,1));display:flex;align-items:center;justify-content:flex-end;gap:calc(6px/var(--bz,1));border-top:1px solid #E8E6DF">'
-      + '<span style="font-size:calc(13px/var(--bz,1));color:#5B6B67;white-space:nowrap">Skin tone:</span>'
-      + '<button type="button" onclick="libraryEmojiCycleSkin()" title="Skin tone" aria-label="Skin tone" style="width:calc(36px/var(--bz,1));height:calc(36px/var(--bz,1));border:none;border-radius:calc(9px/var(--bz,1));background:transparent;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">' + libraryEmojiGlyph('\u{1F44D}' + libraryEmojiSkin, 24, 'Skin tone') + '</button>'
+      + '<div style="position:sticky;bottom:calc(-10px/var(--bz,1));background:#fff;padding:calc(6px/var(--bz,1)) 0 calc(10px/var(--bz,1));margin:calc(6px/var(--bz,1)) 0 calc(-10px/var(--bz,1));display:flex;align-items:center;justify-content:flex-end;gap:calc(6px/var(--bz,1));border-top:1px solid #E8E6DF">'
+      + '<span style="font-size:calc(12px/var(--bz,1));color:#5B6B67;white-space:nowrap">Skin tone:</span>'
+      + '<button type="button" onclick="libraryEmojiCycleSkin()" title="Skin tone" aria-label="Skin tone" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(9px/var(--bz,1));background:transparent;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">' + libraryEmojiGlyph('\u{1F44D}' + libraryEmojiSkin, 22, 'Skin tone') + '</button>'
       + '</div>';
     return;
   }
-  fly.style.width = 'calc(308px/var(--bz,1))';
+  fly.style.width = 'calc(264px/var(--bz,1))';
   fly.style.maxWidth = 'calc(100vw - 60px/var(--bz,1))';
   fly.style.maxHeight = 'calc(100dvh - 24px/var(--bz,1))';
-  fly.style.padding = 'calc(16px/var(--bz,1)) calc(14px/var(--bz,1)) calc(14px/var(--bz,1))';
-  const quickBtn = (kind, title, inner) => '<button type="button" onclick="libraryEmojiQuick(\'' + kind + '\')" title="' + title + '" aria-label="' + title + '" style="height:calc(42px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:#F3F5F4;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:#33524C;font-family:inherit">' + inner + '</button>';
-  fly.innerHTML = '<div style="text-align:center;color:#0E4D45;font-size:calc(15px/var(--bz,1));font-weight:600;position:relative">Send with effect'
-    + '<span title="Effect plays over the page and is not saved" style="position:absolute;right:0;top:0;width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1));border:1.5px solid #B9C6C1;border-radius:50%;color:#5B6B67;font-size:calc(12px/var(--bz,1));font-style:italic;font-family:Georgia,serif;display:flex;align-items:center;justify-content:center;box-sizing:border-box">i</span></div>'
-    + '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:calc(6px/var(--bz,1));margin-top:calc(12px/var(--bz,1))">'
-    + LIBRARY_EMOJI_EFFECTS.slice(0, 6).map(fx => '<button type="button" onclick="libraryEmojiPlayEffect(\'' + fx[0] + '\')" title="' + fx[2] + '" aria-label="' + fx[2] + '" style="height:calc(40px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:' + fx[3] + ';cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">' + libraryEmojiGlyph(fx[1], 24, fx[2]) + '</button>').join('')
-    + dotsBtn('effects', 'More effects', 40) + '</div>'
-    + '<div style="text-align:center;color:#0E4D45;font-size:calc(15px/var(--bz,1));font-weight:600;margin:calc(18px/var(--bz,1)) 0 calc(10px/var(--bz,1))">Reactions</div>'
-    + '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:calc(6px/var(--bz,1))">'
-    + LIBRARY_EMOJI_REACTIONS.map((e, i) => '<button type="button" onclick="libraryEmojiPickReaction(' + i + ')" title="' + LIBRARY_EMOJI_REACTION_NAMES[i] + '" aria-label="' + LIBRARY_EMOJI_REACTION_NAMES[i] + '" style="width:100%;height:calc(42px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:' + (libraryEmojiBase === e ? '#EEF3F1' : 'transparent') + ';outline:' + (libraryEmojiBase === e ? 'calc(2px/var(--bz,1)) solid #0E4D45' : 'none') + ';outline-offset:calc(-2px/var(--bz,1));cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">' + libraryEmojiGlyph(e, 28, LIBRARY_EMOJI_REACTION_NAMES[i]) + '</button>').join('')
-    + dotsBtn('picker', 'More emojis', 42) + '</div>'
-    + '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:calc(8px/var(--bz,1));margin-top:calc(14px/var(--bz,1))">'
-    + quickBtn('tick', 'Correct mark', '<span style="width:calc(26px/var(--bz,1));height:calc(26px/var(--bz,1));border-radius:50%;background:#22A35A;color:#fff;display:flex;align-items:center;justify-content:center;font-size:calc(15px/var(--bz,1));font-weight:700">✓</span>')
-    + quickBtn('cross', 'Wrong mark', '<span style="width:calc(26px/var(--bz,1));height:calc(26px/var(--bz,1));border-radius:50%;background:#D93A3A;color:#fff;display:flex;align-items:center;justify-content:center;font-size:calc(14px/var(--bz,1));font-weight:700">✕</span>')
-    + quickBtn('smaller', 'Emoji smaller', '<span style="font-size:calc(15px/var(--bz,1));letter-spacing:calc(-2px/var(--bz,1));color:#5B6B67">◂◂</span>')
-    + quickBtn('bigger', 'Emoji bigger', '<span style="font-size:calc(15px/var(--bz,1));letter-spacing:calc(-2px/var(--bz,1));color:#5B6B67">▸▸</span>')
-    + quickBtn('coffee', 'Break', libraryEmojiGlyph('\u2615', 22, 'Break'))
+  fly.style.padding = 'calc(12px/var(--bz,1)) calc(10px/var(--bz,1)) calc(10px/var(--bz,1))';
+  const quickBtn = (kind, title, inner) => '<button type="button" onclick="libraryEmojiQuick(\'' + kind + '\')" title="' + title + '" aria-label="' + title + '" style="height:calc(34px/var(--bz,1));border:none;border-radius:calc(9px/var(--bz,1));background:#F3F5F4;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:#33524C;font-family:inherit">' + inner + '</button>';
+  fly.innerHTML = '<div style="text-align:center;color:#0E4D45;font-size:calc(13px/var(--bz,1));font-weight:600;position:relative">Send with effect'
+    + '<span title="Effect plays over the page and is not saved" style="position:absolute;right:0;top:0;width:calc(18px/var(--bz,1));height:calc(18px/var(--bz,1));border:1.5px solid #B9C6C1;border-radius:50%;color:#5B6B67;font-size:calc(11px/var(--bz,1));font-style:italic;font-family:Georgia,serif;display:flex;align-items:center;justify-content:center;box-sizing:border-box">i</span></div>'
+    + '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:calc(5px/var(--bz,1));margin-top:calc(8px/var(--bz,1))">'
+    + LIBRARY_EMOJI_EFFECTS.slice(0, 6).map(fx => '<button type="button" onclick="libraryEmojiPlayEffect(\'' + fx[0] + '\')" title="' + fx[2] + '" aria-label="' + fx[2] + '" style="height:calc(34px/var(--bz,1));border:none;border-radius:calc(9px/var(--bz,1));background:' + fx[3] + ';cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">' + libraryEmojiGlyph(fx[1], 21, fx[2]) + '</button>').join('')
+    + dotsBtn('effects', 'More effects', 34) + '</div>'
+    + '<div style="text-align:center;color:#0E4D45;font-size:calc(13px/var(--bz,1));font-weight:600;margin:calc(12px/var(--bz,1)) 0 calc(7px/var(--bz,1))">Reactions</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:calc(5px/var(--bz,1))">'
+    + LIBRARY_EMOJI_REACTIONS.map((e, i) => '<button type="button" onclick="libraryEmojiPickReaction(' + i + ')" title="' + LIBRARY_EMOJI_REACTION_NAMES[i] + '" aria-label="' + LIBRARY_EMOJI_REACTION_NAMES[i] + '" style="width:100%;height:calc(36px/var(--bz,1));border:none;border-radius:calc(9px/var(--bz,1));background:' + (libraryEmojiBase === e ? '#EEF3F1' : 'transparent') + ';outline:' + (libraryEmojiBase === e ? 'calc(2px/var(--bz,1)) solid #0E4D45' : 'none') + ';outline-offset:calc(-2px/var(--bz,1));cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">' + libraryEmojiGlyph(e, 24, LIBRARY_EMOJI_REACTION_NAMES[i]) + '</button>').join('')
+    + dotsBtn('picker', 'More emojis', 36) + '</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:calc(6px/var(--bz,1));margin-top:calc(9px/var(--bz,1))">'
+    + quickBtn('tick', 'Correct mark', '<span style="width:calc(22px/var(--bz,1));height:calc(22px/var(--bz,1));border-radius:50%;background:#22A35A;color:#fff;display:flex;align-items:center;justify-content:center;font-size:calc(13px/var(--bz,1));font-weight:700">✓</span>')
+    + quickBtn('cross', 'Wrong mark', '<span style="width:calc(22px/var(--bz,1));height:calc(22px/var(--bz,1));border-radius:50%;background:#D93A3A;color:#fff;display:flex;align-items:center;justify-content:center;font-size:calc(12px/var(--bz,1));font-weight:700">✕</span>')
+    + quickBtn('smaller', 'Emoji smaller', '<span style="font-size:calc(13px/var(--bz,1));letter-spacing:calc(-2px/var(--bz,1));color:#5B6B67">◂◂</span>')
+    + quickBtn('bigger', 'Emoji bigger', '<span style="font-size:calc(13px/var(--bz,1));letter-spacing:calc(-2px/var(--bz,1));color:#5B6B67">▸▸</span>')
+    + quickBtn('coffee', 'Break', libraryEmojiGlyph('\u2615', 19, 'Break'))
     + '</div>'
-    + LIBRARY_EMOJI_EXTRA_EFFECTS.map(fx => '<button type="button" onclick="libraryEmojiPlayEffect(\'' + fx[0] + '\')" title="' + fx[2] + '" aria-label="' + fx[2] + '" style="width:100%;height:calc(42px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:#F3F5F4;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:calc(8px/var(--bz,1));margin-top:calc(8px/var(--bz,1));font-size:calc(14px/var(--bz,1));font-weight:600;color:#173F39;font-family:inherit;padding:0">' + libraryEmojiGlyph(fx[1], 20, fx[2]) + '<span>' + fx[2] + '</span></button>').join('')
+    + LIBRARY_EMOJI_EXTRA_EFFECTS.map(fx => '<button type="button" onclick="libraryEmojiPlayEffect(\'' + fx[0] + '\')" title="' + fx[2] + '" aria-label="' + fx[2] + '" style="width:100%;height:calc(34px/var(--bz,1));border:none;border-radius:calc(9px/var(--bz,1));background:#F3F5F4;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:calc(7px/var(--bz,1));margin-top:calc(6px/var(--bz,1));font-size:calc(13px/var(--bz,1));font-weight:600;color:#173F39;font-family:inherit;padding:0">' + libraryEmojiGlyph(fx[1], 18, fx[2]) + '<span>' + fx[2] + '</span></button>').join('')
     + libraryEmojiSizeRow();
 }
 function libraryEmojiFlagImage(code) {
@@ -16453,15 +16452,15 @@ function libraryTogglePen() {
     document.body.appendChild(bar);
     const penFly = document.createElement('div');
     penFly.id = 'library-editor-pen-flyout';
-    penFly.style.cssText = 'position:fixed;left:calc(54px/var(--bz,1));top:12%;z-index:203;background:#fff;border:1px solid #DDD;border-radius:calc(8px/var(--bz,1));padding:calc(16px/var(--bz,1));box-shadow:0 6px 24px rgba(0,0,0,.18);max-width:calc(100vw - 76px/var(--bz,1))';
+    penFly.style.cssText = 'position:fixed;left:calc(54px/var(--bz,1));top:12%;z-index:203;background:#fff;border:1px solid #DDD;border-radius:calc(12px/var(--bz,1));padding:calc(12px/var(--bz,1));box-shadow:0 6px 24px rgba(0,0,0,.18);max-width:calc(100vw - 76px/var(--bz,1))';
     document.body.appendChild(penFly);
     const shapeFly = document.createElement('div');
     shapeFly.id = 'library-editor-shape-flyout';
-    shapeFly.style.cssText = 'position:fixed;left:calc(54px/var(--bz,1));top:24%;z-index:203;background:#FFFEFA;border:1px solid #E8E6DF;border-radius:calc(16px/var(--bz,1));padding:calc(14px/var(--bz,1));box-shadow:0 22px 55px rgba(14,77,69,.20);display:none;width:calc(308px/var(--bz,1));max-width:calc(100vw - 60px/var(--bz,1));max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto;box-sizing:border-box';
+    shapeFly.style.cssText = 'position:fixed;left:calc(54px/var(--bz,1));top:24%;z-index:203;background:#fff;border:1px solid #DDD;border-radius:calc(12px/var(--bz,1));padding:calc(10px/var(--bz,1));box-shadow:0 6px 24px rgba(0,0,0,.18);display:none;width:calc(232px/var(--bz,1));max-width:calc(100vw - 60px/var(--bz,1));max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto;box-sizing:border-box';
     document.body.appendChild(shapeFly);
     const emojiFly = document.createElement('div');
     emojiFly.id = 'library-editor-emoji-flyout';
-    emojiFly.style.cssText = 'position:fixed;left:calc(54px/var(--bz,1));top:10%;z-index:203;background:#fff;border:1px solid #DDD;border-radius:calc(12px/var(--bz,1));padding:calc(16px/var(--bz,1)) calc(14px/var(--bz,1)) calc(14px/var(--bz,1));box-shadow:0 6px 24px rgba(0,0,0,.18);display:none;width:calc(308px/var(--bz,1));max-width:calc(100vw - 60px/var(--bz,1));max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto;box-sizing:border-box;color:#173F39';
+    emojiFly.style.cssText = 'position:fixed;left:calc(54px/var(--bz,1));top:10%;z-index:203;background:#fff;border:1px solid #DDD;border-radius:calc(12px/var(--bz,1));padding:calc(12px/var(--bz,1)) calc(10px/var(--bz,1)) calc(10px/var(--bz,1));box-shadow:0 6px 24px rgba(0,0,0,.18);display:none;width:calc(264px/var(--bz,1));max-width:calc(100vw - 60px/var(--bz,1));max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto;box-sizing:border-box;color:#173F39';
     document.body.appendChild(emojiFly);
   }
   if (libraryPenOn) libraryEditorLoad();

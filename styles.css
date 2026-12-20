@@ -1723,3 +1723,10 @@ body.unmatched-login > nav#mobile-bottom-nav{display:none!important}
 }
 
 .settings-panel>.modal-section-title{display:none}
+
+/* Audit finish 2026-12-20: compact dashboard widgets, unified popup footers */
+.ts-card{padding:16px!important;border-radius:12px!important}
+.ts-card h3{font-size:14px!important}
+.modal-content .modal-btn-primary,.modal-content .modal-btn-secondary,.modal-content .modal-btn-ghost,.modal-content .modal-btn-danger,.modal-content .modal-btn-danger-outline{height:44px!important;min-height:44px}
+.modal-content [class*="justify-end"]{flex-wrap:wrap;gap:8px}
+@media(max-width:640px){.ts-card{padding:14px!important}.modal-content .modal-btn-primary,.modal-content .modal-btn-secondary{flex:1 1 auto}.modal-content [class*="justify-end"]{justify-content:stretch}}

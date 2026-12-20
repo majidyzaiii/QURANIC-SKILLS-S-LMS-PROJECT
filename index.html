@@ -51,7 +51,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261220-audit-more">
+  <link rel="stylesheet" href="styles.css?v=20261220-audit-finish">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -2945,7 +2945,7 @@
           <h4 class="modal-section-title">Currency Settings</h4>
           <div class="space-y-2">
             <p id="settings-currency-summary" class="text-[11px] text-[#7A8684]"><span class="sk" style="display:inline-block;width:180px;height:11px;vertical-align:middle"></span></p>
-            <button type="button" onclick="closeSettingsModal(); openCurrencySettingsModal()" class="modal-btn-secondary">Open Currency Settings</button>
+            <button type="button" onclick="window.__settingsReturnSection='currency'; closeSettingsModal(); openCurrencySettingsModal()" class="modal-btn-secondary">Open Currency Settings</button>
           </div>
         </div>
 
@@ -2954,7 +2954,7 @@
           <h4 class="modal-section-title">Payroll Settings</h4>
           <div class="space-y-2">
             <p class="text-[11px] text-[#7A8684]">Teacher and manager salary rules in PKR.</p>
-            <button type="button" onclick="closeSettingsModal(); openPayrollSettingsModal()" class="modal-btn-secondary">Open Payroll Settings</button>
+            <button type="button" onclick="window.__settingsReturnSection='payroll'; closeSettingsModal(); openPayrollSettingsModal()" class="modal-btn-secondary">Open Payroll Settings</button>
           </div>
         </div>
 
@@ -3745,7 +3745,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261220-audit-more"></script>
+  <script src="app.js?v=20261220-audit-finish"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

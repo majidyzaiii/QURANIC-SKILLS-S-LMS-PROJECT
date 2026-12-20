@@ -51,7 +51,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261220-detail-timetable-tab">
+  <link rel="stylesheet" href="styles.css?v=20261220-academy-accounts">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -2060,7 +2060,7 @@
               placeholder="" 
               class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
-            <p class="text-[11px] text-[#7A8684] mt-1">A login account for the teacher will also be created with this email — the teacher will set their own password via Forgot password.</p>
+            <p class="text-[11px] text-[#7A8684] mt-1">Use an academy ID (name@quranicskills.com). A login account will be created and a password shown once for the admin record — no email link is sent.</p>
           </div>
 
           <!-- WhatsApp Number -->
@@ -2439,7 +2439,7 @@
           <!-- Manager login note -->
           <div class="sm:col-span-2">
             <p class="text-[11px] font-bold text-[#141F1E]">Manager login</p>
-            <p class="text-[11px] text-[#7A8684] mt-0.5">A login account is created for this email when you save. A verification email is sent and the manager sets their own password via Forgot password.</p>
+            <p class="text-[11px] text-[#7A8684] mt-0.5">Use an academy ID (name@quranicskills.com). A login account is created when you save and a temporary password is shown once — no email link is sent.</p>
           </div>
 
         </div>
@@ -2884,6 +2884,19 @@
           </div>
         </div>
 
+        <!-- SECTION: ACADEMY TEACHER ACCOUNTS -->
+        <div class="modal-section space-y-2">
+          <h4 class="modal-section-title">Academy Teacher Accounts</h4>
+          <p class="text-[11px] text-[#7A8684]">Each teacher signs in with his own academy login on any academy PC. No email link is sent — the password is shown once here for the admin's record. The admin alone knows and changes teacher passwords — teachers do not change their own. Give each teacher only his own login and password.</p>
+          <div id="academy-teacher-accounts-list"></div>
+          <div class="flex flex-wrap items-center gap-2 pt-2">
+            <input type="password" id="academy-typed-password" placeholder="Optional: type a password (blank = generate each)" autocomplete="off" class="bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs outline-none focus:border-[#0E4D45]" style="min-width:260px">
+            <button type="button" onclick="requestAcademyAccountsCreateAll()" class="modal-btn-primary">Create all teacher accounts</button>
+            <span class="text-[11px] text-[#7A8684]">Accounts that already exist are not changed.</span>
+          </div>
+          <p class="text-[11px] text-[#7A8684]">If a teacher forgets his password, use “Forgot password — new login ID” on his row: a replacement login (for example sami2@quranicskills.com) is created with a new password and the old login stops working.</p>
+        </div>
+
         <!-- SECTION 7: DATA BACKUP -->
         <div class="modal-section space-y-2">
           <h4 class="modal-section-title">Data Backup</h4>
@@ -2999,6 +3012,28 @@
     </div>
   </div>
 
+
+
+  <!-- MODAL: ACADEMY TEMPORARY PASSWORDS (shown once, never stored) -->
+  <div id="academy-temp-passwords-modal" class="modal-backdrop" style="z-index:120">
+    <div class="modal-content max-h-[94vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white flex-shrink-0">
+        <div>
+          <h3 class="text-base font-bold text-[#141F1E]">Teacher Logins — Passwords (Admin Record)</h3>
+          <p class="text-xs text-[#7A8684] mt-0.5">Shown once only — copy or print this list and keep it with the admin. Give each teacher only his own login and password.</p>
+        </div>
+        <button onclick="closeAcademyTempPasswordsModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>
+      <div class="p-6 overflow-y-auto text-xs flex-1 min-h-0">
+        <div id="academy-temp-passwords-list"></div>
+      </div>
+      <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex flex-wrap items-center justify-end gap-2 flex-shrink-0">
+        <button type="button" onclick="copyAcademyTempPasswords()" class="modal-btn-secondary">Copy list</button>
+        <button type="button" onclick="printAcademyTempPasswords()" class="modal-btn-secondary">Print</button>
+        <button type="button" onclick="closeAcademyTempPasswordsModal()" class="modal-btn-primary">Done — I have noted these</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ==========================================================================
        MODAL: MY SETTINGS (role-scoped — teachers, managers and parents)
@@ -3638,7 +3673,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261220-detail-timetable-tab"></script>
+  <script src="app.js?v=20261220-academy-accounts"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

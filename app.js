@@ -220,18 +220,26 @@ function generateRandomPassword() {
 
 // Create the Firebase Auth login for one teacher email. Returns
 // { status: 'created' | 'exists' | 'failed', message }.
-async function createTeacherLogin(email) {
-  const clean = String(email || '').trim();
+async function createTeacherLogin(email, displayName) {
+  const clean = String(email || '').trim().toLowerCase();
   if (!clean) return { status: 'failed', message: 'Email is missing.' };
+  // Teacher/manager accounts are academy IDs only (Majid 2026-12-20):
+  // no personal Gmail, no verification email, no reset link. The admin
+  // gets a password shown once for the admin record; the teacher changes it in
+  // My Settings at first login.
+  if (!clean.endsWith('@quranicskills.com')) {
+    return { status: 'failed', message: 'Teacher and manager logins must be academy IDs (name@quranicskills.com). No account was created.' };
+  }
   const secondaryAuth = getSecondaryAuth();
   if (!secondaryAuth) return { status: 'failed', message: 'Firebase is not connected.' };
+  const temp = generateTemporaryPassword();
   try {
-    const cred = await secondaryAuth.createUserWithEmailAndPassword(clean, generateRandomPassword());
-    try { await cred.user.sendEmailVerification(); } catch (e) { /* resend happens at first login */ }
+    await secondaryAuth.createUserWithEmailAndPassword(clean, temp);
     await secondaryAuth.signOut();
-    return { status: 'created', message: 'Login account created — verification email sent.' };
+    AcademyTempPasswords.push({ name: displayName || clean, email: clean, password: temp });
+    return { status: 'created', message: 'Login account created — password shown once for the admin record.' };
   } catch (e) {
-    if (e && e.code === 'auth/email-already-in-use') return { status: 'exists', message: 'A login already exists for this email.' };
+    if (e && e.code === 'auth/email-already-in-use') return { status: 'exists', message: 'A login already exists for this email. Its password was not changed.' };
     if (e && e.code === 'auth/invalid-email') return { status: 'failed', message: 'The email format is incorrect.' };
     if (e && e.code === 'auth/operation-not-allowed') return { status: 'failed', message: 'Email/Password sign-in is disabled in the Firebase Console.' };
     return { status: 'failed', message: (e && e.message) || 'The login account could not be created.' };
@@ -266,7 +274,7 @@ async function checkTeacherLoginStatus(email) {
   try {
     const methods = await auth.fetchSignInMethodsForEmail(clean);
     if (methods && methods.length > 0) {
-      statusEl.textContent = 'A login account exists — the teacher can set their password via Forgot password.';
+      statusEl.textContent = 'A login account exists — the teacher signs in with his password. If he forgot it, contact the admin for a replacement login ID.';
       if (btnEl) btnEl.classList.add('hidden');
     } else {
       statusEl.textContent = 'No login account found for this email yet.';
@@ -287,17 +295,18 @@ async function createLoginForEditTeacher() {
   const result = await createTeacherLogin(email);
   if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
   if (result.status === 'created') {
-    showToastNotification(`✓ Login account created — verification email sent to ${email}.`);
+    showToastNotification(`✓ Login account created for ${email} — note the password shown now for your record.`);
+    if (typeof openAcademyTempPasswordsModal === 'function') openAcademyTempPasswordsModal();
     // The account now exists for certain — say so directly instead of
     // re-running the check, which cannot see accounts under Firebase's
     // email-enumeration protection (see checkTeacherLoginStatus).
-    if (statusEl) statusEl.textContent = 'A login account exists — the teacher can set their password via Forgot password.';
+    if (statusEl) statusEl.textContent = 'A login account exists — the teacher signs in with his password. If he forgot it, contact the admin for a replacement login ID.';
     if (btnEl) btnEl.classList.add('hidden');
   } else if (result.status === 'exists') {
     showToastNotification('A login already exists for this email.');
     // The create attempt proved the account exists — show that, instead of
     // re-running the check and showing the wrong warning again.
-    if (statusEl) statusEl.textContent = 'A login account exists — the teacher can set their password via Forgot password.';
+    if (statusEl) statusEl.textContent = 'A login account exists — the teacher signs in with his password. If he forgot it, contact the admin for a replacement login ID.';
     if (btnEl) btnEl.classList.add('hidden');
   } else {
     showToastNotification(`Login account could not be created: ${result.message}`, 'error');
@@ -317,10 +326,10 @@ window.createLoginForEditTeacher = createLoginForEditTeacher;
 // admin on their device. The manager sets their own password via
 // Forgot password, exactly like a teacher.
 // ----------------------------------------------------------
-async function createManagerLogin(email) {
+async function createManagerLogin(email, displayName) {
   const clean = String(email || '').trim();
   if (!clean || !clean.includes('@')) return { status: 'failed', message: 'Please enter a valid email address.' };
-  return createTeacherLogin(clean);
+  return createTeacherLogin(clean, displayName);
 }
 window.createManagerLogin = createManagerLogin;
 
@@ -348,7 +357,7 @@ async function checkManagerLoginStatus(email) {
   try {
     const methods = await auth.fetchSignInMethodsForEmail(clean);
     if (methods && methods.length > 0) {
-      statusEl.textContent = 'A login account exists — the manager can set their password via Forgot password.';
+      statusEl.textContent = 'A login account exists — the manager signs in with his password. If he forgot it, contact the admin for a replacement login ID.';
       if (btnEl) btnEl.classList.add('hidden');
     } else {
       statusEl.textContent = 'No login account found for this email yet.';
@@ -369,16 +378,17 @@ async function createLoginForEditManager() {
   const result = await createManagerLogin(email);
   if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
   if (result.status === 'created') {
-    showToastNotification(`✓ Login account created — verification email sent to ${email}.`);
+    showToastNotification(`✓ Login account created for ${email} — note the password shown now for your record.`);
+    if (typeof openAcademyTempPasswordsModal === 'function') openAcademyTempPasswordsModal();
     // The account now exists for certain — say so directly instead of
     // re-running the check (see checkManagerLoginStatus).
-    if (statusEl) statusEl.textContent = 'A login account exists — the manager can set their password via Forgot password.';
+    if (statusEl) statusEl.textContent = 'A login account exists — the manager signs in with his password. If he forgot it, contact the admin for a replacement login ID.';
     if (btnEl) btnEl.classList.add('hidden');
   } else if (result.status === 'exists') {
     showToastNotification('A login already exists for this email.');
     // The create attempt proved the account exists — show that, instead of
     // re-running the check and showing the wrong warning again.
-    if (statusEl) statusEl.textContent = 'A login account exists — the manager can set their password via Forgot password.';
+    if (statusEl) statusEl.textContent = 'A login account exists — the manager signs in with his password. If he forgot it, contact the admin for a replacement login ID.';
     if (btnEl) btnEl.classList.add('hidden');
   } else {
     showToastNotification(`Login account could not be created: ${result.message}`, 'error');
@@ -386,6 +396,391 @@ async function createLoginForEditManager() {
   }
 }
 window.createLoginForEditManager = createLoginForEditManager;
+
+// ----------------------------------------------------------
+// ACADEMY TEACHER ACCOUNTS (Majid 2026-12-20)
+// Each teacher signs in with his own academy login ID
+// (name@quranicskills.com) on any academy PC — never a personal
+// Gmail and never a shared PC account, because salary, schedule
+// and leave belong to the teacher, not the computer. The inbox
+// does not exist, so no verification or reset email is sent: the
+// admin creates the account here, the LMS shows a strong
+// temporary password ONCE, and the teacher changes it at first
+// login (My Settings -> Change Password). Temporary passwords
+// live only in memory for that one modal — never in Firestore,
+// localStorage, code or logs.
+// Junaid is manager AND teacher with ONE account. His email goes
+// on the MANAGER record only; the teacher record keeps a blank
+// email (plus academyLoginEmail for reference). That is the
+// existing two-hats mechanism: resolveAuthRole matches the
+// manager record, he lands in the Manager Portal, and
+// getCurrentTeacher() returns the manager record for his own
+// classes and the same salary in both portals. Putting the
+// email on the teacher record too would land him in the Teacher
+// Portal only, so the setup below deliberately clears it.
+// ----------------------------------------------------------
+const ACADEMY_TEACHER_ACCOUNTS = [
+  { teacherId: 'QSK-EMP-001', name: 'Muallim Mufti Junaid Shams', email: 'junaid@quranicskills.com', roleLabel: 'Manager + Teacher', isManager: true },
+  { teacherId: 'QSK-EMP-002', name: 'Muallim Aryan Jahangir', email: 'aryan@quranicskills.com', roleLabel: 'Teacher' },
+  { teacherId: 'QSK-EMP-003', name: 'Muallim Maulana Sami Ullah', email: 'sami@quranicskills.com', roleLabel: 'Teacher' },
+  { teacherId: 'QSK-EMP-004', name: 'Muallim Muhammad Ibrar', email: 'ibrar@quranicskills.com', roleLabel: 'Teacher' },
+  { teacherId: 'QSK-EMP-005', name: 'Muallim Maulana Inzimam ul Haq', email: 'inzimam@quranicskills.com', roleLabel: 'Teacher' },
+  { teacherId: 'QSK-EMP-006', name: 'Muallim Salim', email: 'salim@quranicskills.com', roleLabel: 'Teacher' },
+  { teacherId: 'QSK-EMP-007', name: 'Muallim Maulana Majid Ur Rehman', email: 'majidurrehman@quranicskills.com', roleLabel: 'Teacher' },
+  { teacherId: 'QSK-EMP-008', name: 'Muallim Maulana Muhammad Afaq Ajmal', email: 'afaq@quranicskills.com', roleLabel: 'Teacher' }
+];
+let AcademyTempPasswords = []; // memory only, cleared when the modal closes
+let AcademyAccountsPending = ''; // '' | 'all' | teacherId | 'reset:<teacherId>'
+let AcademyAccountsBusy = false;
+
+function academyAccountTeacher(entry) {
+  return (AppState.teachers || []).find(t => String(t.id || '') === entry.teacherId)
+    || (AppState.teachers || []).find(t => String(t.academyLoginEmail || '').trim().toLowerCase() === entry.email)
+    || (AppState.teachers || []).find(t => String(t.email || '').trim().toLowerCase() === entry.email)
+    || null;
+}
+function academyAccountManager(entry) {
+  if (!entry.isManager) return null;
+  return (AppState.managers || []).find(m => String(m.academyLoginEmail || '').trim().toLowerCase() === entry.email)
+    || (AppState.managers || []).find(m => String(m.email || '').trim().toLowerCase() === entry.email)
+    || (AppState.managers || []).find(m => /junaid/i.test(String(m.name || '')))
+    || null;
+}
+function academyAccountEffectiveEmail(entry) {
+  const teacher = academyAccountTeacher(entry);
+  const manager = academyAccountManager(entry);
+  const rec = entry.isManager ? (manager || teacher) : teacher;
+  return (rec && rec.academyLoginEmail) || entry.email;
+}
+function academyAccountStatus(entry) {
+  const teacher = academyAccountTeacher(entry);
+  const manager = academyAccountManager(entry);
+  const rec = entry.isManager ? (manager || teacher) : teacher;
+  if (!rec) return { code: 'missing-record', label: 'Teacher record not found' };
+  if (rec.academyLoginEmail && rec.academyLoginCreatedAt) {
+    return { code: 'created', label: 'Account created — password is with the admin' };
+  }
+  if (rec.academyLoginEmail && rec.academyLoginExistsAt) {
+    return { code: 'exists', label: 'Account already exists — password unknown, needs reset' };
+  }
+  if (String(rec.email || '').trim().toLowerCase() === academyAccountEffectiveEmail(entry)) {
+    return { code: 'email-set', label: 'Academy email set — account not created yet' };
+  }
+  return { code: 'not-created', label: 'Not created yet' };
+}
+
+// Readable but strong temporary password, e.g. Qs-K7MP-4TX9-82.
+function generateTemporaryPassword() {
+  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const pick = (n) => {
+    let out = '';
+    try {
+      const bytes = new Uint8Array(n);
+      window.crypto.getRandomValues(bytes);
+      for (const b of bytes) out += chars[b % chars.length];
+    } catch (e) {
+      for (let i = 0; i < n; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return out;
+  };
+  return 'Qs-' + pick(4) + '-' + pick(4) + '-' + pick(2);
+}
+
+function renderAcademyTeacherAccounts() {
+  const box = document.getElementById('academy-teacher-accounts-list');
+  if (!box) return;
+  const isAdmin = AppState.authRole === 'admin';
+  box.innerHTML = ACADEMY_TEACHER_ACCOUNTS.map(entry => {
+    const st = academyAccountStatus(entry);
+    const created = st.code === 'created';
+    const pending = AcademyAccountsPending === entry.teacherId;
+    const resetPending = AcademyAccountsPending === 'reset:' + entry.teacherId;
+    let action = '';
+    if (isAdmin && !created && st.code !== 'missing-record') {
+      action = pending
+        ? `<button type="button" class="modal-btn-primary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountCreate('${entry.teacherId}')">Confirm create</button>
+           <button type="button" class="modal-btn-secondary" onclick="cancelAcademyAccountPending()">Cancel</button>`
+        : `<button type="button" class="modal-btn-secondary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="requestAcademyAccountCreate('${entry.teacherId}')">${st.code === 'exists' ? 'Check again' : 'Create account'}</button>`;
+    }
+    if (isAdmin && (created || st.code === 'exists')) {
+      action += resetPending
+        ? `<span class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+             <input type="password" id="academy-reset-current-${entry.teacherId}" placeholder="Current password" autocomplete="off" class="bg-white border border-[#E8E6DF] rounded-lg h-9 px-2.5 text-xs outline-none focus:border-[#0E4D45]">
+             <input type="password" id="academy-reset-new-${entry.teacherId}" placeholder="New password (blank = generate)" autocomplete="off" class="bg-white border border-[#E8E6DF] rounded-lg h-9 px-2.5 text-xs outline-none focus:border-[#0E4D45]">
+             <button type="button" class="modal-btn-primary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountReset('${entry.teacherId}')">Set new password</button>
+             <button type="button" class="modal-btn-secondary" onclick="cancelAcademyAccountPending()">Cancel</button>
+           </span>`
+        : `<button type="button" class="modal-btn-secondary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="requestAcademyAccountReset('${entry.teacherId}')">Change password (admin)</button>
+           <button type="button" class="modal-btn-secondary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="requestAcademyAccountReplacement('${entry.teacherId}')">Forgot password — new login ID</button>`;
+      if (AcademyAccountsPending === 'replace:' + entry.teacherId) {
+        action = `<span class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+             <span class="text-[11px] font-semibold text-[#141F1E]">Create a replacement login ID with a new password? The old login will stop working in the LMS.</span>
+             <button type="button" class="modal-btn-primary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountReplacement('${entry.teacherId}')">Confirm — new login ID</button>
+             <button type="button" class="modal-btn-secondary" onclick="cancelAcademyAccountPending()">Cancel</button>
+           </span>`;
+      }
+    }
+    return `<div class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 border-b border-[#F1EFEA] last:border-0" data-academy-account="${entry.teacherId}">
+      <div class="min-w-0 flex-1" style="min-width:180px">
+        <p class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(entry.name)} <span class="font-semibold text-[#7A8684]">· ${escapeHtmlText(entry.roleLabel)}</span></p>
+        <p class="text-[11px] text-[#0E4D45] font-semibold">${escapeHtmlText(academyAccountEffectiveEmail(entry))}</p>
+        <p class="text-[11px] text-[#7A8684]" data-academy-status="${entry.teacherId}">${escapeHtmlText(st.label)}</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">${action}</div>
+    </div>`;
+  }).join('') + (AcademyAccountsPending === 'all' ? `
+    <div class="flex flex-wrap items-center gap-2 pt-3">
+      <p class="text-[11px] font-semibold text-[#141F1E] w-full">Create academy accounts for all teachers who do not have one yet? Passwords will be shown once for your record.</p>
+      <button type="button" class="modal-btn-primary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountsCreateAll()">Confirm — create all</button>
+      <button type="button" class="modal-btn-secondary" onclick="cancelAcademyAccountPending()">Cancel</button>
+    </div>` : '');
+}
+window.renderAcademyTeacherAccounts = renderAcademyTeacherAccounts;
+
+function requestAcademyAccountCreate(teacherId) { AcademyAccountsPending = teacherId; renderAcademyTeacherAccounts(); }
+function requestAcademyAccountsCreateAll() { AcademyAccountsPending = 'all'; renderAcademyTeacherAccounts(); }
+function requestAcademyAccountReset(teacherId) { AcademyAccountsPending = 'reset:' + teacherId; renderAcademyTeacherAccounts(); }
+function requestAcademyAccountReplacement(teacherId) { AcademyAccountsPending = 'replace:' + teacherId; renderAcademyTeacherAccounts(); }
+function cancelAcademyAccountPending() { AcademyAccountsPending = ''; renderAcademyTeacherAccounts(); }
+window.requestAcademyAccountCreate = requestAcademyAccountCreate;
+window.requestAcademyAccountsCreateAll = requestAcademyAccountsCreateAll;
+window.requestAcademyAccountReset = requestAcademyAccountReset;
+window.requestAcademyAccountReplacement = requestAcademyAccountReplacement;
+window.cancelAcademyAccountPending = cancelAcademyAccountPending;
+
+// Write the academy login onto the records after Auth creation.
+// Junaid: email on the manager record only (two hats, see above);
+// his teacher record email is cleared so he lands as manager.
+async function saveAcademyAccountRecords(entry, created, emailOverride) {
+  const loginEmail = emailOverride || entry.email;
+  const now = new Date().toISOString();
+  const teacher = academyAccountTeacher(entry);
+  const manager = academyAccountManager(entry);
+  let ok = true;
+  if (teacher) {
+    teacher.academyLoginEmail = loginEmail;
+    if (entry.isManager) {
+      teacher.email = '';
+      if (manager) teacher.managerRecordId = manager.id;
+    } else {
+      teacher.email = loginEmail;
+    }
+    if (created) { teacher.academyLoginCreatedAt = now; teacher.mustChangePassword = false; }
+    else if (!teacher.academyLoginCreatedAt) teacher.academyLoginExistsAt = now;
+    if (typeof dbSaveTeacher === 'function') ok = (await dbSaveTeacher(teacher)) && ok;
+  }
+  if (manager) {
+    manager.email = loginEmail;
+    manager.academyLoginEmail = loginEmail;
+    if (teacher) manager.teacherRecordId = teacher.id;
+    if (created) { manager.academyLoginCreatedAt = now; manager.mustChangePassword = false; }
+    else if (!manager.academyLoginCreatedAt) manager.academyLoginExistsAt = now;
+    if (typeof dbSaveManager === 'function') ok = (await dbSaveManager(manager)) && ok;
+  }
+  return ok;
+}
+
+function academyTypedPassword() {
+  const el = document.getElementById('academy-typed-password');
+  const v = el ? String(el.value || '').trim() : '';
+  return v.length >= 6 ? v : '';
+}
+async function createOneAcademyAccount(entry) {
+  const temp = academyTypedPassword() || generateTemporaryPassword();
+  // createStudentLogin is the generic academy-login creator: secondary
+  // Auth app (admin stays signed in), no verification email.
+  const result = await createStudentLogin(entry.email, temp);
+  if (result.status === 'created') {
+    const saved = await saveAcademyAccountRecords(entry, true);
+    AcademyTempPasswords.push({ name: entry.name, email: entry.email, password: temp });
+    return { entry, status: 'created', saved };
+  }
+  if (result.status === 'exists') {
+    await saveAcademyAccountRecords(entry, false);
+    return { entry, status: 'exists' };
+  }
+  return { entry, status: 'failed', message: result.message };
+}
+
+async function confirmAcademyAccountCreate(teacherId) {
+  if (AppState.authRole !== 'admin' || AcademyAccountsBusy) return;
+  const entry = ACADEMY_TEACHER_ACCOUNTS.find(e => e.teacherId === teacherId);
+  if (!entry) return;
+  AcademyAccountsBusy = true; AcademyAccountsPending = '';
+  renderAcademyTeacherAccounts();
+  const r = await createOneAcademyAccount(entry);
+  AcademyAccountsBusy = false;
+  renderAcademyTeacherAccounts();
+  if (r.status === 'created') openAcademyTempPasswordsModal();
+  else if (r.status === 'exists') showToastNotification('An account already exists for ' + entry.email + ' — its password is unknown and was not changed. Use Change password (admin) with the current password, or ask the teacher.', 'error');
+  else showToastNotification('Account could not be created: ' + (r.message || 'unknown error'), 'error');
+}
+window.confirmAcademyAccountCreate = confirmAcademyAccountCreate;
+
+async function confirmAcademyAccountsCreateAll() {
+  if (AppState.authRole !== 'admin' || AcademyAccountsBusy) return;
+  AcademyAccountsBusy = true; AcademyAccountsPending = '';
+  renderAcademyTeacherAccounts();
+  const results = [];
+  for (const entry of ACADEMY_TEACHER_ACCOUNTS) {
+    const st = academyAccountStatus(entry);
+    if (st.code === 'created' || st.code === 'missing-record') { results.push({ entry, status: 'skipped' }); continue; }
+    results.push(await createOneAcademyAccount(entry));
+  }
+  AcademyAccountsBusy = false;
+  renderAcademyTeacherAccounts();
+  const created = results.filter(r => r.status === 'created').length;
+  const exists = results.filter(r => r.status === 'exists').length;
+  const failed = results.filter(r => r.status === 'failed');
+  if (created) openAcademyTempPasswordsModal();
+  let msg = created + ' account(s) created.';
+  if (exists) msg += ' ' + exists + ' already existed — password unknown, not changed.';
+  if (failed.length) msg += ' Failed: ' + failed.map(r => r.entry.email).join(', ') + '.';
+  showToastNotification(msg, failed.length ? 'error' : undefined);
+}
+window.confirmAcademyAccountsCreateAll = confirmAcademyAccountsCreateAll;
+
+// Reset needs the CURRENT password: Firebase has no admin-side password
+// set from the client. Without it nothing is changed and we say so.
+async function confirmAcademyAccountReset(teacherId) {
+  if (AppState.authRole !== 'admin' || AcademyAccountsBusy) return;
+  const entry = ACADEMY_TEACHER_ACCOUNTS.find(e => e.teacherId === teacherId);
+  const curEl = document.getElementById('academy-reset-current-' + teacherId);
+  const current = (curEl && curEl.value) || '';
+  if (!entry) return;
+  if (!current) {
+    showToastNotification('Enter the current password first. Without it the password cannot be reset from here — nothing was changed.', 'error');
+    return;
+  }
+  AcademyAccountsBusy = true;
+  const newEl = document.getElementById('academy-reset-new-' + teacherId);
+  const typedNew = newEl ? String(newEl.value || '').trim() : '';
+  const temp = typedNew.length >= 6 ? typedNew : generateTemporaryPassword();
+  const result = await setStudentPassword(academyAccountEffectiveEmail(entry), current, temp);
+  AcademyAccountsBusy = false;
+  if (result.status === 'updated') {
+    AcademyAccountsPending = '';
+    const teacher = academyAccountTeacher(entry);
+    const manager = academyAccountManager(entry);
+    if (teacher) { teacher.mustChangePassword = false; teacher.academyLoginCreatedAt = teacher.academyLoginCreatedAt || new Date().toISOString(); if (typeof dbSaveTeacher === 'function') await dbSaveTeacher(teacher); }
+    if (manager) { manager.mustChangePassword = false; manager.academyLoginCreatedAt = manager.academyLoginCreatedAt || new Date().toISOString(); if (typeof dbSaveManager === 'function') await dbSaveManager(manager); }
+    AcademyTempPasswords.push({ name: entry.name, email: academyAccountEffectiveEmail(entry), password: temp });
+    renderAcademyTeacherAccounts();
+    openAcademyTempPasswordsModal();
+  } else {
+    showToastNotification('Password was not changed: ' + (result.message || 'unknown error'), 'error');
+  }
+}
+window.confirmAcademyAccountReset = confirmAcademyAccountReset;
+
+// Forgotten-password recovery. Firebase gives no admin-side password
+// reset from the client, and academy logins have no inbox for a reset
+// link — so if the current password is truly forgotten, the admin
+// creates a REPLACEMENT login ID (sami2@, sami3@, ...) with a new
+// temporary password and the record points to it. The old Auth
+// account still exists in Firebase but no longer matches any record,
+// so it opens only the "login not linked" screen. (Deleting the old
+// account in the Firebase Console and recreating the same ID is the
+// alternative, outside the LMS.)
+async function confirmAcademyAccountReplacement(teacherId) {
+  if (AppState.authRole !== 'admin' || AcademyAccountsBusy) return;
+  const entry = ACADEMY_TEACHER_ACCOUNTS.find(e => e.teacherId === teacherId);
+  if (!entry) return;
+  AcademyAccountsBusy = true; AcademyAccountsPending = '';
+  renderAcademyTeacherAccounts();
+  const base = entry.email.split('@')[0].replace(/\d+$/, '');
+  let done = null;
+  for (let n = 2; n <= 20 && !done; n++) {
+    const email = base + n + '@quranicskills.com';
+    const temp = generateTemporaryPassword();
+    const result = await createStudentLogin(email, temp);
+    if (result.status === 'created') {
+      await saveAcademyAccountRecords(entry, true, email);
+      AcademyTempPasswords.push({ name: entry.name, email, password: temp });
+      done = email;
+    } else if (result.status !== 'exists') {
+      AcademyAccountsBusy = false;
+      renderAcademyTeacherAccounts();
+      showToastNotification('Replacement login could not be created: ' + (result.message || 'unknown error'), 'error');
+      return;
+    }
+  }
+  AcademyAccountsBusy = false;
+  renderAcademyTeacherAccounts();
+  if (done) {
+    showToastNotification('Replacement login created: ' + done + '. The old login no longer opens the portal.');
+    openAcademyTempPasswordsModal();
+  } else {
+    showToastNotification('Could not create a replacement login ID.', 'error');
+  }
+}
+window.confirmAcademyAccountReplacement = confirmAcademyAccountReplacement;
+
+function academyTempPasswordsText() {
+  return AcademyTempPasswords.map(p => p.name + '\nLogin: ' + p.email + '\nPassword: ' + p.password).join('\n\n');
+}
+function openAcademyTempPasswordsModal() {
+  const modal = document.getElementById('academy-temp-passwords-modal');
+  const list = document.getElementById('academy-temp-passwords-list');
+  if (!modal || !list) return;
+  list.innerHTML = AcademyTempPasswords.map(p => `
+    <div class="py-2.5 border-b border-[#F1EFEA] last:border-0">
+      <p class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(p.name)}</p>
+      <p class="text-[11px] text-[#7A8684]">Login: <span class="font-semibold text-[#0E4D45]">${escapeHtmlText(p.email)}</span></p>
+      <p class="text-[11px] text-[#7A8684]">Password: <span class="font-bold text-[#141F1E]" style="font-family:ui-monospace,monospace">${escapeHtmlText(p.password)}</span></p>
+    </div>`).join('');
+  modal.classList.add('active');
+}
+function closeAcademyTempPasswordsModal() {
+  const modal = document.getElementById('academy-temp-passwords-modal');
+  if (modal) modal.classList.remove('active');
+  AcademyTempPasswords = [];
+  const list = document.getElementById('academy-temp-passwords-list');
+  if (list) list.innerHTML = '';
+}
+async function copyAcademyTempPasswords() {
+  const text = academyTempPasswordsText();
+  try {
+    await navigator.clipboard.writeText(text);
+    showToastNotification('Copied. Give each teacher only his own login and password.');
+  } catch (e) {
+    showToastNotification('Copy failed — select the text and copy it manually.', 'error');
+  }
+}
+function printAcademyTempPasswords() {
+  const w = window.open('', '_blank');
+  if (!w) { showToastNotification('Print window was blocked — use Copy list instead.', 'error'); return; }
+  const rows = AcademyTempPasswords.map(p =>
+    '<div style="border:1px solid #ccc;border-radius:8px;padding:12px;margin:0 0 12px;page-break-inside:avoid">' +
+    '<div style="font-weight:bold">' + escapeHtmlText(p.name) + '</div>' +
+    '<div>Login: ' + escapeHtmlText(p.email) + '</div>' +
+    '<div>Password: <b style="font-family:monospace">' + escapeHtmlText(p.password) + '</b></div>' +
+    '<div style="color:#555;font-size:12px">Sign in, then change this password in My Settings.</div></div>').join('');
+  w.document.write('<!DOCTYPE html><html><head><title>Academy Teacher Logins</title></head><body style="font-family:sans-serif;padding:24px"><h2>Quranic Skills — Teacher Logins</h2><p>Give each teacher only his own login and temporary password.</p>' + rows + '</body></html>');
+  w.document.close();
+  w.focus();
+  w.print();
+}
+window.openAcademyTempPasswordsModal = openAcademyTempPasswordsModal;
+window.closeAcademyTempPasswordsModal = closeAcademyTempPasswordsModal;
+window.copyAcademyTempPasswords = copyAcademyTempPasswords;
+window.printAcademyTempPasswords = printAcademyTempPasswords;
+
+// Signed-in teacher/manager still on a temporary password?
+function currentUserMustChangePassword() {
+  // Admin owns teacher/manager passwords (Majid 2026-12-20): teachers
+  // never set or change their own password, so there is no prompt.
+  return false;
+}
+function mustChangePasswordBannerHtml() {
+  if (!currentUserMustChangePassword()) return '';
+  return `<div class="flex flex-wrap items-center gap-3 rounded-xl border border-[#E8D9A8] bg-[#FDF6E0] px-4 py-3 mb-4" id="must-change-password-banner">
+    <p class="text-xs font-semibold text-[#141F1E] flex-1" style="min-width:200px">You are signed in with a temporary password. Please change it now so only you know your password.</p>
+    <button type="button" onclick="openSettingsModal()" class="modal-btn-primary">Change password</button>
+  </div>`;
+}
+window.currentUserMustChangePassword = currentUserMustChangePassword;
+window.mustChangePasswordBannerHtml = mustChangePasswordBannerHtml;
 
 // ==========================================
 // STUDENT LOGIN & STUDENT PORTAL (Majid 2026-12-08)
@@ -1536,7 +1931,7 @@ async function handleAuthSendReset() {
   }
   if (isStudentLoginEmail(email)) {
     const isParentEmail = (AppState.students || []).some(s => (s.parentLoginEmail || '').trim().toLowerCase() === email.trim().toLowerCase());
-    if (errEl) { errEl.textContent = isParentEmail ? 'Parent passwords are set by the admin — a reset email cannot reach the parent login. Ask the admin to set a new password.' : 'Student passwords are set by a parent or the admin — a reset email cannot reach the student login. Ask a parent or the admin to set a new password.'; errEl.classList.remove('hidden'); }
+    if (errEl) { errEl.textContent = isParentEmail ? 'Parent passwords are set by the admin — a reset email cannot reach the parent login. Ask the admin to set a new password.' : 'Academy login passwords are set by the admin — a reset email cannot reach this login. Ask the admin to set a new password.'; errEl.classList.remove('hidden'); }
     return;
   }
   try {
@@ -10759,9 +11154,12 @@ async function handleSaveNewTeacher() {
   // signed in). Never create the login when the cloud save failed: on the
   // teacher's device the record would be missing and the email would not
   // match any teacher, so the app would wrongly treat them as admin.
-  const login = await createTeacherLogin(email);
+  const login = email ? await createTeacherLogin(email, name) : { status: 'skipped' };
   if (login.status === 'created') {
-    showToastNotification(`✓ Teacher ${name} (${teacherId}) added! A login account was also created — a verification email was sent to ${email}. The teacher can set their password via Forgot password.`);
+    const rec = (AppState.teachers || []).find(t => t.id === teacherId);
+    if (rec) { rec.academyLoginEmail = email; rec.academyLoginCreatedAt = new Date().toISOString(); rec.mustChangePassword = false; await dbSaveTeacher(rec); }
+    showToastNotification(`✓ Teacher ${name} (${teacherId}) added! Login created — note the password shown now for your record.`);
+    if (typeof openAcademyTempPasswordsModal === 'function') openAcademyTempPasswordsModal();
   } else if (login.status === 'exists') {
     showToastNotification(`✓ Teacher ${name} (${teacherId}) added! A login already exists for this email.`);
   } else {
@@ -11399,9 +11797,12 @@ async function handleSaveNewManager() {
   // signed in). Never create the login when the cloud save failed: on the
   // manager's device the record would be missing and the email would not
   // match any manager, so the app would wrongly treat them as admin.
-  const login = await createManagerLogin(email);
+  const login = email ? await createManagerLogin(email, name) : { status: 'skipped' };
   if (login.status === 'created') {
-    showToastNotification(`✓ Manager ${name} (${managerId}) added! A login account was also created — a verification email was sent to ${email}. The manager can set their password via Forgot password.`);
+    const rec = (AppState.managers || []).find(m => m.id === managerId);
+    if (rec) { rec.academyLoginEmail = email; rec.academyLoginCreatedAt = new Date().toISOString(); rec.mustChangePassword = false; await dbSaveManager(rec); }
+    showToastNotification(`✓ Manager ${name} (${managerId}) added! Login created — note the password shown now for your record.`);
+    if (typeof openAcademyTempPasswordsModal === 'function') openAcademyTempPasswordsModal();
   } else if (login.status === 'exists') {
     showToastNotification(`✓ Manager ${name} (${managerId}) added! A login already exists for this email.`);
   } else {
@@ -13109,19 +13510,13 @@ function resolveAuthRole() {
   const prevAuth = AppState.authRole;
   const email = ((AuthState.user && AuthState.user.email) || '').trim().toLowerCase();
   const teacher = email ? (AppState.teachers || []).find(t => (t.email || '').trim().toLowerCase() === email) : null;
-  const manager = !teacher && email ? (AppState.managers || []).find(m => (m.email || '').trim().toLowerCase() === email) : null;
+  // Manager wins when both records carry the email (Junaid, manager +
+  // teacher, one account): he must land in the Manager Portal with the
+  // Teacher Portal switch, never teacher-only.
+  const manager = email ? (AppState.managers || []).find(m => (m.email || '').trim().toLowerCase() === email) : null;
   const student = !teacher && !manager && email ? (AppState.students || []).find(s => (s.loginEmail || '').trim().toLowerCase() === email) : null;
   const parentStudent = !teacher && !manager && !student && email ? (AppState.students || []).find(s => (s.parentLoginEmail || '').trim().toLowerCase() === email) : null;
-  if (teacher) {
-    AppState.authRole = 'teacher';
-    AppState.currentTeacher = teacher;
-    AppState.currentManager = null;
-    AppState.currentStudent = null;
-    if (AppState.currentRole !== 'teacher') {
-      AppState.currentRole = 'teacher';
-      AppState.activeNav = 'teacher-schedule';
-    }
-  } else if (manager) {
+  if (manager) {
     AppState.authRole = 'manager';
     AppState.currentManager = manager;
     AppState.currentTeacher = null;
@@ -13134,6 +13529,15 @@ function resolveAuthRole() {
       AppState.currentRole = 'manager';
       AppState.activeNav = 'manager-radar';
     }
+  } else if (teacher) {
+    AppState.authRole = 'teacher';
+    AppState.currentTeacher = teacher;
+    AppState.currentManager = null;
+    AppState.currentStudent = null;
+    if (AppState.currentRole !== 'teacher') {
+      AppState.currentRole = 'teacher';
+      AppState.activeNav = 'teacher-schedule';
+    }
   } else if (student) {
     AppState.authRole = 'student';
     AppState.currentStudent = student;
@@ -13144,9 +13548,6 @@ function resolveAuthRole() {
       AppState.activeNav = 'student-portal';
     }
   } else if (parentStudent) {
-    // Parent login (Majid 2026-12-11): one academy login per family.
-    // The parent portal is scoped to this family's children via
-    // selectedSiblingId, exactly like the admin preview does.
     AppState.authRole = 'parent';
     AppState.currentStudent = parentStudent;
     AppState.selectedSiblingId = parentStudent.id;
@@ -13156,6 +13557,14 @@ function resolveAuthRole() {
       AppState.currentRole = 'parent';
       AppState.activeNav = 'parent-portal';
     }
+  } else if (email && email.endsWith('@quranicskills.com')) {
+    // An academy login that matches no teacher/manager/student/parent
+    // record must NEVER fall back to Admin.
+    AppState.authRole = 'unmatched';
+    AppState.currentRole = 'unmatched';
+    AppState.currentTeacher = null;
+    AppState.currentManager = null;
+    AppState.currentStudent = null;
   } else {
     AppState.authRole = 'admin';
     AppState.currentTeacher = null;
@@ -13296,8 +13705,10 @@ function getTeacherStudents(teacher) {
   if (!t) return [];
   const tid = String(t.id || '').trim();
   const tname = String(t.name || '').trim();
+  const linkedTid = String(t.teacherRecordId || '').trim();
   return (AppState.students || []).filter(s => {
     if (tid && String(s.teacherId || '').trim() === tid) return true;
+    if (linkedTid && String(s.teacherId || '').trim() === linkedTid) return true;
     if (tname && String(s.assignedTeacher || '').trim() === tname) return true;
     return false;
   });
@@ -13334,6 +13745,10 @@ function switchRole(role) {
   }
   // Parents stay in their own portal too — one family view, no
   // Admin/Teacher/Manager/Student views, no other families' data.
+  if (AppState.authRole === 'unmatched') {
+    showToastNotification('This login is not linked to a teacher, manager, student or parent record. Contact the admin.', 'error');
+    return;
+  }
   if (AppState.authRole === 'parent' && role !== 'parent') {
     showToastNotification('A parent account can only view the Parent Portal.', 'error');
     return;
@@ -13676,6 +14091,12 @@ function renderApp() {
     viewHtml = renderStudentParentPortalView();
   } else if (AppState.currentRole === 'student') {
     viewHtml = renderStudentPortalView();
+  } else if (AppState.currentRole === 'unmatched') {
+    viewHtml = '<div class="ts-card p-6 max-w-lg mx-auto mt-10 text-center"><h3 class="text-base font-bold text-[#141F1E] mb-2">Login not linked yet</h3><p class="text-xs text-[#7A8684]">This academy login is not linked to a teacher, manager, student or parent record. Please contact the admin.</p></div>';
+  }
+  if (viewHtml && AppState.activeNav !== 'library' && typeof mustChangePasswordBannerHtml === 'function') {
+    const banner = mustChangePasswordBannerHtml();
+    if (banner) viewHtml = banner + viewHtml;
   }
 
   // Dashboard animations play once per visit: the KPI count-up +
@@ -31153,6 +31574,7 @@ function openSystemSettingsModal() {
       }
     }
     renderSettingsCurrencySummary();
+    if (typeof renderAcademyTeacherAccounts === 'function') renderAcademyTeacherAccounts();
     renderAdminProfileSection();
     loadAdminSessionsList();
     modal.classList.add('active');
@@ -31330,12 +31752,8 @@ function renderMySettingsBody() {
       </div>
     </div>
     <div class="modal-section space-y-2">
-      <h4 class="modal-section-title">Change Password</h4>
-      ${email ? `
-      <p class="text-[11px] text-[#7A8684]">A reset link will be sent to your email. Use it to choose a new password.</p>
-      <button type="button" onclick="sendMySettingsPasswordReset()" class="modal-btn-primary">Send Password Reset Email</button>
-      <span id="my-settings-reset-note" class="text-[11px] text-[#7A8684]"></span>` : `
-      <p class="text-[11px] text-[#7A8684]">No email address is attached to this account, so a password reset email cannot be sent.</p>`}
+      <h4 class="modal-section-title">Password</h4>
+      <p class="text-[11px] text-[#7A8684]">Your password is set by the admin. Teachers do not change their own password — if you forget it, contact the admin.</p>
     </div>
     <div class="modal-section space-y-2">
       <h4 class="modal-section-title">Sign Out</h4>
@@ -31507,7 +31925,19 @@ async function changeMyParentPassword() {
 }
 window.changeMyParentPassword = changeMyParentPassword;
 
+// My Settings (teacher/manager): change own password with the current
+// (temporary) password. Academy logins have no inbox, so this is the
+// only way — and it clears mustChangePassword on every record that
+// carries this login (Junaid: manager + teacher records).
+async function changeMyAcademyPassword() {
+  // Disabled: the admin alone sets and changes teacher/manager passwords.
+  return;
+}
+window.changeMyAcademyPassword = changeMyAcademyPassword;
+
 async function sendMySettingsPasswordReset() {
+  // Teacher/manager academy logins never use email links.
+  if (AppState.authRole === 'teacher' || AppState.authRole === 'manager') return;
   const auth = (typeof getAuth === 'function') ? getAuth() : null;
   const email = (AuthState.user && AuthState.user.email) || '';
   const noteEl = document.getElementById('my-settings-reset-note');

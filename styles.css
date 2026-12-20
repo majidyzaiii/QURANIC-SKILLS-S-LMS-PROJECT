@@ -728,6 +728,14 @@ html, body {
   #student-directory-table tbody td[data-label="Teacher"] .directory-teacher-avatar {
     display: none !important;
   }
+  /* Teacher name only on mobile everywhere (CHHIPA SAAB 2026-12-20):
+     no teacher/manager avatar or initial circle in Student Details,
+     Payroll, Trials, portals or dropdowns. Desktop unchanged; the
+     student's own avatar and photo-upload zones are not tagged. */
+  .directory-teacher-avatar,
+  .teacher-avatar-circle {
+    display: none !important;
+  }
   #student-directory-table tbody td[data-label="Teacher"] .directory-teacher-plain {
     gap: 0 !important;
     min-height: 17px !important;

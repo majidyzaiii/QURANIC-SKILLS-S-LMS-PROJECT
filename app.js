@@ -28097,7 +28097,7 @@ function renderAdminTeacherPayrollView() {
             <img
               src="${t.avatar ? (isGeneratedAvatar(t.avatar) ? getAvatarUrl(t.name) : t.avatar) : getAvatarUrl(t.name)}"
               alt="${t.name}"
-              class="w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
+              class="teacher-avatar-circle w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
               onerror="this.onerror=null; this.src='${getAvatarUrl(t.name)}';"
             />
             <span class="cursor-pointer hover:text-[#0E4D45] hover:underline" onclick="openEditTeacherModal('${t.id}')" title="Edit Teacher">${t.name}</span>${teacherTypeTagHtml(t)}
@@ -28169,7 +28169,7 @@ ${renderPayrollActionCell('teacher', t, isPaid, tIdx >= displayedTeachers.length
             <img
               src="${t.avatar ? (isGeneratedAvatar(t.avatar) ? getAvatarUrl(t.name) : t.avatar) : getAvatarUrl(t.name)}"
               alt="${t.name}"
-              class="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
+              class="teacher-avatar-circle w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
               onerror="this.onerror=null; this.src='${getAvatarUrl(t.name)}';"
             />
             <div class="min-w-0">
@@ -28415,7 +28415,7 @@ function renderAdminManagerPayrollSection() {
             <img
               src="${m.avatar ? (isGeneratedAvatar(m.avatar) ? getAvatarUrl(m.name) : m.avatar) : getAvatarUrl(m.name)}"
               alt="${m.name}"
-              class="w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
+              class="teacher-avatar-circle w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
               onerror="this.onerror=null; this.src='${getAvatarUrl(m.name)}';"
             />
             <span class="cursor-pointer hover:text-[#0E4D45] hover:underline" onclick="openEditManagerModal('${m.id}')" title="Edit Manager">${m.name}</span>
@@ -28487,7 +28487,7 @@ ${renderPayrollActionCell('manager', m, isPaid, mIdx >= displayedManagers.length
             <img
               src="${m.avatar ? (isGeneratedAvatar(m.avatar) ? getAvatarUrl(m.name) : m.avatar) : getAvatarUrl(m.name)}"
               alt="${m.name}"
-              class="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
+              class="teacher-avatar-circle w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-[#0E4D45]/20"
               onerror="this.onerror=null; this.src='${getAvatarUrl(m.name)}';"
             />
             <div class="min-w-0">
@@ -28758,7 +28758,7 @@ function renderAdminTrialsAndNoticesView() {
                     <td class="py-3.5" data-label="Faculty">
                       ${teacher ? `
                         <div class="flex items-center gap-2">
-                          <img src="${teacherAvatar}" alt="${trial.assignedTeacher}" class="w-6 h-6 rounded-full object-cover border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(trial.assignedTeacher)}';" />
+                          <img src="${teacherAvatar}" alt="${trial.assignedTeacher}" class="teacher-avatar-circle w-6 h-6 rounded-full object-cover border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(trial.assignedTeacher)}';" />
                           <span class="font-semibold text-[#0E4D45] text-xs">${trial.assignedTeacher}</span>
                         </div>
                       ` : `
@@ -29405,7 +29405,7 @@ function renderTeacherPortalView() {
   const headerBanner = `
     <!-- Teacher greeting -->
     <div class="p-4 sm:p-5 bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] shadow-sm flex flex-col sm:flex-row items-start sm:items-center gap-4">
-      <img src="${teacherAvatar}" alt="${currentTeacher.name}" class="w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" onerror="this.onerror=null; this.src='${getAvatarUrl(currentTeacher.name)}';">
+      <img src="${teacherAvatar}" alt="${currentTeacher.name}" class="teacher-avatar-circle w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" onerror="this.onerror=null; this.src='${getAvatarUrl(currentTeacher.name)}';">
       <div class="flex-1 min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
           <h2 class="text-lg font-bold text-[#141F1E]">${currentTeacher.name}</h2>
@@ -30189,8 +30189,8 @@ function renderStudentTodayTab(student, todayIso) {
   const teacherRow = `
     <div class="flex items-center gap-3 py-3.5">
       ${(teacherPhoto && !isGeneratedAvatar(teacherPhoto))
-        ? `<img src="${teacherPhoto}" alt="${teacherName}" class="w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(teacherName)}';">`
-        : `<div class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-lg shrink-0">${firstLetterOfName(teacherName)}</div>`}
+        ? `<img src="${teacherPhoto}" alt="${teacherName}" class="teacher-avatar-circle w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(teacherName)}';">`
+        : `<div class="teacher-avatar-circle w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center font-bold text-lg shrink-0">${firstLetterOfName(teacherName)}</div>`}
       <div class="min-w-0">
         <p class="text-sm font-bold text-[#141F1E]">${teacherName}</p>
         <p class="text-xs text-[#7A8684] mt-0.5">${student.course || 'Quran Class'} · ${firstTime ? 'Today ' + firstTime : 'No class today'}</p>
@@ -31518,8 +31518,8 @@ function openStudentDetailModal(studentId, event) {
     ? detailTeacherViews.map(v => `<span class="flex items-center gap-2 min-w-0">${directoryTeacherAvatarHtml(v, 'w-6 h-6')}<span class="teacher-value-name">${escapeHtmlText(v.name)}${v.scope ? `<span class="block text-[10px] font-bold text-[#0E4D45]">${escapeHtmlText(v.scope)}${v.isMain ? ' · Main' : ''}</span>` : ''}</span></span>`).join('')
     : `${directoryTeacherAvatarHtml(detailTeacherViews[0] || null, 'w-6 h-6')}<span class="teacher-value-name">${detailTeacherName}</span>`;
   const detailTeacherPhoto = (detailTeacher && detailTeacher.avatar && !isGeneratedAvatar(detailTeacher.avatar))
-    ? `<img src="${detailTeacher.avatar}" alt="${detailTeacherName}" class="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(detailTeacherName)}';">`
-    : `<span class="w-6 h-6 rounded-full bg-[#0E4D45] text-white flex items-center justify-center text-[11px] font-bold shrink-0">${firstLetterOfName(detailTeacherName)}</span>`;
+    ? `<img src="${detailTeacher.avatar}" alt="${detailTeacherName}" class="teacher-avatar-circle w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(detailTeacherName)}';">`
+    : `<span class="teacher-avatar-circle w-6 h-6 rounded-full bg-[#0E4D45] text-white flex items-center justify-center text-[11px] font-bold shrink-0">${firstLetterOfName(detailTeacherName)}</span>`;
   // Hero photo: a real photo, or the first letter of the name in a teal
   // circle when there is no photo (a generated avatar counts as no photo).
   const photoUrl = (student.avatar || student.photo || '').trim();

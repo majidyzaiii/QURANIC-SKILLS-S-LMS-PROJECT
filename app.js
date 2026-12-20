@@ -13781,11 +13781,12 @@ function renderFamilyLedgerStatus(fam) {
   return `<span class="ledger-due-label">Due: <strong>${ledgerDueAmountText(familyDuePKRHtml(fam))}</strong></span>${pill}`;
 }
 
-// 12-month dot strip for one student (desktop ledger pills): one dot per
-// month from the REAL student.months status — green Paid, amber Partial,
-// teal Advance, red Overdue, hollow outline for future/unbilled. Same colours and
-// tooltip text as the mobile 12-month visualization; each dot opens the
-// month detail modal.
+// 12-month dot grid for one student (Student Details Fees tab): one dot
+// per month from the REAL student.months status — green Paid, amber
+// Partial, teal Advance, red Overdue, hollow outline for
+// future/unbilled. Always 6 + 6 (two rows of six) on mobile and
+// desktop alike (Majid 2026-12-20: "Dono me 6 6 krke"); each dot opens
+// the month detail modal.
 function renderLedgerMonthDotStrip(student) {
   const statusMap = { paid: 'Paid', partial: 'Partial', advance: 'Advance', defaulter: 'Overdue', upcoming: 'Upcoming', not_enrolled: 'Not Enrolled' };
   const dots = (student.months || []).map(function (m, idx) {
@@ -13803,9 +13804,9 @@ function renderLedgerMonthDotStrip(student) {
       title += ' • Receipt #' + m.receiptNo + ' (' + (m.paymentDate || 'Nov 24, 2026') + ') via ' + (m.paymentMethod || 'Online Card (Stripe)');
     }
     const isCurrent = idx === CURRENT_MONTH_INDEX;
-    return `<button type="button" onclick="openMonthDetailModal('${student.id}', ${idx})" title="${title}" class="flex flex-col items-center gap-1 w-8 shrink-0 py-1 rounded-md cursor-pointer transition-colors ${isCurrent ? 'bg-[#0E4D45]/[0.06] ring-1 ring-[#0E4D45]/30' : 'hover:bg-black/[0.03]'}"><span class="text-[9px] font-semibold leading-none ${isCurrent ? 'text-[#0E4D45]' : 'text-[#9CA3AF]'}">${m.month}</span><span class="w-2.5 h-2.5 rounded-full ${dotClass}"></span></button>`;
+    return `<button type="button" onclick="openMonthDetailModal('${student.id}', ${idx})" title="${title}" class="ledger-month-dot-cell flex flex-col items-center justify-center gap-1 py-1.5 rounded-md cursor-pointer transition-colors ${isCurrent ? 'bg-[#0E4D45]/[0.06] ring-1 ring-inset ring-[#0E4D45]/40' : 'hover:bg-black/[0.03]'}"><span class="text-[10px] font-semibold leading-none text-center ${isCurrent ? 'text-[#0E4D45]' : 'text-[#9CA3AF]'}">${m.month}</span><span class="w-2.5 h-2.5 rounded-full ${dotClass}"></span></button>`;
   }).join('');
-  return `<div class="flex items-center justify-between gap-0.5 flex-1 min-w-0 flex-wrap" role="group" aria-label="12-month fee status">${dots}</div>`;
+  return `<div class="ledger-month-dot-grid" role="group" aria-label="12-month fee status">${dots}</div>`;
 }
 
 /**
@@ -22735,7 +22736,7 @@ window.buildLedgerFamilyList = buildLedgerFamilyList;
 
 // Clean ledger student card (approved preview v2, desktop + mobile):
 // avatar | name (wraps) | amount column (own space, scales, never
-// clipped), one status pill, 12-month grid (6x2 desktop, 4x3 mobile),
+// clipped), one status pill, 12-month grid (6x2 desktop and mobile),
 // equal action buttons. Fee 0 shows only "Fee not set".
 function renderLedgerCleanStudentCard(student, isChildOfFamily = false) {
   const balanceDue = getStudentBalanceDue(student);

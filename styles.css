@@ -1762,10 +1762,16 @@ body.unmatched-login > nav#mobile-bottom-nav{display:none!important}
  .ledger-clean-child{padding:14px 12px}
  .ledger-clean-head{grid-template-columns:38px minmax(0,1fr) auto;gap:6px 10px}
  .ledger-clean-avatar{width:38px;height:38px}
- .ledger-clean-months{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .ledger-clean-months{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+ .ledger-month-cell{gap:3px;padding:6px 1px;font-size:10.5px}
  .ledger-family-header .ledger-family-meta{flex:1 1 100%}
 }
 @media(max-width:640px){.ledger-clean-actions{gap:6px}.ledger-clean-btn{font-size:11.5px;padding:0 2px}}
+
+/* 12-month fee status grid (Majid 2026-12-20): always 6 + 6, two rows
+   of six, mobile and desktop; labels and circles centred per cell. */
+.ledger-month-dot-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px 4px;min-width:0}
+.ledger-month-dot-cell{min-width:0;width:100%}
 
 /* Plus toggle (Majid 2026-12-20): sheet open turns the plus into an X;
    tapping it again closes the sheet. */

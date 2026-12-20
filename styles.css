@@ -725,8 +725,7 @@ html, body {
     margin: 1px 0 0 48px !important;
     text-align: left !important;
   }
-  #student-directory-table tbody td[data-label="Teacher"] .directory-teacher-plain img,
-  #student-directory-table tbody td[data-label="Teacher"] .directory-teacher-dropdown-btn img {
+  #student-directory-table tbody td[data-label="Teacher"] .directory-teacher-avatar {
     display: none !important;
   }
   #student-directory-table tbody td[data-label="Teacher"] .directory-teacher-plain {
@@ -1684,3 +1683,43 @@ div:has(> [data-library-card])::-webkit-scrollbar { display: none; }
 .student-detail-tab{min-height:44px;flex:1}
 .modal-btn-primary,.modal-btn-secondary{min-height:44px}
 @media(max-width:640px){.audit-status-tab{font-size:11px;padding-left:2px;padding-right:2px}.audit-status-tab span:last-child{display:none}}
+
+/* Audit more: settings menu, compact summary strips */
+.settings-menu{display:flex;flex-direction:column}
+.settings-menu button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:52px;padding:0 4px;border:0;border-bottom:1px solid #ECEAE4;background:#fff;color:#141F1E;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+.settings-menu button:last-child{border-bottom:0}
+.settings-menu button:hover{color:#0E4D45}
+.settings-menu button span:last-child{font-size:22px;line-height:1;color:#7A8684}
+.settings-back-bar{display:flex;align-items:center;gap:10px;margin:-4px 0 14px}
+.settings-back-bar button{width:44px;height:44px;border:1px solid #E8E6DF;border-radius:10px;background:#fff;color:#0E4D45;font-size:26px;line-height:1;cursor:pointer}
+.settings-back-bar strong{font-size:15px;color:#141F1E}
+.settings-panel{border:0!important;padding:0!important}
+.audit-summary-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;background:#fff;border:1px solid #ECEAE4;border-radius:12px;overflow:hidden;margin-bottom:16px}
+.audit-summary-strip>div{padding:12px 14px!important;border:0!important;border-radius:0!important;box-shadow:none!important;min-width:0}
+.audit-summary-strip>div+div{border-left:1px solid #ECEAE4!important}
+.kpi-cards-grid>div>div:first-child{display:none}
+.kpi-cards-grid .kpi-amount{font-size:20px}
+.audit-ledger-strip,.audit-payroll-strip{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}
+.audit-ledger-strip strong,.audit-payroll-strip strong{display:block;font-size:17px;color:#141F1E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.audit-ledger-strip span{display:block;font-size:11px;color:#7A8684;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.audit-payroll-strip>div>p:first-child,.audit-payroll-strip>div>span:first-child{font-size:11px!important;color:#7A8684!important}
+.audit-payroll-strip>div>p:nth-child(2){font-size:17px!important;margin-top:2px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.library-card-search{min-height:44px}
+@media(max-width:640px){
+ .audit-summary-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .audit-summary-strip>div{padding:10px 12px!important}
+ .audit-summary-strip>div+div{border-left:0!important}
+ .audit-summary-strip>div:nth-child(even){border-left:1px solid #ECEAE4!important}
+ .audit-summary-strip>div:nth-child(n+3){border-top:1px solid #ECEAE4!important}
+ .kpi-cards-grid>div:last-child{grid-column:span 2}
+ .audit-ledger-strip,.audit-payroll-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+body.unmatched-login > nav#mobile-bottom-nav{display:none!important}
+@media(max-width:640px){
+ .kpi-cards-grid .kpi-labels p+p{display:none}
+ .kpi-cards-grid .kpi-amount{font-size:18px}
+ .audit-summary-strip>div{padding:9px 11px!important}
+}
+
+.settings-panel>.modal-section-title{display:none}

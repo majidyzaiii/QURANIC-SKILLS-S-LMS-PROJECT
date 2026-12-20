@@ -581,6 +581,7 @@ function renderEditAcademyLogin(kind) {
 window.renderEditAcademyLogin = renderEditAcademyLogin;
 function openAcademyAccountsSettings(kind) {
   if (kind === 'manager') closeEditManagerModal(); else closeEditTeacherModal();
+  window.__settingsOpenSection = 'accounts';
   openSettingsModal();
   setTimeout(() => {
     const entry = editAcademyEntry(kind);
@@ -2722,6 +2723,15 @@ function renderAuthScreen() {
       <button type="button" onclick="handleAuthRecheckVerification()" class="mt-5 w-full px-4 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">I verified — check again</button>
       <button type="button" id="auth-resend-btn" onclick="handleAuthResendVerification()" class="mt-2.5 w-full px-4 py-2.5 text-xs font-bold rounded-full bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer disabled:opacity-60">Resend verification link</button>
       <button type="button" onclick="handleSignOut()" class="mt-3 w-full text-[11px] font-semibold text-[#7A8684] hover:text-[#141F1E] cursor-pointer">Sign in with a different account</button>`;
+  } else if (AuthState.deviceBlockedMessage) {
+    inner = `
+      <div class="text-center py-2">
+        <div class="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto mb-4" aria-hidden="true"><svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path stroke-linecap="round" d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+        <h1 class="text-base font-bold text-[#141F1E]">Device approval needed</h1>
+        <p class="text-xs text-[#7A8684] mt-2 leading-relaxed">${AuthState.deviceBlockedMessage}</p>
+        ${AuthState.lastEmail ? `<p class="text-[11px] font-semibold text-[#141F1E] mt-3 break-all">${AuthState.lastEmail}</p>` : ''}
+        <button type="button" onclick="clearDeviceBlockedMessage()" class="mt-5 w-full px-4 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Back to sign in</button>
+      </div>`;
   } else if (AuthState.view === 'reset') {
     inner = `
       <h1 class="text-base font-bold text-[#141F1E]">Reset password</h1>
@@ -2774,16 +2784,14 @@ function renderAuthScreen() {
       <button type="button" onclick="backToLoginFromSwitch()" class="mt-2 w-full text-[11px] font-semibold text-[#7A8684] hover:text-[#141F1E] cursor-pointer">Back to sign in</button>`;
   } else {
     // Login view.
-    const notice = AuthState.deviceBlockedMessage
-      ? '<div class="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 mb-4">' + AuthState.deviceBlockedMessage + '</div>'
-      : AuthState.revokedNotice
+    const notice = AuthState.revokedNotice
       ? '<div class="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 mb-4">This device was signed out from another device. Please sign in again.</div>'
       : (AuthState.permissionDenied
         ? '<div class="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 mb-4">Your session lost access. Please sign in again.</div>'
         : '');
     inner = `
       <h1 class="text-base font-bold text-[#141F1E]">Sign In</h1>
-      <p class="text-xs text-[#7A8684] mt-1.5 leading-relaxed text-center">Enter your credentials to access your portal</p>
+
       ${notice}
       <div id="auth-error" class="${AuthState.authError ? '' : 'hidden'} mt-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] font-semibold text-[#B91C1C]">${AuthState.authError || ''}</div>
       <label class="block text-[11px] font-bold text-[#141F1E] mt-5 mb-1.5">Email</label>
@@ -2801,6 +2809,8 @@ function renderAuthScreen() {
   root.innerHTML = authScreenShell(inner);
 }
 
+function clearDeviceBlockedMessage() { AuthState.deviceBlockedMessage = ''; AuthState.view = 'login'; renderAuthScreen(); }
+window.clearDeviceBlockedMessage = clearDeviceBlockedMessage;
 function showAuthError(msg) {
   AuthState.authError = msg;
   const errEl = document.getElementById('auth-error');
@@ -14273,7 +14283,8 @@ function renderProfileDropdownContent() {
   // Teachers and students see only their own portal in the switcher; a
   // manager sees his two portals (Manager + Teacher, Majid 2026-12-12) —
   // the other portals are the admin's preview.
-  const rolesList = AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager', 'teacher'] : AppState.authRole === 'student' ? ['student'] : AppState.authRole === 'parent' ? ['parent'] : ['admin', 'manager', 'teacher', 'parent', 'student'];
+  const rolesList = AppState.authRole === 'unmatched' ? [] : AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager', 'teacher'] : AppState.authRole === 'student' ? ['student'] : AppState.authRole === 'parent' ? ['parent'] : ['admin', 'manager', 'teacher', 'parent', 'student'];
+  if (AppState.authRole === 'unmatched') current = { ...current, name: (AuthState.user && AuthState.user.email) || 'Login not linked yet', title: '', initials: '!', photoUrl: '' };
 
   // Avatar menu redesign, Option 1 (Majid 2026-12-10): the active portal
   // is a dark left bar on a light background — no tick, no badge text.
@@ -14318,7 +14329,7 @@ function renderProfileDropdownContent() {
 
     <!-- Settings + Activity: the admin gets Academy Settings and the full
          log; everyone else gets only their own My Settings. -->
-    <div class="mt-2.5 pt-2 border-t border-[#ECEAE4]">
+    ${AppState.authRole === 'unmatched' ? '' : `<div class="mt-2.5 pt-2 border-t border-[#ECEAE4]">
       <button type="button" onclick="closeProfileDropdown(); openSettingsModal()" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-[#141F1E] hover:bg-[#F8F6F1] rounded-lg transition-colors cursor-pointer">
         <svg class="w-4 h-4 shrink-0 text-[#7A8684]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31-2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
         <span>${AppState.authRole === 'admin' ? 'Academy Settings' : 'My Settings'}</span>
@@ -14328,7 +14339,7 @@ function renderProfileDropdownContent() {
         <svg class="w-4 h-4 shrink-0 text-[#7A8684]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
         <span>Activity Log</span>
       </button>` : ''}
-    </div>
+    </div>`}
 
     <!-- Sign Out -->
     <button type="button" onclick="handleSignOut()" class="mt-1.5 w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg transition-colors cursor-pointer">
@@ -14838,6 +14849,10 @@ function updateRolePillUI() {
   // real person. While the person's record has not arrived yet, say
   // Loading; once the data is in and there really is no person, show
   // only the plain role word.
+  if (AppState.currentRole === 'unmatched') {
+    displayName = (AuthState.user && AuthState.user.email) || 'Login not linked yet';
+    displayHeroName = 'Login not linked yet'; displayTitle = ''; displayInitials = '!';
+  }
   if (!person && (AppState.currentRole === 'teacher' || AppState.currentRole === 'manager')) {
     const roleWord = AppState.currentRole === 'teacher' ? 'Teacher' : 'Manager';
     const delivered = AppState.currentRole === 'teacher' ? RoleDataDelivered.teachers : RoleDataDelivered.managers;
@@ -15102,7 +15117,8 @@ function renderApp() {
   } else if (AppState.currentRole === 'student') {
     viewHtml = renderStudentPortalView();
   } else if (AppState.currentRole === 'unmatched') {
-    viewHtml = '<div class="ts-card p-6 max-w-lg mx-auto mt-10 text-center"><h3 class="text-base font-bold text-[#141F1E] mb-2">Login not linked yet</h3><p class="text-xs text-[#7A8684]">This login is not linked yet. Please contact the admin.</p></div>';
+    const unmatchedEmail = (AuthState.user && AuthState.user.email) || '';
+    viewHtml = '<div class="ts-card p-6 max-w-md mx-auto mt-10 text-center"><h3 class="text-base font-bold text-[#141F1E] mb-2">Login not linked yet</h3>' + (unmatchedEmail ? '<p class="text-xs font-semibold text-[#141F1E] break-all">' + unmatchedEmail + '</p>' : '') + '<p class="text-xs text-[#7A8684] mt-2">Please contact the admin.</p><button type="button" onclick="handleSignOut()" class="mt-5 px-5 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] cursor-pointer">Sign Out</button></div>';
   }
   if (viewHtml && AppState.activeNav !== 'library' && typeof mustChangePasswordBannerHtml === 'function') {
     const banner = mustChangePasswordBannerHtml();
@@ -15223,10 +15239,12 @@ function renderNavLinks() {
   // the portals had no working navigation at all. The header pill nav
   // and the mobile bottom pill nav are the navigation again for every
   // role, including student and parent — wired to setNavTab as before.
-  if (navContainer && navContainer.parentElement) navContainer.parentElement.style.display = '';
+  const hideNav = AppState.currentRole === 'unmatched';
+  document.body.classList.toggle('unmatched-login', hideNav);
+  if (navContainer && navContainer.parentElement) navContainer.parentElement.style.display = hideNav ? 'none' : '';
   const navRow = document.getElementById('header-nav-row');
-  if (navRow) navRow.style.display = '';
-  if (bottomNavContainer) bottomNavContainer.style.display = '';
+  if (navRow) navRow.style.display = hideNav ? 'none' : '';
+  if (bottomNavContainer) bottomNavContainer.style.display = hideNav ? 'none' : '';
 
   let links = [];
   if (AppState.currentRole === 'admin') {
@@ -18941,7 +18959,8 @@ function libraryHadithSourceUr(src) {
   return out.replace(/\band\b/g, 'و').replace(/,/g, '،');
 }
 function librarySearchBar(view, value) {
-  return '<input type="text" value="' + libraryEscape(value) + '" oninput="libraryCardSearch(\'' + view + '\', this.value)" placeholder="Search by number or name" class="flex-1 min-w-0 px-3 sm:px-4 py-2 border border-[#E8E6DF] rounded-xl text-[13px] sm:text-[15px] bg-white outline-none focus:border-[#0E4D45]">';
+  const ur = LibraryState.lang === 'ur';
+  return '<input type="text" value="' + libraryEscape(value) + '" oninput="libraryCardSearch(\'' + view + '\', this.value)" placeholder="' + (ur ? 'نمبر یا نام سے تلاش کریں' : 'Search by number or name') + '" aria-label="' + (ur ? 'تلاش' : 'Search') + '" ' + (ur ? 'dir="rtl" ' : '') + 'class="library-card-search flex-1 min-w-0 px-3 sm:px-4 py-2 border border-[#E8E6DF] rounded-xl text-[13px] sm:text-[15px] bg-white outline-none focus:border-[#0E4D45]">';
 }
 
 function librarySetReciter(v) { LibraryState.reciter = v; }
@@ -19154,20 +19173,20 @@ function renderQuranLibraryViewInner() {
     <div class="p-4 sm:p-6 bg-white min-h-screen">
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">Daily Duas</h1>
-        <p class="text-sm text-[#7A8684] mt-1">Masnoon duas for eating, sleeping, wudu, home, mosque and every part of the day.</p>
+        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'روزانہ کی دعائیں' : 'Daily Duas'}</h1>
+        ${lang === 'ur' ? '' : '<p class="text-sm text-[#7A8684] mt-1">Masnoon duas for eating, sleeping, wudu, home, mosque and every part of the day.</p>'}
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('dua', LibraryState.duaQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
             <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
-              <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
-              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
+              <option value="en" ${lang === 'en' ? 'selected' : ''}>${lang === 'ur' ? 'انگریزی' : 'English'}</option>
+              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>${lang === 'ur' ? 'اردو' : 'Urdu'}</option>
             </select>
           </label>
-          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
             <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
-              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
-              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
+              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
+              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
             </select>
           </label>
@@ -19178,14 +19197,14 @@ function renderQuranLibraryViewInner() {
             <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
-            <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">DUA ${d[0]}</div>
+            <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">${lang === 'ur' ? 'دعا' : 'DUA'} ${d[0]}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${LIBRARY_DUA_NAMES_UR[d[0] - 1]}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
             <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${d[2]}</div>
             ${LibraryState.duaShowPic[d[0]] && d[7] ? `<img src="${d[7]}" alt="${d[1]}" loading="lazy" onerror="this.style.display='none'" class="w-[260px] h-[260px] max-w-full object-cover rounded-full mx-auto mt-4 border-4 border-[#F3EEDF]">` : ''}
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-              <button type="button" onclick="libraryToggleDuaTr(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowTr[d[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
-              <button type="button" onclick="libraryToggleDuaWhen(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowWhen[d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>When to recite</span></button>
-              <button type="button" onclick="libraryToggleDuaPic(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowPic[d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Picture</span></button>
+              <button type="button" onclick="libraryToggleDuaTr(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowTr[d[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span></button>
+              <button type="button" onclick="libraryToggleDuaWhen(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowWhen[d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>${lang === 'ur' ? 'کب پڑھیں' : 'When to recite'}</span></button>
+              <button type="button" onclick="libraryToggleDuaPic(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowPic[d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>${lang === 'ur' ? 'تصویر' : 'Picture'}</span></button>
             </div>
             ${LibraryState.duaShowTr[d[0]] ? (lang === 'ur'
               ? `<div dir="rtl" class="text-center text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${d[4]}</div>`
@@ -19198,7 +19217,7 @@ function renderQuranLibraryViewInner() {
             </div>` : ''}
             ${LIBRARY_CARD_STRIP}
           </div>`).join('')}
-          <div id="library-dua-empty" style="${LIBRARY_DUAS.some(d => libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2], LIBRARY_DUA_NAMES_UR[d[0] - 1]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
+          <div id="library-dua-empty" style="${LIBRARY_DUAS.some(d => libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2], LIBRARY_DUA_NAMES_UR[d[0] - 1]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">${lang === 'ur' ? 'کوئی نتیجہ نہیں ملا' : 'No results found'}</div>
         </div>
       </div>
     </div>`;
@@ -19213,20 +19232,20 @@ function renderQuranLibraryViewInner() {
     <div class="p-4 sm:p-6 bg-white min-h-screen">
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">Method of Wudu</h1>
-        <p class="text-sm text-[#7A8684] mt-1">The Hanafi method of wudu, step by step, for men and for women.</p>
+        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'وضو کا طریقہ' : 'Method of Wudu'}</h1>
+        ${lang === 'ur' ? '' : '<p class="text-sm text-[#7A8684] mt-1">The Hanafi method of wudu, step by step, for men and for women.</p>'}
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('wudu', LibraryState.wuduQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
             <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
-              <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
-              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
+              <option value="en" ${lang === 'en' ? 'selected' : ''}>${lang === 'ur' ? 'انگریزی' : 'English'}</option>
+              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>${lang === 'ur' ? 'اردو' : 'Urdu'}</option>
             </select>
           </label>
-          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
             <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
-              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
-              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
+              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
+              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
             </select>
           </label>
@@ -19241,13 +19260,13 @@ function renderQuranLibraryViewInner() {
             <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
-            <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">STEP ${d[0]}</div>
+            <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">${lang === 'ur' ? 'مرحلہ' : 'STEP'} ${d[0]}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${d[2]}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
             ${d[3] ? `<div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${d[3]}</div>` : ''}
             ${LibraryState.wuduShowPic[LibraryState.wuduTab + '-' + d[0]] && d[6] ? `<img src="${d[6]}" alt="${libraryEscape(d[1])}" loading="lazy" onerror="this.style.display='none'" class="w-[260px] h-[260px] max-w-full object-cover rounded-full mx-auto mt-4 border-4 border-[#F3EEDF]">` : ''}
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-              <button type="button" onclick="libraryToggleWuduHow(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.wuduShowHow[LibraryState.wuduTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>How to do it</span></button>
-              <button type="button" onclick="libraryToggleWuduPic(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.wuduShowPic[LibraryState.wuduTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Picture</span></button>
+              <button type="button" onclick="libraryToggleWuduHow(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.wuduShowHow[LibraryState.wuduTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>${lang === 'ur' ? 'طریقہ' : 'How to do it'}</span></button>
+              <button type="button" onclick="libraryToggleWuduPic(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.wuduShowPic[LibraryState.wuduTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>${lang === 'ur' ? 'تصویر' : 'Picture'}</span></button>
             </div>
             ${LibraryState.wuduShowHow[LibraryState.wuduTab + '-' + d[0]] ? `<div class="bg-[#F4F7F5] border border-[#E8E6DF] rounded-[10px] p-4 mt-4 text-center">
               ${lang === 'ur' ? '<div dir="rtl" class="text-center text-[15px] font-bold text-[#0E4D45]" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2.2">طریقہ</div>' : '<div class="text-center text-[11px] font-bold tracking-[0.12em] text-[#0E4D45]">HOW TO DO IT</div>'}
@@ -19257,7 +19276,7 @@ function renderQuranLibraryViewInner() {
             </div>` : ''}
             ${LIBRARY_CARD_STRIP}
           </div>`).join('')}
-          <div id="library-wudu-empty" style="${steps.some(d => libraryCardMatches(LibraryState.wuduQuery, d[0], [d[1], d[3], d[2]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
+          <div id="library-wudu-empty" style="${steps.some(d => libraryCardMatches(LibraryState.wuduQuery, d[0], [d[1], d[3], d[2]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">${lang === 'ur' ? 'کوئی نتیجہ نہیں ملا' : 'No results found'}</div>
         </div>
       </div>
     </div>`;
@@ -19271,20 +19290,20 @@ function renderQuranLibraryViewInner() {
     <div class="p-4 sm:p-6 bg-white min-h-screen">
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">Method of Salah</h1>
-        <p class="text-sm text-[#7A8684] mt-1">The Hanafi method of salah, step by step, for men and for women.</p>
+        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'نماز کا طریقہ' : 'Method of Salah'}</h1>
+        ${lang === 'ur' ? '' : '<p class="text-sm text-[#7A8684] mt-1">The Hanafi method of salah, step by step, for men and for women.</p>'}
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('salah', LibraryState.salahQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
             <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
-              <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
-              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
+              <option value="en" ${lang === 'en' ? 'selected' : ''}>${lang === 'ur' ? 'انگریزی' : 'English'}</option>
+              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>${lang === 'ur' ? 'اردو' : 'Urdu'}</option>
             </select>
           </label>
-          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
             <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
-              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
-              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
+              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
+              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
             </select>
           </label>
@@ -19299,14 +19318,14 @@ function renderQuranLibraryViewInner() {
             <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
-            <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">STEP ${d[0]}</div>
+            <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">${lang === 'ur' ? 'مرحلہ' : 'STEP'} ${d[0]}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${d[2]}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
             ${d[3] ? `<div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${d[3]}</div>` : ''}
             ${LibraryState.salahShowPic[LibraryState.salahTab + '-' + d[0]] && d[6] ? `<img src="${d[6]}" alt="${libraryEscape(d[1])}" loading="lazy" onerror="this.style.display='none'" class="w-[260px] h-[260px] max-w-full object-cover rounded-full mx-auto mt-4 border-4 border-[#F3EEDF]">` : ''}
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-              ${d[7] || d[8] ? `<button type="button" onclick="libraryToggleSalahTr(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowTr[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>` : ''}
-              <button type="button" onclick="libraryToggleSalahHow(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowHow[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>How to do it</span></button>
-              <button type="button" onclick="libraryToggleSalahPic(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowPic[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Picture</span></button>
+              ${d[7] || d[8] ? `<button type="button" onclick="libraryToggleSalahTr(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowTr[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span></button>` : ''}
+              <button type="button" onclick="libraryToggleSalahHow(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowHow[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>${lang === 'ur' ? 'طریقہ' : 'How to do it'}</span></button>
+              <button type="button" onclick="libraryToggleSalahPic(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowPic[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>${lang === 'ur' ? 'تصویر' : 'Picture'}</span></button>
             </div>
             ${LibraryState.salahShowTr[LibraryState.salahTab + '-' + d[0]] && (d[7] || d[8]) ? (lang === 'ur'
               ? `<div dir="rtl" class="text-center text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${d[8]}</div>`
@@ -19319,7 +19338,7 @@ function renderQuranLibraryViewInner() {
             </div>` : ''}
             ${LIBRARY_CARD_STRIP}
           </div>`).join('')}
-          <div id="library-salah-empty" style="${steps.some(d => libraryCardMatches(LibraryState.salahQuery, d[0], [d[1], d[3], d[2]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
+          <div id="library-salah-empty" style="${steps.some(d => libraryCardMatches(LibraryState.salahQuery, d[0], [d[1], d[3], d[2]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">${lang === 'ur' ? 'کوئی نتیجہ نہیں ملا' : 'No results found'}</div>
         </div>
       </div>
     </div>`;
@@ -19331,20 +19350,20 @@ function renderQuranLibraryViewInner() {
     <div class="p-4 sm:p-6 bg-white min-h-screen">
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">Forty Hadith</h1>
-        <p class="text-sm text-[#7A8684] mt-1">Forty short hadith — words whose letters are few, but whose meanings are very vast.</p>
+        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'چالیس احادیث' : 'Forty Hadith'}</h1>
+        ${lang === 'ur' ? '' : '<p class="text-sm text-[#7A8684] mt-1">Forty short hadith — words whose letters are few, but whose meanings are very vast.</p>'}
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('hadith', LibraryState.hadithQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
             <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
-              <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
-              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
+              <option value="en" ${lang === 'en' ? 'selected' : ''}>${lang === 'ur' ? 'انگریزی' : 'English'}</option>
+              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>${lang === 'ur' ? 'اردو' : 'Urdu'}</option>
             </select>
           </label>
-          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
             <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
-              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
-              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
+              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
+              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
             </select>
           </label>
@@ -19355,12 +19374,12 @@ function renderQuranLibraryViewInner() {
             <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
-            <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">HADITH ${h[0]}</div>
+            <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">${lang === 'ur' ? 'حدیث' : 'HADITH'} ${h[0]}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${LIBRARY_HADITH_TITLES_UR[h[0] - 1]}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${h[1]}</span>`}</div>
             <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${h[2]}</div>
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-              <button type="button" onclick="libraryToggleHadithTr(${h[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.hadithShowTr[h[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
-              <button type="button" onclick="libraryToggleHadithExplain(${h[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.hadithShowExplain[h[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>Explanation</span></button>
+              <button type="button" onclick="libraryToggleHadithTr(${h[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.hadithShowTr[h[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span></button>
+              <button type="button" onclick="libraryToggleHadithExplain(${h[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.hadithShowExplain[h[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>${lang === 'ur' ? 'تشریح' : 'Explanation'}</span></button>
             </div>
             ${LibraryState.hadithShowTr[h[0]] ? (lang === 'ur'
               ? `<div dir="rtl" class="text-center text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${h[4]}</div>
@@ -19375,7 +19394,7 @@ function renderQuranLibraryViewInner() {
             </div>` : ''}
             ${LIBRARY_CARD_STRIP}
           </div>`).join('')}
-          <div id="library-hadith-empty" style="${LIBRARY_HADITH.some(h => libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2], LIBRARY_HADITH_TITLES_UR[h[0] - 1]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
+          <div id="library-hadith-empty" style="${LIBRARY_HADITH.some(h => libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2], LIBRARY_HADITH_TITLES_UR[h[0] - 1]])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">${lang === 'ur' ? 'کوئی نتیجہ نہیں ملا' : 'No results found'}</div>
         </div>
       </div>
     </div>`;
@@ -19428,19 +19447,19 @@ function renderQuranLibraryViewInner() {
     <div class="p-4 sm:p-6 bg-white min-h-screen">
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">The Six Kalimas</h1>
+        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'چھ کلمے' : 'The Six Kalimas'}</h1>
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('kalima', LibraryState.kalimaQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
             <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
-              <option value="en" ${lang === 'en' ? 'selected' : ''}>English</option>
-              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>Urdu</option>
+              <option value="en" ${lang === 'en' ? 'selected' : ''}>${lang === 'ur' ? 'انگریزی' : 'English'}</option>
+              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>${lang === 'ur' ? 'اردو' : 'Urdu'}</option>
             </select>
           </label>
-          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">Font</span>
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
             <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
-              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
-              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
+              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
+              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
             </select>
           </label>
@@ -19452,14 +19471,14 @@ function renderQuranLibraryViewInner() {
             <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
-            <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">KALIMA ${k.n}</div>
+            <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">${lang === 'ur' ? 'کلمہ' : 'KALIMA'} ${k.n}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${k.arName}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][k.n - 1]} ${k.name}</span>`}</div>
             ${lang === 'ur' ? '' : `<div dir="rtl" class="text-center text-[26px] leading-[1.8] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">${k.arName}</div>`}
             <div dir="rtl" class="text-center text-[32px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${k.ar}</div>
             <div class="text-center text-[13.5px] italic text-[#7A8684] mt-2">${k.translit}</div>
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-              <button type="button" onclick="libraryToggleKalimaTr(${k.n})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.kalimaShowTr[k.n] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>Translation</span></button>
-              <button type="button" onclick="libraryToggleKalimaPurpose(${k.n})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.kalimaShowPurpose[k.n] ? 'underline underline-offset-4 font-bold' : ''}"><span>Purpose of this kalima</span></button>
+              <button type="button" onclick="libraryToggleKalimaTr(${k.n})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.kalimaShowTr[k.n] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span></button>
+              <button type="button" onclick="libraryToggleKalimaPurpose(${k.n})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.kalimaShowPurpose[k.n] ? 'underline underline-offset-4 font-bold' : ''}"><span>${lang === 'ur' ? 'اس کلمے کا مقصد' : 'Purpose of this kalima'}</span></button>
             </div>
             ${LibraryState.kalimaShowTr[k.n] ? (lang === 'ur'
               ? `<div dir="rtl" class="text-center text-[16px] text-[#37473F] mt-3" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2.3">${k.ur}</div>`
@@ -19472,7 +19491,7 @@ function renderQuranLibraryViewInner() {
             </div>` : ''}
             ${LIBRARY_CARD_STRIP}
           </div>`).join('')}
-          <div id="library-kalima-empty" style="${LIBRARY_KALIMAS.some(k => libraryCardMatches(LibraryState.kalimaQuery, k.n, [(['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name), k.arName])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">No results found</div>
+          <div id="library-kalima-empty" style="${LIBRARY_KALIMAS.some(k => libraryCardMatches(LibraryState.kalimaQuery, k.n, [(['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name), k.arName])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">${lang === 'ur' ? 'کوئی نتیجہ نہیں ملا' : 'No results found'}</div>
         </div>
       </div>
     </div>`;
@@ -19558,8 +19577,8 @@ function renderQuranLibraryViewInner() {
           </label>
           <label class="flex items-center gap-1.5 text-[12px] text-[#A3C2BE]">Font
             <select onchange="librarySetFont(this.value)" class="px-2 py-1.5 border border-white/30 rounded-md text-[13px] bg-[#14534B] text-white">
-              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option>
-              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option>
+              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
+              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
             </select>
           </label>
@@ -19705,10 +19724,10 @@ function renderQuranLibraryViewInner() {
       <div dir="rtl" onclick="libraryPlayFrom(${i})" title="Tap to recite from here" class="text-center text-[32px] leading-[2.05] text-[#1C2B27] cursor-pointer" style="font-family:${libraryFontFamily()}">${words}</div>
       ${trHtml}
       <div class="flex flex-wrap gap-x-5 gap-y-1 mt-2">
-        ${actionBtn(`libraryListen(${i})`, LIBRARY_ICONS.listen, 'Listen')}
-        ${actionBtn(`libraryToggleTranslation(${i})`, LIBRARY_ICONS.globe, 'Translation', showTr ? 'text-[#0E4D45] bg-[#E6F2EE]' : '')}
-        ${actionBtn(`libraryMark(${i},'w')`, LIBRARY_ICONS.wrong, 'Wrong', markCls('w'))}
-        ${actionBtn(`libraryMark(${i},'c')`, LIBRARY_ICONS.correct, 'Correct', markCls('c'))}
+        ${actionBtn(`libraryListen(${i})`, LIBRARY_ICONS.listen, LibraryState.lang === 'ur' ? 'سنیں' : 'Listen')}
+        ${actionBtn(`libraryToggleTranslation(${i})`, LIBRARY_ICONS.globe, LibraryState.lang === 'ur' ? 'ترجمہ' : 'Translation', showTr ? 'text-[#0E4D45] bg-[#E6F2EE]' : '')}
+        ${actionBtn(`libraryMark(${i},'w')`, LIBRARY_ICONS.wrong, LibraryState.lang === 'ur' ? 'غلط' : 'Wrong', markCls('w'))}
+        ${actionBtn(`libraryMark(${i},'c')`, LIBRARY_ICONS.correct, LibraryState.lang === 'ur' ? 'درست' : 'Correct', markCls('c'))}
       </div>
       </div>
     </div>`;
@@ -19726,7 +19745,7 @@ function renderQuranLibraryViewInner() {
       </div>
       <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-settings-sheet label{display:block;font-size:12px;color:#5C6B66;margin:10px 0 4px}.library-settings-sheet select{width:100%;height:40px;padding:0 10px;border:1px solid #E8E6DF;border-radius:8px;background:#fff;color:#141F1E;font-size:13px;cursor:pointer}</style>
       <div class="library-player fixed -translate-x-1/2 bottom-4 z-50 flex items-end gap-2.5" style="left:calc(50% - clamp(22px,6vw,30px))">
-        ${LibraryState.playerSettingsOpen ? `<div class="library-settings-sheet absolute bottom-[72px] left-0 w-[300px] max-w-[calc(100vw-24px)] max-h-[65vh] overflow-y-auto bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">Settings</b><label>Reciter</label><select onchange="librarySetReciter(this.value)"><option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option><option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option><option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option></select><label>Repeat</label><select onchange="librarySetRepeat(this.value)">${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}</select><label>Translation</label><select onchange="librarySetLang(this.value)"><option value="en" ${LibraryState.lang === 'en' ? 'selected' : ''}>English</option><option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>Urdu</option></select><label>Font</label><select onchange="librarySetFont(this.value)"><option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>App font</option><option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>Mushaf font</option><option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option></select><label>Tajweed</label><select onchange="librarySetTajweed(this.value)"><option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option><option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On</option></select><label>Ayah range</label><div class="flex items-center gap-2 text-[12.5px] text-[#5C6B66]"><input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeFrom || ''}" placeholder="1" title="From ayah" onchange="librarySetRange('from', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]">to<input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeTo || ''}" placeholder="${surah.ayahs.length}" title="To ayah" onchange="librarySetRange('to', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]"></div><button type="button" onclick="libraryToggleHideWords()" class="w-full h-10 mt-3 rounded-lg border text-[13px] font-semibold cursor-pointer ${LibraryState.hideWords ? 'bg-[#0E4D45] border-[#0E4D45] text-white' : 'border-[#0E4D45] text-[#0E4D45] bg-white'}">${LibraryState.hideWords ? 'Show words' : 'Hide words'}</button></div>` : ''}
+        ${LibraryState.playerSettingsOpen ? `<div class="library-settings-sheet absolute bottom-[72px] left-0 w-[300px] max-w-[calc(100vw-24px)] max-h-[65vh] overflow-y-auto bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">${LibraryState.lang === 'ur' ? 'ترتیبات' : 'Settings'}</b><label>${LibraryState.lang === 'ur' ? 'قاری' : 'Reciter'}</label><select onchange="librarySetReciter(this.value)"><option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option><option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option><option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option></select><label>${LibraryState.lang === 'ur' ? 'تکرار' : 'Repeat'}</label><select onchange="librarySetRepeat(this.value)">${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}</select><label>${LibraryState.lang === 'ur' ? 'ترجمہ' : 'Translation'}</label><select onchange="librarySetLang(this.value)"><option value="en" ${LibraryState.lang === 'en' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'انگریزی' : 'English'}</option><option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'اردو' : 'Urdu'}</option></select><label>${LibraryState.lang === 'ur' ? 'فونٹ' : 'Font'}</label><select onchange="librarySetFont(this.value)"><option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option><option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option><option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option></select><label>${LibraryState.lang === 'ur' ? 'تجوید' : 'Tajweed'}</label><select onchange="librarySetTajweed(this.value)"><option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option><option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On</option></select><label>${LibraryState.lang === 'ur' ? 'آیات کی حد' : 'Ayah range'}</label><div class="flex items-center gap-2 text-[12.5px] text-[#5C6B66]"><input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeFrom || ''}" placeholder="1" title="From ayah" onchange="librarySetRange('from', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]">to<input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeTo || ''}" placeholder="${surah.ayahs.length}" title="To ayah" onchange="librarySetRange('to', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]"></div><button type="button" onclick="libraryToggleHideWords()" class="w-full h-10 mt-3 rounded-lg border text-[13px] font-semibold cursor-pointer ${LibraryState.hideWords ? 'bg-[#0E4D45] border-[#0E4D45] text-white' : 'border-[#0E4D45] text-[#0E4D45] bg-white'}">${LibraryState.lang === 'ur' ? (LibraryState.hideWords ? 'الفاظ دکھائیں' : 'الفاظ چھپائیں') : (LibraryState.hideWords ? 'Show words' : 'Hide words')}</button></div>` : ''}
         <div class="audit-noble-pill w-[270px] max-w-[calc(100vw-150px)] h-14 shrink-0 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)] px-2.5 flex flex-nowrap items-center gap-2">
           ${LibraryState.playing
             ? `<button type="button" onclick="libraryTogglePause()" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-[13px] font-bold cursor-pointer flex items-center justify-center" title="${LibraryState.paused ? 'Resume' : 'Pause'}">${LibraryState.paused ? '▶' : '❚❚'}</button>`
@@ -20069,7 +20088,7 @@ function renderAdminDashboardView() {
       <span>Rates ${currencyMonthText}${currencyRatesStale ? ' — could not update' : ''}</span>
     </div>
     <!-- 5 Top KPI Cards sitting cleanly below header on #F8F6F1 -->
-    <div class="kpi-cards-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 w-full mb-8" style="gap: 16px;">
+    <div class="kpi-cards-grid audit-summary-strip">
       
       <!-- Card 1: Total Enrolled Students (Dynamic) -->
       <div onclick="handleKpiCardClick('students')" class="bg-white rounded-2xl border border-[#ECEAE4] p-5 shadow-2xs hover:shadow-xs hover:border-[#CBD5E1] transition-all cursor-pointer flex flex-col justify-between" title="Click to view student directory">
@@ -20160,7 +20179,7 @@ function renderAdminDashboardView() {
     </div>` : ''}
 
     <!-- Middle 3-Column Bento Grid Matching TalentSync Reference Structure -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
       
       <!-- Col 1: Active Classes / Today's Live Sessions -->
       <div class="ts-card p-6">
@@ -20347,7 +20366,7 @@ function renderAdminDashboardView() {
     </div>
 
     <!-- Bottom 2-Column Grid (At-Risk Students & Attendance Overview) -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
       
       <!-- Card 1: At-Risk Students (Action Required) Widget -->
       <div class="ts-card p-6" id="at-risk-students-card">
@@ -20362,7 +20381,7 @@ function renderAdminDashboardView() {
     </div>
 
     <!-- New Dashboard Widgets: Payroll, Leave, Trials, Payments, Fee Chart -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
       <div class="ts-card p-6" id="payroll-summary-card">
         ${renderPayrollSummaryWidgetMarkup(activeMonthIndex, activeYear)}
       </div>
@@ -20380,7 +20399,7 @@ function renderAdminDashboardView() {
       </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
       <div class="ts-card p-6" id="recent-payments-card">
         ${renderRecentPaymentsWidgetMarkup()}
       </div>
@@ -22999,9 +23018,7 @@ function renderAdminFeeMatrixView() {
             <h2 class="text-base sm:text-xl font-bold text-[#141F1E] leading-tight">12-Month Fee Ledger <span class="text-[#0E4D45]">(${CURRENT_YEAR})</span></h2>
             
           </div>
-          <p class="text-xs text-[#7A8684] mt-1 hidden sm:block">
-            Monthly fees by student and family.
-          </p>
+
         </div>
 
         <!-- Primary Action Button: Receive Fee (Full-width on mobile, auto-width on desktop) -->
@@ -23013,6 +23030,12 @@ function renderAdminFeeMatrixView() {
         </div>
       </div>
 
+      <div class="audit-summary-strip audit-ledger-strip" aria-label="Fee summary">
+        <div><strong>Rs. ${formatPKRNumber(monthTotalCollectedPKR)}</strong><span>Collected (${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]})</span></div>
+        <div><strong>${monthPaidCount}</strong><span>Paid</span></div>
+        <div><strong>${monthPartialCount}</strong><span>Partial</span></div>
+        <div><strong>${monthOverdueCount}</strong><span>Overdue</span></div>
+      </div>
       <!-- PART 2: DESKTOP LINEAR GRID TOOLBAR (Consolidated to ONE Single Row below Title) -->
       <div class="hidden md:flex items-center justify-between gap-3 mb-3 pb-3 border-b border-[#ECEAE4]">
         
@@ -23191,20 +23214,6 @@ function renderAdminFeeMatrixView() {
         <!-- Active Period Label (Clean label without duplicate Previous/Next steppers) -->
         <div class="flex items-center justify-center w-full h-8 px-3 rounded-xl bg-white border border-[#ECEAE4] shadow-2xs">
           <span class="text-xs font-bold text-[#141F1E] tracking-tight">${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}</span>
-        </div>
-
-        <!-- Compact Stats: Mini-legend and quick counts in a tiny single-line flex block -->
-        <div class="flex items-center justify-between text-[10px] text-[#7A8684] py-1.5 px-2.5 rounded-xl bg-[#F8F6F1] border border-[#ECEAE4]">
-          <div class="flex items-center gap-1.5 truncate">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span><span class="font-bold text-[#141F1E]">${monthPaidCount}</span> Paid
-            <span class="text-gray-300">·</span>
-            <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span><span class="font-bold text-[#141F1E]">${monthPartialCount}</span> Partial
-            <span class="text-gray-300">·</span>
-            <span class="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0"></span><span class="font-bold text-[#141F1E]">${monthOverdueCount}</span> Overdue
-          </div>
-          <div class="font-bold text-[#0E4D45] shrink-0 pl-2">
-            ${formatPKRAmount(monthTotalCollectedPKR)} Total
-          </div>
         </div>
       </div>
 
@@ -23925,8 +23934,8 @@ function directoryTeacherAvatarHtml(view, sizeClass) {
   const name = view ? view.name : 'Unassigned';
   const teacher = view ? view.teacher : null;
   const src = teacher?.avatar && !isGeneratedAvatar(teacher.avatar) ? teacher.avatar : '';
-  if (!src) return `<span class="${sizeClass || 'w-7 h-7'} rounded-full bg-[#0E4D45] text-white flex items-center justify-center text-[11px] font-bold shrink-0">${firstLetterOfName(name.replace(/^(Muallim|Maulana|Mufti)\s+/gi,'').replace(/^(Maulana|Mufti)\s+/i,''))}</span>`;
-  return `<img src="${src}" alt="${escapeHtmlText(name)}" class="${sizeClass || 'w-7 h-7'} rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(name)}';">`;
+  if (!src) return `<span class="directory-teacher-avatar ${sizeClass || 'w-7 h-7'} rounded-full bg-[#0E4D45] text-white flex items-center justify-center text-[11px] font-bold shrink-0">${firstLetterOfName(name.replace(/^(Muallim|Maulana|Mufti)\s+/gi,'').replace(/^(Maulana|Mufti)\s+/i,''))}</span>`;
+  return `<img src="${src}" alt="${escapeHtmlText(name)}" class="directory-teacher-avatar ${sizeClass || 'w-7 h-7'} rounded-full object-cover shrink-0 ring-1 ring-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(name)}';">`;
 }
 
 function renderDirectoryTeacherCell(student, views, selectedView, isOpen, isLowerRow) {
@@ -28279,11 +28288,11 @@ ${renderPayrollCardActions('teacher', t, isPaid, tIdx >= displayedTeachers.lengt
       <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-[#ECEAE4]">
         <div>
           <h2 class="text-xl font-bold text-[#141F1E]">Teacher Payroll</h2>
-          <p class="text-xs text-[#7A8684] mt-1">Net payable salary in PKR — Basic Salary + extra student units, allowance, bonus and deduction.</p>
+
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button onclick="openPayrollSettingsModal()" class="px-4 py-2.5 rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] text-xs font-bold hover:bg-[#E8EFEE] transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer" title="Edit global payroll rules">
-            <span>Payroll Settings ⚙️</span>
+            <span>Payroll Settings</span>
           </button>
           <button onclick="openAddTeacherModal()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-xs font-bold hover:bg-[#14534B] transition-all shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
@@ -28292,34 +28301,22 @@ ${renderPayrollCardActions('teacher', t, isPaid, tIdx >= displayedTeachers.lengt
         </div>
       </div>
 
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div class="audit-summary-strip audit-payroll-strip">
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
           <span class="text-xs text-[#7A8684] font-medium">Teachers</span>
-          <p class="text-2xl font-bold text-[#141F1E] mt-1">${teachers.length} Teachers</p>
-          <div class="flex items-center gap-1.5 mt-1">
-            <span class="text-[11px] text-[#0E4D45] font-medium">Out of ${teachers.length} total faculty members</span>
-          </div>
+          <p class="text-2xl font-bold text-[#141F1E] mt-1">${teachers.length}</p>
         </div>
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
           <span class="text-xs text-[#7A8684] font-medium">Estimated Payroll (${monthLabel})</span>
           <p class="text-2xl font-bold text-[#0E4D45] mt-1">${formatPKR(totalPayroll)}</p>
-          <div class="flex items-center gap-1.5 mt-1">
-            <span class="text-[11px] text-[#0E4D45] font-medium">${paidCount} paid • ${pendingCount} pending</span>
-          </div>
         </div>
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
           <span class="text-xs text-[#7A8684] font-medium">Paid (${monthLabel})</span>
           <p class="text-2xl font-bold text-[#065F46] mt-1">${formatPKR(paidPayroll)}</p>
-          <div class="flex items-center gap-1.5 mt-1">
-            <span class="text-[11px] text-[#065F46] font-semibold">${paidCount} teacher${paidCount === 1 ? '' : 's'} paid</span>
-          </div>
         </div>
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
           <span class="text-xs text-[#7A8684] font-medium">Pending (${monthLabel})</span>
           <p class="text-2xl font-bold text-[#991B1B] mt-1">${formatPKR(pendingPayroll)}</p>
-          <div class="flex items-center gap-1.5 mt-1">
-            <span class="text-[11px] text-[#991B1B] font-semibold">${pendingCount} teacher${pendingCount === 1 ? '' : 's'} pending</span>
-          </div>
         </div>
       </div>
 
@@ -28610,7 +28607,7 @@ ${renderPayrollCardActions('manager', m, isPaid, mIdx >= displayedManagers.lengt
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button onclick="openPayrollSettingsModal()" class="px-4 py-2.5 rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] text-xs font-bold hover:bg-[#E8EFEE] transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer" title="Edit global payroll rules">
-            <span>Payroll Settings ⚙️</span>
+            <span>Payroll Settings</span>
           </button>
           <button onclick="openAddManagerModal()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-xs font-bold hover:bg-[#14534B] transition-all shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
@@ -32572,6 +32569,21 @@ function openSettingsModal() {
   if (AppState.authRole === 'student') { openMySettingsModal('student'); return; }
   openMySettingsModal('parent');
 }
+const SETTINGS_SECTION_TITLES = { academy: 'Academy', accounts: 'Academy Teacher Accounts', meeting: 'Meeting Link', currency: 'Currency', payroll: 'Payroll', backup: 'Data Backup', devices: 'Devices', fees: 'Fees', privacy: 'Student Privacy', admin: 'Admin Profile' };
+function showSettingsSection(name) {
+  const menu = document.getElementById('settings-menu');
+  const back = document.getElementById('settings-back-bar');
+  const title = document.getElementById('settings-section-title');
+  const footer = document.getElementById('settings-modal-footer');
+  const body = document.getElementById('settings-modal-body');
+  document.querySelectorAll('[data-settings-panel]').forEach(p => p.classList.toggle('hidden', p.getAttribute('data-settings-panel') !== name));
+  if (menu) menu.classList.toggle('hidden', !!name);
+  if (back) back.classList.toggle('hidden', !name);
+  if (title) title.textContent = name ? (SETTINGS_SECTION_TITLES[name] || 'Settings') : '';
+  if (footer) footer.classList.toggle('hidden', !['academy', 'fees', 'privacy', 'meeting'].includes(name));
+  if (body) body.scrollTop = 0;
+}
+window.showSettingsSection = showSettingsSection;
 function openSystemSettingsModal() {
   const modal = document.getElementById('settings-modal');
   if (modal) {
@@ -32603,6 +32615,8 @@ function openSystemSettingsModal() {
     }
     renderSettingsCurrencySummary();
     if (typeof renderAcademyTeacherAccounts === 'function') renderAcademyTeacherAccounts();
+    showSettingsSection(window.__settingsOpenSection || null);
+    window.__settingsOpenSection = null;
     renderAdminProfileSection();
     loadAdminSessionsList();
     modal.classList.add('active');

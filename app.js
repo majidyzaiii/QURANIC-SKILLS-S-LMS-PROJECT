@@ -31130,9 +31130,7 @@ function renderParentFrontData(activeStudent, familyStudents) {
       if (String(lesson.date || '').startsWith(monthPrefix)) monthLessons.push(lesson);
     });
   });
-  const [yr, mo] = monthPrefix.split('-').map(Number);
-  const daysInMonth = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
-  const weekBuckets = Math.ceil(daysInMonth / 7);
+  const weekBuckets = 4;
   const lessonWeeks = Array.from({ length: weekBuckets }, (_, i) => ({ label: 'Wk ' + (i + 1), count: 0 }));
   monthLessons.forEach(lesson => {
     const day = Number(String(lesson.date || '').slice(8, 10)) || 1;

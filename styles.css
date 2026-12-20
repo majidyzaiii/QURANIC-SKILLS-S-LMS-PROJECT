@@ -1971,6 +1971,14 @@ body.parent-front-page #hero-greeting-row{justify-content:flex-end!important}
 .parent-time-change-btn{cursor:pointer}
 .parent-time-change-btn:hover{background:#E2E8E2}
 .parent-card-note{color:#5B6D66;font-size:13px;line-height:1.55;margin-top:12px}
+/* Equal rows (approved layout preview v1): paired cards share top + height. */
+.parent-front .teacher-front-grid{align-items:stretch}
+.parent-front .teacher-front-grid>.uni-card{height:100%;display:flex;flex-direction:column}
+.parent-children-card .parent-child-row:first-of-type{margin-top:auto}
+.parent-children-card .parent-child-row:last-of-type{margin-bottom:auto}
+.parent-lessons-card .teacher-week-bars{flex:1;height:auto;min-height:170px}
+.parent-fee-card .parent-fee-actions{margin-top:auto;padding-top:16px}
+.parent-latest-card .manager-front-empty,.parent-notices-card .manager-front-empty{margin:auto 0}
 .parent-fee-big{font-size:24px;font-weight:900;margin:6px 0 4px;color:#1D2B27}
 .parent-fee-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .parent-fee-actions .manager-front-btn{margin-left:0}

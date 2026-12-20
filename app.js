@@ -8696,6 +8696,120 @@ function getMatrixScheduleData(containerId, mainTeacherId) {
 
 let currentViewingStudentId = null;
 
+
+// Teacher name for one timetable slot: the per-slot teacher when set
+// (two-teacher students), otherwise the student's assigned teacher.
+function timetableSlotTeacherName(student, slotTeacherId) {
+  const staff = (AppState.teachers || []).concat(AppState.managers || []);
+  const byId = (id) => staff.find(t => String(t.id || '').trim().toLowerCase() === String(id || '').trim().toLowerCase());
+  const slotTeacher = slotTeacherId ? byId(slotTeacherId) : null;
+  if (slotTeacher) return slotTeacher.name;
+  const main = byId(student.teacherId) || staff.find(t => t.name === student.teacherName || t.name === student.assignedTeacher);
+  return main ? main.name : (student.teacherName || student.assignedTeacher || 'Unassigned');
+}
+
+// Shared weekly timetable block: used by the Weekly Class Timetable modal
+// and by the Timetable tab inside Student Details, so both always match.
+// Teachers never see the tuition rate here.
+function renderWeeklyTimetableHtml(student) {
+  const isTeacherView = AppState.authRole === 'teacher';
+  const sched = getStudentWeeklySchedule(student);
+  const metrics = calculateWeeklyMetrics(sched);
+  const tzDiff = getTimezoneDiffLabel(student.timezone);
+  const dayIndexMap = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const todayKey = dayIndexMap[new Date().getDay()];
+  return `
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 py-1">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-[#0E4D45] animate-pulse shrink-0"></span>
+        <span class="font-bold text-[#0E4D45]">Dual Timezone Live Bridge:</span>
+        <span class="text-[#334E4B]">Student Local (${student.timezone}) \u21c4 Teacher (Pakistan GMT+5)</span>
+      </div>
+      <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white text-[#0E4D45] border border-[#E8E6DF] shadow-2xs">${tzDiff}</span>
+    </div>
+    <div class="timetable-table-wrap rounded-2xl border border-[#ECEAE4] overflow-hidden bg-white shadow-2xs">
+      <table class="w-full text-left border-collapse responsive-table-cards" style="table-layout:fixed"><colgroup><col style="width:13%"><col style="width:14%"><col style="width:19%"><col style="width:18%"><col style="width:24%"><col style="width:12%"></colgroup>
+        <thead>
+          <tr class="bg-[#F8F6F1] border-b border-[#ECEAE4] text-[11px] font-bold text-[#7A8684] uppercase tracking-wider">
+            <th class="py-3 px-4">Day of Week</th>
+            <th class="py-3 px-3">Class Status</th>
+            <th class="py-3 px-3">Teacher</th>
+            <th class="py-3 px-3">Student Local Time (${String(student.timezone || '').split(' ')[0]})</th>
+            <th class="py-3 px-3">Teacher Pakistan Time (PKT)</th>
+            <th class="py-3 px-4 text-right">Duration</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-[#ECEAE4] text-xs">
+          ${WEEK_DAYS.map(dayKey => {
+            const day = sched[dayKey] || { active: false, time: '', extraSlots: [] };
+            const isToday = dayKey === todayKey;
+            const label = WEEK_DAY_LABELS[dayKey];
+            const daySlots = day.active
+              ? [{ time: day.time, duration: day.duration, teacherId: day.teacherId }].concat((day.extraSlots || []).map(x => ({ time: x.time || '', duration: x.duration, teacherId: x.teacherId }))).filter(x => x.time)
+              : [];
+            return `
+              <tr class="${isToday ? 'bg-[#E8EFEE]/60 font-semibold' : 'hover:bg-[#F8F6F1]/50'} transition-colors">
+                <td class="py-3 px-4" data-label="Day of Week">
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold ${isToday ? 'text-[#0E4D45]' : 'text-[#141F1E]'}">${label.full}</span>
+                    ${isToday ? `<span class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-[#0E4D45] text-white uppercase tracking-wider">Today</span>` : ''}
+                  </div>
+                </td>
+                <td class="py-3 px-3" data-label="Class Status">
+                  ${day.active ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E0F2F1] text-[#0E4D45] font-bold text-[10px] border border-[#A7F3D0]/60"><svg class="w-3 h-3 text-[#0E4D45]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>Class Active</span>` : `<span class="text-[10px] font-medium text-[#94A3B8] px-2 py-0.5 rounded-full bg-[#F1F4F3] whitespace-nowrap">Off Day (No Class)</span>`}
+                </td>
+                <td class="py-3 px-3 font-semibold text-[#141F1E]" data-label="Teacher">
+                  ${daySlots.length ? daySlots.map(x => `<div>${escapeHtmlText(timetableSlotTeacherName(student, x.teacherId))}</div>`).join('') : `<span class="text-[#94A3B8]">\u2014</span>`}
+                </td>
+                <td class="py-3 px-3 font-medium text-[#141F1E]" data-label="Student Time">
+                  ${daySlots.length ? daySlots.map(x => `<div class="flex items-center gap-1.5 font-bold text-[#141F1E]"><svg class="w-3.5 h-3.5 text-[#0E4D45] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span>${x.time}</span></div>`).join('') : `<span class="text-[#94A3B8]">\u2014</span>`}
+                </td>
+                <td class="py-3 px-3" data-label="Pakistan Time">
+                  ${daySlots.length ? daySlots.map(x => `<div><span class="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md bg-[#E8EFEE] text-[#0E4D45] font-semibold text-[10.5px] border border-[#E8E6DF]"><span>${convertStudentTimeToPkt(x.time, student.timezone)}</span></span></div>`).join('') : `<span class="text-[#94A3B8]">\u2014</span>`}
+                </td>
+                <td class="py-3 px-4 text-right font-medium text-[#7A8684]" data-label="Duration">
+                  ${daySlots.length ? daySlots.map(x => `<div>${minutesForTimeRange(x.time) || scheduleDurationMinutes(x.duration)} mins</div>`).join('') : '\u2014'}
+                </td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-${isTeacherView ? '2' : '3'} gap-3">
+      <div class="py-2 flex items-center justify-between">
+        <span class="text-xs text-[#7A8684] font-medium">Weekly Classes</span>
+        <span class="text-sm font-bold text-[#0E4D45]">${metrics.activeCount} Days / week${metrics.slotCount > metrics.activeCount ? ` \u2022 ${metrics.slotCount} classes` : ''}</span>
+      </div>
+      <div class="py-2 flex items-center justify-between">
+        <span class="text-xs text-[#7A8684] font-medium">Weekly Contact Time</span>
+        <span class="text-sm font-bold text-[#141F1E]">${metrics.hours} Hours / week</span>
+      </div>
+      ${isTeacherView ? '' : `<div class="py-2 flex items-center justify-between">
+        <span class="text-xs text-[#7A8684] font-medium">Tuition Rate</span>
+        <span class="text-sm font-bold text-[#0E4D45]">${studentFeePKRHtml(student)}/month</span>
+      </div>`}
+    </div>`;
+}
+
+// Timetable tab inside Student Details: the same weekly timetable, with
+// Copy Timetable for everyone and Edit Record & Schedule for admin only.
+function renderStudentDetailTimetableTab(student) {
+  const isTeacherView = AppState.authRole === 'teacher';
+  return `<div class="space-y-4 text-xs">
+    ${renderWeeklyTimetableHtml(student)}
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+      <button type="button" onclick="currentViewingStudentId='${student.id}'; copyWeeklyScheduleToClipboard()" class="modal-btn-secondary flex items-center justify-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-[#0E4D45]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+        <span>Copy Timetable</span>
+      </button>
+      ${isTeacherView ? '' : `<button type="button" onclick="editStudentFromDetail()" class="modal-btn-primary flex items-center justify-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span>Edit Record &amp; Schedule</span>
+      </button>`}
+    </div>
+  </div>`;
+}
+
 function openViewWeeklyScheduleModal(studentId) {
   const modal = document.getElementById('view-weekly-schedule-modal');
   const body = document.getElementById('view-weekly-schedule-body');
@@ -8780,97 +8894,7 @@ function openViewWeeklyScheduleModal(studentId) {
       </div>
     </div>`}
 
-    <!-- Dual Timezone Synchronization Indicator -->
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 py-1">
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        <span class="w-2.5 h-2.5 rounded-full bg-[#0E4D45] animate-pulse shrink-0"></span>
-        <span class="font-bold text-[#0E4D45]">Dual Timezone Live Bridge:</span>
-        <span class="text-[#334E4B]">Student Local (${student.timezone}) ⇄ Teacher (Pakistan GMT+5)</span>
-      </div>
-      <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white text-[#0E4D45] border border-[#E8E6DF] shadow-2xs">
-        ${tzDiff}
-      </span>
-    </div>
-
-    <!-- 7-Day Day-by-Day Schedule Table Card -->
-    <div class="rounded-2xl border border-[#ECEAE4] overflow-hidden bg-white shadow-2xs">
-      <table class="w-full text-left border-collapse responsive-table-cards">
-        <thead>
-          <tr class="bg-[#F8F6F1] border-b border-[#ECEAE4] text-[11px] font-bold text-[#7A8684] uppercase tracking-wider">
-            <th class="py-3 px-4">Day of Week</th>
-            <th class="py-3 px-3">Class Status</th>
-            <th class="py-3 px-3">Student Local Time (${student.timezone.split(' ')[0]})</th>
-            <th class="py-3 px-3">Teacher Pakistan Time (PKT)</th>
-            <th class="py-3 px-4 text-right">Duration</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-[#ECEAE4] text-xs">
-          ${WEEK_DAYS.map(dayKey => {
-            const day = sched[dayKey] || { active: false, time: '', extraSlots: [] };
-            const isToday = dayKey === todayKey;
-            const label = WEEK_DAY_LABELS[dayKey];
-            // Every class on the day: the main time plus any extra slots.
-            const daySlots = day.active
-              ? [{ time: day.time, duration: day.duration }].concat((day.extraSlots || []).map(x => ({ time: x.time || '', duration: x.duration }))).filter(s => s.time)
-              : [];
-
-            return `
-              <tr class="${isToday ? 'bg-[#E8EFEE]/60 font-semibold' : 'hover:bg-[#F8F6F1]/50'} transition-colors">
-                <td class="py-3 px-4" data-label="Day of Week">
-                  <div class="flex items-center gap-2">
-                    <span class="font-bold ${isToday ? 'text-[#0E4D45]' : 'text-[#141F1E]'}">${label.full}</span>
-                    ${isToday ? `<span class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-[#0E4D45] text-white uppercase tracking-wider">Today</span>` : ''}
-                  </div>
-                </td>
-                <td class="py-3 px-3" data-label="Class Status">
-                  ${day.active ? `
-                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E0F2F1] text-[#0E4D45] font-bold text-[10px] border border-[#A7F3D0]/60">
-                      <svg class="w-3 h-3 text-[#0E4D45]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
-                      Class Active
-                    </span>
-                  ` : `
-                    <span class="text-[10px] font-medium text-[#94A3B8] px-2 py-0.5 rounded-full bg-[#F1F4F3] whitespace-nowrap">Off Day (No Class)</span>
-                  `}
-                </td>
-                <td class="py-3 px-3 font-medium text-[#141F1E]" data-label="Student Time">
-                  ${daySlots.length ? daySlots.map(s => `
-                    <div class="flex items-center gap-1.5 font-bold text-[#141F1E]">
-                      <svg class="w-3.5 h-3.5 text-[#0E4D45] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                      <span>${s.time}</span>
-                    </div>`).join('') : `<span class="text-[#94A3B8]">—</span>`}
-                </td>
-                <td class="py-3 px-3" data-label="Pakistan Time">
-                  ${daySlots.length ? daySlots.map(s => `
-                    <div><span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#E8EFEE] text-[#0E4D45] font-semibold text-[11px] border border-[#E8E6DF] whitespace-nowrap">
-                      <span>${convertStudentTimeToPkt(s.time, student.timezone)}</span>
-                    </span></div>`).join('') : `<span class="text-[#94A3B8]">—</span>`}
-                </td>
-                <td class="py-3 px-4 text-right font-medium text-[#7A8684]" data-label="Duration">
-                  ${daySlots.length ? daySlots.map(s => `<div>${minutesForTimeRange(s.time) || scheduleDurationMinutes(s.duration)} mins</div>`).join('') : '—'}
-                </td>
-              </tr>
-            `;
-          }).join('')}
-        </tbody>
-      </table>
-    </div>
-
-    <!-- Weekly Summary KPI Pills -->
-    <div class="grid grid-cols-1 sm:grid-cols-${isTeacherView ? '2' : '3'} gap-3">
-      <div class="py-2 flex items-center justify-between">
-        <span class="text-xs text-[#7A8684] font-medium">Weekly Classes</span>
-        <span class="text-sm font-bold text-[#0E4D45]">${metrics.activeCount} Days / week${metrics.slotCount > metrics.activeCount ? ` • ${metrics.slotCount} classes` : ''}</span>
-      </div>
-      <div class="py-2 flex items-center justify-between">
-        <span class="text-xs text-[#7A8684] font-medium">Weekly Contact Time</span>
-        <span class="text-sm font-bold text-[#141F1E]">${metrics.hours} Hours / week</span>
-      </div>
-      ${isTeacherView ? '' : `
-      <div class="py-2 flex items-center justify-between">
-        <span class="text-xs text-[#7A8684] font-medium">Tuition Rate</span>
-        <span class="text-sm font-bold text-[#0E4D45]">${studentFeePKRHtml(student)}/month</span>
-      </div>`}
-    </div>
+    ${renderWeeklyTimetableHtml(student)}
   `;
 
   modal.classList.add('active');
@@ -8919,11 +8943,11 @@ function copyWeeklyScheduleToClipboard() {
     const label = WEEK_DAY_LABELS[dayKey].full;
     if (day && day.active) {
       const pkt = convertStudentTimeToPkt(day.time, student.timezone);
-      text += `• ${label}: ${day.time} ${student.timezone.split(' ')[0]} ⇄ PKT: ${pkt}\n`;
+      text += `• ${label}: ${day.time} ${student.timezone.split(' ')[0]} ⇄ PKT: ${pkt} — ${timetableSlotTeacherName(student, day.teacherId)}\n`;
       (day.extraSlots || []).forEach((x, i) => {
         if (!x || !x.time) return;
         const pktX = convertStudentTimeToPkt(x.time, student.timezone);
-        text += `• ${label} (class ${i + 2}): ${x.time} ${student.timezone.split(' ')[0]} ⇄ PKT: ${pktX}\n`;
+        text += `• ${label} (class ${i + 2}): ${x.time} ${student.timezone.split(' ')[0]} ⇄ PKT: ${pktX} — ${timetableSlotTeacherName(student, x.teacherId)}\n`;
       });
     } else {
       text += `• ${label}: Off Day\n`;
@@ -22858,13 +22882,6 @@ function renderStudentDirectoryRows(students) {
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
                 <span>View Details</span>
               </button>
-              <button onclick="closeStudentActionMenu(); openViewWeeklyScheduleModal('${s.id}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer whitespace-nowrap">
-                <svg class="w-4 h-4 text-[#7A8684] shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                </svg>
-                <span>Full Profile</span>
-              </button>
               <button onclick="closeStudentActionMenu(); openReceiveFeeModal('${s.id}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer whitespace-nowrap">
                 <svg class="w-4 h-4 text-[#0E4D45] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
                 <span>Receive Fee</span>
@@ -30156,13 +30173,15 @@ function openStudentDetailModal(studentId, event) {
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5 min-w-0"><span class="modal-detail-label">Teacher</span><p class="modal-detail-value teacher-value ${detailTeacherViews.length > 1 ? 'flex-col !items-start gap-2' : ''}">${detailTeacherTileHtml}</p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Monthly Fee</span><p class="modal-detail-value">${studentFeePKRHtml(student)} /mo</p></div>
     </div>
-    <div class="flex gap-1 border-b border-[#ECEAE4]">
+    <div class="flex gap-1 border-b border-[#ECEAE4] overflow-x-auto whitespace-nowrap">
       <button type="button" data-student-detail-tab="info" onclick="setStudentDetailTab('info')" class="student-detail-tab">Information</button>
+      <button type="button" data-student-detail-tab="timetable" onclick="setStudentDetailTab('timetable')" class="student-detail-tab">Timetable</button>
       <button type="button" data-student-detail-tab="attendance" onclick="setStudentDetailTab('attendance')" class="student-detail-tab">Attendance</button>
       <button type="button" data-student-detail-tab="result" onclick="setStudentDetailTab('result')" class="student-detail-tab">Result</button>
       <button type="button" data-student-detail-tab="fees" onclick="setStudentDetailTab('fees')" class="student-detail-tab">Fees</button>
     </div>
     <div id="student-detail-tab-info">${renderStudentDetailInfoTab(student)}</div>
+    <div id="student-detail-tab-timetable" class="hidden">${renderStudentDetailTimetableTab(student)}</div>
     <div id="student-detail-tab-attendance" class="hidden">${renderStudentDetailAttendanceTab(student)}</div>
     <div id="student-detail-tab-result" class="hidden">${renderStudentDetailResultTab(student)}</div>
     <div id="student-detail-tab-fees" class="hidden">${renderStudentDetailFeesTab(student)}</div>
@@ -30180,7 +30199,7 @@ function closeStudentDetailModal() {
 
 function setStudentDetailTab(tab) {
   AppState.studentDetailTab = tab;
-  ['info', 'attendance', 'result', 'fees'].forEach((t) => {
+  ['info', 'timetable', 'attendance', 'result', 'fees'].forEach((t) => {
     const panel = document.getElementById('student-detail-tab-' + t);
     if (panel) panel.classList.toggle('hidden', t !== tab);
     const btn = document.querySelector('[data-student-detail-tab="' + t + '"]');

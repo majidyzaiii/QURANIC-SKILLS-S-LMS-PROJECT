@@ -51,7 +51,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261220-teacher-name-ledger-header">
+  <link rel="stylesheet" href="styles.css?v=20261220-detail-timetable-tab">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -1346,14 +1346,14 @@
        MODAL: STUDENT DETAIL (MOBILE DIRECTORY — Majid 2026-12-01)
        ========================================================================== -->
   <div id="student-detail-modal" class="modal-backdrop">
-    <div class="modal-content">
+    <div class="modal-content" style="max-width:780px">
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white shrink-0">
         <div>
           <div class="flex items-center gap-2.5">
             
             <h3 class="text-base font-bold text-[#141F1E]">Student Details</h3>
           </div>
-          <p class="text-xs text-[#7A8684] mt-0.5">Full profile, attendance, lessons and fees for one student.</p>
+          <p class="text-xs text-[#7A8684] mt-0.5">Full profile, timetable, attendance, lessons and fees for one student.</p>
         </div>
         <button onclick="closeStudentDetailModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
@@ -3638,7 +3638,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261220-teacher-name-ledger-header"></script>
+  <script src="app.js?v=20261220-detail-timetable-tab"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

@@ -1136,6 +1136,8 @@ html, body {
 .modal-detail-label { font-size: 11px; font-weight: 600; color: #7A8684; display: block; margin-bottom: 2px; }
 .student-detail-tab { padding: 8px 10px; font-size: 12px; font-weight: 600; color: #7A8684; background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
 .student-detail-tab-active { color: #0E4D45; border-color: #0E4D45; }
+@media (max-width: 640px) { .student-detail-tab { padding: 8px 6px; font-size: 11px; } }
+@media (max-width: 768px) { .timetable-table-wrap { border: none !important; background: transparent !important; box-shadow: none !important; overflow: visible !important; } }
 .modal-detail-value { font-size: 13px; font-weight: 600; color: #141F1E; display: block; overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
 /* Student Detail Teacher tile: photo (or first letter) + name on one line */
 .modal-detail-value.teacher-value { display: flex; align-items: center; gap: 8px; min-width: 0; }

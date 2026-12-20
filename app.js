@@ -14723,7 +14723,7 @@ window.libraryShare = libraryShare;
 let libraryPenOn = false, libraryPenColor = '#D32F2F', libraryPenErase = false, libraryPenDrawing = false, libraryPenWidth = 2.5;
 let libraryEditorTool = 'pen', libraryEditorShape = 'circle', libraryEditorPanel = null, libraryEditorOpacity = 1;
 let libraryEmojiSel = '\u2B50', libraryEmojiBase = '\u2B50', libraryEmojiSkinOk = false, libraryEmojiSize = 44;
-let libraryEmojiView = 'small', libraryEmojiCat = 0, libraryEmojiQuery = '', libraryEmojiSkin = '';
+let libraryEmojiView = 'small', libraryEmojiCat = 2, libraryEmojiQuery = '', libraryEmojiSkin = '';
 let libraryEmojiData = null, libraryEmojiLoading = false, libraryEmojiPlaced = null, libraryEmojiEffectTimer = null;
 const LIBRARY_BRUSH_ICON = 'data:image/png;base64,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';
 const LIBRARY_HIGHLIGHTER_ICON = 'data:image/png;base64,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';
@@ -14919,6 +14919,15 @@ function libraryEditorFloatCss(x, y) {
   return 'position:fixed;left:' + (v.x + cx / z) + 'px;top:' + (v.y + cy / z) + 'px;right:auto;transform:none;z-index:203;max-height:' + Math.max(80, v.h - 24 / z) + 'px;overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:calc(12px/var(--bz,1));box-shadow:0 6px 20px rgba(14,77,69,.14);display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:calc(1px/var(--bz,1));padding:calc(4px/var(--bz,1)) calc(3px/var(--bz,1));touch-action:none';
 }
 function libraryBarsZoomVar(el) { if (el) el.style.setProperty('--bz', libraryPenFabZoom()); }
+function libraryEmojiPickerOverlay(f, v, z) {
+  // The bulk picker is wider than the space beside the toolbar on a
+  // phone, so on narrow screens it overlays from the left edge like a
+  // normal popup; the back arrow returns to the small panel.
+  if (!f || f.id !== 'library-editor-emoji-flyout' || libraryEditorPanel !== 'emoji' || libraryEmojiView !== 'picker' || innerWidth >= 700) return false;
+  f.style.left = (v.x + 8 / z) + 'px'; f.style.right = 'auto'; f.style.bottom = 'auto';
+  f.style.top = (v.y + 8 / z) + 'px';
+  return true;
+}
 function libraryEditorPlaceFlyouts() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
   if (!bar) return;
@@ -14928,6 +14937,7 @@ function libraryEditorPlaceFlyouts() {
   if (bar.dataset.mode === 'slot') {
     flyouts.forEach(f => {
       libraryBarsZoomVar(f);
+      if (libraryEmojiPickerOverlay(f, v, z)) return;
       f.style.left = 'auto';
       f.style.right = 'calc(' + offR + 'px + clamp(calc(44px/var(--bz,1)),calc(12vw/var(--bz,1)),calc(60px/var(--bz,1))) + 8px/var(--bz,1))';
       f.style.top = 'auto';
@@ -14939,6 +14949,7 @@ function libraryEditorPlaceFlyouts() {
     const r = bar.getBoundingClientRect();
     flyouts.forEach(f => {
       libraryBarsZoomVar(f);
+      if (libraryEmojiPickerOverlay(f, v, z)) return;
       f.style.bottom = 'auto';
       f.style.top = (v.y + Math.max(8, Math.min(innerHeight * pz - 380, r.top * z)) / z) + 'px';
       if (r.left * z > innerWidth * pz / 2) { f.style.left = 'auto'; f.style.right = (offR + (innerWidth * pz - r.left * z + 8) / z) + 'px'; }
@@ -15029,6 +15040,7 @@ function libraryEditorApplyPos() {
   ['library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout'].forEach((id, i) => {
     const f = document.getElementById(id); if (!f) return;
     libraryBarsZoomVar(f);
+    if (libraryEmojiPickerOverlay(f, v, z)) return;
     f.style.left = p.side === 'left' ? (v.x + 54 / z) + 'px' : 'auto';
     f.style.right = p.side === 'right' ? (offR + 54 / z) + 'px' : 'auto';
     f.style.bottom = 'auto';
@@ -15464,30 +15476,52 @@ function libraryEditorSetWeight(v) { libraryPenWidth = Math.max(1, Math.min(16, 
 window.libraryEditorSetWeight = libraryEditorSetWeight;
 function libraryEditorSetShape(s) { libraryEditorShape = s; libraryEditorPanel = null; libraryEditorRender(); }
 window.libraryEditorSetShape = libraryEditorSetShape;
-// Emojis tool (Majid 2026-12-20, light professional preview v6): a
-// separate tool beside Shapes. Send with effect plays a short
-// celebration over the page and saves nothing; a normal emoji is
-// placed on the page, can be dragged and resized while selected, then
-// commits into the same canvas marks as pen and shapes, so save,
-// undo, eraser and clear all apply to it. Country flags are real flag
-// images (flagcdn.com, public domain), never emoji-font text, because
-// Windows shows regional-indicator letters instead of flags. The bulk
-// picker data is a separate file loaded only when the picker first
-// opens, so app.js stays lean.
-const LIBRARY_EMOJI_FONT = "'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif";
-const LIBRARY_EMOJI_REACTIONS = ['👏', '👍', '❤️', '😂', '😮', '🎉'];
-const LIBRARY_EMOJI_ANIMATED = ['👏', '👍', '❤️', '😂', '😮', '🎉', '👋', '🚀', '🎈', '🔥', '✨', '💯'];
+// Emojis tool (Majid 2026-12-20, picker preview v7): a separate tool
+// beside Shapes. Send with effect plays a short celebration over the
+// page and saves nothing; a normal emoji is placed on the page, can be
+// dragged and resized while selected, then commits into the same canvas
+// marks as pen and shapes, so save, undo, eraser and clear all apply.
+// Every emoji is a glossy colour IMAGE, never emoji-font text: on his
+// PC the font rendered flat black-outline glyphs and some emojis were
+// empty boxes. Images are Twemoji (CC-BY 4.0, twitter/twemoji via the
+// jdecked fork on jsDelivr), chosen over Microsoft Fluent 3D because
+// Fluent PNGs are about 30 KB each with name-folder paths that cannot
+// be mapped reliably for every emoji, while Twemoji files are under
+// 1 KB and map deterministically from codepoints. Country flags are
+// real flag images (flagcdn.com, public domain) for the same reason.
+// The bulk picker data is a separate file loaded only when the picker
+// first opens, so app.js stays lean.
+const LIBRARY_EMOJI_IMG_BASE = 'https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/72x72/';
+const LIBRARY_EMOJI_REACTIONS = ['\u{1F44F}', '\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F389}'];
+const LIBRARY_EMOJI_REACTION_NAMES = ['Clap', 'Thumbs up', 'Heart', 'Laughing', 'Surprised', 'Party'];
+const LIBRARY_EMOJI_ANIMATED = ['\u{1F44F}', '\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F389}', '\u{1F44B}', '\u{1F680}', '\u{1F388}', '\u{1F525}', '\u2728', '\u{1F4AF}'];
 const LIBRARY_EMOJI_EFFECTS = [
-  ['balloon', '🎈', 'Balloon', '#E3EDFB', 'rise'], ['rocket', '🚀', 'Rocket', '#E9E4F8', 'fly'],
-  ['party', '🎉', 'Party', '#FBE7F1', 'fall'], ['heart', '❤️', 'Heart', '#FDE3E3', 'rise'],
-  ['thumbs', '👍', 'Thumbs up', '#FFF0D6', 'burst'], ['laughing', '😂', 'Laughing', '#FFF0D6', 'burst'],
-  ['clap', '👏', 'Clap', '#FFF0D6', 'burst'], ['star', '⭐', 'Star burst', '#FFF0D6', 'burst'],
-  ['fireworks', '🎆', 'Fireworks', '#E3EDFB', 'burst'], ['confetti', '🎊', 'Confetti', '#E9E4F8', 'fall'],
-  ['trophy', '🏆', 'Trophy', '#FFF0D6', 'burst'], ['flower', '🌸', 'Flower', '#FBE7F1', 'fall'],
-  ['moon', '🌙', 'Moon and star', '#E3EDFB', 'rise'], ['book', '📖', 'Book sparkle', '#E0F2F1', 'rise']
+  ['balloon', '\u{1F388}', 'Balloon', '#E3EDFB', 'rise'], ['rocket', '\u{1F680}', 'Rocket', '#E9E4F8', 'fly'],
+  ['thumbs', '\u{1F44D}', 'Thumbs up', '#FFF0D6', 'burst'], ['laughing', '\u{1F602}', 'Laughing', '#FFF0D6', 'burst'],
+  ['party', '\u{1F389}', 'Party', '#FBE7F1', 'fall'], ['heart', '\u2764\uFE0F', 'Heart', '#FDE3E3', 'rise'],
+  ['clap', '\u{1F44F}', 'Clap', '#FFF0D6', 'burst'], ['star', '\u2B50', 'Star burst', '#FFF0D6', 'burst'],
+  ['fireworks', '\u{1F386}', 'Fireworks', '#E3EDFB', 'burst'], ['confetti', '\u{1F38A}', 'Confetti', '#E9E4F8', 'fall'],
+  ['trophy', '\u{1F3C6}', 'Trophy', '#FFF0D6', 'burst'], ['flower', '\u{1F338}', 'Flower', '#FBE7F1', 'fall'],
+  ['moon', '\u{1F319}', 'Moon and star', '#E3EDFB', 'rise'], ['book', '\u{1F4D6}', 'Book sparkle', '#E0F2F1', 'rise']
+];
+const LIBRARY_EMOJI_EXTRA_EFFECTS = [
+  ['raise', '\u270B', 'Raise hand', '#FFF0D6', 'burst'], ['break', '\u23F3', 'Be right back', '#E3EDFB', 'burst']
+];
+const LIBRARY_EMOJI_TABS = [
+  ['Animated', '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'],
+  ['Recent', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>'],
+  ['Smileys', '<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r=".6" fill="currentColor"/><circle cx="15.5" cy="10" r=".6" fill="currentColor"/><path d="M7.5 14.5c1.2 1.6 2.8 2.4 4.5 2.4s3.3-.8 4.5-2.4"/>'],
+  ['Animals', '<circle cx="7" cy="8" r="1.8"/><circle cx="12" cy="6" r="1.8"/><circle cx="17" cy="8" r="1.8"/><path d="M12 11c3 0 5.5 2.4 5.5 5 0 1.9-1.5 3-3.4 3-1.3 0-2.9 0-4.2 0C7.5 19 6 17.9 6 16c0-2.6 2.5-5 6-5z"/>'],
+  ['Food', '<path d="M5 10a7 7 0 0 1 14 0z"/><path d="M4 14h16"/><path d="M5 18a7 3.5 0 0 0 14 0z"/>'],
+  ['Activities', '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.5 5.5c4 3.5 9 3.5 13 0M5.5 18.5c4-3.5 9-3.5 13 0"/>'],
+  ['Travel', '<path d="M3 12l18-7-5 7 5 7z"/><path d="M16 12H8l-2 6"/>'],
+  ['Objects', '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 1 3.5 10.9c-.7.5-1 1.2-1 2.1h-5c0-.9-.3-1.6-1-2.1A6 6 0 0 1 12 3z"/>'],
+  ['Symbols', '<path d="M6 4h12v12H6z"/><circle cx="12" cy="10" r="3"/><path d="M4 20h16"/>'],
+  ['Flags', '<path d="M5 21V4"/><path d="M5 4h13l-2.5 4L18 12H5"/>']
 ];
 const LIBRARY_EMOJI_SKIN_OK = ['👍', '👎', '👏', '🙌', '✋', '🤚', '🖐️', '🖖', '👌', '✌️', '🤞', '🤟', '🤘', '🤙', '👈', '👉', '👆', '👇', '☝️', '✊', '👊', '🤛', '🤜', '👐', '🤲', '🙏', '💪', '👋', '✍️', '💅', '🤳', '🦵', '🦶', '👂', '👃'];
 const LIBRARY_EMOJI_FLAG_CACHE = {};
+const LIBRARY_EMOJI_IMG_CACHE = {};
 function libraryEmojiEsc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
 function libraryEmojiIsFlag(v) { return typeof v === 'string' && /^flag:[a-z]{2}(-[a-z]{3})?$/.test(v); }
 function libraryEmojiFlagCode(v) { return String(v).slice(5); }
@@ -15496,9 +15530,17 @@ function libraryEmojiFlagImg(code, px, title) {
   const srcW = px > 40 ? 80 : 40;
   return '<img src="' + libraryEmojiFlagUrl(code, srcW) + '" alt="' + libraryEmojiEsc(title || code) + ' flag" loading="lazy" style="width:calc(' + px + 'px/var(--bz,1));height:calc(' + Math.round(px * 0.67) + 'px/var(--bz,1));object-fit:cover;background:#F1EEE6;border-radius:calc(3px/var(--bz,1));box-shadow:0 0 0 1px rgba(14,77,69,.18);display:block;pointer-events:none">';
 }
+function libraryEmojiImgUrl(value) {
+  // Twemoji file names are the codepoints in hex joined with dashes;
+  // the variation selector is dropped unless the emoji is a ZWJ
+  // sequence, where it is part of the file name.
+  const cps = Array.from(String(value)).map(c => c.codePointAt(0));
+  const kept = cps.includes(0x200d) ? cps : cps.filter(c => c !== 0xfe0f);
+  return LIBRARY_EMOJI_IMG_BASE + kept.map(c => c.toString(16)).join('-') + '.png';
+}
 function libraryEmojiGlyph(value, px, title) {
   if (libraryEmojiIsFlag(value)) return libraryEmojiFlagImg(libraryEmojiFlagCode(value), px, title);
-  return '<span style="font-family:' + LIBRARY_EMOJI_FONT + ';font-size:calc(' + px + 'px/var(--bz,1));line-height:1;display:block">' + value + '</span>';
+  return '<img src="' + libraryEmojiImgUrl(value) + '" alt="' + libraryEmojiEsc(title || 'emoji') + '" loading="lazy" draggable="false" onerror="var b=this.closest(\'button\');if(b)b.style.display=\'none\';else this.remove()" style="width:calc(' + px + 'px/var(--bz,1));height:calc(' + px + 'px/var(--bz,1));display:block;pointer-events:none">';
 }
 function libraryEmojiWithSkin(base, ok) {
   if (!ok || !libraryEmojiSkin || libraryEmojiIsFlag(base)) return base;
@@ -15514,7 +15556,7 @@ function libraryEmojiFreq() {
     if (!Array.isArray(a)) return [];
     // Drop old country-flag emoji text: on Windows it renders as
     // regional-indicator letters, never as a flag.
-    return a.filter(x => typeof x === 'string' && !/[\u{1F1E6}-\u{1F1FF}\u{E0062}-\u{E007F}]/u.test(x));
+    return a.filter(x => typeof x === 'string' && x !== '\u{1F441}\uFE0F\u200D\u{1F5E8}\uFE0F' && !/[\u{1F1E6}-\u{1F1FF}\u{E0062}-\u{E007F}]/u.test(x));
   } catch (e) { return []; }
 }
 function libraryEmojiRecord(emoji) {
@@ -15529,6 +15571,7 @@ function libraryEmojiSelect(base, skinOk, closePanel) {
   libraryEmojiBase = base;
   libraryEmojiSkinOk = !!skinOk && !libraryEmojiIsFlag(base);
   libraryEmojiSel = libraryEmojiWithSkin(base, libraryEmojiSkinOk);
+  libraryEmojiImage(libraryEmojiSel);
   libraryEmojiRecord(base);
   if (closePanel) libraryEditorPanel = null;
   libraryEditorRender();
@@ -15594,9 +15637,11 @@ function libraryEmojiSetSize(v) {
     libraryEmojiPlaced.size = libraryEmojiSize;
     const el = document.getElementById('library-editor-emoji-placed');
     if (el) {
-      el.style.fontSize = libraryEmojiSize + 'px';
       const img = el.querySelector('img');
-      if (img) img.style.height = libraryEmojiSize + 'px';
+      if (img) {
+        img.style.height = libraryEmojiSize + 'px';
+        img.style.width = libraryEmojiIsFlag(libraryEmojiPlaced.emoji) ? 'auto' : libraryEmojiSize + 'px';
+      }
     }
   }
 }
@@ -15604,7 +15649,7 @@ window.libraryEmojiSetSize = libraryEmojiSetSize;
 function libraryEmojiLoadData() {
   if (libraryEmojiData || libraryEmojiLoading) return;
   libraryEmojiLoading = true;
-  fetch('emoji-data.json?v=20261220-double-curved')
+  fetch('emoji-data.json?v=20261220-emoji-sample')
     .then(r => { if (!r.ok) throw new Error('emoji data ' + r.status); return r.json(); })
     .then(d => { libraryEmojiData = d; libraryEmojiLoading = false; if (libraryEditorPanel === 'emoji') libraryEditorRender(); })
     .catch(() => { libraryEmojiLoading = false; if (libraryEditorPanel === 'emoji') libraryEditorRender(); });
@@ -15617,10 +15662,11 @@ function libraryEmojiSearch(v) {
 }
 window.libraryEmojiSearch = libraryEmojiSearch;
 function libraryEmojiBtn(onclick, emoji, title, size) {
-  const px = size || 40;
+  const px = size || 38;
   const on = libraryEmojiBase === emoji;
-  const glyphPx = libraryEmojiIsFlag(emoji) ? Math.round(px * 0.92) : Math.round(px * 0.68);
-  return '<button type="button" onclick="' + onclick + '" title="' + libraryEmojiEsc(title || emoji) + '" aria-label="' + libraryEmojiEsc(title || emoji) + '" style="width:calc(' + px + 'px/var(--bz,1));height:calc(' + px + 'px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:' + (on ? '#EEF3F1' : 'transparent') + ';outline:' + (on ? 'calc(2px/var(--bz,1)) solid #0E4D45' : 'none') + ';outline-offset:calc(-2px/var(--bz,1));cursor:pointer;padding:0;line-height:1;display:flex;align-items:center;justify-content:center;font-family:' + LIBRARY_EMOJI_FONT + '">' + libraryEmojiGlyph(emoji, glyphPx, title) + '</button>';
+  const glyphPx = libraryEmojiIsFlag(emoji) ? Math.round(px * 0.84) : 24;
+  const label = title && title !== emoji ? title : 'Emoji';
+  return '<button type="button" onclick="' + onclick + '" title="' + libraryEmojiEsc(label) + '" aria-label="' + libraryEmojiEsc(label) + '" style="width:calc(' + px + 'px/var(--bz,1));height:calc(' + px + 'px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:' + (on ? '#EEF3F1' : 'transparent') + ';outline:' + (on ? 'calc(2px/var(--bz,1)) solid #0E4D45' : 'none') + ';outline-offset:calc(-2px/var(--bz,1));cursor:pointer;padding:0;line-height:1;display:flex;align-items:center;justify-content:center">' + libraryEmojiGlyph(emoji, glyphPx, label) + '</button>';
 }
 function libraryEmojiSizeControls() {
   return '<span style="font-size:calc(13px/var(--bz,1));color:#5B6B67">Size</span>'
@@ -15639,7 +15685,7 @@ function libraryEmojiGridHtml() {
       + '</div>';
   }
   const items = libraryEmojiData.items;
-  const grid = btns => '<div style="display:grid;grid-template-columns:repeat(auto-fill,calc(40px/var(--bz,1)));justify-content:space-between;gap:calc(2px/var(--bz,1))">' + btns + '</div>';
+  const grid = btns => '<div style="display:grid;grid-template-columns:repeat(8,calc(38px/var(--bz,1)));justify-content:space-between;gap:calc(2px/var(--bz,1))">' + btns + '</div>';
   const section = (label, inner) => inner
     ? '<div style="font-size:calc(13.5px/var(--bz,1));font-weight:600;color:#0E4D45;margin:calc(14px/var(--bz,1)) 0 calc(6px/var(--bz,1))">' + label + '</div>' + inner
     : '';
@@ -15659,7 +15705,7 @@ function libraryEmojiGridHtml() {
           + '<span style="font-size:calc(14px/var(--bz,1));color:#173F39">' + libraryEmojiEsc(name) + '<small style="display:block;font-size:calc(11px/var(--bz,1));color:#7A8782;margin-top:calc(1px/var(--bz,1))">Flag</small></span></button>';
         nf++;
       } else if (n < 240) {
-        btns += libraryEmojiBtn('libraryEmojiPickItem(' + i + ')', it[0], it[1], 40);
+        btns += libraryEmojiBtn('libraryEmojiPickItem(' + i + ')', it[0], it[1], 38);
         n++;
       }
     }
@@ -15667,16 +15713,22 @@ function libraryEmojiGridHtml() {
     return section('Search results', inner) || '<div style="padding:calc(18px/var(--bz,1));text-align:center;font-size:calc(13px/var(--bz,1));color:#5C6B66">No emojis found</div>';
   }
   let html = '';
-  if (libraryEmojiCat === 0) {
-    html += section('Animated reactions', grid(LIBRARY_EMOJI_ANIMATED.map((e, i) => libraryEmojiBtn('libraryEmojiPickAnimated(' + i + ')', e, e, 40)).join('')));
+  const animatedSection = () => section('Animated reactions', grid(LIBRARY_EMOJI_ANIMATED.map((e, i) => libraryEmojiBtn('libraryEmojiPickAnimated(' + i + ')', e, 'Animated reaction', 38)).join('')));
+  const freqSection = () => {
     const freq = libraryEmojiFreq();
-    if (freq.length) html += section('Frequently used', grid(freq.map((e, i) => libraryEmojiBtn('libraryEmojiPickFreq(' + i + ')', e, e, 40)).join('')));
+    return freq.length ? section('Frequently used', grid(freq.map((e, i) => libraryEmojiBtn('libraryEmojiPickFreq(' + i + ')', e, 'Frequently used', 38)).join(''))) : '';
+  };
+  if (libraryEmojiCat === 0) return animatedSection() + freqSection();
+  if (libraryEmojiCat === 1) {
+    return freqSection() || '<div style="padding:calc(18px/var(--bz,1));text-align:center;font-size:calc(13px/var(--bz,1));color:#5C6B66">No recent emojis yet</div>';
   }
+  const dataCat = libraryEmojiCat - 2;
+  if (dataCat === 0) html += animatedSection() + freqSection();
   let btns = '';
   for (let i = 0; i < items.length; i++) {
-    if (items[i][2] === libraryEmojiCat) btns += libraryEmojiBtn('libraryEmojiPickItem(' + i + ')', items[i][0], items[i][1], 40);
+    if (items[i][2] === dataCat) btns += libraryEmojiBtn('libraryEmojiPickItem(' + i + ')', items[i][0], items[i][1], 38);
   }
-  html += section(libraryEmojiData.cats[libraryEmojiCat][0], grid(btns));
+  html += section(libraryEmojiData.cats[dataCat][0], grid(btns));
   return html;
 }
 function libraryEditorRenderEmoji() {
@@ -15709,25 +15761,28 @@ function libraryEditorRenderEmoji() {
     return;
   }
   if (libraryEmojiView === 'picker') {
-    fly.style.width = 'min(calc(420px/var(--bz,1)),calc(100vw - 60px/var(--bz,1)))';
-    fly.style.maxWidth = 'calc(100vw - 60px/var(--bz,1))';
-    fly.style.maxHeight = 'min(calc(620px/var(--bz,1)),calc(100dvh - 24px/var(--bz,1)))';
-    fly.style.padding = 'calc(12px/var(--bz,1)) calc(14px/var(--bz,1))';
-    const cats = libraryEmojiData ? libraryEmojiData.cats : [['Smileys & people', '😀'], ['Animals', '🐶'], ['Food', '🍔'], ['Activities', '⚽'], ['Travel', '✈️'], ['Objects', '💡'], ['Symbols', '♣️'], ['Flags', '🚩']];
+    fly.style.width = 'min(calc(360px/var(--bz,1)),calc(100vw - 16px/var(--bz,1)))';
+    fly.style.maxWidth = 'calc(100vw - 16px/var(--bz,1))';
+    fly.style.maxHeight = 'min(calc(640px/var(--bz,1)),calc(100dvh - 16px/var(--bz,1)))';
+    fly.style.padding = 'calc(12px/var(--bz,1))';
+    const tabBtn = (t, i) => {
+      const on = libraryEmojiCat === i && !libraryEmojiQuery;
+      return '<button type="button" onclick="libraryEmojiSetCat(' + i + ')" title="' + t[0] + '" aria-label="' + t[0] + '" style="flex:1;min-width:0;height:calc(34px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;box-shadow:' + (on ? 'inset 0 calc(-2.5px/var(--bz,1)) 0 #0E4D45' : 'none') + ';color:' + (on ? '#0E4D45' : '#7A8782') + ';cursor:pointer;padding:calc(5px/var(--bz,1));display:flex;align-items:center;justify-content:center">'
+        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:calc(21px/var(--bz,1));height:calc(21px/var(--bz,1));display:block">' + t[1] + '</svg></button>';
+    };
     fly.innerHTML = '<div style="position:sticky;top:calc(-12px/var(--bz,1));background:#FFFEFA;padding:calc(12px/var(--bz,1)) 0 calc(6px/var(--bz,1));margin-top:calc(-12px/var(--bz,1));z-index:2">'
-      + '<div style="display:flex;justify-content:space-between;gap:calc(2px/var(--bz,1));margin-bottom:calc(10px/var(--bz,1))">'
-      + cats.map((c, i) => '<button type="button" onclick="libraryEmojiSetCat(' + i + ')" title="' + libraryEmojiEsc(c[0]) + '" aria-label="' + libraryEmojiEsc(c[0]) + '" style="flex:1;min-width:0;height:calc(36px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:' + (libraryEmojiCat === i && !libraryEmojiQuery ? '#EEF3F1' : 'transparent') + ';outline:' + (libraryEmojiCat === i && !libraryEmojiQuery ? 'calc(1.5px/var(--bz,1)) solid #0E4D45' : 'none') + ';outline-offset:calc(-1.5px/var(--bz,1));opacity:' + (libraryEmojiCat === i && !libraryEmojiQuery ? '1' : '.55') + ';cursor:pointer;padding:0;line-height:1;display:flex;align-items:center;justify-content:center;font-family:' + LIBRARY_EMOJI_FONT + '">' + libraryEmojiGlyph(c[1], 19) + '</button>').join('')
+      + '<div style="display:flex;justify-content:space-between;gap:calc(1px/var(--bz,1));margin-bottom:calc(10px/var(--bz,1));border-bottom:1px solid #EFEBE0;padding-bottom:calc(4px/var(--bz,1))">'
+      + LIBRARY_EMOJI_TABS.map(tabBtn).join('')
       + '</div>'
       + '<div style="display:flex;align-items:center;gap:calc(8px/var(--bz,1))">' + backBtn
       + '<div style="flex:1;min-width:0;display:flex;align-items:center;gap:calc(8px/var(--bz,1));background:#F9F8F5;border:1px solid #E8E6DF;border-radius:calc(999px/var(--bz,1));padding:0 calc(14px/var(--bz,1));height:calc(38px/var(--bz,1));box-sizing:border-box">'
-      + '<span style="color:#7A8782;font-size:calc(15px/var(--bz,1))">⌕</span>'
+      + '<span style="color:#7A8782;font-size:calc(15px/var(--bz,1))">\u2315</span>'
       + '<input type="search" value="' + libraryEmojiEsc(libraryEmojiQuery) + '" oninput="libraryEmojiSearch(this.value)" placeholder="Search Emoji" aria-label="Search Emoji" style="flex:1;min-width:0;border:none;outline:none;background:none;font-size:calc(14px/var(--bz,1));font-family:inherit;color:#173F39;padding:0">'
       + '</div></div></div>'
       + '<div id="library-emoji-grid">' + libraryEmojiGridHtml() + '</div>'
-      + '<div style="position:sticky;bottom:calc(-12px/var(--bz,1));background:#FFFEFA;padding:calc(11px/var(--bz,1)) 0 calc(12px/var(--bz,1));margin:calc(8px/var(--bz,1)) 0 calc(-12px/var(--bz,1));display:flex;align-items:center;flex-wrap:wrap;gap:calc(8px/var(--bz,1));border-top:1px solid #E8E6DF">'
-      + libraryEmojiSizeControls()
-      + '<span style="display:flex;align-items:center;gap:calc(6px/var(--bz,1));margin-left:auto"><span style="font-size:calc(12.5px/var(--bz,1));color:#5B6B67;white-space:nowrap">Skin tone:</span>'
-      + '<button type="button" onclick="libraryEmojiCycleSkin()" title="Skin tone" aria-label="Skin tone" style="width:calc(36px/var(--bz,1));height:calc(36px/var(--bz,1));border:none;border-radius:calc(9px/var(--bz,1));background:transparent;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;font-family:' + LIBRARY_EMOJI_FONT + '">' + libraryEmojiGlyph('👍' + libraryEmojiSkin, 24) + '</button></span>'
+      + '<div style="position:sticky;bottom:calc(-12px/var(--bz,1));background:#FFFEFA;padding:calc(8px/var(--bz,1)) 0 calc(12px/var(--bz,1));margin:calc(8px/var(--bz,1)) 0 calc(-12px/var(--bz,1));display:flex;align-items:center;justify-content:flex-end;gap:calc(6px/var(--bz,1));border-top:1px solid #E8E6DF">'
+      + '<span style="font-size:calc(13px/var(--bz,1));color:#5B6B67;white-space:nowrap">Skin tone:</span>'
+      + '<button type="button" onclick="libraryEmojiCycleSkin()" title="Skin tone" aria-label="Skin tone" style="width:calc(36px/var(--bz,1));height:calc(36px/var(--bz,1));border:none;border-radius:calc(9px/var(--bz,1));background:transparent;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">' + libraryEmojiGlyph('\u{1F44D}' + libraryEmojiSkin, 24, 'Skin tone') + '</button>'
       + '</div>';
     return;
   }
@@ -15739,19 +15794,20 @@ function libraryEditorRenderEmoji() {
   fly.innerHTML = '<div style="text-align:center;color:#0E4D45;font-size:calc(15px/var(--bz,1));font-weight:600;position:relative">Send with effect'
     + '<span title="Effect plays over the page and is not saved" style="position:absolute;right:0;top:0;width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1));border:1.5px solid #B9C6C1;border-radius:50%;color:#5B6B67;font-size:calc(12px/var(--bz,1));font-style:italic;font-family:Georgia,serif;display:flex;align-items:center;justify-content:center;box-sizing:border-box">i</span></div>'
     + '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:calc(6px/var(--bz,1));margin-top:calc(12px/var(--bz,1))">'
-    + LIBRARY_EMOJI_EFFECTS.slice(0, 6).map(fx => '<button type="button" onclick="libraryEmojiPlayEffect(\'' + fx[0] + '\')" title="' + fx[2] + '" aria-label="' + fx[2] + '" style="height:calc(40px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:' + fx[3] + ';cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;font-family:' + LIBRARY_EMOJI_FONT + '">' + libraryEmojiGlyph(fx[1], 23) + '</button>').join('')
+    + LIBRARY_EMOJI_EFFECTS.slice(0, 6).map(fx => '<button type="button" onclick="libraryEmojiPlayEffect(\'' + fx[0] + '\')" title="' + fx[2] + '" aria-label="' + fx[2] + '" style="height:calc(40px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:' + fx[3] + ';cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">' + libraryEmojiGlyph(fx[1], 24, fx[2]) + '</button>').join('')
     + dotsBtn('effects', 'More effects', 40) + '</div>'
     + '<div style="text-align:center;color:#0E4D45;font-size:calc(15px/var(--bz,1));font-weight:600;margin:calc(18px/var(--bz,1)) 0 calc(10px/var(--bz,1))">Reactions</div>'
     + '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:calc(6px/var(--bz,1))">'
-    + LIBRARY_EMOJI_REACTIONS.map((e, i) => '<button type="button" onclick="libraryEmojiPickReaction(' + i + ')" title="' + e + '" aria-label="' + e + '" style="width:100%;height:calc(42px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:' + (libraryEmojiBase === e ? '#EEF3F1' : 'transparent') + ';outline:' + (libraryEmojiBase === e ? 'calc(2px/var(--bz,1)) solid #0E4D45' : 'none') + ';outline-offset:calc(-2px/var(--bz,1));cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;font-family:' + LIBRARY_EMOJI_FONT + '">' + libraryEmojiGlyph(e, 28) + '</button>').join('')
+    + LIBRARY_EMOJI_REACTIONS.map((e, i) => '<button type="button" onclick="libraryEmojiPickReaction(' + i + ')" title="' + LIBRARY_EMOJI_REACTION_NAMES[i] + '" aria-label="' + LIBRARY_EMOJI_REACTION_NAMES[i] + '" style="width:100%;height:calc(42px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:' + (libraryEmojiBase === e ? '#EEF3F1' : 'transparent') + ';outline:' + (libraryEmojiBase === e ? 'calc(2px/var(--bz,1)) solid #0E4D45' : 'none') + ';outline-offset:calc(-2px/var(--bz,1));cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">' + libraryEmojiGlyph(e, 28, LIBRARY_EMOJI_REACTION_NAMES[i]) + '</button>').join('')
     + dotsBtn('picker', 'More emojis', 42) + '</div>'
     + '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:calc(8px/var(--bz,1));margin-top:calc(14px/var(--bz,1))">'
     + quickBtn('tick', 'Correct mark', '<span style="width:calc(26px/var(--bz,1));height:calc(26px/var(--bz,1));border-radius:50%;background:#22A35A;color:#fff;display:flex;align-items:center;justify-content:center;font-size:calc(15px/var(--bz,1));font-weight:700">✓</span>')
     + quickBtn('cross', 'Wrong mark', '<span style="width:calc(26px/var(--bz,1));height:calc(26px/var(--bz,1));border-radius:50%;background:#D93A3A;color:#fff;display:flex;align-items:center;justify-content:center;font-size:calc(14px/var(--bz,1));font-weight:700">✕</span>')
     + quickBtn('smaller', 'Emoji smaller', '<span style="font-size:calc(15px/var(--bz,1));letter-spacing:calc(-2px/var(--bz,1));color:#5B6B67">◂◂</span>')
     + quickBtn('bigger', 'Emoji bigger', '<span style="font-size:calc(15px/var(--bz,1));letter-spacing:calc(-2px/var(--bz,1));color:#5B6B67">▸▸</span>')
-    + quickBtn('coffee', 'Break', libraryEmojiGlyph('☕', 21))
+    + quickBtn('coffee', 'Break', libraryEmojiGlyph('\u2615', 22, 'Break'))
     + '</div>'
+    + LIBRARY_EMOJI_EXTRA_EFFECTS.map(fx => '<button type="button" onclick="libraryEmojiPlayEffect(\'' + fx[0] + '\')" title="' + fx[2] + '" aria-label="' + fx[2] + '" style="width:100%;height:calc(42px/var(--bz,1));border:none;border-radius:calc(10px/var(--bz,1));background:#F7F4EC;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:calc(8px/var(--bz,1));margin-top:calc(8px/var(--bz,1));font-size:calc(14px/var(--bz,1));font-weight:600;color:#173F39;font-family:inherit;padding:0">' + libraryEmojiGlyph(fx[1], 20, fx[2]) + '<span>' + fx[2] + '</span></button>').join('')
     + libraryEmojiSizeRow();
 }
 function libraryEmojiFlagImage(code) {
@@ -15763,6 +15819,16 @@ function libraryEmojiFlagImage(code) {
   }
   return LIBRARY_EMOJI_FLAG_CACHE[code];
 }
+function libraryEmojiImage(value) {
+  if (libraryEmojiIsFlag(value)) return libraryEmojiFlagImage(libraryEmojiFlagCode(value));
+  if (!LIBRARY_EMOJI_IMG_CACHE[value]) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.src = libraryEmojiImgUrl(value);
+    LIBRARY_EMOJI_IMG_CACHE[value] = img;
+  }
+  return LIBRARY_EMOJI_IMG_CACHE[value];
+}
 function libraryEmojiPlace(x, y) {
   libraryEmojiCommit();
   const st = { x: x, y: y, size: libraryEmojiSize, emoji: libraryEmojiSel };
@@ -15770,14 +15836,10 @@ function libraryEmojiPlace(x, y) {
   const el = document.createElement('div');
   el.id = 'library-editor-emoji-placed';
   el.title = 'Drag to move';
-  if (libraryEmojiIsFlag(st.emoji)) {
-    const code = libraryEmojiFlagCode(st.emoji);
-    libraryEmojiFlagImage(code);
-    el.innerHTML = '<img src="' + libraryEmojiFlagUrl(code, 320) + '" alt="" crossorigin="anonymous" style="height:' + st.size + 'px;width:auto;display:block;border-radius:4px;box-shadow:0 3px 8px rgba(14,77,69,.25);pointer-events:none">';
-  } else {
-    el.textContent = st.emoji;
-  }
-  el.style.cssText = 'position:fixed;z-index:201;left:' + x + 'px;top:' + y + 'px;transform:translate(-50%,-50%);font-family:' + LIBRARY_EMOJI_FONT + ';font-size:' + st.size + 'px;line-height:1;padding:' + (libraryEmojiIsFlag(st.emoji) ? '4px' : '2px') + ';border:1.5px dashed #0E4D45;border-radius:8px;background:rgba(255,255,255,.35);cursor:move;touch-action:none;user-select:none;-webkit-user-select:none';
+  const flag = libraryEmojiIsFlag(st.emoji);
+  libraryEmojiImage(st.emoji);
+  el.innerHTML = '<img src="' + (flag ? libraryEmojiFlagUrl(libraryEmojiFlagCode(st.emoji), 320) : libraryEmojiImgUrl(st.emoji)) + '" alt="" crossorigin="anonymous" draggable="false" style="height:' + st.size + 'px;width:' + (flag ? 'auto' : st.size + 'px') + ';display:block;' + (flag ? 'border-radius:4px;box-shadow:0 3px 8px rgba(14,77,69,.25);' : '') + 'pointer-events:none">';
+  el.style.cssText = 'position:fixed;z-index:201;left:' + x + 'px;top:' + y + 'px;transform:translate(-50%,-50%);line-height:1;padding:4px;border:1.5px dashed #0E4D45;border-radius:8px;background:rgba(255,255,255,.35);cursor:move;touch-action:none;user-select:none;-webkit-user-select:none';
   el.addEventListener('pointerdown', e => {
     e.preventDefault(); e.stopPropagation();
     const sx = e.clientX - st.x, sy = e.clientY - st.y;
@@ -15805,37 +15867,37 @@ function libraryEmojiCommit() {
   libraryEditorSnapshot();
   const ctx = c.getContext('2d');
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-  if (libraryEmojiIsFlag(st.emoji)) {
-    const code = libraryEmojiFlagCode(st.emoji);
-    const draw = img => {
-      const aspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1.5;
-      const h = st.size, w = h * aspect;
-      ctx.save();
-      ctx.shadowColor = 'rgba(14,77,69,.25)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
-      ctx.drawImage(img, st.x - w / 2, st.y - h / 2, w, h);
-      ctx.restore();
-      libraryEditorSave();
-    };
-    let img = libraryEmojiFlagImage(code);
-    if (img.complete && img.naturalWidth) draw(img);
-    else {
-      img.onload = () => draw(img);
-      img.onerror = () => {
-        // One smaller retry; if that fails too, save without the flag
-        // rather than ever drawing flag letters.
-        const retry = new Image();
-        retry.crossOrigin = 'anonymous';
-        retry.onload = () => { LIBRARY_EMOJI_FLAG_CACHE[code] = retry; draw(retry); };
-        retry.onerror = () => libraryEditorSave();
-        retry.src = libraryEmojiFlagUrl(code, 80);
+  const flag = libraryEmojiIsFlag(st.emoji);
+  const draw = img => {
+    const aspect = flag && img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
+    const h = st.size, w = h * aspect;
+    ctx.save();
+    if (flag) { ctx.shadowColor = 'rgba(14,77,69,.25)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2; }
+    ctx.drawImage(img, st.x - w / 2, st.y - h / 2, w, h);
+    ctx.restore();
+    libraryEditorSave();
+  };
+  let img = libraryEmojiImage(st.emoji);
+  if (img.complete && img.naturalWidth) draw(img);
+  else {
+    const retryOnce = () => {
+      // One retry; if that fails too, save without the emoji rather
+      // than ever drawing flat font text or an empty box.
+      const retry = new Image();
+      retry.crossOrigin = 'anonymous';
+      retry.onload = () => {
+        if (flag) LIBRARY_EMOJI_FLAG_CACHE[libraryEmojiFlagCode(st.emoji)] = retry;
+        else LIBRARY_EMOJI_IMG_CACHE[st.emoji] = retry;
+        draw(retry);
       };
-    }
-    return;
+      retry.onerror = () => libraryEditorSave();
+      retry.src = flag ? libraryEmojiFlagUrl(libraryEmojiFlagCode(st.emoji), 80) : libraryEmojiImgUrl(st.emoji);
+    };
+    // An image that already failed before commit will never fire
+    // onload/onerror again, so retry it straight away.
+    if (img.complete) retryOnce();
+    else { img.onload = () => draw(img); img.onerror = retryOnce; }
   }
-  ctx.font = st.size + 'px ' + LIBRARY_EMOJI_FONT;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(st.emoji, st.x, st.y + st.size * 0.04);
-  libraryEditorSave();
 }
 window.libraryEmojiCommit = libraryEmojiCommit;
 function libraryEmojiDiscard() {
@@ -15845,7 +15907,7 @@ function libraryEmojiDiscard() {
 }
 function libraryEmojiPlayEffect(id) {
   if (!libraryPenOn) return;
-  const fx = LIBRARY_EMOJI_EFFECTS.find(f => f[0] === id);
+  const fx = LIBRARY_EMOJI_EFFECTS.concat(LIBRARY_EMOJI_EXTRA_EFFECTS).find(f => f[0] === id);
   if (!fx) return;
   libraryEditorPanel = null;
   libraryEditorRender();
@@ -15858,13 +15920,15 @@ function libraryEmojiPlayEffect(id) {
   const sideInset = sidePanel ? Math.max(0, innerWidth - sidePanel.getBoundingClientRect().left) : 0;
   wrap.style.cssText = 'position:fixed;inset:0;right:' + sideInset + 'px;z-index:202;pointer-events:none;overflow:hidden';
   document.body.appendChild(wrap);
-  const chars = fx[0] === 'party' || fx[0] === 'confetti' ? ['🎉', '🎊', '✨', '⭐'] : [fx[1]];
+  const chars = fx[0] === 'party' || fx[0] === 'confetti' ? ['\u{1F389}', '\u{1F38A}', '\u2728', '\u2B50'] : [fx[1]];
   const count = 22;
   for (let i = 0; i < count; i++) {
-    const s = document.createElement('span');
-    s.textContent = chars[i % chars.length];
+    const s = document.createElement('img');
+    s.src = libraryEmojiImgUrl(chars[i % chars.length]);
+    s.alt = '';
+    s.draggable = false;
     const size = 20 + Math.random() * 22;
-    s.style.cssText = 'position:absolute;left:0;top:0;font-family:' + LIBRARY_EMOJI_FONT + ';font-size:' + size + 'px;line-height:1;will-change:transform,opacity';
+    s.style.cssText = 'position:absolute;left:0;top:0;width:' + size + 'px;height:' + size + 'px;will-change:transform,opacity';
     wrap.appendChild(s);
     const w = innerWidth, h = innerHeight;
     let from, to;

@@ -15438,16 +15438,42 @@ function syncMobilePlusState(open) {
     btn.setAttribute('title', open ? 'Close' : 'Quick actions');
   });
 }
+function mobilePlusExtraLinks() {
+  const inBar = new Set(window.__mobileBottomNavIds || []);
+  return (window.__mobileNavLinks || []).filter(l => !inBar.has(l.id));
+}
+function mobilePlusQuickActions() {
+  const plusIcon = 'M12 5v14M5 12h14';
+  if (AppState.currentRole === 'admin') return [
+    { label: 'Add Student', icon: plusIcon, onclick: 'openAddStudentModal()' },
+    { label: 'Add Teacher', icon: plusIcon, onclick: 'openAddTeacherModal()' },
+    { label: 'Add Trial', icon: plusIcon, onclick: 'openAddTrialModal()' },
+    { label: 'Receive Fee', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z', onclick: 'openReceiveFeeModal()' },
+    { label: 'Post Notice', icon: 'M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z', onclick: 'openPublishNoticeModal()' }
+  ];
+  if (AppState.currentRole === 'teacher') return [
+    { label: 'Log Lesson', icon: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z', onclick: 'openSabaqLoggerModal()' }
+  ];
+  return [];
+}
 function openMobileNavSheet() {
   closeMobileNavSheet();
-  const links = window.__mobileNavLinks || [];
+  // Plus sheet (Majid 2026-12-20): only what the bottom bar does not
+  // already show — the pages left out of the pill, plus quick actions.
+  // Nothing already in the nav bar is repeated here.
+  const links = mobilePlusExtraLinks();
+  const actions = mobilePlusQuickActions();
+  if (!links.length && !actions.length) return;
+  const row = (label, icon, onclick, active) => '<button type="button" class="audit-sheet-row' + (active ? ' is-active' : '') + '" onclick="closeMobileNavSheet(); ' + onclick + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path stroke-linecap="round" stroke-linejoin="round" d="' + icon + '"></path></svg><span>' + label + '</span></button>';
   const wrap = document.createElement('div');
   wrap.id = 'mobile-nav-sheet';
   wrap.className = 'audit-mobile-nav-sheet';
   wrap.innerHTML = '<button type="button" class="audit-sheet-backdrop" aria-label="Close" onclick="closeMobileNavSheet()"></button>' +
-    '<div class="audit-sheet-panel" role="dialog" aria-label="All pages"><div class="audit-sheet-title">All pages</div>' +
-    links.map(l => '<button type="button" class="audit-sheet-row' + (AppState.activeNav === l.id ? ' is-active' : '') + '" onclick="closeMobileNavSheet(); setNavTab(\'' + l.id + '\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path stroke-linecap="round" stroke-linejoin="round" d="' + l.icon + '"></path></svg><span>' + l.label + '</span></button>').join('') +
-    ((AppState.currentRole === 'admin' || AppState.currentRole === 'teacher' || AppState.currentRole === 'manager') ? '<button type="button" class="audit-sheet-row" onclick="closeMobileNavSheet(); openCommandPalette()"><span>Quick actions</span></button>' : '') +
+    '<div class="audit-sheet-panel" role="dialog" aria-label="More">' +
+    (links.length ? '<div class="audit-sheet-title">More pages</div>' +
+      links.map(l => row(l.label, l.icon, "setNavTab('" + l.id + "')", AppState.activeNav === l.id)).join('') : '') +
+    (actions.length ? '<div class="audit-sheet-title">Quick actions</div>' +
+      actions.map(a => row(a.label, a.icon, a.onclick, false)).join('') : '') +
     '</div>';
   document.body.appendChild(wrap);
   syncMobilePlusState(true);
@@ -15462,8 +15488,7 @@ function navPlusAction() {
   if (document.getElementById('mobile-nav-sheet')) { closeMobileNavSheet(); return; }
   const palette = document.getElementById('command-palette');
   if (palette && palette.classList.contains('active')) { closeCommandPalette(); return; }
-  if ((window.__mobileNavLinks || []).length > 4) openMobileNavSheet();
-  else openCommandPalette();
+  openMobileNavSheet();
 }
 function navPlusPointerDown(event) {
   if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -15590,10 +15615,13 @@ function renderNavLinks() {
     const bottomSlice = links.length > 4 && libraryLink
       ? [...links.filter(l => l.id !== 'library').slice(0, 3), libraryLink]
       : links.slice(0, 4);
+    window.__mobileBottomNavIds = bottomSlice.map(l => l.id);
     // Nav fix (Majid 2026-12-09): the detached "+" opens the command
     // palette (quick actions), not navigation. A student or parent has
     // no quick actions, so the pill stays and the "+" goes for them.
-    const plusBtn = (links.length <= 4 && (AppState.currentRole === 'student' || AppState.currentRole === 'parent')) ? '' : `
+    const hasPlusContent = links.some(l => !window.__mobileBottomNavIds.includes(l.id)) ||
+      AppState.currentRole === 'admin' || AppState.currentRole === 'teacher';
+    const plusBtn = !hasPlusContent ? '' : `
       <button type="button" onpointerdown="navPlusPointerDown(event)" onclick="navPlusClick()" aria-expanded="false" aria-label="Quick actions" title="Quick actions" class="mobile-bottom-plus flex items-center justify-center w-14 h-14 rounded-full bg-[#0E4D45] text-white shadow-[0_8px_24px_rgba(14,77,69,0.35)] hover:bg-[#14534B] transition-all cursor-pointer shrink-0 active:scale-95">
         <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14M5 12h14"></path></svg>
       </button>`;

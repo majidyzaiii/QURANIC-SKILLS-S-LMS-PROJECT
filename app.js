@@ -15519,6 +15519,10 @@ function handleKpiCardClick(type) {
     AppState.selectedFilter = 'defaulter';
     renderApp();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  } else if (type === 'staff') {
+    AppState.activeNav = 'teachers';
+    renderApp();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   } else if (type === 'attendance') {
     const el = document.getElementById('attendance-chart-card') || document.getElementById('attendance-chart-wrapper');
     if (el) {
@@ -20112,6 +20116,11 @@ function renderAdminDashboardView() {
   const hasAttendanceLogs = attendanceMonthData && attendanceMonthData.hasData && attendanceMonthData.totalAttend > 0;
   const attendanceRateStr = hasAttendanceLogs ? `${attendanceMonthData.avgPassingRate}%` : 'No data';
 
+  const staffTeacherCount = (AppState.teachers || []).filter(t => t && t.id).length;
+  const staffManagerCount = (AppState.managers || []).filter(m => m && m.id).length;
+  const staffLinkedTeacherIds = new Set((AppState.managers || []).map(m => String((m && m.teacherRecordId) || '')).filter(Boolean));
+  const allStaffCount = staffTeacherCount + (AppState.managers || []).filter(m => m && m.id && !staffLinkedTeacherIds.has(String(m.id)) && !(AppState.teachers || []).some(t => String(t.id) === String(m.teacherRecordId || ''))).length;
+
   // Currency info bar values (PKR base; rates for the stored month).
   const currencySettingsNow = getCurrencySettings();
   const usdRateNow = getCurrencyRate('USD');
@@ -20127,7 +20136,7 @@ function renderAdminDashboardView() {
       <span>Rates ${currencyMonthText}${currencyRatesStale ? ' — could not update' : ''}</span>
     </div>
     <!-- 5 Top KPI Cards sitting cleanly below header on #F8F6F1 -->
-    <div class="kpi-cards-grid audit-summary-strip">
+    <div class="kpi-cards-grid dashboard-kpi-grid">
       
       <!-- Card 1: Total Enrolled Students (Dynamic) -->
       <div onclick="handleKpiCardClick('students')" class="bg-white rounded-2xl border border-[#ECEAE4] p-5 shadow-2xs hover:shadow-xs hover:border-[#CBD5E1] transition-all cursor-pointer flex flex-col justify-between" title="Click to view student directory">
@@ -20195,17 +20204,18 @@ function renderAdminDashboardView() {
         </div>
       </div>
 
-      <!-- Card 5: Class Attendance Rate (TalentSync 5th KPI Card) -->
-      <div onclick="handleKpiCardClick('attendance')" class="bg-white rounded-2xl border border-[#ECEAE4] p-5 shadow-2xs hover:shadow-xs hover:border-[#CBD5E1] transition-all cursor-pointer flex flex-col justify-between" title="Click to view attendance matrix">
+      <!-- Card 5: All Staff -->
+      <div onclick="handleKpiCardClick('staff')" class="bg-white rounded-2xl border border-[#ECEAE4] p-5 shadow-2xs hover:shadow-xs hover:border-[#CBD5E1] transition-all cursor-pointer flex flex-col justify-between" title="Click to view staff payroll">
         <div class="mb-3 text-[#0E4D45]">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z"/></svg>
         </div>
         <div>
           <div class="flex flex-nowrap items-center gap-2 mb-1">
-            <span class="kpi-amount text-[#141F1E]">${attendanceRateStr}</span>
+            <span class="kpi-amount text-[#141F1E]"><span class="kpi-countup" data-countup="${allStaffCount}">${allStaffCount}</span></span>
           </div>
           <div class="kpi-labels">
-            <p class="text-xs font-medium text-[#7A8684]">Class Passing Rate</p>
+            <p class="text-xs font-medium text-[#7A8684]">All Staff</p>
+            <p class="text-[11px] text-[#7A8684] mt-0.5">${staffTeacherCount} teachers · ${staffManagerCount} manager${staffManagerCount === 1 ? '' : 's'}</p>
           </div>
         </div>
       </div>
@@ -20432,6 +20442,11 @@ function renderAdminDashboardView() {
       </div>
       <div class="ts-card p-6" id="pending-time-change-card">
         ${renderPendingTimeChangeWidgetMarkup()}
+      </div>
+      <div class="ts-card p-6" id="class-passing-rate-card" onclick="handleKpiCardClick('attendance')" title="Click to view attendance">
+        <h3 class="text-base font-bold text-[#141F1E]">Class Passing Rate</h3>
+        <p class="text-[11px] text-[#7A8684] mt-1">This month</p>
+        <p class="kpi-amount text-[#141F1E] mt-5">${attendanceRateStr}</p>
       </div>
       <div class="ts-card p-6" id="trials-followup-card">
         ${renderTrialsFollowupWidgetMarkup()}

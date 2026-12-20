@@ -1785,3 +1785,12 @@ body.unmatched-login > nav#mobile-bottom-nav{display:none!important}
 .mobile-bottom-plus svg{transition:transform .18s ease}
 body.plus-sheet-open .mobile-bottom-plus svg{transform:rotate(45deg)}
 @media (prefers-reduced-motion: reduce){.mobile-bottom-plus svg{transition:none}}
+
+
+/* Dashboard KPI boxes: separate, slightly bigger cards (2026-12-20). */
+.dashboard-kpi-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px!important;margin-bottom:16px}
+.dashboard-kpi-grid>div{padding:20px!important;border-radius:16px!important;min-height:148px;min-width:0}
+.dashboard-kpi-grid>div>div:first-child{display:block!important}
+.dashboard-kpi-grid .kpi-amount{font-size:26px}
+@media(max-width:900px){.dashboard-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px!important}.dashboard-kpi-grid>div:last-child{grid-column:span 2}}
+@media(max-width:640px){.dashboard-kpi-grid>div{padding:16px!important;min-height:132px}.dashboard-kpi-grid .kpi-amount{font-size:22px}}

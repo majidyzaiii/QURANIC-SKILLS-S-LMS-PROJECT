@@ -15393,6 +15393,10 @@ window.addEventListener('resize', () => {
   }
 });
 
+function welcomeMonthPillHtml(monthLabel) {
+  return `<div class="welcome-month-pill" aria-label="${escapeHtmlText(monthLabel)}"><span class="welcome-month-pill-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/></svg></span><b>${escapeHtmlText(monthLabel)}</b></div>`;
+}
+
 // Welcome calendar pill (preview v3, 2026-12-21): on the Admin
 // Dashboard the month stepper leaves the header and sits in the
 // welcome card — compact on the right beside the name on PC, a slim
@@ -29862,7 +29866,7 @@ function renderManagerFrontView() {
 
   return `
   <div class="teacher-front manager-front">
-    <section class="bold-welcome manager-welcome" aria-label="Welcome">
+    <section class="bold-welcome welcome-has-pill manager-welcome" aria-label="Welcome">
       <div class="bold-welcome-pic">${photo ? `<img src="${photo}" alt="" onerror="this.remove()">` : escapeHtmlText(initial)}</div>
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
@@ -29871,6 +29875,7 @@ function renderManagerFrontView() {
           <button type="button" onclick="managerFrontTeacherPortal()" class="teacher-logger-btn">Teacher Portal</button>
         </div>
       </div>
+      ${welcomeMonthPillHtml(front.monthLabel)}
       <div class="bold-welcome-tiles">
         <div class="bold-tile"><small>Live Classes</small><b>${front.live.length}</b></div>
         <div class="bold-tile"><small>Trials Awaiting</small><b>${front.trials.length}</b></div>
@@ -30272,7 +30277,7 @@ function renderTeacherFrontWelcomeKpis(teacher, front) {
       </div>`;
   const svg = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${inner}</svg>`;
   return `
-    <section class="bold-welcome teacher-welcome" aria-label="Welcome">
+    <section class="bold-welcome welcome-has-pill teacher-welcome" aria-label="Welcome">
       <div class="bold-welcome-pic">${photo ? `<img src="${photo}" alt="" onerror="this.remove()">` : escapeHtmlText(initial)}</div>
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
@@ -30281,6 +30286,7 @@ function renderTeacherFrontWelcomeKpis(teacher, front) {
           <button type="button" onclick="openSabaqLoggerModal()" class="teacher-logger-btn">Open Lesson Logger</button>
         </div>
       </div>
+      ${welcomeMonthPillHtml(front.monthLabel)}
       <div class="bold-welcome-tiles">
         <div class="bold-tile"><small>My Students</small><b>${front.myStudentCount}</b></div>
         <div class="bold-tile"><small>Classes Today</small><b>${front.todayClasses.length}</b></div>
@@ -31323,13 +31329,14 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
         ${n.date ? `<p>${escapeHtmlText(n.date)}</p>` : ''}</div></div>`).join('');
 
   return `
-    <section class="bold-welcome parent-welcome" aria-label="Welcome">
+    <section class="bold-welcome welcome-has-pill parent-welcome" aria-label="Welcome">
       <div class="bold-welcome-pic">${escapeHtmlText(initial)}</div>
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
         <div class="bold-name-row"><h2>${escapeHtmlText(familyLabel)}</h2><span class="bold-admin-pill">Parent</span></div>
         <div class="bold-welcome-meta"><span class="bold-date">${todayText}${familyTag ? ' &middot; ' + escapeHtmlText(familyTag) : ''}</span></div>
       </div>
+      ${welcomeMonthPillHtml(front.monthLabel)}
       <div class="bold-welcome-tiles">
         <div class="bold-tile"><small>Children</small><b>${familyStudents.length}</b></div>
         <div class="bold-tile"><small>Class Days This Week</small><b>${front.classDaysThisWeek}</b></div>
@@ -31598,13 +31605,14 @@ function renderStudentFrontTab(student, todayIso) {
 
   const attendanceNum = front.attendancePct === null ? 'No data' : front.attendancePct + '%';
   return `
-    <section class="bold-welcome student-welcome" aria-label="Welcome">
+    <section class="bold-welcome welcome-has-pill student-welcome" aria-label="Welcome">
       <div class="bold-welcome-pic">${picHtml}</div>
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
         <div class="bold-name-row"><h2>${escapeHtmlText(name)}</h2><span class="bold-admin-pill">Student</span></div>
         <div class="bold-welcome-meta"><span class="bold-date">${todayText} &middot; ${escapeHtmlText(student.id)}</span><button type="button" class="teacher-logger-btn" onclick="openStudentSwitchChooser()">Switch student</button></div>
       </div>
+      ${welcomeMonthPillHtml(front.monthLabel)}
       <div class="bold-welcome-tiles">
         <div class="bold-tile"><small>My Teacher</small><b class="bold-tile-name">${escapeHtmlText(parentFrontShortTeacherName(teacherName))}</b></div>
         <div class="bold-tile"><small>Course</small><b class="bold-tile-name">${escapeHtmlText(course)}</b></div>

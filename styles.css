@@ -2738,3 +2738,32 @@ body:not(.library-full) .modal-content .modal-btn-danger-outline{border-radius:9
   #student-directory-table tbody td[data-label="Student"] .student-cell-wrap{flex-direction:row!important;align-items:center!important}
   .ledger-clean-btn{height:38px!important;min-height:38px!important}
 }
+
+/* Clean rows (2026-12-22): front rows never overlap on mobile.
+   Time + action on the first line, name + detail full width below.
+   The name <b> was inline, so nowrap text ran under the pill. */
+.manager-front-main b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.manager-front-main p{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.manager-front-btn{flex:none}
+.student-day b{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+.student-progress-stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 4px}
+.student-progress-stats div{background:#F9F8F5;border-radius:16px;padding:14px 16px}
+.student-progress-stats b{display:block;font-size:24px;font-weight:900;color:#0E4D45;line-height:1.1}
+.student-progress-stats small{display:block;font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#7A8684;margin-top:3px}
+@media(max-width:640px){
+  .parent-class-row,.manager-live-card .manager-front-row,.manager-trials-card .manager-front-row{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px}
+  .parent-class-row .manager-front-time,.manager-live-card .manager-front-time,.manager-trials-card .manager-front-time{
+    grid-column:1;grid-row:1;width:auto!important;min-width:0!important}
+  .parent-class-row .manager-front-btn,.manager-live-card .manager-front-btn,.manager-trials-card .manager-front-btn{
+    grid-column:2;grid-row:1;margin-left:0}
+  .parent-class-row .manager-front-main,.manager-live-card .manager-front-main,.manager-trials-card .manager-front-main{
+    grid-column:1/-1;grid-row:2;min-width:0}
+  .student-week{gap:4px}
+  .student-day{padding:9px 1px;border-radius:12px}
+  .student-day small{font-size:9.5px;letter-spacing:.4px}
+  .student-day b{font-size:10px;letter-spacing:-.3px}
+  .student-day b.student-day-off{font-size:9px;letter-spacing:-.2px}
+  .parent-lessons-card .teacher-week-bars,.student-lessons-card .teacher-week-bars{min-height:0;flex:none}
+  .teacher-week-bars{height:auto}
+}

@@ -35260,16 +35260,34 @@ if (!__lmsShareMode) {
     __lmsRearmBack();
   });
 }
-// In-page edge swipe: same one-step rule.
-let __edgeX = null, __edgeY = null;
-document.addEventListener('touchstart', e => { const t = e.touches[0]; __edgeX = (t.clientX < 28 || t.clientX > window.innerWidth - 28) ? t.clientX : null; __edgeY = t.clientY; }, { passive: true });
-document.addEventListener('touchend', e => {
-  if (__edgeX === null || (typeof libraryPenOn !== 'undefined' && libraryPenOn && libraryEditorTool !== 'pointer')) return;
-  if (Date.now() - (window.__popBackAt || 0) < 500) { __edgeX = null; return; }
-  const t = e.changedTouches[0];
-  const dx = t.clientX - __edgeX, dy = Math.abs(t.clientY - __edgeY);
-  __edgeX = null;
-  if (Math.abs(dx) < 70 || dy > 60) return;
+// In-page edge swipe (2026-12-22): both left and right edges, on any
+// touch/pen device, swipe inward to go back exactly one step. Ordinary
+// taps, vertical scrolling and horizontal scrollers are untouched; a
+// consumed swipe suppresses only its own trailing click.
+let __edgeSwipe = null;
+function __edgeSwipeStart(x, y, id, target) {
+  const w = window.innerWidth;
+  const side = x < 28 ? 'left' : (x > w - 28 ? 'right' : null);
+  if (!side) { __edgeSwipe = null; return; }
+  let el = target;
+  while (el && el !== document.body) {
+    if (el.scrollWidth > el.clientWidth + 4) {
+      const cs = getComputedStyle(el);
+      if (/(auto|scroll)/.test(cs.overflowX) && ((side === 'left' && el.scrollLeft > 0) || (side === 'right' && el.scrollLeft < el.scrollWidth - el.clientWidth - 1))) { __edgeSwipe = null; return; }
+    }
+    el = el.parentElement;
+  }
+  __edgeSwipe = { x, y, id, side };
+}
+function __edgeSwipeEnd(x, y, id) {
+  if (!__edgeSwipe || (id !== undefined && __edgeSwipe.id !== undefined && id !== __edgeSwipe.id)) return;
+  const st = __edgeSwipe; __edgeSwipe = null;
+  if (typeof libraryPenOn !== 'undefined' && libraryPenOn && libraryEditorTool !== 'pointer') return;
+  if (Date.now() - (window.__popBackAt || 0) < 500) return;
+  const dx = x - st.x, dy = Math.abs(y - st.y);
+  const inward = st.side === 'left' ? dx : -dx;
+  if (inward < 70 || dy > 60) return;
+  window.__suppressNextClickUntil = Date.now() + 500;
   if (document.getElementById('mobile-nav-sheet')) { closeMobileNavSheet(); window.__touchBackAt = Date.now(); return; }
   const modal = document.querySelector('.modal-backdrop.active');
   if (modal) { modal.classList.remove('active'); window.__touchBackAt = Date.now(); return; }
@@ -35281,7 +35299,15 @@ document.addEventListener('touchend', e => {
     window.__touchBackAt = Date.now();
     window.__navBack = true; setNavTab(prev); window.__navBack = false;
   }
-}, { passive: true });
+}
+document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' || e.pointerType === 'pen') __edgeSwipeStart(e.clientX, e.clientY, e.pointerId, e.target); }, { passive: true });
+document.addEventListener('pointerup', e => { if (e.pointerType === 'touch' || e.pointerType === 'pen') __edgeSwipeEnd(e.clientX, e.clientY, e.pointerId); }, { passive: true });
+document.addEventListener('pointercancel', () => { __edgeSwipe = null; }, { passive: true });
+document.addEventListener('touchstart', e => { const t = e.touches[0]; if (!window.PointerEvent) __edgeSwipeStart(t.clientX, t.clientY, t.identifier, e.target); }, { passive: true });
+document.addEventListener('touchend', e => { const t = e.changedTouches[0]; if (!window.PointerEvent) __edgeSwipeEnd(t.clientX, t.clientY, t.identifier); }, { passive: true });
+document.addEventListener('click', e => {
+  if (Date.now() < (window.__suppressNextClickUntil || 0)) { window.__suppressNextClickUntil = 0; e.preventDefault(); e.stopPropagation(); }
+}, true);
 // Mushaf is a vertical scroll reader now (Majid 2026-12-17): no swipe or
 // mouse-drag page turn, scrolling moves through the pages. The edge back
 // gesture above still applies.

@@ -2242,11 +2242,15 @@ body:not(.library-full) #toast-container > div span:last-child{font-weight:800!i
 body.bold-portal:not(.library-full) main .border-dashed{border-radius:22px!important;border-color:#CFDDD8!important}
 body:not(.library-full) .skeleton,body:not(.library-full) .sk{border-radius:14px}
 body:not(.library-full) .sk.sk-circle{border-radius:50%}
-/* Skeleton audit (2026-12-21): welcome skeleton matches the taller
-   welcome card spacing on every portal front. */
-.sk-welcome{padding:24px}
-.sk-tile{height:76px}
-@media(min-width:768px){.sk-welcome{padding:30px}.sk-tile{height:84px}}
+/* Green welcome skeleton (2026-12-21): mobile geometry is inline in
+   app.js so a cached older stylesheet can never strip the padding and
+   clip the card; this only enlarges it to the desktop welcome card. */
+@media(min-width:768px){
+ .sk-welcome{padding:30px 28px!important;border-radius:24px!important}
+ .sk-avatar{width:64px!important;height:64px!important}
+ .sk-tiles{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+ .sk-tile{height:84px!important;padding:16px 18px!important}
+}
 body.bold-portal:not(.library-full) main .h-2.rounded-full,body.bold-portal:not(.library-full) main .h-1\.5.rounded-full{overflow:hidden}
 body.bold-portal:not(.library-full) main details{border-radius:18px}
 body.bold-portal:not(.library-full) main summary{font-weight:800;cursor:pointer}

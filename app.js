@@ -539,8 +539,7 @@ function editAcademyDeviceSummary(entry) {
   if (count('pending')) parts.push(count('pending') + ' pending approval');
   if (count('rejected')) parts.push(count('rejected') + ' rejected');
   if (count('removed')) parts.push(count('removed') + ' removed');
-  let text = 'Device approval: ' + (parts.length ? parts.join(' · ') + '.' :
-    'no device recorded yet. The first sign-in on any device will need admin approval.');
+  let text = parts.length ? parts.join(' · ') + '.' : 'No device yet.';
   text += ' Every new device needs admin approval.';
   if (lastSuccess) {
     text += ' Last login: ' + (lastSuccess.pktLabel || formatLoginTimePKT(lastSuccess.timestamp || lastSuccess.timestampMs))
@@ -581,7 +580,7 @@ function renderEditAcademyLogin(kind) {
   }
   if (statusEl) {
     statusEl.textContent = st.code === 'created'
-      ? 'Login is set by the admin in this panel. Change the ID or password here any time — the old password is not needed.'
+      ? ''
       : st.code === 'exists'
         ? 'Use Change password (admin) to set the password on this same ID. The old password is not needed.'
         : st.code === 'inactive'
@@ -1971,7 +1970,7 @@ function refreshEditStudentLoginSection() {
     if (createRow) createRow.classList.remove('hidden');
     if (setRow) setRow.classList.add('hidden');
   } else {
-    statusEl.textContent = 'No login account yet — set a password to create one for this email.';
+    statusEl.textContent = 'No login yet — set a password.';
     if (createRow) createRow.classList.remove('hidden');
     if (setRow) setRow.classList.add('hidden');
   }
@@ -2061,7 +2060,7 @@ function refreshEditStudentParentLoginSection() {
     if (createRow) createRow.classList.add('hidden');
     if (setRow) setRow.classList.remove('hidden');
   } else {
-    statusEl.textContent = 'No parent login yet — set a password to create one for this family.';
+    statusEl.textContent = 'No parent login yet — set a password.';
     if (createRow) createRow.classList.remove('hidden');
     if (setRow) setRow.classList.add('hidden');
   }
@@ -3553,7 +3552,7 @@ function renderAdminSessionsList(rows) {
           <span class="text-xs font-bold text-[#141F1E] truncate">${label}</span>
           ${isCurrent ? '<span class="px-1.5 py-0.5 rounded-full bg-[#0E4D45] text-white text-[9.5px] font-bold shrink-0">This device</span>' : ''}
         </div>
-        <div class="text-[10.5px] text-[#7A8684] truncate mt-0.5">${email} • First seen ${first} • Last active ${last}</div>
+        <div class="text-[10.5px] text-[#7A8684] mt-0.5 break-words">${email} • First seen ${first} • Last active ${last}</div>
       </div>
       <button type="button" onclick="signOutAdminSession('${sid}')" class="px-3 py-1.5 text-[11px] font-bold rounded-full bg-white border border-[#FECACA] text-[#B91C1C] hover:bg-red-50 transition-colors cursor-pointer shrink-0">Sign out</button>
     </div>`;
@@ -6641,7 +6640,7 @@ function renderCommandPaletteResults(query) {
 
   const navItems = [
     { label: 'Admin Dashboard', category: 'Navigation', icon: 'dashboard', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('dashboard'); } },
-    { label: '12-Month Fee Ledger', category: 'Navigation', icon: 'fee', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('fee-matrix'); } },
+    { label: 'Fee Ledger', category: 'Navigation', icon: 'fee', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('fee-matrix'); } },
     { label: 'Student Directory', category: 'Navigation', icon: 'user', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('students'); } },
     { label: 'Staff Payroll', category: 'Navigation', icon: 'teacher', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('teachers'); } },
     { label: 'Trials & Notices', category: 'Navigation', icon: 'notice', roles: ['admin'], action: () => { switchRole('admin'); setNavTab('trials-notices'); } },
@@ -6655,12 +6654,12 @@ function renderCommandPaletteResults(query) {
   ].filter(forRole);
 
   const actionItems = [
-    { label: 'Receive Fee (FIFO Waterfall)', category: 'Quick Action', icon: 'fee', roles: ['admin'], action: () => openReceiveFeeModal() },
-    { label: 'Enroll New Student (+)', category: 'Quick Action', icon: 'user', roles: ['admin'], action: () => openAddStudentModal() },
-    { label: 'Add New Teacher / Faculty (+)', category: 'Quick Action', icon: 'teacher', roles: ['admin'], action: () => openAddTeacherModal() },
-    { label: 'Schedule Student Trial Candidate', category: 'Quick Action', icon: 'calendar', roles: ['admin'], action: () => openAddTrialModal() },
-    { label: 'Add New Manager (+)', category: 'Quick Action', icon: 'teacher', roles: ['admin'], action: () => openAddManagerModal() },
-    { label: 'Post Academy Notice', category: 'Quick Action', icon: 'notice', roles: ['admin'], action: () => openPublishNoticeModal() },
+    { label: 'Receive Fee', category: 'Quick Action', icon: 'fee', roles: ['admin'], action: () => openReceiveFeeModal() },
+    { label: 'Add Student', category: 'Quick Action', icon: 'user', roles: ['admin'], action: () => openAddStudentModal() },
+    { label: 'Add Teacher', category: 'Quick Action', icon: 'teacher', roles: ['admin'], action: () => openAddTeacherModal() },
+    { label: 'Add Trial', category: 'Quick Action', icon: 'calendar', roles: ['admin'], action: () => openAddTrialModal() },
+    { label: 'Add Manager', category: 'Quick Action', icon: 'teacher', roles: ['admin'], action: () => openAddManagerModal() },
+    { label: 'Post Notice', category: 'Quick Action', icon: 'notice', roles: ['admin'], action: () => openPublishNoticeModal() },
     { label: 'Lesson Logger', category: 'Quick Action', icon: 'log', roles: ['admin', 'teacher'], action: () => openSabaqLoggerModal() }
   ].filter(forRole);
 
@@ -8516,7 +8515,7 @@ function renderTeacherScheduleTimeline(teacher) {
   const timeline = classes.length === 0 ? `
     <div class="uol-empty">
       <p class="uol-empty-title">No classes on ${selLabel}.</p>
-      <p class="uol-empty-sub">Classes appear here from each student's weekly schedule \u2014 Admin sets it in Edit Student \u2192 Weekly Timetable.</p>
+      <p class="uol-empty-sub">No classes this day.</p>
     </div>` : `<div class="uol-timeline">${timelineBody}</div>`;
 
   // Classes moved away from this day: a muted row shows where they went.
@@ -8598,10 +8597,10 @@ function renderTeacherSalaryTab(teacher) {
           <h3 class="text-base font-bold text-[#141F1E]">My Salary</h3>
           <span class="ts-badge ${calc.isPaid ? 'ts-badge-paid' : 'ts-badge-partial'}">${calc.isPaid ? 'Paid' : 'Pending'}</span>
         </div>
-        <p class="text-xs text-[#7A8684] mb-5">${monthLabel} • ${calc.activeCount} Active Student${calc.activeCount === 1 ? '' : 's'} • ${formatPayrollCount(calc.units, 'unit', 'units')}</p>
+        <p class="text-xs text-[#7A8684] mb-5">${calc.activeCount} student${calc.activeCount === 1 ? '' : 's'} • ${formatPayrollCount(calc.units, 'unit', 'units')}</p>
         <p class="text-[11px] font-semibold text-[#7A8684]">Net Payable • ${monthLabel}</p>
         <p class="text-3xl font-bold text-[#0E4D45] tabular-nums">${formatPKR(calc.netPayable)}</p>
-        ${calc.isPaid ? `<p class="text-[11px] text-[#065F46] font-semibold mt-1">Paid on ${paidDate} — ${formatPKR(calc.paidAmount)}</p>` : `<p class="text-[11px] text-[#7A8684] mt-1">The admin has not paid this month's salary yet.</p>`}
+        ${calc.isPaid ? `<p class="text-[11px] text-[#065F46] font-semibold mt-1">Paid on ${paidDate} — ${formatPKR(calc.paidAmount)}</p>` : `<p class="text-[11px] text-[#7A8684] mt-1"></p>`}
         <div class="mt-5 space-y-2.5">
           ${calc.isPerStudent ? `
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
@@ -8651,7 +8650,7 @@ function renderTeacherSalaryTab(teacher) {
         </div>
         <button onclick="openSalarySlip('${teacher.id}', 'teacher')" class="mt-4 px-5 py-2.5 text-xs font-bold rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors cursor-pointer">View Salary Slip</button>
         ${renderPayrollUnitsDetail(teacher, 'teacher', calc, getPayrollMonthKey(), false)}
-        <p class="text-[11px] text-[#7A8684] mt-4">Units: based on each active student's class duration — 15 min = 0.5, 30 min = 1, 45 min = 1.5, 60 min = 2 units. ${calc.isPerStudent ? 'There is no Basic Salary — every student unit is paid at the per-student rate.' : `Basic covers up to ${formatPayrollUnits(calc.basicUnits)} units; extra pay applies above that.`}</p>
+        <p class="text-[11px] text-[#7A8684] mt-4">15 min = 0.5 · 30 = 1 · 45 = 1.5 · 60 = 2 units. ${calc.isPerStudent ? 'There is no Basic Salary — every student unit is paid at the per-student rate.' : `Basic covers up to ${formatPayrollUnits(calc.basicUnits)} units; extra pay applies above that.`}</p>
       </div>
       ${history.length === 0 ? '' : `
       <div class="ts-card p-6">
@@ -8692,10 +8691,10 @@ function renderManagerSalaryTab(manager) {
           <h3 class="text-base font-bold text-[#141F1E]">My Salary</h3>
           <span class="ts-badge ${calc.isPaid ? 'ts-badge-paid' : 'ts-badge-partial'}">${calc.isPaid ? 'Paid' : 'Pending'}</span>
         </div>
-        <p class="text-xs text-[#7A8684] mb-5">${monthLabel} • ${calc.activeCount} Active Student${calc.activeCount === 1 ? '' : 's'} • ${formatPayrollCount(calc.units, 'unit', 'units')}</p>
+        <p class="text-xs text-[#7A8684] mb-5">${calc.activeCount} student${calc.activeCount === 1 ? '' : 's'} • ${formatPayrollCount(calc.units, 'unit', 'units')}</p>
         <p class="text-[11px] font-semibold text-[#7A8684]">Net Payable • ${monthLabel}</p>
         <p class="text-3xl font-bold text-[#0E4D45] tabular-nums">${formatPKR(calc.netPayable)}</p>
-        ${calc.isPaid ? `<p class="text-[11px] text-[#065F46] font-semibold mt-1">Paid on ${paidDate} — ${formatPKR(calc.paidAmount)}</p>` : `<p class="text-[11px] text-[#7A8684] mt-1">The admin has not paid this month's salary yet.</p>`}
+        ${calc.isPaid ? `<p class="text-[11px] text-[#065F46] font-semibold mt-1">Paid on ${paidDate} — ${formatPKR(calc.paidAmount)}</p>` : `<p class="text-[11px] text-[#7A8684] mt-1"></p>`}
         <div class="mt-5 space-y-2.5">
           <div class="flex items-center justify-between py-2 border-b border-[#F8F6F1]">
             <span class="text-xs font-semibold text-[#334E4B]">Basic Salary</span>
@@ -8740,7 +8739,7 @@ function renderManagerSalaryTab(manager) {
         </div>
         <button onclick="openSalarySlip('${manager.id}', 'manager')" class="mt-4 px-5 py-2.5 text-xs font-bold rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors cursor-pointer">View Salary Slip</button>
         ${renderPayrollUnitsDetail(manager, 'manager', calc, getPayrollMonthKey(), false)}
-        <p class="text-[11px] text-[#7A8684] mt-4">Units: based on each active student's class duration — 15 min = 0.5, 30 min = 1, 45 min = 1.5, 60 min = 2 units. Basic Salary covers your manager duties — every teaching unit is extra pay.</p>
+        <p class="text-[11px] text-[#7A8684] mt-4">15 min = 0.5 · 30 = 1 · 45 = 1.5 · 60 = 2 units. Every teaching unit is extra pay.</p>
       </div>
       ${history.length === 0 ? '' : `
       <div class="ts-card p-6">
@@ -9227,7 +9226,7 @@ function renderTeacherLeaveTab(teacher) {
       <div class="ts-card p-6">
         <div class="mb-4">
           <h3 class="text-base font-bold text-[#141F1E]">Leave Request</h3>
-          <p class="text-xs text-[#7A8684]">Enter your leave dates and reason — the Manager will approve it and assign a substitute.</p>
+          
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -9529,7 +9528,7 @@ function renderAdvanceRequestCard(person) {
       <div class="ts-card p-6">
         <div class="mb-4">
           <h3 class="text-base font-bold text-[#141F1E]">Advance / Loan</h3>
-          <p class="text-xs text-[#7A8684]">Request an advance or a loan — the Admin approves it and can change the repayment plan. An approved amount is deducted automatically from your salary, starting next month.</p>
+          <p class="text-xs text-[#7A8684]">Admin approves. Deducted from next month.</p>
         </div>
         ${requestsOpen ? `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -15966,7 +15965,7 @@ function renderNavLinks() {
   if (AppState.currentRole === 'admin') {
     links = [
       { id: 'dashboard', label: 'Dashboard', shortLabel: 'Dashboard', icon: 'M3 3h7v7H3V3zm11 0h7v7h-7V3zm0 11h7v7h-7v-7zM3 14h7v7H3v-7z' },
-      { id: 'fee-matrix', label: '12-Month Fee Ledger', shortLabel: 'Fees', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
+      { id: 'fee-matrix', label: 'Fee Ledger', shortLabel: 'Fees', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
       { id: 'students', label: 'Student Directory', shortLabel: 'Students', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
       { id: 'teachers', label: 'Staff Payroll', shortLabel: 'Payroll', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
       { id: 'trials-notices', label: 'Trials & Notices', shortLabel: 'Trials', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
@@ -20874,8 +20873,8 @@ function renderDashboardTeacherChartsMarkup() {
   };
   return `
     <div class="uni-grid2b">
-      <div class="uni-card" id="payroll-units-chart-card"><h3>Payroll units by teacher</h3><div class="uni-cap">Total ${formatPayrollUnits(totalUnits)} units this month</div>${chart('units', v => formatPayrollUnits(v))}</div>
-      <div class="uni-card" id="students-by-teacher-chart-card"><h3>Students by teacher</h3><div class="uni-cap">Assigned students in the timetable</div>${chart('students', v => String(v))}
+      <div class="uni-card" id="payroll-units-chart-card"><h3>Payroll units by teacher</h3><div class="uni-cap">${formatPayrollUnits(totalUnits)} units</div>${chart('units', v => formatPayrollUnits(v))}</div>
+      <div class="uni-card" id="students-by-teacher-chart-card"><h3>Students by teacher</h3>${chart('students', v => String(v))}
         <div class="uni-legend"><span><span class="uni-dot" style="background:#0E4D45"></span>Assigned students</span><span>${assigned} of ${activeStudents.length} assigned</span></div>
       </div>
     </div>`;
@@ -23612,14 +23611,14 @@ function renderLedgerCleanStudentCard(student, isChildOfFamily = false) {
       <img src="${student.avatar ? (isGeneratedAvatar(student.avatar) ? getAvatarUrl(`${student.firstName} ${student.lastName || ''}`) : student.avatar) : getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}" alt="${student.firstName}" class="ledger-clean-avatar" onerror="this.onerror=null; this.src='${getAvatarUrl(`${student.firstName} ${student.lastName || ''}`)}';">
       <div class="ledger-clean-who">
         <div class="ledger-clean-name">${student.firstName} ${student.lastName || ''}</div>
-        <div class="ledger-clean-id">ID: ${student.id}${(student.familyId || student.familyTag) ? `<br><span class="ledger-clean-fid">${student.familyId || student.familyTag}</span>` : ''} <span class="ledger-clean-course">${student.course || 'Quran'}</span></div>
+        <div class="ledger-clean-id">ID: ${student.id}${(student.familyId || student.familyTag) ? `<br><span class="ledger-clean-fid">${student.familyId || student.familyTag}</span>` : ''} ${student.course ? `<span class="ledger-clean-course">${student.course}</span>` : ''}</div>
       </div>
       <div class="ledger-clean-fee">
         ${feeAmount > 0 ? `<span class="ledger-clean-amount">${feeMain}</span><span class="ledger-clean-per">${feeSub}</span>` : ''}
         ${renderStudentLedgerStatusPill(student)}
       </div>
     </div>
-    <div class="ledger-clean-mlabel"><span>12-Month Status (${CURRENT_YEAR})</span>${balanceDue > 0 ? `<span class="ledger-clean-mdue">Due: ${ledgerDueAmountText(studentDuePKRHtml(student, balanceDue))}</span>` : ''}</div>
+    <div class="ledger-clean-mlabel"><span>Months</span>${balanceDue > 0 ? `<span class="ledger-clean-mdue">Due: ${ledgerDueAmountText(studentDuePKRHtml(student, balanceDue))}</span>` : ''}</div>
     <div class="ledger-clean-months">${months}</div>
     <div class="ledger-clean-actions">
       <button onclick="openReceiveFeeModal('${student.id}')" class="ledger-clean-btn ledger-clean-btn-primary">+ Pay Fee</button>
@@ -23939,7 +23938,7 @@ function renderAdminFeeMatrixView() {
       <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4 pb-4 border-b border-[#ECEAE4]">
         <div>
           <div class="flex items-center gap-2 flex-wrap">
-            <h2 class="text-base sm:text-xl font-bold text-[#141F1E] leading-tight">12-Month Fee Ledger <span class="text-[#0E4D45]">(${CURRENT_YEAR})</span></h2>
+            <h2 class="text-base sm:text-xl font-bold text-[#141F1E] leading-tight">Fee Ledger</h2>
             
           </div>
 
@@ -24040,7 +24039,7 @@ function renderAdminFeeMatrixView() {
           <div>
             <span class="text-xs font-semibold text-[#141F1E] block mb-1.5">Family Group</span>
             <div class="flex items-center justify-between h-9">
-              <span class="text-[10px] text-gray-500">Group sibling accounts together</span>
+              <span class="text-[10px] text-gray-500">Group siblings</span>
               <button 
                 type="button" 
                 role="switch" 
@@ -25699,7 +25698,7 @@ function renderAdminStudentsDirectory() {
             id="student-directory-search-input" 
             value="${AppState.studentDirectorySearchQuery || ''}" 
             oninput="handleStudentDirectorySearch(this.value)" 
-            placeholder="Search students, IDs, or teachers..." 
+            placeholder="Search students..." 
             class="w-full pl-10 pr-8 py-2 text-xs rounded-full border border-[#ECEAE4] bg-white text-[#141F1E] placeholder-[#94A3B8] focus:outline-none focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45] transition-all shadow-2xs"
           />
           ${AppState.studentDirectorySearchQuery ? `
@@ -25777,11 +25776,11 @@ function renderAdminStudentsDirectory() {
                   ${AppState.selectedStudentIds && AppState.selectedStudentIds.size > 0 && AppState.selectedStudentIds.size === filteredStudents.length ? 'checked' : ''}
                 />
               </th>
-              <th class="py-3 px-2.5">Student Name</th>
-              <th class="py-3 px-2.5">Course Track</th>
-              <th class="py-3 px-2.5">Assigned Teacher</th>
-              <th class="py-3 px-2.5">Guardian Contact</th>
-              <th class="py-3 px-2.5">Agreed Fee</th>
+              <th class="py-3 px-2.5">Student</th>
+              <th class="py-3 px-2.5">Course</th>
+              <th class="py-3 px-2.5">Teacher</th>
+              <th class="py-3 px-2.5">Guardian</th>
+              <th class="py-3 px-2.5">Fee</th>
               <th class="py-3 px-2.5">Timetable</th>
               <th class="py-3 px-2.5">Status</th>
               <th class="py-3 px-2.5 w-10 text-right"></th>
@@ -25794,7 +25793,7 @@ function renderAdminStudentsDirectory() {
       </div>
       ${filteredStudents.length > directoryVisible ? `
       <div class="flex items-center justify-center gap-3 pt-4">
-        <span class="text-xs text-[#7A8684] font-medium">Showing ${directoryVisible} of ${filteredStudents.length} students</span>
+        <span class="text-xs text-[#7A8684] font-medium">${directoryVisible} of ${filteredStudents.length}</span>
         <button type="button" id="directory-show-more" onclick="showMoreDirectoryStudents()" class="px-4 py-2 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] border border-[#ECEAE4] text-xs font-bold text-[#0E4D45] cursor-pointer">Show more</button>
       </div>` : ''}
     </div>
@@ -29186,46 +29185,37 @@ ${renderPayrollCardActions('teacher', t, isPaid, tIdx >= displayedTeachers.lengt
 
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
-          <span class="text-xs text-[#7A8684] font-medium">Teachers</span>
-          <p class="text-2xl font-bold text-[#141F1E] mt-1">${teachers.length} Teacher${teachers.length === 1 ? '' : 's'}</p>
-          <div class="flex items-center gap-1.5 mt-1">
-            <span class="text-[11px] text-[#0E4D45] font-medium">Out of ${teachers.length} total teachers</span>
-          </div>
+          <span class="text-xs text-[#7A8684] font-medium whitespace-nowrap">Teachers</span>
+          <p class="text-2xl font-bold text-[#141F1E] mt-1 whitespace-nowrap">${teachers.length}</p>
         </div>
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
-          <span class="text-xs text-[#7A8684] font-medium">Estimated Payroll (${monthLabel})</span>
-          <p class="text-2xl font-bold text-[#0E4D45] mt-1">${formatPKR(totalPayroll)}</p>
+          <span class="text-xs text-[#7A8684] font-medium whitespace-nowrap">Estimated Payroll</span>
+          <p class="text-[22px] font-bold text-[#0E4D45] mt-1 whitespace-nowrap">${formatPKR(totalPayroll)}</p>
           <div class="flex items-center gap-1.5 mt-1">
             <span class="text-[11px] text-[#0E4D45] font-medium">${paidCount} paid • ${pendingCount} pending</span>
           </div>
         </div>
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
-          <span class="text-xs text-[#7A8684] font-medium">Paid (${monthLabel})</span>
-          <p class="text-2xl font-bold text-[#065F46] mt-1">${formatPKR(paidPayroll)}</p>
-          <div class="flex items-center gap-1.5 mt-1">
-            <span class="text-[11px] text-[#065F46] font-semibold">${paidCount} teacher${paidCount === 1 ? '' : 's'} paid</span>
-          </div>
+          <span class="text-xs text-[#7A8684] font-medium whitespace-nowrap">Paid</span>
+          <p class="text-[22px] font-bold text-[#065F46] mt-1 whitespace-nowrap">${formatPKR(paidPayroll)}</p>
         </div>
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
-          <span class="text-xs text-[#7A8684] font-medium">Pending (${monthLabel})</span>
-          <p class="text-2xl font-bold text-[#991B1B] mt-1">${formatPKR(pendingPayroll)}</p>
-          <div class="flex items-center gap-1.5 mt-1">
-            <span class="text-[11px] text-[#991B1B] font-semibold">${pendingCount} teacher${pendingCount === 1 ? '' : 's'} pending</span>
-          </div>
+          <span class="text-xs text-[#7A8684] font-medium whitespace-nowrap">Pending</span>
+          <p class="text-[22px] font-bold text-[#991B1B] mt-1 whitespace-nowrap">${formatPKR(pendingPayroll)}</p>
         </div>
       </div>
 
       <!-- Teacher Payroll Search & Advanced Filter Toolbar -->
       <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-6 pb-4 border-b border-[#ECEAE4]">
         <div class="flex items-center gap-2 flex-wrap text-xs">
-          <span class="text-[11px] font-semibold text-[#7A8684] shrink-0">Filter:</span>
+          <span class="text-[11px] font-semibold text-[#7A8684] shrink-0"></span>
 
           <!-- Salary Status Filter -->
           <select
             onchange="setTeacherPayrollSalaryFilter(this.value)"
             class="w-full md:w-auto px-3 py-1.5 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer"
           >
-            <option value="all">All Salary Statuses</option>
+            <option value="all">All statuses</option>
             <option value="Paid" ${AppState.teacherPayrollSalaryFilter === 'Paid' ? 'selected' : ''}>Paid</option>
             <option value="Pending" ${AppState.teacherPayrollSalaryFilter === 'Pending' ? 'selected' : ''}>Pending</option>
           </select>
@@ -29498,7 +29488,7 @@ ${renderPayrollCardActions('manager', m, isPaid, mIdx >= displayedManagers.lengt
       <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-[#ECEAE4]">
         <div>
           <h2 class="text-xl font-bold text-[#141F1E]">Manager Payroll</h2>
-          <p class="text-xs text-[#7A8684] mt-1">Net payable salary in PKR — Basic covers manager duties; every teaching unit is extra pay.</p>
+          <p class="text-xs text-[#7A8684] mt-1">Basic covers manager duties; every teaching unit is extra pay.</p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button onclick="openPayrollSettingsModal()" class="px-4 py-2.5 rounded-full bg-white border border-[#0E4D45] text-[#0E4D45] text-xs font-bold hover:bg-[#E8EFEE] transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer" title="Edit global payroll rules">
@@ -29520,22 +29510,22 @@ ${renderPayrollCardActions('manager', m, isPaid, mIdx >= displayedManagers.lengt
           </div>
         </div>
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
-          <span class="text-xs text-[#7A8684] font-medium">Estimated Payroll (${monthLabel})</span>
-          <p class="text-2xl font-bold text-[#0E4D45] mt-1">${formatPKR(totalPayroll)}</p>
+          <span class="text-xs text-[#7A8684] font-medium whitespace-nowrap">Estimated Payroll</span>
+          <p class="text-[22px] font-bold text-[#0E4D45] mt-1 whitespace-nowrap">${formatPKR(totalPayroll)}</p>
           <div class="flex items-center gap-1.5 mt-1">
             <span class="text-[11px] text-[#0E4D45] font-medium">${paidCount} paid • ${pendingCount} pending</span>
           </div>
         </div>
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
-          <span class="text-xs text-[#7A8684] font-medium">Paid (${monthLabel})</span>
-          <p class="text-2xl font-bold text-[#065F46] mt-1">${formatPKR(paidPayroll)}</p>
+          <span class="text-xs text-[#7A8684] font-medium whitespace-nowrap">Paid</span>
+          <p class="text-[22px] font-bold text-[#065F46] mt-1 whitespace-nowrap">${formatPKR(paidPayroll)}</p>
           <div class="flex items-center gap-1.5 mt-1">
             <span class="text-[11px] text-[#065F46] font-semibold">${paidCount} manager${paidCount === 1 ? '' : 's'} paid</span>
           </div>
         </div>
         <div class="p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
-          <span class="text-xs text-[#7A8684] font-medium">Pending (${monthLabel})</span>
-          <p class="text-2xl font-bold text-[#991B1B] mt-1">${formatPKR(pendingPayroll)}</p>
+          <span class="text-xs text-[#7A8684] font-medium whitespace-nowrap">Pending</span>
+          <p class="text-[22px] font-bold text-[#991B1B] mt-1 whitespace-nowrap">${formatPKR(pendingPayroll)}</p>
           <div class="flex items-center gap-1.5 mt-1">
             <span class="text-[11px] text-[#991B1B] font-semibold">${pendingCount} manager${pendingCount === 1 ? '' : 's'} pending</span>
           </div>
@@ -29592,27 +29582,23 @@ function renderAdminTrialsAndNoticesView() {
         <div>
           <div class="flex items-center gap-3">
             <h2 class="text-xl font-bold text-[#141F1E]">Trials & Notices</h2>
-            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E8EFEE] text-[#0E4D45] border border-[#CBD5E1]"></span>
           </div>
-          <p class="text-xs text-[#7A8684] mt-1">
-            Trial students and academy notices.
-          </p>
         </div>
       </div>
 
       <!-- Quick Metrics Grid -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div class="p-4 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
-          <span class="text-xs text-[#7A8684] font-medium">Pending Trials</span>
-          <p class="text-2xl font-bold text-[#141F1E] mt-1">${pendingTrialsCount} waiting</p>
+      <div class="grid grid-cols-3 gap-2 sm:gap-4">
+        <div class="p-3 sm:p-4 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
+          <span class="text-[11px] sm:text-xs text-[#7A8684] font-medium whitespace-nowrap">Pending</span>
+          <p class="text-2xl font-bold text-[#141F1E] mt-1">${pendingTrialsCount}</p>
         </div>
-        <div class="p-4 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
-          <span class="text-xs text-[#7A8684] font-medium">Enrolled Trials</span>
-          <p class="text-2xl font-bold text-[#0E4D45] mt-1">${enrolledTrialsCount} enrolled</p>
+        <div class="p-3 sm:p-4 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
+          <span class="text-[11px] sm:text-xs text-[#7A8684] font-medium whitespace-nowrap">Enrolled</span>
+          <p class="text-2xl font-bold text-[#0E4D45] mt-1">${enrolledTrialsCount}</p>
         </div>
-        <div class="p-4 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
-          <span class="text-xs text-[#7A8684] font-medium">Academy Notices</span>
-          <p class="text-2xl font-bold text-[#141F1E] mt-1">${ACADEMY_NOTICES.length} Active Notices</p>
+        <div class="p-3 sm:p-4 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
+          <span class="text-[11px] sm:text-xs text-[#7A8684] font-medium whitespace-nowrap">Notices</span>
+          <p class="text-2xl font-bold text-[#141F1E] mt-1">${ACADEMY_NOTICES.length}</p>
         </div>
       </div>
 
@@ -29623,10 +29609,10 @@ function renderAdminTrialsAndNoticesView() {
             <div class="flex items-center gap-2.5">
               <h3 class="text-base font-bold text-[#141F1E]">Trials</h3>
               <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E8EFEE] text-[#0E4D45]">
-                ${TRIAL_PIPELINE.length} Total Registered
+                ${TRIAL_PIPELINE.length} total
               </span>
             </div>
-            <p class="text-xs text-[#7A8684] mt-0.5">Students waiting for a trial class.</p>
+            
           </div>
           <div class="flex items-center gap-2">
             <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#F8F6F1] text-[#0E4D45] border border-[#ECEAE4]">
@@ -30172,7 +30158,7 @@ function renderManagerFrontView() {
       <div class="bold-welcome-tiles">
         <div class="bold-tile"><small>Live Classes</small><b>${front.live.length}</b></div>
         <div class="bold-tile"><small>Trials Awaiting</small><b>${front.trials.length}</b></div>
-        <div class="bold-tile"><small>Substitutes Needed</small><b>${front.substitutesNeeded}</b></div>
+        <div class="bold-tile"><small>Substitutes</small><b>${front.substitutesNeeded}</b></div>
         <div class="bold-tile"><small>Students</small><b>${front.activeStudents.length}</b></div>
       </div>
     </section>
@@ -30188,13 +30174,13 @@ function renderManagerFrontView() {
     <div class="teacher-front-grid">
       <section class="uni-card manager-live-card" aria-label="Live classes">
         <h3>Live Classes</h3>
-        <div class="uni-cap">${weekdayText} &middot; Pakistan time &middot; classes running now</div>
+        <div class="uni-cap">${weekdayText} &middot; Pakistan time</div>
         ${front.live.length ? liveRows : '<p class="manager-front-empty">No class is live now</p>'}
         ${upcomingRows}
       </section>
       <section class="uni-card manager-units-card" aria-label="Salary units">
         <h3>Salary Units</h3>
-        <div class="uni-cap">${front.monthLabel} &middot; manager salary, same in both portals</div>
+        <div class="uni-cap">${front.monthLabel}</div>
         <div class="teacher-donut-wrap">
           <svg class="teacher-donut" viewBox="0 0 168 168" role="img" aria-label="${formatPayrollUnits(units)} teaching units">
             <circle cx="84" cy="84" r="66" fill="none" stroke="#EEF0EA" stroke-width="24"/>
@@ -30215,18 +30201,18 @@ function renderManagerFrontView() {
     <div class="teacher-front-grid teacher-front-grid-2">
       <section class="uni-card manager-trials-card" aria-label="Trials awaiting follow-up">
         <h3>Trials Awaiting Follow-up</h3>
-        <div class="uni-cap">Booked trials that need a decision</div>
+        
         ${front.trials.length ? trialRows : '<p class="manager-front-empty">No trials awaiting follow-up</p>'}
         <div class="manager-front-row">
           <div class="manager-front-time">Substitute</div>
           <div class="manager-front-main"><b>${front.substitutesNeeded ? `${front.substitutesNeeded} leave cover needed` : 'No substitute needed today'}<span class="manager-front-badge ok">${front.substitutesNeeded ? 'ACTION' : 'OK'}</span></b>
-          <p>${front.substitutesNeeded ? 'Pick a substitute teacher for the approved leave' : 'Any class can still be given a substitute from the Substitutes tab'}</p></div>
+          <p>${front.substitutesNeeded ? 'Pick a substitute teacher for the approved leave' : 'No substitutes needed today'}</p></div>
           <button type="button" class="manager-front-btn" onclick="setNavTab('manager-substitute')">${front.substitutesNeeded ? 'Assign' : 'View'}</button>
         </div>
       </section>
       <section class="uni-card manager-week-card" aria-label="Classes this week">
         <h3>Classes This Week</h3>
-        <div class="uni-cap">Academy classes per day &middot; ${weekTotal} classes a week</div>
+        <div class="uni-cap">${weekTotal} classes a week</div>
         <div class="teacher-week-bars">${bars}</div>
       </section>
     </div>
@@ -30372,21 +30358,19 @@ function renderManagerPortalView() {
       <div class="ts-card p-6">
         <div class="flex items-center justify-between mb-4">
           <div>
-            <h3 class="text-base font-bold text-[#141F1E]">Student Roster</h3>
-            <p class="text-xs text-[#7A8684]">Student list</p>
+            <h3 class="text-base font-bold text-[#141F1E]">Students</h3>
           </div>
         </div>
 
         <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-0 md:min-w-[750px] responsive-table-cards">
+          <table class="w-full text-left border-collapse min-w-0 md:min-w-[750px] responsive-table-cards my-students-table">
             <thead>
               <tr class="border-b border-[#ECEAE4] text-[11px] font-semibold text-[#7A8684]">
                 <th class="pb-3">Student</th>
                 <th class="pb-3">Guardian</th>
                 <th class="pb-3">Contact Details</th>
-                <th class="pb-3">Course Track</th>
+                <th class="pb-3">Course</th>
                 <th class="pb-3">Fee Status</th>
-                <th class="pb-3 text-right">System Action</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-[#ECEAE4] text-xs">
@@ -30395,27 +30379,24 @@ function renderManagerPortalView() {
                 const feeStatus = getStudentFeeStatus(s);
                 return `
                   <tr class="hover:bg-[#F8F6F1]/50 transition-colors">
-                    <td class="py-3.5" data-label="Student">
-                      <div class="flex items-center gap-3">
+                    <td class="py-3.5 my-student-cell">
+                      <div class="flex items-center gap-3 my-student-identity">
                         <img src="${s.avatar || s.photo || getAvatarUrl(display.displayName)}" alt="${display.displayName}" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';">
-                        <div class="min-w-0">
+                        <div class="min-w-0 my-student-name">
                           <div class="font-bold text-[#141F1E]">${display.displayName}</div>
                           <div class="text-[11px] text-[#7A8684]">${s.timezone}</div>
                         </div>
                       </div>
                     </td>
                     <td class="py-3.5 text-[#7A8684] font-medium" data-label="Guardian">
-                      <span class="px-2 py-0.5 rounded bg-[#ECEAE4] text-[11px]">${display.guardianDisplay}</span>
+                      <span class="inline-flex items-center h-6 px-2.5 rounded-full bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-semibold whitespace-nowrap">${display.guardianDisplay}</span>
                     </td>
                     <td class="py-3.5 text-[#7A8684]" data-label="Contact">
-                      <span class="px-2 py-0.5 rounded bg-[#ECEAE4] text-[11px]">${display.phoneDisplay}</span>
+                      <span class="inline-flex items-center h-6 px-2.5 rounded-full bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-semibold whitespace-nowrap">${display.phoneDisplay}</span>
                     </td>
-                    <td class="py-3.5 text-[#334E4B] font-medium" data-label="Course Track">${s.course}</td>
+                    <td class="py-3.5 text-[#334E4B] font-medium" data-label="Course Track">${s.course || '—'}</td>
                     <td class="py-3.5" data-label="Fee Status">
                       ${renderStudentLedgerStatusPill(s)}
-                    </td>
-                    <td class="py-3.5 text-right" data-label="Action">
-
                     </td>
                   </tr>
                 `;
@@ -30440,7 +30421,7 @@ function renderManagerPortalView() {
         <h3 class="text-base font-bold text-[#141F1E]">No Managers Onboarded</h3>
         <p class="text-xs text-[#7A8684] mt-1 max-w-sm mx-auto">Switch back to Admin view to onboard a manager into the academy.</p>
         <button onclick="switchRole('admin')" class="mt-4 px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-sm cursor-pointer">
-          Return to Admin Portal
+          Admin Portal
         </button>
       </div>
     `;
@@ -30599,13 +30580,13 @@ function renderTeacherFrontCharts(teacher, front) {
     <div class="teacher-front-grid teacher-front-grid-2">
       <section class="uni-card teacher-week-card" aria-label="Classes this week">
         <h3>Classes This Week</h3>
-        <div class="uni-cap">Scheduled classes per day</div>
+        
         <div class="teacher-week-bars">${bars}</div>
       </section>
       <section class="uni-card teacher-leave-card" aria-label="Leave request">
         <h3>Leave Request</h3>
         <div class="uni-cap">${front.leaveDays ? `${front.leaveDays} approved leave day${front.leaveDays === 1 ? '' : 's'} in ${front.monthLabel}` : `No leave taken in ${front.monthLabel}`}${front.pendingLeave ? ` · ${front.pendingLeave} pending` : ''}</div>
-        <p>Need a day off? Send a leave request and the manager will approve it with a substitute teacher for your classes.</p>
+        <p>Need a day off? Send a leave request.</p>
         <button type="button" class="teacher-leave-btn" onclick="setNavTab('teacher-leave')">Request Leave</button>
       </section>
     </div>`;
@@ -30658,7 +30639,7 @@ function renderTeacherPortalView() {
         <span class="sk sk-circle" style="display:block;width:56px;height:56px;margin:0 auto 14px;background:#DCE8E4"></span>
         <span class="sk" style="display:block;width:190px;max-width:80%;height:18px;margin:0 auto"></span>
         <h3 class="text-base text-[#141F1E] mt-4" style="font-weight:900">Loading teacher profile\u2026</h3>
-        <p class="text-xs text-[#7A8684] mt-1 max-w-sm mx-auto">Teacher data is still loading. This takes a few seconds on a slow connection.</p>
+        <p class="text-xs text-[#7A8684] mt-1 max-w-sm mx-auto">Teacher data is still loading.</p>
       </div>
     `;
     }
@@ -30667,10 +30648,10 @@ function renderTeacherPortalView() {
         <div class="w-14 h-14 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mx-auto mb-3">
           <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.26 10.147a60.438 60.438 0 0 0-.491 6.347A48.62 48.62 0 0 1 12 20.904a48.62 48.62 0 0 1 8.232-4.41 60.46 60.46 0 0 0-.491-6.347m-15.482 0a50.636 50.636 0 0 0-2.658-.813A59.906 59.906 0 0 1 12 3.493a59.903 59.903 0 0 1 10.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.717 50.717 0 0 1 12 13.489a50.702 50.702 0 0 1 7.74-3.342M6.75 15a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm0 0v-3.675A55.378 55.378 0 0 1 12 8.443m-7.007 11.55A5.981 5.981 0 0 0 6.75 15.75v-1.5"/></svg>
         </div>
-        <h3 class="text-base font-bold text-[#141F1E]">No Faculty Profiles Onboarded</h3>
-        <p class="text-xs text-[#7A8684] mt-1 max-w-sm mx-auto">Switch back to Admin view to onboard certified Quran teachers into the academy.</p>
+        <h3 class="text-base font-bold text-[#141F1E]">No teachers yet</h3>
+        <p class="text-xs text-[#7A8684] mt-1 max-w-sm mx-auto"></p>
         <button onclick="switchRole('admin')" class="mt-4 px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-sm cursor-pointer">
-          Return to Admin Portal
+          Admin Portal
         </button>
       </div>
     `;
@@ -30683,7 +30664,7 @@ function renderTeacherPortalView() {
 
   const isTeacherFront = !['teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave'].includes(activeNav);
   const teacherFront = isTeacherFront ? renderTeacherFrontData(currentTeacher) : null;
-  const headerBanner = isTeacherFront ? renderTeacherFrontWelcomeKpis(currentTeacher, teacherFront) : activeNav === 'teacher-logger' ? (AppState.authRole === 'admin' ? `
+  const headerBanner = isTeacherFront ? renderTeacherFrontWelcomeKpis(currentTeacher, teacherFront) : (AppState.authRole === 'admin' ? `
     <div class="flex justify-end">
       <label class="flex items-center gap-2 text-[11px] font-bold text-[#7A8684]">
         Preview as
@@ -30692,34 +30673,7 @@ function renderTeacherPortalView() {
         </select>
       </label>
     </div>
-  ` : '') : `
-    <!-- Teacher greeting -->
-    <div class="p-4 sm:p-5 bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] shadow-sm flex flex-col sm:flex-row items-start sm:items-center gap-4">
-      <img src="${teacherAvatar}" alt="${currentTeacher.name}" class="teacher-avatar-circle w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" onerror="this.onerror=null; this.src='${getAvatarUrl(currentTeacher.name)}';">
-      <div class="flex-1 min-w-0">
-        <div class="flex items-center gap-2 flex-wrap">
-          <h2 class="text-lg font-bold text-[#141F1E]">${currentTeacher.name}</h2>
-          <span class="ts-badge ts-badge-paid">Teacher Portal</span>
-        </div>
-        <p class="text-xs text-[#7A8684] mt-0.5">
-          ${myStudents.length} ${myStudents.length === 1 ? 'student' : 'students'} assigned • ${todaysClasses.length} ${todaysClasses.length === 1 ? 'class' : 'classes'} today
-        </p>
-      </div>
-      <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
-        ${AppState.authRole === 'admin' ? `
-        <label class="flex items-center gap-2 text-[11px] font-bold text-[#7A8684]">
-          Preview as
-          <select onchange="setPreviewTeacher(this.value)" class="text-xs bg-[#F8F6F1] border border-[#ECEAE4] rounded-full px-3 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer">
-            ${getTeachingStaff().map(t => `<option value="${t.id}" ${currentTeacher && t.id === currentTeacher.id ? 'selected' : ''}>${t.name}</option>`).join('')}
-          </select>
-        </label>` : ''}
-        <button onclick="openSabaqLoggerModal()" class="px-5 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm flex items-center gap-2">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-          <span>Open Lesson Logger</span>
-        </button>
-      </div>
-    </div>
-  `;
+  ` : '');
 
   let bodyContent = '';
 
@@ -30781,11 +30735,11 @@ function renderTeacherPortalView() {
             <thead>
               <tr class="border-b border-[#ECEAE4] text-xs font-semibold text-[#7A8684]">
                 <th class="pb-3">Student</th>
-                <th class="pb-3">Course Track</th>
-                <th class="pb-3">Current Lesson</th>
+                <th class="pb-3">Course</th>
+                <th class="pb-3">Lesson</th>
                 <th class="pb-3">Last Rating</th>
                 <th class="pb-3">Attendance</th>
-                <th class="pb-3 text-right">Quick Action</th>
+                <th class="pb-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-[#ECEAE4] text-sm">
@@ -30802,16 +30756,16 @@ function renderTeacherPortalView() {
                         </div>
                       </div>
                     </td>
-                    <td class="py-3.5 text-[#334E4B] font-medium" data-label="Course Track">${s.course}</td>
-                    <td class="py-3.5 text-[#0E4D45] font-semibold" data-label="Current Lesson">${s.lastSabaq ? lessonDisplayTitle(s.lastSabaq) : 'First Lesson Pending'}</td>
+                    <td class="py-3.5 text-[#334E4B] font-medium" data-label="Course Track">${s.course || '—'}</td>
+                    <td class="py-3.5 text-[#0E4D45] font-semibold" data-label="Current Lesson">${s.lastSabaq ? lessonDisplayTitle(s.lastSabaq) : 'No lesson yet'}</td>
                     <td class="py-3.5" data-label="Rating">
-                      <div class="text-amber-500 font-bold">${renderStars(s.lastSabaq ? s.lastSabaq.rating : 5)}</div>
+                      <div class="text-amber-500 font-bold">${s.lastSabaq ? renderStars(s.lastSabaq.rating) : '<span class="text-[#7A8684]">—</span>'}</div>
                     </td>
                     <td class="py-3.5" data-label="Attendance">
                       <div class="text-[15px] font-bold text-[#0E4D45] tabular-nums">${prog.attendancePct === null ? '—' : prog.attendancePct + '%'}</div>
                       <div class="text-[13px] text-[#334E4B]">${prog.totalLessons} lesson${prog.totalLessons === 1 ? '' : 's'}</div>
                     </td>
-                    <td class="py-3.5 text-right pl-2" data-label="Action">
+                    <td class="py-3.5 text-right pl-2">
                       <div class="flex items-center justify-end gap-1.5">
                         <button onclick="openTeacherProgressModal('${s.id}')"
                           class="px-3 py-1 text-[13px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors whitespace-nowrap shadow-2xs">
@@ -30975,9 +30929,9 @@ function portalDueDateLabel(monthIdx, year) {
 // portal sees, at the top, whose portal this is — with a way out.
 function portalPreviewStripHtml(text) {
   return `
-    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-[#E8E6DF] bg-white px-3.5 py-2.5">
-      <p class="text-[12px] text-[#334E4B]">${text}</p>
-      <button onclick="exitPortalPreview()" class="text-[12px] font-bold text-[#0E4D45] hover:text-[#0A3D36] cursor-pointer whitespace-nowrap">Exit preview</button>
+    <div class="flex items-center justify-between gap-3 rounded-full border border-[#E8E6DF] bg-white pl-4 pr-1.5 py-1.5">
+      <p class="text-[12px] text-[#334E4B] truncate">${text}</p>
+      <button onclick="exitPortalPreview()" class="h-8 px-3.5 rounded-full bg-[#E8EFEE] text-[12px] font-bold text-[#0E4D45] cursor-pointer whitespace-nowrap shrink-0">Exit</button>
     </div>`;
 }
 
@@ -31144,14 +31098,8 @@ function renderStudentParentPortalView() {
   const familyTag = activeStudent.familyTag || activeStudent.familyId || '';
 
   const isParentFront = activeNav === 'parent-portal';
-  const headerBanner = isParentFront ? '' : `
-    <div class="flex items-start justify-between gap-3 pb-3 border-b border-[#E8E6DF]">
-      <div class="min-w-0">
-        <h1 class="text-xl font-bold text-[#141F1E] leading-tight">${activeStudent.guardianName || 'Guardian'}</h1>
-        <p class="text-xs text-[#7A8684] mt-1">${familyTag ? 'Family ' + familyTag + ' · ' : ''}${familyStudents.length} ${familyStudents.length === 1 ? 'child' : 'children'}</p>
-      </div>
-      ${familyStudents.length > 1 ? `<button onclick="cycleParentChild()" class="min-h-[44px] px-2 text-[12px] font-semibold text-[#0E4D45] hover:underline cursor-pointer shrink-0 text-right">Switch child</button>` : ''}
-    </div>`;
+  const headerBanner = (!isParentFront && familyStudents.length > 1) ? `
+    <div class="flex justify-end"><button onclick="cycleParentChild()" class="h-8 px-3.5 rounded-full bg-white border border-[#E8E6DF] text-[12px] font-bold text-[#0E4D45] cursor-pointer">Switch child</button></div>` : '';
   let bodyContent = '';
 
   if (activeNav === 'parent-ledger') {
@@ -31166,7 +31114,7 @@ function renderStudentParentPortalView() {
         <div class="flex items-center justify-between mb-4 pb-4 border-b border-[#ECEAE4]">
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Receipts</h3>
-            <p class="text-xs text-[#7A8684]">Payments recorded by the academy</p>
+            
           </div>
           <span class="ts-badge ts-badge-paid">${displayReceipts.length} ${displayReceipts.length === 1 ? 'receipt' : 'receipts'}</span>
         </div>
@@ -31195,7 +31143,7 @@ function renderStudentParentPortalView() {
                   <td class="py-3.5 text-center" data-label="Status">
                     <span class="ts-badge ts-badge-paid">${rc.status}</span>
                   </td>
-                  <td class="py-3.5 text-right pl-2" data-label="Action">
+                  <td class="py-3.5 text-right pl-2">
                     <button onclick="openReceiptModal('${rc.id}')"
                       class="px-3 py-1.5 text-xs font-bold rounded-full bg-[#FFFFFF] border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#0E4D45] hover:text-white transition-all shadow-sm whitespace-nowrap">
                       Print / View Receipt ↗
@@ -31216,7 +31164,7 @@ function renderStudentParentPortalView() {
   }
 
   const isPreview = AppState.authRole === 'admin' && AppState.currentRole === 'parent';
-  const stripText = `Previewing the family of <b>${activeStudent.guardianName || 'Guardian'}${familyTag ? ` (${familyTag})` : ''}</b> — this is what the parent sees`;
+  const stripText = `Preview · <b>${activeStudent.guardianName || 'Guardian'}${familyTag ? ` (${familyTag})` : ''}</b>`;
   return `
     <div class="${isParentFront ? 'teacher-front parent-front' : 'max-w-[960px] mx-auto space-y-6'} mb-8">
       ${isPreview ? portalPreviewStripHtml(stripText) : ''}
@@ -31265,7 +31213,7 @@ function getFamilyMonthSummary(familyStudents, monthName) {
     fee += studentMonthFee(s, row);
     if (row.status === 'paid' || row.status === 'advance') paid++;
   });
-  const status = enrolled === 0 ? 'Not enrolled' : (fee <= 0 ? 'Fee not set yet' : (paid === enrolled ? 'Paid' : (paid === 0 ? 'Unpaid' : 'Partially paid')));
+  const status = enrolled === 0 ? 'Not enrolled' : (fee <= 0 ? 'Fee not set' : (paid === enrolled ? 'Paid' : (paid === 0 ? 'Unpaid' : 'Partially paid')));
   return { fee, status, enrolled };
 }
 
@@ -31336,14 +31284,18 @@ function renderParentLedgerTab(activeStudent, balanceDue) {
     const fee = enrolled ? studentMonthFee(activeStudent, m) : null;
     const dueLabel = enrolled ? 'Due ' + portalDueDateLabel(monthIdx, CURRENT_YEAR) : 'Not enrolled';
     const statusHtml = enrolled
-      ? `<span class="text-[13px] font-bold ${m.status === 'paid' ? 'text-[#0E4D45]' : m.status === 'partial' ? 'text-[#B45309]' : m.status === 'advance' ? 'text-[#334E4B]' : 'text-[#991B1B]'} whitespace-nowrap">${fee <= 0 ? 'Fee not set yet' : m.status === 'paid' ? 'Paid' : m.status === 'partial' ? 'Partially paid' : m.status === 'advance' ? 'Paid in advance' : 'Unpaid'}</span>`
+      ? `<span class="text-[13px] font-bold ${m.status === 'paid' ? 'text-[#0E4D45]' : m.status === 'partial' ? 'text-[#B45309]' : m.status === 'advance' ? 'text-[#334E4B]' : 'text-[#991B1B]'} whitespace-nowrap">${fee <= 0 ? 'Fee not set' : m.status === 'paid' ? 'Paid' : m.status === 'partial' ? 'Partially paid' : m.status === 'advance' ? 'Paid in advance' : 'Unpaid'}</span>`
       : `<span class="text-[13px] font-bold text-[#7A8684]">—</span>`;
     return `
-      <div class="flex items-center gap-3 py-[11px] border-b border-[#ECEAE4]">
-        <p class="w-[110px] shrink-0 text-[13px] font-bold ${enrolled ? 'text-[#141F1E]' : 'text-[#7A8684]'}">${formatPortalMonthLong(CURRENT_YEAR, monthIdx)}</p>
-        <p class="w-[64px] shrink-0 text-right text-[13px] font-bold ${enrolled ? 'text-[#141F1E]' : 'text-[#7A8684]'}">${enrolled ? (fee > 0 ? currency + fee : 'Not set') : '—'}</p>
-        <p class="flex-1 min-w-0 text-xs text-[#7A8684]">${dueLabel}</p>
-        ${statusHtml}
+      <div class="flex items-center justify-between gap-3 py-[11px] border-b border-[#ECEAE4]">
+        <div class="min-w-0">
+          <p class="text-[13px] font-bold whitespace-nowrap ${enrolled ? 'text-[#141F1E]' : 'text-[#7A8684]'}">${formatPortalMonthLong(CURRENT_YEAR, monthIdx)}</p>
+          <p class="text-[11px] text-[#7A8684] whitespace-nowrap">${dueLabel}</p>
+        </div>
+        <div class="text-right shrink-0">
+          ${statusHtml}
+          <p class="text-[11px] font-bold ${enrolled ? 'text-[#141F1E]' : 'text-[#7A8684]'}">${enrolled ? (fee > 0 ? currency + fee : 'Not set') : '—'}</p>
+        </div>
       </div>`;
   }).join('');
   const receipts = (typeof PAYMENT_LEDGER !== 'undefined' && Array.isArray(PAYMENT_LEDGER) ? PAYMENT_LEDGER : [])
@@ -31351,10 +31303,10 @@ function renderParentLedgerTab(activeStudent, balanceDue) {
     .slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const lastReceipt = receipts[0] || null;
   return `
-    <div>
+    <div class="ts-card p-6">
       <div class="pb-3 border-b border-[#E8E6DF]">
-        <h1 class="text-xl font-bold text-[#141F1E] leading-tight">Tuition Ledger — ${studentFullName(activeStudent)}</h1>
-        <p class="text-xs text-[#7A8684] mt-1">${monthlyFee > 0 ? currency + monthlyFee + ' a month · Due' : 'Fee not set yet · Due'} on the ${portalOrdinal(dueDay)} of each month · ${CURRENT_YEAR}</p>
+        <h1 class="text-[17px] font-bold text-[#141F1E] leading-tight">Tuition Ledger</h1>
+        <p class="text-xs text-[#7A8684] mt-1">${studentFullName(activeStudent)} · ${monthlyFee > 0 ? currency + monthlyFee + ' a month · ' : 'Fee not set · '}Due on the ${portalOrdinal(dueDay)}</p>
       </div>
       <div class="mt-1">${rows}</div>
       <div class="flex flex-wrap items-center justify-end gap-2.5 mt-4">
@@ -31620,7 +31572,7 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
       <div id="welcome-calendar-slot" class="welcome-calendar-slot"></div>
       <div class="bold-welcome-tiles">
         <div class="bold-tile"><small>Children</small><b>${familyStudents.length}</b></div>
-        <div class="bold-tile"><small>Class Days This Week</small><b>${front.classDaysThisWeek}</b></div>
+        <div class="bold-tile"><small>Days This Week</small><b>${front.classDaysThisWeek}</b></div>
         <div class="bold-tile"><small>Weekday Teacher</small><b class="bold-tile-name">${escapeHtmlText(front.weekdayTeacher)}</b></div>
         <div class="bold-tile"><small>Weekend Teacher</small><b class="bold-tile-name">${escapeHtmlText(front.weekendTeacher)}</b></div>
       </div>
@@ -31641,7 +31593,7 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
       </section>
       <section class="uni-card parent-lessons-card" aria-label="Lessons progress">
         <h3>Lessons Progress</h3>
-        <div class="uni-cap">Lessons completed each week this month</div>
+        
         <div class="teacher-week-bars">${bars}</div>
         <p class="parent-card-note">${front.monthLessons} lesson${front.monthLessons === 1 ? '' : 's'} this month &middot; gold bar is this week</p>
       </section>
@@ -31650,12 +31602,12 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
     <div class="teacher-front-grid teacher-front-grid-2">
       <section class="uni-card parent-upcoming-card" aria-label="Upcoming classes">
         <h3>Upcoming Classes</h3>
-        <div class="uni-cap">Your children's next classes, your local time</div>
+        <div class="uni-cap">Your local time</div>
         ${front.upcoming.length ? upcomingRows : '<p class="manager-front-empty">No classes in the next 7 days.</p>'}
       </section>
       <section class="uni-card parent-fee-card" aria-label="Fee status">
         <h3>Fee Status</h3>
-        <div class="uni-cap">${front.monthLabel} &middot; family fee</div>
+        <div class="uni-cap">${front.monthLabel}</div>
         <p class="parent-fee-big">${escapeHtmlText(front.fee.currency)}${front.fee.monthlyFee} ${front.fee.monthlyFee <= 0 ? '<span class="parent-fee-badge grey">Fee not set yet</span>' : feeBadge}</p>
         <p class="parent-card-note">${front.fee.monthlyFee <= 0
           ? 'Fee not set yet.'
@@ -31675,7 +31627,7 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
       </section>
       <section class="uni-card parent-notices-card" aria-label="Academy notices">
         <h3>Academy Notices</h3>
-        <div class="uni-cap">Messages from the academy</div>
+        
         ${noticesHtml}
       </section>
     </div>
@@ -31700,7 +31652,7 @@ function renderStudentPortalView() {
         <div class="p-8 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
           <h3 class="text-base font-bold text-[#141F1E]">No student profile found</h3>
           <p class="text-xs text-[#7A8684] mt-1.5 mb-5">Sign in with your student login to open your portal. Ask a parent or the admin if you need help.</p>
-          ${AppState.authRole === 'admin' ? `<button onclick="switchRole('admin')" class="px-5 py-2.5 rounded-full bg-[#0E4D45] hover:bg-[#14534B] text-white text-xs font-bold transition-all shadow-xs cursor-pointer">Return to Admin Portal</button>` : `<button onclick="handleSignOut()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] hover:bg-[#14534B] text-white text-xs font-bold transition-all shadow-xs cursor-pointer">Sign Out</button>`}
+          ${AppState.authRole === 'admin' ? `<button onclick="switchRole('admin')" class="px-5 py-2.5 rounded-full bg-[#0E4D45] hover:bg-[#14534B] text-white text-xs font-bold transition-all shadow-xs cursor-pointer">Admin Portal</button>` : `<button onclick="handleSignOut()" class="px-5 py-2.5 rounded-full bg-[#0E4D45] hover:bg-[#14534B] text-white text-xs font-bold transition-all shadow-xs cursor-pointer">Sign Out</button>`}
         </div>
       </div>
     `;
@@ -31711,13 +31663,7 @@ function renderStudentPortalView() {
   const isStudentFront = activeNav === 'student-portal';
   const isStudentTimetable = activeNav === 'student-timetable';
   const headerBanner = (isStudentFront || isStudentTimetable) ? '' : `
-    <div class="flex items-start justify-between gap-3 pb-3 border-b border-[#E8E6DF]">
-      <div class="min-w-0">
-        <h1 class="text-xl font-bold text-[#141F1E] leading-tight">${studentFullName(student)}</h1>
-        <p class="text-xs text-[#7A8684] mt-1">${student.course || 'Quran Class'} · ${teacherName}</p>
-      </div>
-      <button onclick="openStudentSwitchChooser()" class="text-[12px] font-semibold text-[#0E4D45] hover:underline cursor-pointer whitespace-nowrap shrink-0 mt-1">Switch student</button>
-    </div>`;
+    <div class="flex justify-end"><button onclick="openStudentSwitchChooser()" class="h-8 px-3.5 rounded-full bg-white border border-[#E8E6DF] text-[12px] font-bold text-[#0E4D45] cursor-pointer whitespace-nowrap">Switch student</button></div>`;
   let bodyContent = '';
   if (activeNav === 'student-lessons') {
     bodyContent = renderStudentLessonsTab(student);
@@ -31730,7 +31676,7 @@ function renderStudentPortalView() {
   }
 
   const isPreview = AppState.authRole === 'admin' && AppState.currentRole === 'student';
-  const stripText = `Previewing as <b>${studentFullName(student)}</b> — this is what the student sees`;
+  const stripText = `Preview · <b>${studentFullName(student)}</b>`;
   return `
     <div class="${isStudentFront ? 'teacher-front student-front' : isStudentTimetable ? 'teacher-front student-front student-timetable-page' : 'max-w-[760px] mx-auto space-y-6'} mb-8">
       ${isStudentTimetable ? `<div class="student-timetable-switch"><button type="button" onclick="openStudentSwitchChooser()">Switch student</button></div>` : ''}
@@ -31896,8 +31842,8 @@ function renderStudentFrontTab(student, todayIso) {
       <div class="bold-welcome-tiles">
         <div class="bold-tile"><small>My Teacher</small><b class="bold-tile-name">${escapeHtmlText(parentFrontShortTeacherName(teacherName))}</b></div>
         <div class="bold-tile"><small>Course</small><b class="bold-tile-name">${escapeHtmlText(course)}</b></div>
-        <div class="bold-tile"><small>Class Days This Week</small><b>${front.weekClassDays.length}</b></div>
-        <div class="bold-tile"><small>Lessons This Month</small><b>${front.monthLessons}</b></div>
+        <div class="bold-tile"><small>Days This Week</small><b>${front.weekClassDays.length}</b></div>
+        <div class="bold-tile"><small>Lessons</small><b>${front.monthLessons}</b></div>
       </div>
     </section>
 
@@ -31911,13 +31857,13 @@ function renderStudentFrontTab(student, todayIso) {
     <div class="teacher-front-grid">
       <section class="uni-card student-today-card" aria-label="Today's class">
         <h3>${nextIsToday || !next ? "Today's Class" : 'Next Class'}</h3>
-        <div class="uni-cap">Your next class, your local time</div>
+        <div class="uni-cap">Your local time</div>
         ${nextHtml}
         ${otherTodayHtml}
       </section>
       <section class="uni-card student-lessons-card" aria-label="Lessons progress">
         <h3>Lessons Progress</h3>
-        <div class="uni-cap">Lessons completed each week this month</div>
+        
         <div class="teacher-week-bars">${bars}</div>
         <p class="parent-card-note">${front.monthLessons} lesson${front.monthLessons === 1 ? '' : 's'} this month &middot; gold bar is this week</p>
       </section>
@@ -31926,13 +31872,13 @@ function renderStudentFrontTab(student, todayIso) {
     <div class="teacher-front-grid teacher-front-grid-2">
       <section class="uni-card student-timetable-card" aria-label="My timetable">
         <h3>My Timetable</h3>
-        <div class="uni-cap">This week, your local time</div>
+        <div class="uni-cap">Your local time</div>
         <div class="student-week">${weekHtml}</div>
         <p class="parent-card-note">Teacher: <b>${escapeHtmlText(teacherName)}</b> &middot; ${escapeHtmlText(course)}</p>
       </section>
       <section class="uni-card student-latest-card" aria-label="Latest lesson">
         <h3>Latest Lesson</h3>
-        <div class="uni-cap">Your most recent lesson report</div>
+        
         ${front.latestLesson ? studentLessonFullHtml(student, front.latestLesson) : '<p class="manager-front-empty">No lesson logged yet.</p>'}
         <div class="student-latest-actions">
           <button type="button" class="manager-front-btn" onclick="setNavTab('student-lessons')">View all lessons</button>
@@ -32028,8 +31974,8 @@ function renderStudentLessonsTab(student) {
   const prog = getStudentProgress(student);
   const history = prog.recentHistory || [];
   return `
-    <div>
-      <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">My Lessons · Recent</p>
+    <div class="ts-card p-6">
+      <h3 class="text-[17px] font-bold text-[#141F1E]">My Lessons</h3>
       ${history.length === 0 ? `<p class="text-xs text-[#7A8684] mt-3">No lessons logged yet.</p>` : `<div class="space-y-2.5 mt-3">${history.map(lesson => studentLessonFullHtml(student, lesson)).join('')}</div>`}
       ${history.length === 1 ? `<p class="text-xs text-[#7A8684] mt-3">No other lessons logged yet.</p>` : ''}
     </div>
@@ -32042,8 +31988,8 @@ function renderStudentProgressTab(student) {
   const prog = getStudentProgress(student);
   const surahs = prog.distinctSurahs || [];
   return `
-    <div>
-      <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">My Progress · Latest lesson</p>
+    <div class="ts-card p-6">
+      <h3 class="text-[17px] font-bold text-[#141F1E]">My Progress</h3>
       ${prog.lastSabaq ? `<div class="mt-3">${studentLessonBoxHtml(prog.lastSabaq, lessonViewerTimeZone(student))}</div>` : `<p class="text-xs text-[#7A8684] mt-3">No lessons logged yet.</p>`}
       <p class="text-xs text-[#7A8684] mt-3">Lessons logged: ${prog.totalLessons} · Surahs covered: ${surahs.length}</p>
     </div>
@@ -32116,7 +32062,7 @@ function renderStudentTimetableTab(student) {
   const body = classes.length === 0 ? `
     <div class="uol-empty">
       <p class="uol-empty-title">No class on ${selWeekday}.</p>
-      <p class="uol-empty-sub">Your classes appear here from your weekly timetable.</p>
+      
     </div>` : `<div class="uol-timeline">${cards}</div>`;
 
   return `
@@ -32172,35 +32118,36 @@ function updateModalFeePresets(targetId) {
   const container = document.getElementById('modal-fee-presets-container');
   if (!container) return;
 
-  let fee = 50;
+  let fee = 0;
   let balance = 0;
   let currency = '$';
 
   if (targetId && isFamilyTarget(targetId)) {
     const famStudents = (AppState.students || []).filter(s => s.familyId === targetId || s.familyTag === targetId);
-    fee = famStudents.reduce((sum, s) => sum + (Number(s.monthlyFee) || 0), 0) || 50;
+    fee = famStudents.reduce((sum, s) => sum + (Number(s.monthlyFee) || 0), 0);
     balance = famStudents.reduce((sum, s) => sum + getStudentBalanceDue(s), 0);
     currency = famStudents[0]?.currency || '$';
   } else {
     const student = (AppState.students || []).find(s => s.id === targetId) || AppState.students[0];
     if (student) {
-      fee = Number(student.monthlyFee) || 50;
+      fee = Number(student.monthlyFee) || 0;
       balance = getStudentBalanceDue(student);
       currency = student.currency || '$';
     }
   }
 
+  if (fee <= 0 && balance <= 0) { container.innerHTML = ''; return; }
   const clearAmt = balance > 0 ? balance : fee;
 
   container.innerHTML = `
-    <button type="button" onclick="setModalAmount(${fee})" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
+    <button type="button" onclick="setModalAmount(${fee})" class="h-8 px-3 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer whitespace-nowrap">
       1 Month (${currency}${fee})
     </button>
-    <button type="button" onclick="setModalAmount(${fee * 2})" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
+    <button type="button" onclick="setModalAmount(${fee * 2})" class="h-8 px-3 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer whitespace-nowrap">
       2 Months (${currency}${fee * 2})
     </button>
-    <button type="button" onclick="setModalAmount('full')" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
-      Full Clear (${currency}${clearAmt})
+    <button type="button" onclick="setModalAmount('full')" class="h-8 px-3 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer whitespace-nowrap">
+      Full (${currency}${clearAmt})
     </button>
   `;
 }
@@ -32278,27 +32225,27 @@ function openReceiveFeeModal(preselectedTarget = null) {
   const selectEl = document.getElementById('modal-fee-student-select');
   if (selectEl) {
     // Individual Student Enrollees optgroup FIRST (Individual default mode)
-    let optionsHtml = '<optgroup label="Individual Student Enrollees">';
+    let optionsHtml = '<optgroup label="Students">';
     optionsHtml += AppState.students.map(s => {
       const bal = getStudentBalanceDue(s);
-      const balText = bal > 0 ? ` • -${s.currency}${bal} Due` : ' • Clear ✓';
+      const balText = bal > 0 ? ` • -${s.currency}${bal} Due` : (Number(s.monthlyFee) > 0 ? ' • Clear' : ' • Fee not set');
       return `
         <option value="${s.id}" ${s.id === preselectedTarget ? 'selected' : ''}>
-          ${s.id} - ${s.firstName} ${s.lastName} (${s.familyId || s.familyTag} • ${s.currency}${s.monthlyFee}/mo${balText})
+          ${s.id} - ${s.firstName} ${s.lastName}${(s.familyId || s.familyTag) ? ' (' + (s.familyId || s.familyTag) + ')' : ''}${Number(s.monthlyFee)>0 ? ' • '+s.currency+s.monthlyFee+'/mo' : ''}${balText}
         </option>
       `;
     }).join('');
     optionsHtml += '</optgroup>';
 
     // Family / Sibling Combined Groups second
-    optionsHtml += '<optgroup label="Family / Sibling Combined Groups">';
+    optionsHtml += '<optgroup label="Families">';
     Object.values(familiesMap).forEach(fam => {
       const names = fam.students.map(st => st.firstName).join(' & ');
       const siblingCountText = fam.students.length > 1 ? `${fam.students.length} Siblings` : '1 Student';
-      const dueText = fam.totalDue > 0 ? ` • -${fam.currency}${fam.totalDue} Due` : ' • Clear ✓';
+      const dueText = fam.totalDue > 0 ? ` • -${fam.currency}${fam.totalDue} Due` : (fam.totalMonthlyFee > 0 ? ' • Clear' : ' • Fee not set');
       optionsHtml += `
         <option value="${fam.familyId}" ${preselectedTarget === fam.familyId ? 'selected' : ''}>
-          [FAMILY GROUP] ${fam.familyId}: ${fam.guardianName} (${names} • ${siblingCountText} • Combined ${fam.currency}${fam.totalMonthlyFee}/mo${dueText})
+          ${fam.familyId}: ${fam.guardianName} (${names} • ${siblingCountText}${fam.totalMonthlyFee>0 ? ' • '+fam.currency+fam.totalMonthlyFee+'/mo' : ''}${dueText})
         </option>
       `;
     });
@@ -32317,12 +32264,12 @@ function openReceiveFeeModal(preselectedTarget = null) {
   if (amountInput) {
     if (preselectedTarget && isFamilyTarget(preselectedTarget)) {
       const fam = familiesMap[preselectedTarget] || Object.values(familiesMap).find(f => f.familyId === preselectedTarget);
-      amountInput.value = (fam && fam.totalDue > 0 ? fam.totalDue : (fam ? fam.totalMonthlyFee : 50)).toString();
+      const famAmt = fam && fam.totalDue > 0 ? fam.totalDue : (fam ? fam.totalMonthlyFee : 0); amountInput.value = famAmt > 0 ? String(famAmt) : '';
     } else {
       const student = (AppState.students || []).find(s => s.id === preselectedTarget) || AppState.students[0];
       const curMonth = student?.months ? student.months[defaultMonthIdx] : null;
-      const curDue = curMonth ? (curMonth.remainingDue > 0 ? curMonth.remainingDue : curMonth.feeDue) : (Number(student?.monthlyFee) || 50);
-      amountInput.value = (curDue > 0 ? curDue : (Number(student?.monthlyFee) || 50)).toString();
+      const curDue = curMonth ? (curMonth.remainingDue > 0 ? curMonth.remainingDue : curMonth.feeDue) : (Number(student?.monthlyFee) || 0);
+      const amt = curDue > 0 ? curDue : (Number(student?.monthlyFee) || 0); amountInput.value = amt > 0 ? String(amt) : '';
     }
   }
 
@@ -33329,7 +33276,7 @@ function openStudentDetailModal(studentId, event) {
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
           <h3 class="text-base font-bold text-[#141F1E]">${display.displayName}</h3>
-          ${ledgerStatusPillHtml(feeStatus.code)}
+          ${ledgerStatusPillHtml(studentLedgerStatusCode(student))}
         </div>
         <p class="text-xs text-[#7A8684] mt-0.5">${student.course || 'Quran Class'} · ${student.id}</p>
       </div>
@@ -33342,7 +33289,7 @@ function openStudentDetailModal(studentId, event) {
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Family</span><p class="modal-detail-value">${student.familyId || student.familyTag || '—'}</p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Enrolled</span><p class="modal-detail-value">${enrolled}</p></div>
       <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5 min-w-0"><span class="modal-detail-label">Teacher</span><p class="modal-detail-value teacher-value ${detailTeacherViews.length > 1 ? 'flex-col !items-start gap-2' : ''}">${detailTeacherTileHtml}</p></div>
-      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Monthly Fee</span><p class="modal-detail-value">${studentFeePKRHtml(student)} /mo</p></div>
+      <div class="bg-[#F9F8F5] border border-[#ECEAE4] rounded-xl px-3 py-2.5"><span class="modal-detail-label">Monthly Fee</span><p class="modal-detail-value">${(Number(student.monthlyFee)||0)>0 ? studentFeePKRHtml(student)+' /mo' : 'Fee not set'}</p></div>
     </div>
     <div class="flex gap-1 border-b border-[#ECEAE4] overflow-x-auto whitespace-nowrap">
       <button type="button" data-student-detail-tab="timetable" onclick="setStudentDetailTab('timetable')" class="student-detail-tab">Timetable</button>
@@ -33358,7 +33305,7 @@ function openStudentDetailModal(studentId, event) {
     <div id="student-detail-tab-fees" class="hidden">${renderStudentDetailFeesTab(student)}</div>
   `;
   const foot = document.getElementById('student-detail-balance');
-  if (foot) foot.innerHTML = balance > 0 ? `Balance due: ${studentDuePKRHtml(student, balance)}` : 'Fees clear \u2014 nothing due';
+  if (foot) foot.innerHTML = balance > 0 ? `Balance due: ${studentDuePKRHtml(student, balance)}` : ((Number(student.monthlyFee)||0)>0 ? 'Fees clear' : 'Fee not set yet');
   setStudentDetailTab(AppState.studentDetailTab);
   modal.classList.add('active');
 }
@@ -33395,7 +33342,7 @@ function receiveFeeFromDetail() {
 // Information tab: label-above-value, only fields the LMS actually holds.
 function renderStudentDetailInfoTab(student) {
   const row = (label, value) => value ? `<div class="min-w-0"><span class="modal-detail-label">${label}</span><p class="modal-detail-value">${value}</p></div>` : '';
-  const fee = (student.currency || '$') + formatFeeAmount(student.monthlyFee || 0) + ' / month';
+  const fee = (Number(student.monthlyFee)||0) > 0 ? (student.currency || '$') + formatFeeAmount(student.monthlyFee || 0) + ' / month' : 'Fee not set';
   const enrolled = (() => { try { return formatFullDate(student.enrollmentDate); } catch (e) { return student.enrollmentDate || ''; } })();
   return `<div class="grid grid-cols-2 gap-x-3 gap-y-4">
     ${row('Guardian', student.guardianName)}
@@ -33431,7 +33378,7 @@ function renderStudentDetailAttendanceTab(student) {
       <div><p class="text-[10px] font-semibold text-[#7A8684]">Scheduled</p><p class="text-lg font-bold text-[#0E4D45] tabular-nums">${sched}</p><p class="text-[10px] text-[#7A8684]">days this month</p></div>
     </div>
     ${monthMinutes > 0 ? `<p class="text-xs text-[#7A8684] mt-2">${monthMinutes} minutes taught in ${monthLabel}.</p>` : ''}
-    ${p.scheduledDays === null ? `<p class="text-xs text-[#7A8684]">No weekly timetable set for this student, so attendance shows as \u2014 (never guessed).</p>` : ''}
+    ${p.scheduledDays === null ? `<p class="text-xs text-[#7A8684]">No weekly timetable set.</p>` : ''}
     ${dates.length ? `<div><span class="modal-detail-label">Recent attended days</span><div class="flex flex-wrap gap-1.5 mt-1.5">${dates.map((d) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${formatShortDate(d)}${sessionByDate[d] ? ' • ' + (sessionByDate[d].minutesTaught || 0) + ' min' + ((sessionByDate[d].lateMinutes || 0) > LATE_AFTER_MINUTES ? ' • Late ' + sessionByDate[d].lateMinutes + ' min' : '') + ((sessionByDate[d].earlyMinutes || 0) > LATE_AFTER_MINUTES ? ' • Early ' + sessionByDate[d].earlyMinutes + ' min' : '') : ''}</span>`).join('')}</div></div>` : ''}
   `;
 }
@@ -33488,7 +33435,7 @@ function renderStudentDetailFeesTab(student) {
   }
   return `
     <div class="flex items-center justify-between gap-2">
-      <div><span class="modal-detail-label">Monthly Fee</span><p class="modal-detail-value">${studentFeePKRHtml(student)} /mo</p></div>
+      <div><span class="modal-detail-label">Monthly Fee</span><p class="modal-detail-value">${(Number(student.monthlyFee)||0)>0 ? studentFeePKRHtml(student)+' /mo' : 'Fee not set'}</p></div>
       <div class="text-right"><span class="modal-detail-label">Balance Due</span><p class="modal-detail-value">${studentDuePKRHtml(student, balance)}</p></div>
     </div>
     ${curLine}
@@ -34075,7 +34022,7 @@ function openReceiptModal(txnId = 'TXN-9021') {
   if (!modal || !content) return;
 
   content.innerHTML = `
-    <div class="p-8">
+    <div class="p-5 sm:p-8">
       <!-- Receipt Header -->
       <div class="flex items-start justify-between pb-6 border-b border-[#ECEAE4]">
         <div>
@@ -34085,11 +34032,11 @@ function openReceiptModal(txnId = 'TXN-9021') {
             </div>
             <span class="font-bold text-[#141F1E] text-base">Quranic Skills Academy</span>
           </div>
-          <p class="text-xs text-[#7A8684]">Global Online Quranic Education & Hifz Institute</p>
-          <p class="text-[11px] text-[#7A8684]">Tax ID: QSA-98234-LMS • support@quranicskills.com</p>
+          
+          
         </div>
         <div class="text-right">
-          <span class="text-xs font-bold text-[#0E4D45] uppercase tracking-wider">Official Fee Receipt</span>
+          <span class="text-xs font-bold text-[#0E4D45] uppercase tracking-wider">Fee Receipt</span>
           <p class="text-lg font-bold text-[#141F1E] mt-0.5">${txn.id}</p>
           <p class="text-xs text-[#7A8684]">Date: ${txn.date}</p>
         </div>
@@ -34106,7 +34053,7 @@ function openReceiptModal(txnId = 'TXN-9021') {
           <div>
             <span class="text-[#7A8684]">Payment Method:</span>
             <p class="font-bold text-[#141F1E] text-sm mt-0.5">${txn.method}</p>
-            <p class="text-[#0E4D45] font-semibold text-[11px]">Status: Verified & Cleared ✓</p>
+            
           </div>
         </div>
 
@@ -34124,23 +34071,18 @@ function openReceiptModal(txnId = 'TXN-9021') {
         </div>
 
         <div class="flex justify-between items-center text-sm font-bold text-[#141F1E] pt-2">
-          <span>Total Settled:</span>
-          <span class="text-xl text-[#0E4D45]">${txn.currency}${txn.amount}.00</span>
+          <span>Total</span>
+          <span class="text-xl text-[#0E4D45]">${txn.currency}${txn.amount}</span>
         </div>
       </div>
 
       <!-- Receipt Footer -->
-      <div class="pt-6 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <div class="w-12 h-12 rounded-full border-2 border-dashed border-[#0E4D45] flex items-center justify-center text-[9px] font-bold text-[#0E4D45] rotate-[-12deg]">
-            SEAL OF ACADEMY
-          </div>
-          <span class="text-[11px] text-[#7A8684]">Digitally verified FIFO ledger transaction</span>
-        </div>
+      <div class="pt-6 flex items-center justify-end">
+
         <div class="flex items-center gap-2">
           <button onclick="window.print()" class="modal-btn-secondary inline-flex items-center gap-1.5">
             <svg class="w-3.5 h-3.5 text-[#7A8684]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-            <span>Print Receipt</span>
+            <span>Print</span>
           </button>
           <button onclick="closeReceiptModal()" class="modal-btn-primary">
             Close
@@ -34532,7 +34474,7 @@ function renderMySettingsBody() {
       <div>
         <label class="block text-xs font-semibold text-[#141F1E] mb-1">Login ID</label>
         <div id="my-settings-login-id" class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#7A8684] font-medium break-all">${escapeHtmlText(mySettingsPanelLoginId(person, role) || 'Set by the admin')}</div>
-        <p class="text-[11px] text-[#7A8684] mt-1">Your name and login ID are set by the admin. Contact the admin to change them.</p>
+        <p class="text-[11px] text-[#7A8684] mt-1">Name and login ID are set by the admin.</p>
       </div>
     </div>
     <div class="modal-section space-y-2">
@@ -34540,12 +34482,12 @@ function renderMySettingsBody() {
       <div>
         <label class="block text-xs font-semibold text-[#141F1E] mb-1">Class Link (Teams or Zoom)</label>
         <input type="url" id="my-settings-meeting-link" placeholder="https://teams.microsoft.com/..." class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
-        <p class="text-[11px] text-[#7A8684] mt-1">Start Class opens this link first. Leave it blank to use the academy meeting link.</p>
+        <p class="text-[11px] text-[#7A8684] mt-1">Leave blank to use the academy link.</p>
       </div>
     </div>
     <div class="modal-section space-y-2">
       <h4 class="modal-section-title">Password</h4>
-      <p class="text-[11px] text-[#7A8684]">Your password is set by the admin. Teachers do not change their own password — if you forget it, contact the admin.</p>
+      <p class="text-[11px] text-[#7A8684]">Password is set by the admin.</p>
     </div>
     <div class="modal-section">
       <button type="button" onclick="handleSignOut()" class="modal-btn-danger-outline">Sign Out</button>

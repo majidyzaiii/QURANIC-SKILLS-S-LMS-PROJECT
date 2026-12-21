@@ -2353,3 +2353,38 @@ body.admin-dashboard #hero-greeting-row{display:none!important}
  #academy-brand-logo{transform:translateY(-5.4px)}
  .header-actions{transform:translateY(5.4px)}
 }
+
+/* Header calendar removed (Majid 2026-12-21): the month stepper lives
+   only in the welcome card on every portal front, with working
+   forward/back arrows. The header greeting row hides on every front,
+   and the stepper's header home never shows on any page. */
+#hero-month-home{display:none!important}
+body.teacher-front-page #hero-greeting-row,
+body.manager-front-page #hero-greeting-row,
+body.parent-front-page #hero-greeting-row,
+body.student-front-page #hero-greeting-row{display:none!important}
+/* Manager/Teacher two hats: one segmented switch beside the name,
+   instead of a Manager pill plus a Teacher Portal button below. */
+.portal-switch{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid rgba(255,255,255,.28);border-radius:999px;background:rgba(255,255,255,.10);flex:none}
+.portal-switch-btn{appearance:none;border:0;background:transparent;color:#D7E6E1;font:inherit;font-size:12px;font-weight:800;line-height:1;padding:6px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.portal-switch-btn.active{background:#fff;color:#0E4D45;cursor:default}
+button.portal-switch-btn:hover{background:rgba(255,255,255,.18);color:#fff}
+@media(max-width:640px){.portal-switch-btn{padding:5px 9px;font-size:11px}}
+
+/* Student welcome ID/date lines (2026-12-21): name stays on its own
+   line, the student ID is the first line below it, and the date sits
+   directly underneath the ID — never date and ID sharing one line. */
+.student-welcome-meta{flex-direction:column;align-items:flex-start;gap:2px}
+.bold-student-id{display:block;font-size:14px;font-weight:700;line-height:1.35;color:#C7DAD3;white-space:nowrap}
+.student-welcome-meta .bold-date{display:block;line-height:1.35}
+.student-welcome-meta .teacher-logger-btn{margin-top:8px}
+@media(max-width:640px){.bold-student-id{font-size:13px}}
+
+/* Bell in every portal (2026-12-21): margin, not transform, shifts the
+   header icons — a transform on .header-actions made it the containing
+   block for the fixed mobile bell dropdown and squeezed it narrow. */
+.header-actions{transform:none;margin-top:12.6px}
+@media(max-width:767.98px){.header-actions{margin-top:10.8px}}
+@media(max-width:640px){
+ #notifications-dropdown-menu{position:fixed!important;left:12px!important;right:12px!important;top:64px!important;width:auto!important;max-width:none!important}
+}

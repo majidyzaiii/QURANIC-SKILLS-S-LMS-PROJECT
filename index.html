@@ -74,7 +74,7 @@
   <link href="https://fonts.cdnfonts.com/css/jameel-noori-nastaleeq" rel="stylesheet" media="print" onload="this.media='all'">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261222-clean-audit">
+  <link rel="stylesheet" href="styles.css?v=20261222-clean-everywhere">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -303,7 +303,7 @@
             
             <h3 class="text-base font-bold text-[#141F1E] leading-snug">Receive Tuition Fee</h3>
           </div>
-          <p class="text-xs text-[#7A8684] mt-1.5 leading-relaxed break-words pl-0.5">Chronologically allocates payment starting from the oldest overdue/partial month.</p>
+          
         </div>
         <button type="button" onclick="closeReceiveFeeModal()" class="modal-close" title="Close Modal">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -328,11 +328,11 @@
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Payment Amount Received *</label>
             <div class="relative">
-              <input type="number" id="modal-fee-amount-input" oninput="updateFIFOPreview()" value="50" min="1" step="any"
+              <input type="number" id="modal-fee-amount-input" oninput="updateFIFOPreview()" value="" placeholder="0" min="1" step="any"
                 class="w-full text-sm font-bold bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg pl-8 pr-3 py-2 text-[#0E4D45] outline-none focus:border-[#0E4D45]">
               <span class="absolute left-3 top-2 text-xs font-bold text-[#7A8684]">$</span>
             </div>
-            <span class="text-[10px] text-[#7A8684] mt-1 block">Amount to apply</span>
+            
           </div>
 
           <div>
@@ -340,7 +340,7 @@
             <select id="modal-fee-month-select" onchange="updateFIFOPreview()" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2.5 text-[#141F1E] font-semibold outline-none focus:border-[#0E4D45] cursor-pointer">
               <!-- Dynamically populated, defaults to current month -->
             </select>
-            <span class="text-[10px] text-[#7A8684] mt-1 block">Allocates to this month first</span>
+            
           </div>
 
           <div>
@@ -351,14 +351,14 @@
               <option value="PayPal Gateway">PayPal Gateway</option>
               <option value="Cash / Manual QSA Receipt">Cash / Manual Academy Office</option>
             </select>
-            <span class="text-[10px] text-[#7A8684] mt-1 block">Payment channel</span>
+            
           </div>
         </div>
 
         <!-- Quick Settlement Amount Presets -->
         <div class="flex items-center justify-between text-xs pt-1">
-          <span class="text-[11px] font-semibold text-[#7A8684]">Quick Presets:</span>
-          <div class="flex items-center gap-1.5" id="modal-fee-presets-container">
+          
+          <div class="flex flex-wrap items-center gap-1.5" id="modal-fee-presets-container">
             <button type="button" onclick="setModalAmount(50)" class="px-2.5 py-1 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] text-[#0E4D45] text-[11px] font-bold border border-[#ECEAE4] transition-colors cursor-pointer">
               1 Month ($50)
             </button>
@@ -372,10 +372,10 @@
         </div>
         </div>
         <div class="modal-section">
-          <h4 class="modal-section-title">Allocation Breakdown</h4>
+          
         <!-- Payment Allocation Breakdown Container -->
         <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Payment Allocation Breakdown</label>
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Allocation</label>
           <div id="fifo-allocation-preview">
             <!-- Dynamically calculated table generated in app.js -->
           </div>
@@ -388,7 +388,7 @@
       <div class="p-4 sm:p-5 bg-[#F9F8F5] border-t border-[#E8E6DF] flex flex-col gap-3">
         <button type="button" onclick="handleSaveFeePayment()" class="modal-btn-primary w-full flex items-center gap-2">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-          <span>Confirm & Commit Payment</span>
+          <span>Receive Fee</span>
         </button>
         <div class="flex items-center justify-between text-xs">
           
@@ -409,7 +409,7 @@
             
             <h3 id="family-package-modal-title" class="text-base font-bold text-[#141F1E] leading-snug">Family Package</h3>
           </div>
-          <p class="text-xs text-[#7A8684] mt-1.5 leading-relaxed break-words pl-0.5">One flat monthly fee for the whole family, split equally across the children.</p>
+          <p class="text-xs text-[#7A8684] mt-1.5 leading-relaxed break-words pl-0.5">Flat monthly fee, split across the children.</p>
         </div>
         <button type="button" onclick="closeFamilyPackageModal()" class="modal-close" title="Close Modal">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -629,7 +629,7 @@
 
         <div class="text-[#334E4B] flex items-start gap-2.5 py-1">
           <svg class="w-4 h-4 text-[#0E4D45] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-          <span>System will automatically update the classroom link and dispatch an encrypted alert to the substitute teacher without exposing student contact information.</span>
+          <span>The substitute teacher will take this class.</span>
         </div>
       </div>
 
@@ -1879,7 +1879,7 @@
             <!-- Populated dynamically by app.js -->
           </div>
           <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Meeting Link (Zoom / Google Meet) — optional</label>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Meeting Link</label>
             <input
               type="url"
               id="edit-schedule-meeting-link"
@@ -2124,9 +2124,9 @@
               class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
-          <!-- Meeting Link (Zoom / Google Meet) — optional -->
+          <!-- Meeting Link -->
           <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Meeting Link (Zoom / Google Meet)</label>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Meeting Link</label>
             <input
               type="url"
               id="add-teacher-meeting-link"
@@ -2225,7 +2225,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 class="text-sm font-bold text-[#141F1E]">Academy Login</h4>
-              <p class="text-[11px] text-[#66736F] mt-0.5">Login ID and password are set by the admin. No email link is sent.</p>
+              <p class="text-[11px] text-[#66736F] mt-0.5">Login ID only.</p>
             </div>
             <span id="edit-teacher-login-status-pill" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E]">Not created yet</span>
           </div>
@@ -2241,7 +2241,7 @@
               <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-teacher-login-password">Admin password (optional)</label>
               <input type="password" id="edit-teacher-login-password" placeholder="Blank = generate password" autocomplete="new-password"
                 class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
-              <p class="text-[11px] text-[#66736F] mt-1">The password is shown once after creation for the admin record.</p>
+              <p class="text-[11px] text-[#66736F] mt-1">Password shown once.</p>
             </div>
           </div>
           <div id="edit-teacher-login-change-wrap" class="hidden grid grid-cols-1 gap-3">
@@ -2251,11 +2251,11 @@
                 class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
             </div>
           </div>
-          <div id="edit-teacher-login-device-summary" class="text-[11px] text-[#66736F] bg-white border border-[#E3ECEA] rounded-lg px-3 py-2">Device approval: no device recorded yet. The first sign-in on the academy device will need admin approval.</div>
+          <div id="edit-teacher-login-device-summary" class="text-[11px] text-[#66736F] bg-white border border-[#E3ECEA] rounded-lg px-3 py-2">Every new device needs admin approval.</div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" id="edit-teacher-login-btn" onclick="createLoginForEditTeacher()" class="modal-btn-primary">Create login account</button>
-            <button type="button" id="edit-teacher-login-change-btn" onclick="changePasswordForEditTeacher()" class="modal-btn-secondary hidden">Change password (admin)</button>
-            <button type="button" onclick="openAcademyAccountsSettings('teacher')" class="modal-btn-secondary">Academy Teacher Accounts in Settings</button>
+            <button type="button" id="edit-teacher-login-change-btn" onclick="changePasswordForEditTeacher()" class="modal-btn-secondary hidden">Change password</button>
+            <button type="button" onclick="openAcademyAccountsSettings('teacher')" class="modal-btn-secondary">Teacher Accounts</button>
           </div>
         </section>
 
@@ -2352,9 +2352,9 @@
               class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
-          <!-- Meeting Link (Zoom / Google Meet) — optional -->
+          <!-- Meeting Link -->
           <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Meeting Link (Zoom / Google Meet)</label>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Meeting Link</label>
             <input
               type="url"
               id="edit-teacher-meeting-link"
@@ -2454,7 +2454,7 @@
             <input
               type="text"
               id="add-manager-id"
-              placeholder="MGR-101"
+              placeholder=""
               class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] font-mono font-bold outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
@@ -2492,9 +2492,9 @@
             >
           </div>
 
-          <!-- Meeting Link (Zoom / Google Meet) — optional -->
+          <!-- Meeting Link -->
           <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Meeting Link (Zoom / Google Meet)</label>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Meeting Link</label>
             <input
               type="url"
               id="add-manager-meeting-link"
@@ -2506,7 +2506,7 @@
 
           <!-- Manager login note -->
           <div class="sm:col-span-2">
-            <p class="text-[11px] font-bold text-[#141F1E]">Manager login</p>
+            
             <p class="text-[11px] text-[#7A8684] mt-0.5">Login ID only.</p>
           </div>
 
@@ -2566,7 +2566,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 class="text-sm font-bold text-[#141F1E]">Academy Login</h4>
-              <p class="text-[11px] text-[#66736F] mt-0.5">Login ID and password are set by the admin. No email link is sent.</p>
+              <p class="text-[11px] text-[#66736F] mt-0.5">Login ID only.</p>
             </div>
             <span id="edit-manager-login-status-pill" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E]">Not created yet</span>
           </div>
@@ -2582,7 +2582,7 @@
               <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-manager-login-password">Admin password (optional)</label>
               <input type="password" id="edit-manager-login-password" placeholder="Blank = generate password" autocomplete="new-password"
                 class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
-              <p class="text-[11px] text-[#66736F] mt-1">The password is shown once after creation for the admin record.</p>
+              <p class="text-[11px] text-[#66736F] mt-1">Password shown once.</p>
             </div>
           </div>
           <div id="edit-manager-login-change-wrap" class="hidden grid grid-cols-1 gap-3">
@@ -2592,11 +2592,11 @@
                 class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
             </div>
           </div>
-          <div id="edit-manager-login-device-summary" class="text-[11px] text-[#66736F] bg-white border border-[#E3ECEA] rounded-lg px-3 py-2">Device approval: no device recorded yet. The first sign-in on the academy device will need admin approval.</div>
+          <div id="edit-manager-login-device-summary" class="text-[11px] text-[#66736F] bg-white border border-[#E3ECEA] rounded-lg px-3 py-2">Every new device needs admin approval.</div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" id="edit-manager-login-btn" onclick="createLoginForEditManager()" class="modal-btn-primary">Create login account</button>
-            <button type="button" id="edit-manager-login-change-btn" onclick="changePasswordForEditManager()" class="modal-btn-secondary hidden">Change password (admin)</button>
-            <button type="button" onclick="openAcademyAccountsSettings('manager')" class="modal-btn-secondary">Academy Teacher Accounts in Settings</button>
+            <button type="button" id="edit-manager-login-change-btn" onclick="changePasswordForEditManager()" class="modal-btn-secondary hidden">Change password</button>
+            <button type="button" onclick="openAcademyAccountsSettings('manager')" class="modal-btn-secondary">Teacher Accounts</button>
           </div>
         </section>
 
@@ -2637,9 +2637,9 @@
               class="w-full bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all"
             >
           </div>
-          <!-- Meeting Link (Zoom / Google Meet) — optional -->
+          <!-- Meeting Link -->
           <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Meeting Link (Zoom / Google Meet)</label>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1">Meeting Link</label>
             <input
               type="url"
               id="edit-manager-meeting-link"
@@ -2717,7 +2717,7 @@
             <input type="checkbox" id="payroll-setting-advance-requests" class="w-4 h-4 accent-[#0E4D45] cursor-pointer">
             <span class="text-xs font-semibold text-[#141F1E]">Advance / Loan Requests</span>
           </label>
-          <p class="text-[11px] text-[#7A8684] mt-1 ml-[26px]">Untick to close new requests.</p>
+          
         </div>
         <div class="pt-4 mt-2 border-t border-[#ECEAE4]">
           <h4 class="text-xs font-bold text-[#141F1E]">Manager Salary</h4>
@@ -2807,7 +2807,7 @@
           
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Currency Settings</h3>
-            <p class="text-xs text-[#7A8684] mt-0.5">Base currency PKR — rates update automatically every month.</p>
+            <p class="text-xs text-[#7A8684] mt-0.5">Rates update monthly.</p>
           </div>
         </div>
         <button onclick="closeCurrencySettingsModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -2820,7 +2820,7 @@
         </div>
         <p id="currency-settings-stale-note" class="hidden text-[11px] font-medium text-[#141F1E] border-l-2 border-[#0E4D45] pl-3 py-1"></p>
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" onclick="handleUpdateCurrencyRatesNow()" class="modal-btn-secondary">Update rates now</button>
+          <button type="button" onclick="handleUpdateCurrencyRatesNow()" class="modal-btn-primary shrink-0">Update rates</button>
           <input type="text" id="currency-rates-filter" placeholder="Search currency…" oninput="renderCurrencyRatesTable(this.value)" class="flex-1 min-w-[140px] bg-white border border-[#E8E6DF] rounded-lg h-9 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white transition-all">
         </div>
         <div class="border border-[#ECEAE4] rounded-xl overflow-hidden">
@@ -2952,7 +2952,7 @@
             <div>
               <label class="block text-xs font-semibold text-[#141F1E] mb-1">Standard Class Slot Duration</label>
               <select id="setting-class-duration" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none">
-                <option value="30" selected>30 Minutes (Recommended)</option>
+                <option value="30" selected>30 Minutes</option>
                 <option value="45">45 Minutes</option>
                 <option value="60">60 Minutes (Full Hour)</option>
               </select>
@@ -2970,7 +2970,7 @@
           <h4 class="modal-section-title">Currency Settings</h4>
           <div class="space-y-2">
             <p id="settings-currency-summary" class="text-[11px] text-[#7A8684]"><span class="sk" style="display:inline-block;width:180px;height:11px;vertical-align:middle"></span></p>
-            <button type="button" onclick="window.__settingsReturnSection='currency'; closeSettingsModal(); openCurrencySettingsModal()" class="modal-btn-secondary">Open Currency Settings</button>
+            <button type="button" onclick="window.__settingsReturnSection='currency'; closeSettingsModal(); openCurrencySettingsModal()" class="modal-btn-primary w-full">Currency Settings</button>
           </div>
         </div>
 
@@ -2979,7 +2979,7 @@
           <h4 class="modal-section-title">Payroll Settings</h4>
           <div class="space-y-2">
             
-            <button type="button" onclick="window.__settingsReturnSection='payroll'; closeSettingsModal(); openPayrollSettingsModal()" class="modal-btn-secondary">Open Payroll Settings</button>
+            <button type="button" onclick="window.__settingsReturnSection='payroll'; closeSettingsModal(); openPayrollSettingsModal()" class="modal-btn-primary w-full">Payroll Settings</button>
           </div>
         </div>
 
@@ -3000,7 +3000,7 @@
           <div class="space-y-2">
             
             <button type="button" onclick="downloadFullBackup()" class="modal-btn-primary">Download Full Backup</button>
-            <p class="text-[11px] text-[#7A8684] pt-2">A backup downloads first.</p>
+            
             <button type="button" id="timetable-import-20261219-btn" onclick="runTimetableImport20261219(this)" class="modal-btn-primary">Import Timetable</button>
             <p id="timetable-import-20261219-status" class="text-[11px] text-[#7A8684]"></p>
             <div id="timetable-import-20261219-confirm" class="hidden rounded-lg border border-[#E8E6DF] bg-[#F9F8F5] p-3 space-y-3">
@@ -3029,12 +3029,12 @@
                 <input type="text" id="admin-profile-name" value="Majid" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
               </div>
               <div>
-                <label class="block text-xs font-semibold text-[#141F1E] mb-1">Phone (optional)</label>
+                <label class="block text-xs font-semibold text-[#141F1E] mb-1">Phone</label>
                 <input type="tel" id="admin-profile-phone" oninput="formatPhoneInput(this)" placeholder="+92 3XX XXXXXXX" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
               </div>
             </div>
             <div>
-              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Profile Photo (optional)</label>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1">Profile Photo</label>
               <input type="hidden" id="admin-profile-photo">
               <div class="flex items-center gap-2">
                 <button type="button" onclick="document.getElementById('admin-profile-photo-file').click()" class="modal-link">Change photo</button>
@@ -3108,7 +3108,7 @@
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white flex-shrink-0">
         <div>
           <h3 class="text-base font-bold text-[#141F1E]">Teacher Logins — Passwords (Admin Record)</h3>
-          <p class="text-xs text-[#7A8684] mt-0.5">Shown once only — copy or print this list and keep it with the admin. Give each teacher only his own login and password.</p>
+          <p class="text-xs text-[#7A8684] mt-0.5">Shown once — copy or print. Give each teacher only his own.</p>
         </div>
         <button onclick="closeAcademyTempPasswordsModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
@@ -3137,7 +3137,7 @@
           
           <div>
             <h3 id="my-settings-title" class="text-base font-bold text-[#141F1E]">My Settings</h3>
-            <p class="text-xs text-[#7A8684] mt-0.5">Your own profile, meeting link and password.</p>
+            
           </div>
         </div>
         <button onclick="closeMySettingsModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
@@ -3319,7 +3319,7 @@
         <div class="flex items-center gap-3">
           
           <div>
-            <h3 id="publish-notice-modal-title" class="text-base font-bold text-[#141F1E]">Post Academy Notice</h3>
+            <h3 id="publish-notice-modal-title" class="text-base font-bold text-[#141F1E]">Post Notice</h3>
 
           </div>
         </div>
@@ -3330,9 +3330,9 @@
       <div class="p-6 text-xs">
         <input type="hidden" id="notice-edit-id" value="" />
         <div class="modal-section">
-          <h4 class="modal-section-title">Notice Details</h4>
+          
         <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Notice Headline / Title *</label>
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Title *</label>
           <input 
             type="text" 
             id="notice-title-input" 
@@ -3343,20 +3343,20 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Target Audience *</label>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Audience *</label>
             <select 
               id="notice-audience-select" 
               class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer"
             >
-              <option value="All Students & Parents">All Students & Parents</option>
+              <option value="All Students & Parents">Students & Parents</option>
               <option value="Parents Only">Parents Only</option>
-              <option value="Teachers & Faculty Only">Teachers & Faculty Only</option>
-              <option value="Advanced Qiraat Students">Advanced Qiraat Students</option>
+              <option value="Teachers & Faculty Only">Teachers</option>
+              <option value="Advanced Qiraat Students">Qiraat Students</option>
               <option value="Hifz Track Students">Hifz Track Students</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Author / Sign-off *</label>
+            <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Author *</label>
             <input 
               type="text" 
               id="notice-author-input" 
@@ -3367,13 +3367,13 @@
         </div>
         </div>
         <div class="modal-section">
-          <h4 class="modal-section-title">Message</h4>
+          
         <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Announcement Message Body *</label>
+          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Message *</label>
           <textarea 
             id="notice-content-input" 
             rows="4" 
-            placeholder="Write announcement details, instructions, or policy updates clearly for the academy community..." 
+            placeholder="Write the notice..." 
             class="w-full bg-white border border-[#E8E6DF] rounded-xl p-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] leading-relaxed resize-none"
           ></textarea>
         </div>
@@ -3605,7 +3605,7 @@
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Family Group</label>
           <div class="flex items-center justify-between h-9">
-            <span class="text-[11px] text-gray-500">Group sibling accounts together</span>
+            <span class="text-[11px] text-gray-500">Group siblings</span>
           <button 
             type="button" 
             role="switch" 
@@ -3717,7 +3717,7 @@
         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h7v7H3V3zm11 0h7v7h-7V3zm0 11h7v7h-7v-7zM3 14h7v7H3v-7z"></path></svg>
         <span>Dashboard</span>
       </button>
-      <button type="button" data-tab="fee-matrix" onpointerdown="navTabPointerDown(event, 'fee-matrix')" onclick="navTabClick('fee-matrix')" aria-label="12-Month Fee Ledger" title="12-Month Fee Ledger" class="flex items-center justify-center w-11 h-11 rounded-full text-white/70 hover:text-white transition-all cursor-pointer active:scale-95 active:bg-white/10">
+      <button type="button" data-tab="fee-matrix" onpointerdown="navTabPointerDown(event, 'fee-matrix')" onclick="navTabClick('fee-matrix')" aria-label="Fee Ledger" title="Fee Ledger" class="flex items-center justify-center w-11 h-11 rounded-full text-white/70 hover:text-white transition-all cursor-pointer active:scale-95 active:bg-white/10">
         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
       </button>
       <button type="button" data-tab="students" onpointerdown="navTabPointerDown(event, 'students')" onclick="navTabClick('students')" aria-label="Student Directory" title="Student Directory" class="flex items-center justify-center w-11 h-11 rounded-full text-white/70 hover:text-white transition-all cursor-pointer active:scale-95 active:bg-white/10">
@@ -3784,7 +3784,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261222-clean-audit"></script>
+  <script src="app.js?v=20261222-clean-everywhere"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

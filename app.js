@@ -9350,7 +9350,7 @@ function handleLeaveRequestDecision(requestId, decision) {
 // Leave-requests card for the manager's Substitute Dispatch tab.
 function renderManagerLeaveRequests() {
   const reqs = getAllLeaveRequests();
-  if (reqs.length === 0) return `<p class="text-xs text-[#7A8684]">There are no leave requests yet.</p>`;
+  if (reqs.length === 0) return `<p class="text-xs text-[#7A8684]">No leave requests.</p>`;
   return `<div class="space-y-3">${reqs.map(r => {
     const others = (AppState.teachers || []).filter(t => t.id !== r.teacherId);
     return `
@@ -9884,7 +9884,7 @@ window.cancelScheduleMove = cancelScheduleMove;
 // Time-change requests for the Manager's Substitute Dispatch tab.
 function renderManagerTimeChangeRequests() {
   const reqs = (AppState.timeChangeRequests || []).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-  if (reqs.length === 0) return `<p class="text-xs text-[#7A8684]">There are no time change requests yet.</p>`;
+  if (reqs.length === 0) return `<p class="text-xs text-[#7A8684]">No time change requests.</p>`;
   return `<div class="space-y-3">${reqs.map(r => `
     <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-[#F8F6F1]/50">
       <div class="flex items-start justify-between gap-3">
@@ -29976,7 +29976,6 @@ function renderManagerClassesToCover() {
   const rowsHtml = rows.length === 0 ? `
         <div class="py-8 text-center">
           <p class="text-xs font-bold text-[#141F1E]">${searchQ ? 'No classes match your search' : (filter === 'leave' ? 'No teacher is on leave today' : 'No classes today')}</p>
-          <p class="text-[11px] text-[#7A8684] mt-0.5">${searchQ ? 'Try a different name or student ID.' : (filter === 'leave' ? 'Pick a teacher above to see their classes for today.' : 'Try another teacher or check back later.')}</p>
         </div>` : rows.map(r => {
     const display = getStudentDisplay(r.student, 'manager');
     const avatar = r.student.avatar || getAvatarUrl(display.displayName);
@@ -29984,7 +29983,7 @@ function renderManagerClassesToCover() {
     const mins = scheduleDurationMinutes(r.slot.duration);
     const sub = getSubstitutionForClass(r.student.id, todayIso, r.start, r.slot);
     return `
-          <div class="p-4 rounded-2xl border border-[#ECEAE4] bg-white flex flex-col sm:flex-row sm:items-center gap-3">
+          <div class="p-4 rounded-[20px] bg-[#F9F8F5] flex flex-col sm:flex-row sm:items-center gap-3">
             <div class="flex items-center gap-3 flex-1 min-w-0">
               <img src="${avatar}" alt="" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';" />
               <div class="min-w-0">
@@ -30002,8 +30001,8 @@ function renderManagerClassesToCover() {
   return `
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-2">
           <div>
-            <h3 class="text-base font-bold text-[#141F1E]">Today's classes to cover</h3>
-            <p class="text-xs text-[#7A8684]">${todayLabel}${onLeaveNames.length ? ` &bull; On leave: ${onLeaveNames.join(', ')}` : ''}</p>
+            <h3 class="text-[17px] font-bold text-[#141F1E]">Today's classes to cover</h3>
+            ${onLeaveNames.length ? `<p class="text-xs font-semibold text-[#0E4D45] mt-0.5">On leave: ${onLeaveNames.join(', ')}</p>` : ''}
           </div>
           <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
             <div class="relative flex-1 sm:w-64">
@@ -30015,7 +30014,7 @@ function renderManagerClassesToCover() {
                 id="cover-student-search-input"
                 value="${AppState.coverStudentSearch || ''}"
                 oninput="handleCoverStudentSearch(this.value)"
-                placeholder="Search by student name or ID..."
+                placeholder="Search student..."
                 class="w-full pl-9 pr-8 py-2 text-xs rounded-full border border-[#ECEAE4] bg-white text-[#141F1E] placeholder-[#94A3B8] focus:outline-none focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45] transition-all"
               />
               ${AppState.coverStudentSearch ? `<button onclick="clearCoverStudentSearch()" class="absolute inset-y-0 right-0 flex items-center pr-3 text-[#94A3B8] hover:text-[#141F1E] cursor-pointer" title="Clear search">✕</button>` : ''}
@@ -30023,7 +30022,6 @@ function renderManagerClassesToCover() {
             <select onchange="AppState.coverTeacherFilter = this.value; renderApp();" class="bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer">${filterOptions}</select>
           </div>
         </div>
-        <p class="text-[11px] text-[#7A8684] mb-4">One class, one substitute — pick a different teacher for each class. A covered class can still be moved; the cover follows the move.</p>
         <div class="space-y-3">${rowsHtml}</div>`;
 }
 
@@ -30293,19 +30291,22 @@ function renderManagerPortalView() {
   if (activeNav === 'manager-trials') {
     bodyContent = `
       <!-- Trial Classes Card -->
-      <div class="bg-white rounded-2xl border border-[#ECEAE4] p-6 shadow-xs">
-        <div class="flex items-center justify-between mb-4 pb-3 border-b border-[#ECEAE4]">
-          <div>
-            <div class="flex items-center gap-2.5">
-              <h3 class="text-base font-bold text-[#141F1E]">Trials</h3>
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E8EFEE] text-[#0E4D45]">
-                ${TRIAL_PIPELINE.length} Active Trials
-              </span>
-            </div>
-            <p class="text-xs text-[#7A8684] mt-0.5">Active trial candidates awaiting evaluation and enrollment.</p>
-          </div>
+      <div class="ts-card p-6">
+        <div class="flex items-center gap-2.5 mb-4">
+          <h3 class="text-[17px] font-bold text-[#141F1E]">Trials</h3>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#E8EFEE] text-[#0E4D45]">
+            ${TRIAL_PIPELINE.length} Active
+          </span>
         </div>
 
+        ${TRIAL_PIPELINE.length === 0 ? `
+          <div class="py-10 text-center">
+            <div class="w-12 h-12 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mx-auto mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
+            </div>
+            <p class="text-sm font-extrabold text-[#141F1E]">No trials yet</p>
+          </div>
+        ` : `
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse min-w-0 md:min-w-[700px] responsive-table-cards">
             <thead>
@@ -30319,19 +30320,7 @@ function renderManagerPortalView() {
               </tr>
             </thead>
             <tbody class="divide-y divide-[#ECEAE4] text-xs">
-              ${TRIAL_PIPELINE.length === 0 ? `
-                <tr>
-                  <td colspan="6" class="py-12 text-center bg-[#F8F6F1]/50">
-                    <div class="max-w-xs mx-auto flex flex-col items-center">
-                      <div class="w-10 h-10 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-2">
-                        <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
-                      </div>
-                      <p class="text-xs font-bold text-[#141F1E]">No pending trial candidates</p>
-                      <p class="text-[11px] text-[#7A8684] mt-0.5">Incoming trial booking assessments will appear here.</p>
-                    </div>
-                  </td>
-                </tr>
-              ` : TRIAL_PIPELINE.map(trial => {
+              ${TRIAL_PIPELINE.map(trial => {
                 const isEnrolled = trial.status === 'Enrolled ✓';
                 
                 let statusPill = '';
@@ -30388,24 +30377,19 @@ function renderManagerPortalView() {
             </tbody>
           </table>
         </div>
+        `}
       </div>
     `;
   } else if (activeNav === 'manager-substitute') {
     bodyContent = `
       <!-- Teacher Leave Requests -->
       <div class="ts-card p-6 mb-4">
-        <div class="mb-4">
-          <h3 class="text-base font-bold text-[#141F1E]">Teacher Leave Requests</h3>
-          <p class="text-xs text-[#7A8684]">Leave requests — approve them and choose a substitute.</p>
-        </div>
+        <h3 class="text-[17px] font-bold text-[#141F1E] mb-3">Teacher Leave Requests</h3>
         ${renderManagerLeaveRequests()}
       </div>
       <!-- Time Change Requests -->
       <div class="ts-card p-6 mb-4">
-        <div class="mb-4">
-          <h3 class="text-base font-bold text-[#141F1E]">Time Change Requests</h3>
-          <p class="text-xs text-[#7A8684]">Parents can only request a new time — approve it here and the class moves.</p>
-        </div>
+        <h3 class="text-[17px] font-bold text-[#141F1E] mb-3">Time Change Requests</h3>
         ${renderManagerTimeChangeRequests()}
       </div>
       <!-- Today's classes to cover -->
@@ -30730,7 +30714,16 @@ function renderTeacherPortalView() {
 
   const isTeacherFront = !['teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave'].includes(activeNav);
   const teacherFront = isTeacherFront ? renderTeacherFrontData(currentTeacher) : null;
-  const headerBanner = isTeacherFront ? renderTeacherFrontWelcomeKpis(currentTeacher, teacherFront) : `
+  const headerBanner = isTeacherFront ? renderTeacherFrontWelcomeKpis(currentTeacher, teacherFront) : activeNav === 'teacher-logger' ? (AppState.authRole === 'admin' ? `
+    <div class="flex justify-end">
+      <label class="flex items-center gap-2 text-[11px] font-bold text-[#7A8684]">
+        Preview as
+        <select onchange="setPreviewTeacher(this.value)" class="text-xs bg-white border border-[#ECEAE4] rounded-full px-3 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer shadow-sm">
+          ${getTeachingStaff().map(t => `<option value="${t.id}" ${currentTeacher && t.id === currentTeacher.id ? 'selected' : ''}>${t.name}</option>`).join('')}
+        </select>
+      </label>
+    </div>
+  ` : '') : `
     <!-- Teacher greeting -->
     <div class="p-4 sm:p-5 bg-[#FFFFFF] rounded-2xl border border-[#ECEAE4] shadow-sm flex flex-col sm:flex-row items-start sm:items-center gap-4">
       <img src="${teacherAvatar}" alt="${currentTeacher.name}" class="teacher-avatar-circle w-12 h-12 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" onerror="this.onerror=null; this.src='${getAvatarUrl(currentTeacher.name)}';">
@@ -30765,18 +30758,15 @@ function renderTeacherPortalView() {
     bodyContent = `
       <!-- Sabaq Logger Hub -->
       <div class="ts-card p-6">
-        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-[#ECEAE4]">
-          <div>
-            <h3 class="text-base font-bold text-[#141F1E]">Lesson Logger</h3>
-            <p class="text-xs text-[#7A8684]">Log a lesson in seconds with one-tap pills</p>
-          </div>
+        <div class="flex items-center justify-between gap-3 mb-4">
+            <h3 class="text-[17px] font-bold text-[#141F1E]">Lesson Logger</h3>
           <button onclick="openSabaqLoggerModal()" class="px-5 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-sm flex items-center gap-2">
             <span>+ Log New Lesson</span>
           </button>
         </div>
 
         <div>
-          <h4 class="text-xs font-bold text-[#7A8684] uppercase tracking-wider mb-3">Recent Lesson Submissions</h4>
+          <h4 class="text-[13px] font-extrabold text-[#141F1E] mb-3">Recent Lessons</h4>
           <div class="space-y-3">
           ${myStudents.filter(s => s.lastSabaq).map(s => {
             const display = { displayName: studentFullName(s) };
@@ -30804,7 +30794,7 @@ function renderTeacherPortalView() {
             `;
           }).join('')}
           </div>
-          ${myStudents.filter(s => s.lastSabaq).length === 0 ? `<p class="text-xs text-[#7A8684]">No lessons logged yet — log the first lesson from "Log New Lesson" above.</p>` : ''}
+          ${myStudents.filter(s => s.lastSabaq).length === 0 ? `<p class="text-xs text-[#7A8684]">No lessons logged yet.</p>` : ''}
         </div>
       </div>
     `;
@@ -33712,8 +33702,8 @@ function renderLoggerSections() {
           ${newBox}${removeBtn}
         </div>`;
       }
-      return `<div class="flex items-start gap-2 mt-2">
-        <div class="logger-one-row flex-1 min-w-0 flex items-start gap-1 bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 focus-within:border-[#0E4D45]">
+      return `<div class="flex flex-wrap items-center gap-2 mt-2">
+        <div class="logger-one-row flex-1 min-w-[190px] flex items-start gap-1 bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 focus-within:border-[#0E4D45]">
           <input type="text" value="${escapeHtmlText(line.label || '')}" placeholder="Sub-heading" oninput="currentLoggerSections[${i}].lines[${j}].label = this.value" class="w-[84px] shrink-0 text-xs bg-transparent border-0 outline-none p-0 text-[#141F1E] font-medium">
           <span class="text-xs text-[#141F1E] font-medium shrink-0">:</span>
           <textarea rows="1" data-logger-value placeholder="Value" oninput="currentLoggerSections[${i}].lines[${j}].value = this.value; autoResizeLoggerValue(this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="flex-1 min-w-0 text-xs bg-transparent border-0 outline-none p-0 resize-none overflow-hidden text-[#000000] font-semibold leading-[1.45]">${escapeHtmlText(line.value || '')}</textarea>
@@ -33721,14 +33711,13 @@ function renderLoggerSections() {
         ${newBox}${removeBtn}
       </div>`;
     }).join('');
-    return `<div class="mt-3 rounded-xl border border-[#ECEAE4] bg-[#F9F8F5] p-3">
-      <div class="flex items-center justify-between gap-2">
-        <label for="logger-heading-${i}" class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Heading</label>
-        <button type="button" onclick="removeLoggerSection(${i})" class="text-[11px] font-bold text-[#991B1B] hover:underline cursor-pointer shrink-0">Remove</button>
+    return `<div class="mt-3 rounded-[20px] bg-[#F9F8F5] p-3.5">
+      <div class="flex items-center justify-end gap-2">
+        <button type="button" onclick="removeLoggerSection(${i})" class="ml-auto text-[11px] font-bold text-[#991B1B] hover:underline cursor-pointer shrink-0">Remove</button>
       </div>
       <input id="logger-heading-${i}" type="text" value="${escapeHtmlText(sec.heading)}" placeholder="Heading" oninput="currentLoggerSections[${i}].heading = this.value" style="font-size:14px" class="mt-1.5 w-full font-bold bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] outline-none focus:border-[#0E4D45]">
-      <div class="ml-4 mt-1">${linesHtml}</div>
-      <button type="button" onclick="addLoggerSectionLine(${i})" class="mt-2 ml-4 text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">+ Add sub-heading</button>
+      <div class="mt-1">${linesHtml}</div>
+      <button type="button" onclick="addLoggerSectionLine(${i})" class="mt-2.5 text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">+ Add sub-heading</button>
     </div>`;
   }).join('');
   body.innerHTML = `

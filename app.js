@@ -20651,27 +20651,37 @@ function renderDashboardTeacherChartsMarkup() {
   });
   const totalUnits = rows.reduce((a, r) => a + r.units, 0);
   const chart = (key, fmt) => {
-    // At least 72px per teacher; the scroll wrapper keeps that width
-    // instead of shrinking the chart (and its names) to fit the card.
-    const W = Math.max(360, rows.length * 72), H = 215, base = 155, top = 18;
+    // Up to 8 teachers fit the card on one screen (owner's word,
+    // 2026-12-21); from the 9th teacher the chart scrolls sideways
+    // with a full 72px slot per teacher so names never shrink.
+    const n = rows.length;
+    const fit = n <= 8;
+    const base = 155, top = 18;
     const maxRaw = Math.max(1, ...rows.map(r => r[key]));
     const max = maxRaw <= 10 ? 5 : Math.ceil(maxRaw / 10) * 10;
-    const step = rows.length > 1 ? (W - 90) / (rows.length - 1) : 0;
-    const x = i => rows.length > 1 ? 55 + i * step : W / 2;
     const y = v => base - (v / max) * (base - top);
+    const name = r => fit && r.name === 'Majid Ur R.' ? 'Majid' : r.name;
     const grid = [0, .5, 1].map(f => {
       const gy = y(max * f);
-      return `<line x1="40" y1="${gy}" x2="${W - 12}" y2="${gy}"/><text x="34" y="${gy + 4}" text-anchor="end">${Math.round(max * f)}</text>`;
+      return `<div class="uni-chart2-grid" style="top:${gy}px"></div><div class="uni-chart2-axis" style="top:${gy}px">${Math.round(max * f)}</div>`;
     }).join('');
-    const labels = rows.map((r, i) => `<text x="${x(i)}" y="178" text-anchor="middle">${esc(r.name)}</text><text class="uni-chart-val" x="${x(i)}" y="${y(r[key]) - 10}" text-anchor="middle">${fmt(r[key])}</text>`).join('');
+    const names = `<div class="uni-chart2-names">${rows.map(r => `<span>${esc(name(r))}</span>`).join('')}</div>`;
+    const innerStyle = fit ? '' : ` style="width:${38 + n * 72}px"`;
+    let plot = '';
     if (key === 'students') {
-      const bars = rows.map((r, i) => `<rect x="${x(i) - 21}" y="${y(r[key])}" width="42" height="${Math.max(3, base - y(r[key]))}" rx="6"/>`).join('');
-      return `<div class="uni-chart-scroll"><svg class="uni-chart uni-bars" style="width:${W}px" viewBox="0 0 ${W} ${H}" role="img" aria-label="Students by teacher"><g class="uni-grid">${grid}</g><g fill="#0E4D45">${bars}</g><g class="uni-chart-labels">${labels}</g></svg></div>`;
+      plot = `<div class="uni-chart2-cols">${rows.map(r =>
+        `<div class="uni-chart2-col"><span class="uni-chart2-val">${fmt(r[key])}</span><span class="uni-chart2-bar" style="height:${Math.max(3, base - y(r[key]))}px"></span></div>`).join('')}</div>`;
+    } else {
+      const px = i => n > 0 ? ((i + .5) / n) * 100 : 50;
+      const pts = rows.map((r, i) => `${px(i)},${y(r[key])}`).join(' ');
+      const area = n ? `M${px(0)},${base} L${rows.map((r, i) => `${px(i)},${y(r[key])}`).join(' L')} L${px(n - 1)},${base} Z` : '';
+      const dots = rows.map((r, i) =>
+        `<span class="uni-chart2-dot" style="left:calc(26px + (100% - 38px) * ${(i + .5) / Math.max(1, n)});top:${y(r[key])}px"></span>` +
+        `<span class="uni-chart2-val uni-chart2-lineval" style="left:calc(26px + (100% - 38px) * ${(i + .5) / Math.max(1, n)});top:${y(r[key]) - 20}px">${fmt(r[key])}</span>`).join('');
+      plot = `<svg class="uni-chart2-line" viewBox="0 0 100 ${base}" preserveAspectRatio="none" aria-hidden="true"><path d="${area}" fill="rgba(14,77,69,.10)"/><polyline points="${pts}" fill="none" stroke="#0E4D45" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>${dots}`;
     }
-    const pts = rows.map((r, i) => `${x(i)},${y(r[key])}`).join(' ');
-    const area = rows.length ? `M${x(0)},${base} L${rows.map((r, i) => `${x(i)},${y(r[key])}`).join(' L')} L${x(rows.length - 1)},${base} Z` : '';
-    const dots = rows.map((r, i) => `<circle cx="${x(i)}" cy="${y(r[key])}" r="5"/>`).join('');
-    return `<div class="uni-chart-scroll"><svg class="uni-chart uni-line" style="width:${W}px" viewBox="0 0 ${W} ${H}" role="img" aria-label="Payroll units by teacher"><g class="uni-grid">${grid}</g><path d="${area}" fill="rgba(14,77,69,.10)"/><polyline points="${pts}" fill="none" stroke="#0E4D45" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><g fill="#fff" stroke="#0E4D45" stroke-width="2.5">${dots}</g><g class="uni-chart-labels">${labels}</g></svg></div>`;
+    const label = key === 'students' ? 'Students by teacher' : 'Payroll units by teacher';
+    return `<div class="uni-chart-scroll"><div class="uni-chart uni-chart2${fit ? ' uni-chart2-fit' : ''}"${innerStyle} role="img" aria-label="${label}">${grid}${plot}${names}</div></div>`;
   };
   return `
     <div class="uni-grid2b">

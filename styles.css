@@ -2826,3 +2826,27 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
   .library-hero h1{font-size:26px}
   .library-folder-card{border-radius:20px;padding:17px}
 }
+
+/* Approved devices clean Details (approved preview v2, 2026-12-22):
+   one cream box inside the teacher card — heading with a teal count
+   pill, then one line per approved device: round icon, device name,
+   simple red Remove. No last-login / last-seen / history lines. */
+.academy-clean-detail{margin:0 18px 18px;background:#F9F8F5;border:0;border-radius:16px;padding:16px}
+.academy-dev-head{display:flex;align-items:center;gap:9px;margin-bottom:6px}
+.academy-dev-head h3{margin:0;font-size:14.5px;font-weight:900;color:#16211d}
+.academy-dev-count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 8px;border-radius:999px;background:#0E4D45;color:#fff;font-size:11.5px;font-weight:800;white-space:nowrap}
+.academy-dev-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 2px;border-top:1px solid #E8E6DF}
+.academy-dev-head + .academy-dev-row{border-top:0}
+.academy-dev-name{display:flex;align-items:center;gap:11px;min-width:0;font-size:14.5px;font-weight:700;color:#24312b}
+.academy-dev-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.academy-dev-ic{width:36px;height:36px;border-radius:50%;background:#e2efec;color:#0E4D45;display:flex;align-items:center;justify-content:center;flex:none}
+.academy-dev-remove{border:0;background:none;color:#b3261e;font-size:13.5px;font-weight:800;cursor:pointer;padding:6px 2px;white-space:nowrap;flex:none}
+.academy-dev-empty{margin:0;padding:8px 2px 2px;font-size:13px;color:#7d8781}
+@media(max-width:640px){
+ .academy-clean-detail{margin:0 16px 16px;padding:14px 12px}
+ .academy-dev-name{font-size:12.5px;gap:7px}
+ .academy-dev-ic{width:28px;height:28px}
+ .academy-dev-ic svg{width:15px;height:15px}
+ .academy-dev-row{gap:8px}
+ .academy-dev-remove{font-size:12.5px}
+}

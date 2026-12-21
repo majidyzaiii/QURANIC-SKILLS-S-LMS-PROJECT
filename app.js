@@ -30530,6 +30530,23 @@ function renderTeacherFrontData(teacher) {
   return { weekCounts, todayClasses, doneCount, myStudentCount: mine.size, calc, isManager, typeLabel, monthLabel, leaveDays, pendingLeave };
 }
 
+const SALARY_EYE_OPEN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+const SALARY_EYE_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.7M6.6 6.9C3.6 8.6 2 12 2 12s3.5 7 10 7c1.5 0 2.9-.4 4.1-1"/></svg>';
+// Estimated Salary is hidden by default on every render (preview v1,
+// 2026-12-22); the eye only shows/hides the amount and never opens
+// the salary page.
+function toggleTeacherSalaryEye(btn, event) {
+  if (event) { event.stopPropagation(); event.preventDefault(); }
+  const amount = btn.parentElement.querySelector('.salary-amount');
+  if (!amount) return;
+  const shown = btn.classList.toggle('is-shown');
+  amount.innerHTML = '<span class="kpi-amount-cur">Rs.</span>' + (shown ? amount.dataset.salaryAmount : '&bull;&bull;&bull;&bull;&bull;&bull;');
+  btn.innerHTML = shown ? SALARY_EYE_OPEN_SVG : SALARY_EYE_OFF_SVG;
+  btn.setAttribute('aria-label', shown ? 'Hide salary' : 'Show salary');
+  btn.title = shown ? 'Hide salary' : 'Show salary';
+  btn.blur();
+}
+
 function renderTeacherFrontWelcomeKpis(teacher, front) {
   const calc = front.calc;
   const units = Number(calc.units) || 0;
@@ -30573,7 +30590,7 @@ function renderTeacherFrontWelcomeKpis(teacher, front) {
       ${kpi('Today Classes', '', kpiFluentIcon('clock'), front.todayClasses.length, `${front.doneCount} done · ${Math.max(0, front.todayClasses.length - front.doneCount)} remaining`, 'scrollToTodayClasses()')}
       ${kpi('My Students', '', kpiFluentIcon('hat'), front.myStudentCount, 'Assigned in timetable', "setNavTab('teacher-my-students')")}
       ${kpi('Salary Units', 'gold', kpiFluentIcon('dataBar'), formatPayrollUnits(units), calc.isPerStudent || front.isManager ? `${formatPayrollUnits(extraUnits)} paid units` : `${formatPayrollUnits(Math.min(units, basicUnits))} basic · ${formatPayrollUnits(extraUnits)} extra`, "setNavTab('teacher-salary')")}
-      ${kpi('Estimated Salary', '', kpiFluentIcon('money'), `<span class="kpi-amount-cur">Rs.</span>${formatPKRNumber(calc.netPayable)}`, `${front.monthLabel} · ${calc.isPaid ? 'paid' : 'pending'}`, "setNavTab('teacher-salary')")}
+      ${kpi('Estimated Salary', '', kpiFluentIcon('money'), `<span class="salary-amount-row"><span class="salary-amount" data-salary-amount="${formatPKRNumber(calc.netPayable)}"><span class="kpi-amount-cur">Rs.</span>&bull;&bull;&bull;&bull;&bull;&bull;</span><button type="button" class="salary-eye-btn" aria-label="Show salary" title="Show salary" onclick="toggleTeacherSalaryEye(this,event)">${SALARY_EYE_OFF_SVG}</button></span>`, `${front.monthLabel} · ${calc.isPaid ? 'paid' : 'pending'}`, "setNavTab('teacher-salary')")}
       ${kpi('Leave', 'rust', kpiFluentIcon('calendar'), front.leaveDays, front.pendingLeave ? `${front.pendingLeave} pending request${front.pendingLeave === 1 ? '' : 's'}` : front.leaveDays ? `Approved in ${front.monthLabel}` : 'No leave this month', "setNavTab('teacher-leave')")}
     </div>`;
 }

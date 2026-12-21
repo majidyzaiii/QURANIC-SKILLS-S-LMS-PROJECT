@@ -9061,6 +9061,104 @@ function getStudentMonthlyClassAttendance(student, monthIndex, year) {
 
 let currentTeacherProgressStudentId = null;
 
+// Student Progress lesson history is month-wise (approved preview
+// 2026-12-22): the current month shows by default and any earlier
+// month can be opened with the month + year selector, so a student
+// with years of lessons never lists them all at once. Rows show the
+// date only, with the Present/Absent pill — no lesson detail line.
+let teacherProgressLessonMonth = null;
+
+function lessonMonthKeyOf(dateStr) {
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})/);
+  return m ? m[1] + '-' + m[2] : '';
+}
+
+function teacherProgressMonthOptions(allLessons) {
+  const now = new Date();
+  const current = now.getFullYear() * 12 + now.getMonth();
+  let min = current;
+  let max = current;
+  (allLessons || []).forEach(e => {
+    const key = lessonMonthKeyOf(e && e.date);
+    if (!key) return;
+    const idx = Number(key.slice(0, 4)) * 12 + (Number(key.slice(5, 7)) - 1);
+    if (idx < min) min = idx;
+    if (idx > max) max = idx;
+  });
+  const options = [];
+  for (let idx = max; idx >= min; idx--) {
+    const year = Math.floor(idx / 12);
+    const month = idx % 12;
+    options.push({
+      key: year + '-' + String(month + 1).padStart(2, '0'),
+      label: FULL_MONTHS_LIST[month] + ' ' + year
+    });
+  }
+  return options;
+}
+
+function renderTeacherProgressLessons(student, allLessons) {
+  const options = teacherProgressMonthOptions(allLessons);
+  const now = new Date();
+  const currentKey = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  if (!options.some(o => o.key === teacherProgressLessonMonth)) {
+    teacherProgressLessonMonth = options.some(o => o.key === currentKey) ? currentKey : options[0].key;
+  }
+  const selected = teacherProgressLessonMonth;
+  // Keep each lesson's index in the full list: the detail modal opens
+  // by that index, so a filtered month still opens the right lesson.
+  const rows = (allLessons || [])
+    .map((e, lessonIndex) => ({ e, lessonIndex }))
+    .filter(r => lessonMonthKeyOf(r.e && r.e.date) === selected);
+  const fullDate = (iso) => {
+    const d = new Date(String(iso || '') + 'T12:00:00');
+    return isNaN(d) ? String(iso || '') : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  };
+  return `
+    <div class="tp-lesson-head">
+      <p class="tp-lesson-title">Recent Lessons</p>
+      <div class="tp-lesson-msel">
+        <button type="button" class="tp-lesson-arrow" onclick="stepTeacherProgressLessonMonth(-1)" aria-label="Previous month">‹</button>
+        <select class="tp-lesson-select" onchange="setTeacherProgressLessonMonth(this.value)" aria-label="Select month and year">
+          ${options.map(o => `<option value="${o.key}" ${o.key === selected ? 'selected' : ''}>${o.label}</option>`).join('')}
+        </select>
+        <button type="button" class="tp-lesson-arrow" onclick="stepTeacherProgressLessonMonth(1)" aria-label="Next month">›</button>
+      </div>
+    </div>
+    <div class="tp-lesson-list">
+      ${rows.length === 0 ? `<div class="tp-lesson-empty">No lessons in this month.</div>` : rows.map(r => `
+      <button type="button" onclick="openSabaqDetailModal('${student.id}', ${r.lessonIndex})" class="tp-lesson-row" aria-label="Open lesson from ${formatFullDate(r.e.date)}">
+        <span class="tp-lesson-date">${fullDate(r.e.date)}</span>
+        ${r.e.status ? `<span class="tp-lesson-pill ${isAttendedStatus(r.e.status) ? '' : 'tp-lesson-pill-absent'}">${r.e.status}</span>` : ''}
+        <span class="tp-lesson-chev" aria-hidden="true">›</span>
+      </button>`).join('')}
+    </div>`;
+}
+
+function refreshTeacherProgressLessons() {
+  const box = document.getElementById('teacher-progress-lessons');
+  const student = (AppState.students || []).find(s => s.id === currentTeacherProgressStudentId);
+  if (!box || !student) return;
+  box.innerHTML = renderTeacherProgressLessons(student, getStudentLessonList(student));
+}
+
+function setTeacherProgressLessonMonth(key) {
+  teacherProgressLessonMonth = key;
+  refreshTeacherProgressLessons();
+}
+
+function stepTeacherProgressLessonMonth(delta) {
+  const student = (AppState.students || []).find(s => s.id === currentTeacherProgressStudentId);
+  if (!student) return;
+  const options = teacherProgressMonthOptions(getStudentLessonList(student));
+  const idx = options.findIndex(o => o.key === teacherProgressLessonMonth);
+  // Options run newest first: the previous month is one step down
+  // the list, the next month one step up.
+  const next = Math.min(options.length - 1, Math.max(0, (idx < 0 ? 0 : idx) - delta));
+  teacherProgressLessonMonth = options[next].key;
+  refreshTeacherProgressLessons();
+}
+
 function openTeacherProgressModal(studentId) {
   const modal = document.getElementById('teacher-progress-modal');
   const body = document.getElementById('teacher-progress-body');
@@ -9070,6 +9168,7 @@ function openTeacherProgressModal(studentId) {
   // Teachers only ever see their own students.
   if (!getTeacherStudents().some(s => s.id === student.id)) return;
   currentTeacherProgressStudentId = student.id;
+  teacherProgressLessonMonth = null;
   const disp = getStudentDisplay(student, 'teacher');
   const p = getStudentProgress(student);
   const allLessons = getStudentLessonList(student);
@@ -9114,23 +9213,7 @@ function openTeacherProgressModal(studentId) {
         ${p.distinctSurahs.map(s => `<span class="text-[13px] font-semibold px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45]">${s}</span>`).join('')}
       </div>`}
     </div>` : ''}
-    <div>
-      <p class="text-[13px] font-semibold text-[#141F1E] mb-2">Recent Lessons</p>
-      ${allLessons.length === 0 ? `<p class="text-sm text-[#334E4B]">No lessons logged yet.</p>` : `
-      <div class="space-y-2 overflow-y-auto pr-1" style="max-height:min(46vh,340px)">
-        ${allLessons.map((e, lessonIndex) => `
-        <button type="button" onclick="openSabaqDetailModal('${student.id}', ${lessonIndex})" class="w-full flex items-center justify-between gap-3 py-2 border-b border-[#F8F6F1] last:border-0 text-left cursor-pointer hover:bg-[#F8F6F1] rounded-lg px-1 -mx-1" aria-label="Open lesson from ${formatFullDate(e.date)}">
-          <div class="min-w-0">
-            <p class="text-sm font-bold text-[#141F1E] truncate">${lessonDisplayTitle(e)}</p>
-            <p class="text-[13px] text-[#334E4B]">${formatFullDate(e.date)}${e.tags && e.tags.length ? ' • ' + e.tags.join(', ') : ''}</p>
-          </div>
-          <span class="flex items-center gap-1.5 shrink-0">
-            <span class="ts-badge ${isAttendedStatus(e.status) ? 'ts-badge-paid' : 'ts-badge-partial'}">${e.status || ''}</span>
-            <svg class="w-4 h-4 text-[#0E4D45]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-          </span>
-        </button>`).join('')}
-      </div>`}
-    </div>
+    <div id="teacher-progress-lessons">${renderTeacherProgressLessons(student, allLessons)}</div>
   `;
   modal.classList.add('active');
 }

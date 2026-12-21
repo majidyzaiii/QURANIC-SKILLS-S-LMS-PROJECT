@@ -4,6 +4,21 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Quranic Skills LMS - Administrative & Learning Portal</title>
+  <meta name="theme-color" content="#0E4D45">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Quranic Skills">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {});
+      });
+    }
+  </script>
   <!-- Boot critical CSS (2026-12-21): inline and first, so the first paint
        is the new-look boot skeleton below and never the old static header,
        greeting or nav while styles.css / Tailwind / app.js are still
@@ -57,7 +72,7 @@
   <link href="https://fonts.cdnfonts.com/css/jameel-noori-nastaleeq" rel="stylesheet" media="print" onload="this.media='all'">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261221-charts-fit">
+  <link rel="stylesheet" href="styles.css?v=20261221-pwa-app">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -3800,7 +3815,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261221-charts-fit"></script>
+  <script src="app.js?v=20261221-pwa-app"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

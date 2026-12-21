@@ -1941,6 +1941,13 @@ body.teacher-front-page #hero-greeting-row{justify-content:flex-end!important}
 .teacher-donut-wrap{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
 .teacher-donut{width:168px;height:168px;flex:none}
 .teacher-donut-legend p{font-size:14px;margin:7px 0;color:#3d4f48}
+/* Schedule header as tall as the Salary Units card beside it
+   (2026-12-22): same height, equal top and bottom on desktop.
+   Day pills stretch to fill the taller green header. */
+.teacher-front .teacher-units-card{min-height:280px}
+.teacher-front .teacher-today-wrap .uol-sched-head{min-height:280px;display:flex;flex-direction:column}
+.teacher-front .teacher-today-wrap .uol-days{flex:1}
+.teacher-front .teacher-today-wrap .uol-day{display:flex;flex-direction:column;align-items:center;justify-content:center}
 .teacher-week-bars{display:flex;align-items:flex-end;gap:12px;height:170px;padding-top:18px}
 .teacher-week-bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;height:100%;justify-content:flex-end;min-width:0}
 .teacher-week-bar i{display:block;width:100%;max-width:44px;background:#0E4D45;border-radius:9px 9px 3px 3px}
@@ -1956,6 +1963,8 @@ body.teacher-front-page #hero-greeting-row{justify-content:flex-end!important}
  .teacher-kpis .bold-kpi:last-child{grid-column:span 2}
  .teacher-front .uni-card{padding:20px}
  .teacher-donut{width:150px;height:150px}
+ .teacher-front .teacher-units-card{min-height:254px}
+ .teacher-front .teacher-today-wrap .uol-sched-head{min-height:254px}
  .teacher-week-bars{gap:8px}
 }
 

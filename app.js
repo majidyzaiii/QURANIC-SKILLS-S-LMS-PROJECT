@@ -898,7 +898,12 @@ function renderAcademyTeacherAccounts() {
   const box = document.getElementById('academy-teacher-accounts-list');
   if (!box) return;
   const isAdmin = AppState.authRole === 'admin';
-  box.innerHTML = academyTeacherAccountEntries().map(entry => {
+  const entries = academyTeacherAccountEntries();
+  if (!entries.length) {
+    box.innerHTML = '<p class="academy-clean-empty">Loading teachers\u2026</p>';
+    return;
+  }
+  box.innerHTML = entries.map(entry => {
     const st = academyAccountStatus(entry);
     const created = st.code === 'created';
     const exists = st.code === 'exists';
@@ -972,6 +977,20 @@ function renderAcademyTeacherAccounts() {
     </div>` : '');
 }
 window.renderAcademyTeacherAccounts = renderAcademyTeacherAccounts;
+// The list is rendered when Settings opens; if the teachers/managers
+// cloud data arrives after that, the section used to stay empty with
+// only the Create-all box showing. Re-render when data lands while
+// the section is open (never while the admin is typing in the list).
+function refreshAcademyAccountsIfVisible() {
+  const section = document.getElementById('academy-teacher-accounts-section');
+  const modal = document.getElementById('settings-modal');
+  if (!section || !modal || !modal.classList.contains('active')) return;
+  if (section.classList.contains('hidden')) return;
+  const box = document.getElementById('academy-teacher-accounts-list');
+  if (box && box.contains(document.activeElement)) return;
+  renderAcademyTeacherAccounts();
+}
+window.refreshAcademyAccountsIfVisible = refreshAcademyAccountsIfVisible;
 function setAcademyLoginIdDraft(teacherId, value) {
   AcademyLoginIdDrafts[teacherId] = String(value || '').trim().toLowerCase();
 }
@@ -4587,6 +4606,7 @@ function setupFirestoreRealtimeListeners() {
       RoleDataConfirmed.teachers = true;
       markRoleDataSettled('teachers');
       saveCache('lms_teachers', liveList);
+      if (typeof refreshAcademyAccountsIfVisible === 'function') refreshAcademyAccountsIfVisible();
       if (!AuthState.awaitingRoleData || isRoleDataKnown()) scheduleRenderApp();
       // Cloud data replaces local on arrival: repair any wrong country
       // (Basit/Saad saved as Pakistan) in the fresh cloud copy too, and
@@ -4639,6 +4659,7 @@ function setupFirestoreRealtimeListeners() {
       RoleDataConfirmed.managers = true;
       markRoleDataSettled('managers');
       saveCache('lms_managers', AppState.managers);
+      if (typeof refreshAcademyAccountsIfVisible === 'function') refreshAcademyAccountsIfVisible();
       if (!AuthState.awaitingRoleData || isRoleDataKnown()) scheduleRenderApp();
     } else if (localStorage.getItem('lms_data_reset_20261219') === 'true') {
       // After the 19 Dec 2026 data reset an empty managers collection is
@@ -34312,6 +34333,9 @@ function showSettingsSection(name) {
   if (title) title.textContent = name ? (SETTINGS_SECTION_TITLES[name] || 'Settings') : '';
   if (footer) footer.classList.toggle('hidden', !['academy', 'fees', 'privacy', 'meeting'].includes(name));
   if (body) body.scrollTop = 0;
+  // Rebuild the teacher list every time the section is opened, so it
+  // never shows stale/empty rows from before the cloud data arrived.
+  if (name === 'accounts' && typeof renderAcademyTeacherAccounts === 'function') renderAcademyTeacherAccounts();
 }
 window.showSettingsSection = showSettingsSection;
 function openSystemSettingsModal() {

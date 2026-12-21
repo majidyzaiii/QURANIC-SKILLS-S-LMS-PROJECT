@@ -73,7 +73,7 @@
   <link href="https://fonts.cdnfonts.com/css/jameel-noori-nastaleeq" rel="stylesheet" media="print" onload="this.media='all'">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261221-app-icon-safe">
+  <link rel="stylesheet" href="styles.css?v=20261221-skeleton-new">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -102,12 +102,18 @@
     </div></div>
     <div class="boot-body">
       <div class="boot-welcome">
-        <span class="boot-sk" style="width:150px;height:14px"></span>
-        <span class="boot-sk" style="width:min(320px,70%);height:30px;margin-top:12px"></span>
-        <span class="boot-sk" style="width:190px;height:13px;margin-top:14px"></span>
+        <div style="display:flex;align-items:center;gap:16px">
+          <span style="width:56px;height:56px;flex:none;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25)"></span>
+          <div style="min-width:0;flex:1">
+            <span class="boot-sk" style="width:150px;height:14px"></span>
+            <span class="boot-sk" style="width:min(320px,80%);height:30px;margin-top:12px"></span>
+            <span class="boot-sk" style="width:190px;height:13px;margin-top:14px"></span>
+          </div>
+        </div>
+        <span style="display:block;height:40px;border-radius:999px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);margin-top:20px"></span>
         <div class="boot-tiles"><span class="boot-tile"></span><span class="boot-tile"></span><span class="boot-tile"></span><span class="boot-tile"></span></div>
       </div>
-      <div class="boot-kpis"><span class="boot-kpi"></span><span class="boot-kpi"></span><span class="boot-kpi"></span></div>
+      <div class="boot-kpis"><span class="boot-kpi"></span><span class="boot-kpi"></span><span class="boot-kpi"></span><span class="boot-kpi"></span><span class="boot-kpi"></span><span class="boot-kpi"></span></div>
     </div>
   </div>
 
@@ -3816,7 +3822,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261221-app-icon-safe"></script>
+  <script src="app.js?v=20261221-skeleton-new"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

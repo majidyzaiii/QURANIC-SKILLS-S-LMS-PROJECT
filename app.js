@@ -8247,6 +8247,24 @@ function resetScheduleDayToToday() {
 }
 window.resetScheduleDayToToday = resetScheduleDayToToday;
 
+// Today Classes KPI (teacher front): the arrow takes the teacher
+// straight down to today's classes in the Schedule below. If another
+// day is selected in the strip, today is re-selected first so the
+// classes shown really are today's (Majid 2026-12-21).
+function scrollToTodayClasses() {
+  const todayIso = getPktTodayIso();
+  if (AppState.selectedScheduleDay !== todayIso) {
+    AppState.selectedScheduleDay = todayIso;
+    AppState.selectedScheduleDaySetOn = todayIso;
+    renderApp();
+  }
+  requestAnimationFrame(() => {
+    const el = document.getElementById('teacher-today-schedule');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+window.scrollToTodayClasses = scrollToTodayClasses;
+
 // ---------- UOL-style Schedule header (approved preview v1, 2026-12-21) ----------
 // Green header, week label, Today pill and Mon-Sun day pills: the
 // selected day is filled white, today carries a gold dot, days with no
@@ -30599,7 +30617,7 @@ function renderTeacherFrontWelcomeKpis(teacher, front) {
       </label>
     </div>` : ''}
     <div class="teacher-kpis">
-      ${kpi('Today Classes', '', kpiFluentIcon('clock'), front.todayClasses.length, `${front.doneCount} done · ${Math.max(0, front.todayClasses.length - front.doneCount)} remaining`, '')}
+      ${kpi('Today Classes', '', kpiFluentIcon('clock'), front.todayClasses.length, `${front.doneCount} done · ${Math.max(0, front.todayClasses.length - front.doneCount)} remaining`, 'scrollToTodayClasses()')}
       ${kpi('My Students', '', kpiFluentIcon('hat'), front.myStudentCount, 'Assigned in timetable', "setNavTab('teacher-my-students')")}
       ${kpi('Salary Units', 'gold', kpiFluentIcon('dataBar'), formatPayrollUnits(units), calc.isPerStudent || front.isManager ? `${formatPayrollUnits(extraUnits)} paid units` : `${formatPayrollUnits(Math.min(units, basicUnits))} basic · ${formatPayrollUnits(extraUnits)} extra`, "setNavTab('teacher-salary')")}
       ${kpi('Estimated Salary', '', kpiFluentIcon('money'), `<span class="kpi-amount-cur">Rs.</span>${formatPKRNumber(calc.netPayable)}`, `${front.monthLabel} · ${calc.isPaid ? 'paid' : 'pending'}`, "setNavTab('teacher-salary')")}
@@ -30859,7 +30877,7 @@ function renderTeacherPortalView() {
     // then week bars + leave card. Existing pages stay untouched.
     bodyContent = `
       <div class="teacher-front-grid">
-        <div class="teacher-today-wrap">${renderTeacherScheduleTimeline(currentTeacher)}</div>
+        <div class="teacher-today-wrap" id="teacher-today-schedule">${renderTeacherScheduleTimeline(currentTeacher)}</div>
         ${renderTeacherUnitsDonut(currentTeacher, teacherFront)}
       </div>
       ${renderTeacherFrontCharts(currentTeacher, teacherFront)}`;

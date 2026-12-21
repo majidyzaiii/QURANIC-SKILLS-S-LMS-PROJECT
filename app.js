@@ -33207,7 +33207,7 @@ function openSabaqLoggerModal(preselectedStudentId = 'QA-1042') {
   syncLoggerCopyButton();
 
   modal.classList.add('active');
-  document.querySelectorAll('#logger-sections-body textarea[data-logger-value]').forEach(el => autoResizeLoggerValue(el));
+  resizeAllLoggerFields();
 }
 
 function closeSabaqLoggerModal() {
@@ -33694,25 +33694,25 @@ function renderLoggerSections() {
   if (!body) return;
   const blocks = currentLoggerSections.map((sec, i) => {
     const linesHtml = sec.lines.map((line, j) => {
-      const newBox = `<label class="flex items-center gap-1 text-[11px] font-semibold text-[#7A8684] shrink-0 cursor-pointer"><input type="checkbox" ${line.isNew ? 'checked' : ''} onchange="currentLoggerSections[${i}].lines[${j}].isNew = this.checked"> New</label>`;
+      const newBox = `<label class="flex items-center gap-1 text-[11px] font-semibold text-[#7A8684] shrink-0 cursor-pointer ml-auto"><input type="checkbox" ${line.isNew ? 'checked' : ''} onchange="currentLoggerSections[${i}].lines[${j}].isNew = this.checked"> New</label>`;
       const removeBtn = `<button type="button" onclick="removeLoggerSectionLine(${i}, ${j})" class="text-[11px] font-bold text-[#991B1B] hover:underline cursor-pointer shrink-0">Remove</button>`;
       if (sec.kind === 'text') {
         return `<div class="flex items-center gap-2 mt-2">
-          <input type="text" value="${escapeHtmlText(line.text || '')}" placeholder="What was taught" oninput="currentLoggerSections[${i}].lines[${j}].text = this.value" class="flex-1 min-w-0 text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+          <textarea rows="1" data-logger-grow placeholder="What was taught" oninput="currentLoggerSections[${i}].lines[${j}].text = this.value; autoResizeLoggerValue(this)" class="flex-1 min-w-0 text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] resize-none overflow-hidden leading-[1.45]">${escapeHtmlText(line.text || '')}</textarea>
           ${newBox}${removeBtn}
         </div>`;
       }
       if (sec.kind === 'items') {
         return `<div class="flex items-center gap-2 mt-2">
-          <input type="text" value="${escapeHtmlText(line.item || '')}" placeholder="One item" oninput="currentLoggerSections[${i}].lines[${j}].item = this.value" class="flex-1 min-w-0 text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+          <textarea rows="1" data-logger-grow placeholder="One item" oninput="currentLoggerSections[${i}].lines[${j}].item = this.value; autoResizeLoggerValue(this)" class="flex-1 min-w-0 text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] resize-none overflow-hidden leading-[1.45]">${escapeHtmlText(line.item || '')}</textarea>
           ${newBox}${removeBtn}
         </div>`;
       }
-      return `<div class="flex flex-wrap items-center gap-2 mt-2">
-        <div class="logger-one-row flex-1 min-w-[190px] flex items-start gap-1 bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 focus-within:border-[#0E4D45]">
-          <input type="text" value="${escapeHtmlText(line.label || '')}" placeholder="Sub-heading" oninput="currentLoggerSections[${i}].lines[${j}].label = this.value" class="w-[84px] shrink-0 text-xs bg-transparent border-0 outline-none p-0 text-[#141F1E] font-medium">
+      return `<div class="logger-line-wrap flex flex-wrap items-center gap-2 mt-2 w-full min-w-0">
+        <div class="logger-one-row flex-1 min-w-0 w-full flex items-start gap-1 bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 focus-within:border-[#0E4D45]">
+          <textarea rows="1" data-logger-grow placeholder="Sub-heading" oninput="currentLoggerSections[${i}].lines[${j}].label = this.value; autoResizeLoggerValue(this)" class="logger-label-field text-xs bg-transparent border-0 outline-none p-0 resize-none overflow-hidden text-[#141F1E] font-medium leading-[1.45]">${escapeHtmlText(line.label || '')}</textarea>
           <span class="text-xs text-[#141F1E] font-medium shrink-0">:</span>
-          <textarea rows="1" data-logger-value placeholder="Value" oninput="currentLoggerSections[${i}].lines[${j}].value = this.value; autoResizeLoggerValue(this)" class="flex-1 min-w-0 text-xs bg-transparent border-0 outline-none p-0 resize-none overflow-hidden text-[#000000] font-semibold leading-[1.45]">${escapeHtmlText(line.value || '')}</textarea>
+          <textarea rows="1" data-logger-value data-logger-grow placeholder="Value" oninput="currentLoggerSections[${i}].lines[${j}].value = this.value; autoResizeLoggerValue(this)" class="flex-1 min-w-0 text-xs bg-transparent border-0 outline-none p-0 resize-none overflow-hidden text-[#000000] font-semibold leading-[1.45]">${escapeHtmlText(line.value || '')}</textarea>
         </div>
         ${newBox}${removeBtn}
       </div>`;
@@ -33721,7 +33721,7 @@ function renderLoggerSections() {
       <div class="flex items-center justify-end gap-2">
         <button type="button" onclick="removeLoggerSection(${i})" class="ml-auto text-[11px] font-bold text-[#991B1B] hover:underline cursor-pointer shrink-0">Remove</button>
       </div>
-      <input id="logger-heading-${i}" type="text" value="${escapeHtmlText(sec.heading)}" placeholder="Heading" oninput="currentLoggerSections[${i}].heading = this.value" style="font-size:14px" class="mt-1.5 w-full font-bold bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] outline-none focus:border-[#0E4D45]">
+      <textarea id="logger-heading-${i}" rows="1" data-logger-grow placeholder="Heading" oninput="currentLoggerSections[${i}].heading = this.value; autoResizeLoggerValue(this)" style="font-size:14px" class="mt-1.5 w-full min-w-0 font-bold bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] outline-none focus:border-[#0E4D45] resize-none overflow-hidden leading-[1.4]">${escapeHtmlText(sec.heading)}</textarea>
       <div class="mt-1">${linesHtml}</div>
       <button type="button" onclick="addLoggerSectionLine(${i})" class="mt-2.5 text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">+ Add sub-heading</button>
     </div>`;
@@ -33729,18 +33729,28 @@ function renderLoggerSections() {
   body.innerHTML = `
     ${blocks}
     <button type="button" onclick="addLoggerCustomSection()" class="mt-3 text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">+ Add heading</button>`;
-  document.querySelectorAll('#logger-sections-body textarea[data-logger-value]').forEach(el => autoResizeLoggerValue(el));
+  resizeAllLoggerFields();
 }
 
 // Value box grows with a long detail (Majid 2026-12-10 06:13 PKT): a
 // textarea that resizes to its content, so a detail wraps inside the
 // same box instead of scrolling away. Guarded: while the modal is still
 // hidden scrollHeight is 0 and the height is left alone (rows=1).
+// Grow every editor field now and again after layout settles (modal
+// opening, fonts arriving) so no last line stays half-cut.
+function resizeAllLoggerFields() {
+  const run = () => document.querySelectorAll('#logger-sections-body textarea[data-logger-grow]').forEach(el => autoResizeLoggerValue(el));
+  run();
+  requestAnimationFrame(run);
+  setTimeout(run, 120);
+}
 function autoResizeLoggerValue(el) {
   if (!el) return;
   el.style.height = 'auto';
   const h = el.scrollHeight;
-  if (h > 0) el.style.height = h + 'px';
+  // scrollHeight excludes border; add it back so the last line is
+  // never half-cut at the bottom of the grown box.
+  if (h > 0) el.style.height = (h + Math.max(0, el.offsetHeight - el.clientHeight)) + 'px';
 }
 // Sections with no heading or no filled lines are dropped on save.
 function collectLoggerSections() {

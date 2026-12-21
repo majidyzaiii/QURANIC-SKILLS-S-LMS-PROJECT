@@ -16010,7 +16010,7 @@ function renderNavLinks() {
     // (Majid 2026-12-12: Junaid could not see the salary option at all —
     // it was fifth, hidden behind the + button on mobile).
     links = [
-      { id: 'manager-radar', label: 'Live Classes', shortLabel: 'Live', icon: 'M16.33,10.67l5.68-3.12c0.44-0.24,0.99,0.08,0.99,0.58v7.75c0,0.51-0.54,0.83-0.99,0.58l-5.68-3.12 M5,5H13.67A2.67,2.67 0 0 1 16.33,7.67V16.33A2.67,2.67 0 0 1 13.67,19H5A2.67,2.67 0 0 1 2.33,16.33V7.67A2.67,2.67 0 0 1 5,5Z M5.33,9A1,1 0 1,0 7.33,9A1,1 0 1,0 5.33,9Z' },
+      { id: 'manager-radar', label: 'Dashboard', shortLabel: 'Dashboard', icon: 'M16.33,10.67l5.68-3.12c0.44-0.24,0.99,0.08,0.99,0.58v7.75c0,0.51-0.54,0.83-0.99,0.58l-5.68-3.12 M5,5H13.67A2.67,2.67 0 0 1 16.33,7.67V16.33A2.67,2.67 0 0 1 13.67,19H5A2.67,2.67 0 0 1 2.33,16.33V7.67A2.67,2.67 0 0 1 5,5Z M5.33,9A1,1 0 1,0 7.33,9A1,1 0 1,0 5.33,9Z' },
       { id: 'manager-trials', label: 'Trials', shortLabel: 'Trials', icon: 'M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z' },
       { id: 'manager-substitute', label: 'Substitutes', shortLabel: 'Substitutes', icon: 'M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4' },
       { id: 'manager-salary', label: 'My Salary', shortLabel: 'Salary', icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
@@ -16028,14 +16028,14 @@ function renderNavLinks() {
     ];
   } else if (AppState.currentRole === 'parent') {
     links = [
-      { id: 'parent-portal', label: 'Family Dashboard', shortLabel: 'Children', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
+      { id: 'parent-portal', label: 'Dashboard', shortLabel: 'Dashboard', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
       { id: 'parent-ledger', label: 'Tuition Ledger', shortLabel: 'Ledger', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
       { id: 'parent-receipts', label: 'Official Receipts', shortLabel: 'Receipts', icon: 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2z' },
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' }
     ];
   } else if (AppState.currentRole === 'student') {
     links = [
-      { id: 'student-portal', label: 'My Classes', shortLabel: 'Classes', icon: 'M16.33,10.67l5.68-3.12c0.44-0.24,0.99,0.08,0.99,0.58v7.75c0,0.51-0.54,0.83-0.99,0.58l-5.68-3.12 M5,5H13.67A2.67,2.67 0 0 1 16.33,7.67V16.33A2.67,2.67 0 0 1 13.67,19H5A2.67,2.67 0 0 1 2.33,16.33V7.67A2.67,2.67 0 0 1 5,5Z M5.33,9A1,1 0 1,0 7.33,9A1,1 0 1,0 5.33,9Z' },
+      { id: 'student-portal', label: 'Dashboard', shortLabel: 'Dashboard', icon: 'M16.33,10.67l5.68-3.12c0.44-0.24,0.99,0.08,0.99,0.58v7.75c0,0.51-0.54,0.83-0.99,0.58l-5.68-3.12 M5,5H13.67A2.67,2.67 0 0 1 16.33,7.67V16.33A2.67,2.67 0 0 1 13.67,19H5A2.67,2.67 0 0 1 2.33,16.33V7.67A2.67,2.67 0 0 1 5,5Z M5.33,9A1,1 0 1,0 7.33,9A1,1 0 1,0 5.33,9Z' },
       { id: 'student-lessons', label: 'My Lessons', shortLabel: 'Lessons', icon: 'M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z' },
       { id: 'student-progress', label: 'My Progress', shortLabel: 'Progress', icon: 'M2 20H22 M6 8H2V16H6V8Z M14 3H10V16H14V3Z M22 11H18V16H22V11Z' },
       { id: 'student-timetable', label: 'Timetable', shortLabel: 'Timetable', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },

@@ -2305,8 +2305,39 @@ body.admin-dashboard #hero-greeting-row{display:none!important}
  .welcome-calendar-slot #hero-month-stepper>button:first-child,.welcome-calendar-slot #hero-month-stepper>button:last-of-type{width:28px!important;height:28px!important;background:transparent;border:1px solid rgba(255,255,255,.18);color:#fff}
  .welcome-calendar-slot #hero-date-pill{flex:1;justify-content:center;gap:8px!important;font-size:15px!important}
  .welcome-calendar-slot #hero-date-pill svg.stepper-cal-icon{width:24px;height:24px;padding:5px;border-radius:50%;background:#fff;color:#0E4D45}
- .welcome-calendar-slot .stepper-month-label{display:inline;font-size:9.5px;letter-spacing:1.4px;font-weight:800;color:#BFD2CB;text-transform:uppercase}
- .welcome-calendar-slot #hero-date-text{display:inline!important}
+  .welcome-calendar-slot #hero-date-text{display:inline!important}
  .welcome-calendar-slot #hero-date-text-short{display:none!important}
  .welcome-calendar-slot #month-year-dropdown{width:min(288px,calc(100vw - 72px))}
+}
+
+
+/* Welcome slim pill on every portal + clean header row (2026-12-21):
+   no MONTH word; Admin keeps the interactive stepper, other fronts show
+   the same slim current-month pill. Header logo sits opposite one clean
+   notification/settings/avatar row. */
+.header-top-row{align-items:center!important;min-height:54px}
+.header-actions{margin-left:auto;align-items:center!important;gap:10px!important}
+.header-actions #notifications-dropdown-trigger,
+.header-actions button[title="Academy Settings & Global Policies"],
+.header-actions button[aria-label="Open Settings"],
+.header-actions #top-user-avatar{width:40px!important;height:40px!important;flex:none}
+.header-actions #profile-dropdown-container{border-left:none!important;padding-left:0!important}
+.header-actions #profile-dropdown-trigger{padding:0!important;gap:0!important;border:none!important;background:transparent!important}
+.header-actions #top-user-avatar{border:1px solid rgba(255,255,255,.22)!important;background:rgba(255,255,255,.10)!important}
+.header-actions #profile-dropdown-trigger>svg{display:none!important}
+.bold-name-row{justify-content:flex-start}
+.bold-name-row h2{flex:0 1 auto!important}
+.welcome-has-pill{grid-template-columns:auto minmax(0,1fr) auto}
+.welcome-month-pill{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:5px 16px;border:1px solid rgba(255,255,255,.22);border-radius:999px;background:rgba(255,255,255,.12);color:#fff;white-space:nowrap}
+.welcome-month-pill-icon{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#fff;color:#0E4D45;flex:none}
+.welcome-month-pill-icon svg{width:14px;height:14px}
+.welcome-month-pill b{font-size:15px;font-weight:800;line-height:1}
+@media(max-width:767.98px){
+ .header-top-row{min-height:46px}
+ .header-actions{gap:8px!important}
+ .header-actions #notifications-dropdown-trigger,
+ .header-actions button[aria-label="Open Settings"],
+ .header-actions #top-user-avatar{width:38px!important;height:38px!important}
+ .welcome-has-pill{grid-template-columns:auto minmax(0,1fr)}
+ .welcome-month-pill{grid-column:1/-1;width:100%;height:40px}
 }

@@ -22,13 +22,13 @@
     #boot-skeleton{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
     #boot-skeleton .boot-head{background:linear-gradient(135deg,#0B3D36 0%,#0E4D45 45%,#14534B 100%);padding:18px 16px 22px}
     #boot-skeleton .boot-head-in{max-width:1560px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
-    #boot-skeleton .boot-logo{height:46px;width:auto;max-width:170px;object-fit:contain}
-    #boot-skeleton .boot-circles{display:flex;gap:8px}
+    #boot-skeleton .boot-logo{height:46px;width:auto;max-width:170px;object-fit:contain;transform:translateY(-5.4px)}
+    #boot-skeleton .boot-circles{display:flex;gap:8px;transform:translateY(5.4px)}
     #boot-skeleton .boot-circle{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22)}
     #boot-skeleton .boot-body{max-width:1560px;margin:0 auto;padding:20px 14px}
     #boot-skeleton .boot-welcome{background:linear-gradient(135deg,#0B3D36 0%,#0E4D45 45%,#14534B 100%);border-radius:24px;padding:24px;box-shadow:0 14px 34px rgba(11,61,54,.22)}
     #boot-skeleton .boot-tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:20px}
-    @media(min-width:768px){#boot-skeleton .boot-tiles{grid-template-columns:repeat(4,1fr)}#boot-skeleton .boot-logo{height:54px}}
+    @media(min-width:768px){#boot-skeleton .boot-tiles{grid-template-columns:repeat(4,1fr)}#boot-skeleton .boot-logo{height:54px;transform:translateY(-6.3px)}#boot-skeleton .boot-circles{transform:translateY(6.3px)}}
     #boot-skeleton .boot-tile{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);border-radius:16px;height:74px}
     #boot-skeleton .boot-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:16px}
     @media(min-width:1024px){#boot-skeleton .boot-kpis{grid-template-columns:repeat(3,1fr)}}
@@ -57,7 +57,7 @@
   <link href="https://fonts.cdnfonts.com/css/jameel-noori-nastaleeq" rel="stylesheet" media="print" onload="this.media='all'">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261221-welcome-pill-all">
+  <link rel="stylesheet" href="styles.css?v=20261221-header-align">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -3800,7 +3800,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261221-welcome-pill-all"></script>
+  <script src="app.js?v=20261221-header-align"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

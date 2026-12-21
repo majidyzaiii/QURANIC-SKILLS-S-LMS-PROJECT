@@ -2341,3 +2341,15 @@ body.admin-dashboard #hero-greeting-row{display:none!important}
  .welcome-has-pill{grid-template-columns:auto minmax(0,1fr)}
  .welcome-month-pill{grid-column:1/-1;width:100%;height:40px}
 }
+
+/* Header alignment (2026-12-21): the logo artwork has the dome above
+   the wordmark, so the wordmark centre sits below the image-box centre
+   (73.3% of the logo height). Meet halfway — logo up, icons down — so
+   the notification/settings/avatar centres sit exactly on the
+   "Quranic Skills" wordmark centre line, mobile and desktop. */
+#academy-brand-logo{transform:translateY(-6.3px)}
+.header-actions{transform:translateY(6.3px)}
+@media(max-width:767.98px){
+ #academy-brand-logo{transform:translateY(-5.4px)}
+ .header-actions{transform:translateY(5.4px)}
+}

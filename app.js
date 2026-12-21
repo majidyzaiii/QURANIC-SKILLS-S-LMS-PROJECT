@@ -9117,14 +9117,17 @@ function openTeacherProgressModal(studentId) {
       <p class="text-[13px] font-semibold text-[#141F1E] mb-2">Recent Lessons</p>
       ${p.recentHistory.length === 0 ? `<p class="text-sm text-[#334E4B]">No lessons logged yet.</p>` : `
       <div class="space-y-2">
-        ${p.recentHistory.map(e => `
-        <div class="flex items-center justify-between gap-3 py-2 border-b border-[#F8F6F1] last:border-0">
+        ${p.recentHistory.map((e, lessonIndex) => `
+        <button type="button" onclick="openSabaqDetailModal('${student.id}', ${lessonIndex})" class="w-full flex items-center justify-between gap-3 py-2 border-b border-[#F8F6F1] last:border-0 text-left cursor-pointer hover:bg-[#F8F6F1] rounded-lg px-1 -mx-1" aria-label="Open lesson from ${fmtDate(e.date)}">
           <div class="min-w-0">
             <p class="text-sm font-bold text-[#141F1E] truncate">${lessonDisplayTitle(e)}</p>
             <p class="text-[13px] text-[#334E4B]">${fmtDate(e.date)}${e.tags && e.tags.length ? ' • ' + e.tags.join(', ') : ''}</p>
           </div>
-          <span class="ts-badge ${isAttendedStatus(e.status) ? 'ts-badge-paid' : 'ts-badge-partial'} shrink-0">${e.status || ''}</span>
-        </div>`).join('')}
+          <span class="flex items-center gap-1.5 shrink-0">
+            <span class="ts-badge ${isAttendedStatus(e.status) ? 'ts-badge-paid' : 'ts-badge-partial'}">${e.status || ''}</span>
+            <svg class="w-4 h-4 text-[#0E4D45]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+          </span>
+        </button>`).join('')}
       </div>`}
     </div>
   `;
@@ -33219,8 +33222,9 @@ function closeSabaqLoggerModal() {
 // ---------- Sabaq detail modal (Open Lesson) ----------
 // The list shows only who + when; the full lesson opens on demand.
 let currentDetailStudentId = null;
+let currentDetailLessonIndex = null;
 
-function openSabaqDetailModal(studentId) {
+function openSabaqDetailModal(studentId, lessonIndex) {
   const modal = document.getElementById('sabaq-detail-modal');
   const body = document.getElementById('sabaq-detail-body');
   if (!modal || !body) return;
@@ -33230,8 +33234,12 @@ function openSabaqDetailModal(studentId) {
     showToastNotification('You can only view your own students.', 'error');
     return;
   }
+  const lessonList = getStudentLessonList(student);
+  const hasLessonIndex = Number.isInteger(lessonIndex) && lessonIndex >= 0 && lessonIndex < lessonList.length;
+  const last = hasLessonIndex ? lessonList[lessonIndex] : student.lastSabaq;
+  if (!last) return;
   currentDetailStudentId = student.id;
-  const last = student.lastSabaq;
+  currentDetailLessonIndex = hasLessonIndex ? lessonIndex : null;
   // The report is the content (Majid 2026-12-09 04:41 PKT): the saved
   // lesson opens as the same report card the student and parent see,
   // with the date/day in the teacher's time (PKT). A section-less old
@@ -33275,14 +33283,21 @@ function setDetailRating(n) {
     showToastNotification('You can only edit your own students.', 'error');
     return;
   }
-  const last = student.lastSabaq;
+  const lessonList = getStudentLessonList(student);
+  const last = Number.isInteger(currentDetailLessonIndex) && lessonList[currentDetailLessonIndex]
+    ? lessonList[currentDetailLessonIndex]
+    : student.lastSabaq;
   last.rating = rating;
   if (!student.sabaqHistory) student.sabaqHistory = [];
   // Match by the canonical instant when the lesson has one (see
   // handleSaveSabaq): two surah-less lessons can share a date.
-  const idx = student.sabaqHistory.findIndex((h) => last.loggedAt ? h.loggedAt === last.loggedAt : (h.date === last.date && h.surah === last.surah));
+  const idx = student.sabaqHistory.findIndex((h) => last.loggedAt ? h.loggedAt === last.loggedAt : (h.date === last.date && h.surah === last.surah && h.type === last.type));
   if (idx >= 0) student.sabaqHistory[idx].rating = rating;
   else student.sabaqHistory.push({ ...last });
+  const savedLast = student.lastSabaq;
+  if (savedLast && (last.loggedAt ? savedLast.loggedAt === last.loggedAt : (savedLast.date === last.date && savedLast.surah === last.surah && savedLast.type === last.type))) {
+    savedLast.rating = rating;
+  }
   saveToStorage('lms_students', AppState.students);
   dbSaveStudent(student);
   // Keep the attendance log in step: the log for this lesson's date
@@ -33294,7 +33309,7 @@ function setDetailRating(n) {
     log.passed = (log.status === 'Present' || log.status === 'Late') && rating >= 3;
     if (typeof dbSaveAttendanceLog === 'function') dbSaveAttendanceLog(log);
   }
-  openSabaqDetailModal(student.id);
+  openSabaqDetailModal(student.id, currentDetailLessonIndex);
   showToastNotification(`Rating updated to ${rating}/5.`);
 }
 window.setDetailRating = setDetailRating;

@@ -30208,7 +30208,7 @@ function renderManagerFrontView() {
       </section>
     </div>
 
-    <div class="teacher-front-grid teacher-front-grid-2">
+    <div class="teacher-front-grid teacher-front-grid-2 manager-charts-grid">
       <section class="uni-card manager-trials-card" aria-label="Trials awaiting follow-up">
         <h3>Trials Awaiting Follow-up</h3>
         

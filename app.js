@@ -19345,6 +19345,15 @@ function libraryEscape(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// The noon qutni in Dua After Adhan is written as a small noon set low,
+// exactly as on the poster, in both places where it occurs.
+function librarySmallNoonHtml(text) {
+  const smallNoon = '<span style="font-size:0.55em;vertical-align:-0.32em">نِ</span>';
+  return String(text || '')
+    .replace('مُحَمَّدَنِ', 'مُحَمَّدَ' + smallNoon)
+    .replace('مَّحْمُودَنِ', 'مَّحْمُودَ' + smallNoon);
+}
+
 function libraryViewNeedsQuranData() {
   return ['list', 'surah', 'juz', 'tafsir-list', 'tafsir'].includes(LibraryState.view);
 }
@@ -19988,7 +19997,7 @@ function renderQuranLibraryViewInner() {
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">${lang === 'ur' ? 'دعا' : 'DUA'} ${d[0]}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${LIBRARY_DUA_NAMES_UR[d[0] - 1]}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
-            <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${d[2]}</div>
+            <div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${librarySmallNoonHtml(d[2])}</div>
             ${LibraryState.duaShowPic[d[0]] && d[7] ? `<img src="${d[7]}" alt="${d[1]}" loading="lazy" onerror="this.style.display='none'" class="w-[260px] h-[260px] max-w-full object-cover rounded-full mx-auto mt-4 border-4 border-[#F3EEDF]">` : ''}
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
               <button type="button" onclick="libraryToggleDuaTr(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.duaShowTr[d[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span></button>

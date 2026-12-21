@@ -4552,7 +4552,8 @@ function setupFirestoreRealtimeListeners() {
         ACADEMY_NOTICES.push(item);
       });
       saveCache('lms_notices', ACADEMY_NOTICES);
-      if (AppState.activeNav === 'trials-notices') scheduleRenderApp();
+      if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
+      if (AppState.activeNav === 'trials-notices' || AppState.currentRole === 'parent') scheduleRenderApp();
     } else {
       // Empty cloud snapshot: NEVER wipe local data (see students listener).
       console.warn('[Firestore] Notices cloud snapshot is empty; keeping local data.');
@@ -7114,7 +7115,6 @@ window.updateHeaderDateDisplay = updateHeaderDateDisplay;
 function stepYear(delta) {
   // Portal redesign (Majid 2026-12-09): the year stepper is an admin
   // tool — a student or parent never changes the academy's year.
-  if (AppState.authRole === 'student' || AppState.authRole === 'parent') return;
   let targetYear = (CURRENT_YEAR || _systemCurrentDate.getFullYear()) + delta;
   if (targetYear < 2020) targetYear = 2020;
   if (targetYear > 2050) targetYear = 2050;
@@ -7137,7 +7137,6 @@ function stepYear(delta) {
 
 function changeYearSelection(year) {
   // Portal redesign (Majid 2026-12-09): see stepYear.
-  if (AppState.authRole === 'student' || AppState.authRole === 'parent') return;
   CURRENT_YEAR = Number(year);
   AppState.currentYear = CURRENT_YEAR;
 
@@ -7151,7 +7150,6 @@ function changeYearSelection(year) {
 
 function setAcademyMonthYear(monthIndex, year) {
   // Portal redesign (Majid 2026-12-09): see stepAcademicMonth.
-  if (AppState.authRole === 'student' || AppState.authRole === 'parent') return;
   CURRENT_MONTH_INDEX = Number(monthIndex);
   CURRENT_YEAR = Number(year);
   AppState.currentMonthIndex = CURRENT_MONTH_INDEX;
@@ -7166,9 +7164,8 @@ function setAcademyMonthYear(monthIndex, year) {
 }
 
 function stepAcademicMonth(delta) {
-  // Portal redesign (Majid 2026-12-09): the month stepper is an admin
-  // tool — a student or parent never changes the academy's month.
-  if (AppState.authRole === 'student' || AppState.authRole === 'parent') return;
+  // Month stepper (Majid 2026-12-21): the welcome calendar arrows work
+  // in every portal; it only changes the month being viewed.
   let newMonth = CURRENT_MONTH_INDEX + delta;
   let newYear = CURRENT_YEAR;
   if (newMonth < 0) {
@@ -14389,10 +14386,67 @@ function renderFullActivityLogContent() {
 }
 window.renderFullActivityLogContent = renderFullActivityLogContent;
 
+
+// Portal bell (Majid 2026-12-21): every portal has the bell. Admin
+// sees system notifications; Teacher/Manager/Parent/Student see the
+// academy notices for their audience. Read state is per device and
+// per viewed identity, so a shared device does not mix read marks.
+function bellViewedRole() {
+  return AppState.currentRole || AppState.authRole || 'admin';
+}
+function bellIsAdminView() {
+  return AppState.authRole === 'admin' && bellViewedRole() === 'admin';
+}
+function bellNoticeReadKey() {
+  const role = bellViewedRole();
+  let who = '';
+  try {
+    if (role === 'student' || role === 'parent') who = (AppState.currentStudent && (AppState.currentStudent.familyTag || AppState.currentStudent.id)) || '';
+    else if (role === 'teacher') who = (AppState.currentTeacher && AppState.currentTeacher.id) || AppState.previewTeacherId || '';
+    else if (role === 'manager') who = (AppState.currentManager && AppState.currentManager.id) || AppState.previewManagerId || '';
+  } catch (e) {}
+  if (!who && typeof AuthState !== 'undefined' && AuthState.user) who = AuthState.user.email || '';
+  return 'qs-notices-read-' + role + '-' + String(who || 'guest').toLowerCase();
+}
+function bellReadNoticeIds() {
+  try { const v = JSON.parse(localStorage.getItem(bellNoticeReadKey()) || '[]'); return Array.isArray(v) ? v.map(String) : []; }
+  catch (e) { return []; }
+}
+function bellSaveReadNoticeIds(ids) {
+  try { localStorage.setItem(bellNoticeReadKey(), JSON.stringify(Array.from(new Set(ids.map(String))))); } catch (e) {}
+}
+function noticeVisibleForBellRole(notice, role) {
+  const audience = String((notice && notice.audience) || 'All Students & Parents');
+  if (role === 'parent') return /parents/i.test(audience);
+  if (role === 'teacher' || role === 'manager') return /teachers|faculty/i.test(audience);
+  if (role === 'student') {
+    if (/all students/i.test(audience)) return true;
+    const course = String((AppState.currentStudent && AppState.currentStudent.course) || '');
+    if (/qiraat/i.test(audience)) return /qiraat/i.test(course);
+    if (/hifz/i.test(audience)) return /hifz/i.test(course);
+    return false;
+  }
+  return false;
+}
+function bellNoticesForRole() {
+  const role = bellViewedRole();
+  const read = new Set(bellReadNoticeIds());
+  return (typeof ACADEMY_NOTICES !== 'undefined' && Array.isArray(ACADEMY_NOTICES) ? ACADEMY_NOTICES : [])
+    .filter(n => n && noticeVisibleForBellRole(n, role))
+    .map(n => ({ notice: n, unread: !read.has(String(n.id)) }))
+    .sort((a, b) => String(b.notice.date || '').localeCompare(String(a.notice.date || '')));
+}
+function markNoticeAsRead(event, noticeId) {
+  if (event) event.stopPropagation();
+  const ids = bellReadNoticeIds();
+  if (!ids.includes(String(noticeId))) ids.push(String(noticeId));
+  bellSaveReadNoticeIds(ids);
+  renderNotificationsDropdownContent();
+}
+window.markNoticeAsRead = markNoticeAsRead;
+
 function toggleNotificationsDropdown(event) {
-  // Portal redesign (Majid 2026-12-09): the bell is an admin tool — a
-  // student or parent never sees admin notifications.
-  if (AppState.authRole !== 'admin') return;
+  if (AppState.authRole === 'unmatched') return;
   if (event) event.stopPropagation();
   const menu = document.getElementById('notifications-dropdown-menu');
   if (!menu) return;
@@ -14431,6 +14485,12 @@ window.markNotificationAsRead = markNotificationAsRead;
 
 async function markAllNotificationsAsRead(event) {
   if (event) event.stopPropagation();
+  if (!bellIsAdminView()) {
+    bellSaveReadNoticeIds(bellNoticesForRole().map(x => x.notice.id));
+    renderNotificationsDropdownContent();
+    showToastNotification('✓ All notifications marked as read');
+    return;
+  }
   const changedIds = [];
   (SYSTEM_NOTIFICATIONS || []).forEach(n => {
     if (n && n.unread !== false) {
@@ -14464,6 +14524,42 @@ async function markAllNotificationsAsRead(event) {
 function renderNotificationsDropdownContent() {
   const container = document.getElementById('notifications-dropdown-list');
   if (!container) return;
+  const footer = document.getElementById('notifications-dropdown-footer');
+  if (footer) footer.style.display = bellIsAdminView() ? '' : 'none';
+  if (!bellIsAdminView()) {
+    const items = bellNoticesForRole();
+    const unreadCount = items.filter(x => x.unread).length;
+    const dotEl = document.getElementById('notification-badge-dot');
+    if (dotEl) {
+      dotEl.classList.toggle('hidden', unreadCount === 0);
+      dotEl.textContent = unreadCount > 9 ? '9+' : String(unreadCount || '');
+    }
+    const pillEl = document.getElementById('notification-unread-count');
+    if (pillEl) {
+      pillEl.textContent = unreadCount > 0 ? `${unreadCount} New` : '0 New';
+      pillEl.className = unreadCount > 0
+        ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E8EFEE] text-[#0E4D45]'
+        : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F8F6F1] text-[#7A8684]';
+    }
+    if (!items.length) {
+      container.innerHTML = `<div class="py-8 text-center text-[#7A8684]"><p class="text-xs font-semibold text-[#141F1E]">No notifications yet</p><p class="text-[11px] text-[#7A8684] mt-0.5">Academy notices will appear here.</p></div>`;
+      fitNotificationsDropdownToWholeItems();
+      return;
+    }
+    container.innerHTML = items.slice(0, 20).map(({ notice: n, unread }) => `
+    <div class="p-3 rounded-xl ${unread ? 'bg-[#E8EFEE] border border-[#A3C2BE]/50' : 'bg-[#F8F6F1] border border-[#ECEAE4]'} transition-colors flex items-start gap-2.5" data-academy-notice="${escapeHtmlText(n.id)}">
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center justify-between gap-1">
+          <span class="font-bold text-[#141F1E] text-xs">${escapeHtmlText(n.title || 'Academy notice')}</span>
+          <span class="text-[10px] text-[#7A8684] shrink-0">${escapeHtmlText(n.date || '')}</span>
+        </div>
+        ${(n.content || n.desc || n.body) ? `<p class="text-[11px] text-[#334E4B] mt-0.5 leading-snug">${escapeHtmlText(n.content || n.desc || n.body)}</p>` : ''}
+        ${unread ? `<button type="button" class="modal-btn-secondary mt-2" onclick="markNoticeAsRead(event,'${escapeHtmlText(n.id)}')">Mark read</button>` : ''}
+      </div>
+    </div>`).join('');
+    fitNotificationsDropdownToWholeItems();
+    return;
+  }
 
   const bellItems = bellSystemNotifications();
   const loginItems = (typeof adminLoginNotifications === 'function') ? adminLoginNotifications() : [];
@@ -15507,10 +15603,15 @@ function renderApp() {
   document.body.classList.toggle('bold-portal', ['admin', 'teacher', 'manager', 'parent', 'student'].includes(AppState.currentRole));
   // Teacher front welcome carries the name once, like the Admin
   // Dashboard: header greeting + top profile text hide there only.
-  document.body.classList.toggle('teacher-front-page', AppState.currentRole === 'teacher' && !['teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave', 'library'].includes(AppState.activeNav));
-  document.body.classList.toggle('manager-front-page', AppState.currentRole === 'manager' && !['manager-trials', 'manager-substitute', 'manager-salary', 'manager-students', 'library'].includes(AppState.activeNav));
-  document.body.classList.toggle('parent-front-page', AppState.currentRole === 'parent' && !['parent-ledger', 'parent-receipts', 'library'].includes(AppState.activeNav));
-  document.body.classList.toggle('student-front-page', AppState.currentRole === 'student' && !['student-lessons', 'student-progress', 'library'].includes(AppState.activeNav));
+  const onTeacherFront = AppState.currentRole === 'teacher' && !['teacher-logger', 'teacher-my-students', 'teacher-salary', 'teacher-leave', 'library'].includes(AppState.activeNav);
+  const onManagerFront = AppState.currentRole === 'manager' && !['manager-trials', 'manager-substitute', 'manager-salary', 'manager-students', 'library'].includes(AppState.activeNav);
+  const onParentFront = AppState.currentRole === 'parent' && !['parent-ledger', 'parent-receipts', 'library'].includes(AppState.activeNav);
+  const onStudentFront = AppState.currentRole === 'student' && !['student-lessons', 'student-progress', 'library'].includes(AppState.activeNav);
+  document.body.classList.toggle('teacher-front-page', onTeacherFront);
+  document.body.classList.toggle('manager-front-page', onManagerFront);
+  document.body.classList.toggle('parent-front-page', onParentFront);
+  document.body.classList.toggle('student-front-page', onStudentFront);
+  const onWelcomeFront = showingDashboard || onTeacherFront || onManagerFront || onParentFront || onStudentFront;
   if (viewHtml !== null && viewHtml !== renderApp._lastViewHtml) {
     placeMonthStepper(false); // rescue the stepper before the rewrite
     container.innerHTML = viewHtml;
@@ -15534,7 +15635,7 @@ function renderApp() {
   // The Library home (folders) page has no right side panel, so its
   // content takes the full width (Majid 2026-12-19).
   document.body.classList.toggle('library-home', AppState.activeNav === 'library' && typeof LibraryState !== 'undefined' && LibraryState.view === 'home');
-  placeMonthStepper(showingDashboard);
+  placeMonthStepper(onWelcomeFront);
   renderNavLinks();
   updateHeaderDateDisplay();
   updatePortalChromeVisibility();
@@ -15829,23 +15930,17 @@ function renderNavLinks() {
   document.body.classList.remove('role-loading');
 }
 
-// Role chrome (Majid 2026-12-09, portal redesign; preview fix the
-// same day): the notifications bell and the hero month stepper are
-// admin tools. A signed-in student or parent never sees them —
-// students get Academy Notices inside their own portal instead.
-// Gated on the VIEWED role, not only the signed-in account: an admin
-// previewing a student or parent portal sees the previewed role's
-// chrome (no bell, no stepper), so the preview shows what the
-// student/parent actually sees. The preview strip stays visible.
+// Role chrome: the notifications bell is in every portal (Majid
+// 2026-12-21). Content is gated on the VIEWED role: admin view sees
+// system notifications, every other portal sees only its own academy
+// notices — an admin previewing Parent/Student sees exactly what
+// they see, never the admin log.
 function updatePortalChromeVisibility() {
-  const previewingStudentOrParent = AppState.authRole === 'admin'
-    && (AppState.currentRole === 'student' || AppState.currentRole === 'parent');
-  const hide = previewingStudentOrParent
-    || AppState.authRole !== 'admin';
   const bell = document.getElementById('notifications-dropdown-container');
-  if (bell && bell.style) bell.style.display = hide ? 'none' : '';
+  if (bell && bell.style) bell.style.display = AppState.authRole === 'unmatched' ? 'none' : '';
+  if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
   const stepper = document.getElementById('hero-month-stepper');
-  if (stepper && stepper.style) stepper.style.display = hide ? 'none' : '';
+  if (stepper && stepper.style) stepper.style.display = '';
 }
 
 // Every tab switch writes the URL hash, so each switch is a browser
@@ -29870,12 +29965,10 @@ function renderManagerFrontView() {
       <div class="bold-welcome-pic">${photo ? `<img src="${photo}" alt="" onerror="this.remove()">` : escapeHtmlText(initial)}</div>
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
-        <div class="bold-name-row"><h2>${escapeHtmlText(name)}</h2><span class="bold-admin-pill">Manager</span></div>
-        <div class="bold-welcome-meta"><span class="bold-date">${todayText}</span>
-          <button type="button" onclick="managerFrontTeacherPortal()" class="teacher-logger-btn">Teacher Portal</button>
-        </div>
+        <div class="bold-name-row"><h2>${escapeHtmlText(name)}</h2><span class="portal-switch" role="group" aria-label="Manager and Teacher portals"><span class="portal-switch-btn active" aria-current="true">Manager</span><button type="button" class="portal-switch-btn" onclick="managerFrontTeacherPortal()">Teacher</button></span></div>
+        <div class="bold-welcome-meta"><span class="bold-date">${todayText}</span></div>
       </div>
-      ${welcomeMonthPillHtml(front.monthLabel)}
+      <div id="welcome-calendar-slot" class="welcome-calendar-slot"></div>
       <div class="bold-welcome-tiles">
         <div class="bold-tile"><small>Live Classes</small><b>${front.live.length}</b></div>
         <div class="bold-tile"><small>Trials Awaiting</small><b>${front.trials.length}</b></div>
@@ -30281,12 +30374,10 @@ function renderTeacherFrontWelcomeKpis(teacher, front) {
       <div class="bold-welcome-pic">${photo ? `<img src="${photo}" alt="" onerror="this.remove()">` : escapeHtmlText(initial)}</div>
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
-        <div class="bold-name-row"><h2>${escapeHtmlText(teacher.name)}</h2><span class="bold-admin-pill">Teacher</span></div>
-        <div class="bold-welcome-meta"><span class="bold-date">${todayText}</span>
-          <button type="button" onclick="openSabaqLoggerModal()" class="teacher-logger-btn">Open Lesson Logger</button>
-        </div>
+        <div class="bold-name-row"><h2>${escapeHtmlText(teacher.name)}</h2>${front.isManager ? `<span class="portal-switch" role="group" aria-label="Manager and Teacher portals"><button type="button" class="portal-switch-btn" onclick="switchRole('manager')">Manager</button><span class="portal-switch-btn active" aria-current="true">Teacher</span></span>` : '<span class="bold-admin-pill">Teacher</span>'}</div>
+        <div class="bold-welcome-meta"><span class="bold-date">${todayText}</span></div>
       </div>
-      ${welcomeMonthPillHtml(front.monthLabel)}
+      <div id="welcome-calendar-slot" class="welcome-calendar-slot"></div>
       <div class="bold-welcome-tiles">
         <div class="bold-tile"><small>My Students</small><b>${front.myStudentCount}</b></div>
         <div class="bold-tile"><small>Classes Today</small><b>${front.todayClasses.length}</b></div>
@@ -31085,7 +31176,7 @@ function renderParentLedgerTab(activeStudent, balanceDue) {
 }
 
 // Parent Portal front (approved preview v1, 2026-12-21): welcome card
-// (family name once), bold KPI row, My Children with Switch student,
+// (family ID once), bold KPI row, My Children with Switch student,
 // lessons-progress bars, upcoming classes and honest fee status. Every
 // number comes from this family only: children sharing the Family ID
 // Tag, their timetable, their lesson logs and their family fee.
@@ -31252,9 +31343,10 @@ function parentFrontChildTeacherText(child) {
 
 function renderParentOverviewTab(activeStudent, familyStudents) {
   const front = renderParentFrontData(activeStudent, familyStudents);
-  const familyTag = activeStudent.familyTag || activeStudent.familyId || '';
+  const familyTag = String(activeStudent.familyTag || activeStudent.familyId || '').trim();
   const familyLabel = parentFrontFamilyLabel(activeStudent, familyStudents);
-  const initial = (familyLabel.charAt(0) || 'G').toUpperCase();
+  const welcomeTitle = familyTag || familyLabel;
+  const initial = (welcomeTitle.charAt(0) || 'G').toUpperCase();
   const todayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' });
   const notices = (typeof ACADEMY_NOTICES !== 'undefined' && Array.isArray(ACADEMY_NOTICES) ? ACADEMY_NOTICES : []).slice(0, 5);
   const latestLesson = getStudentProgress(activeStudent).lastSabaq;
@@ -31333,10 +31425,10 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
       <div class="bold-welcome-pic">${escapeHtmlText(initial)}</div>
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
-        <div class="bold-name-row"><h2>${escapeHtmlText(familyLabel)}</h2><span class="bold-admin-pill">Parent</span></div>
-        <div class="bold-welcome-meta"><span class="bold-date">${todayText}${familyTag ? ' &middot; ' + escapeHtmlText(familyTag) : ''}</span></div>
+        <div class="bold-name-row"><h2>${escapeHtmlText(welcomeTitle)}</h2><span class="bold-admin-pill">Parent</span></div>
+        <div class="bold-welcome-meta"><span class="bold-date">${todayText}</span></div>
       </div>
-      ${welcomeMonthPillHtml(front.monthLabel)}
+      <div id="welcome-calendar-slot" class="welcome-calendar-slot"></div>
       <div class="bold-welcome-tiles">
         <div class="bold-tile"><small>Children</small><b>${familyStudents.length}</b></div>
         <div class="bold-tile"><small>Class Days This Week</small><b>${front.classDaysThisWeek}</b></div>
@@ -31610,9 +31702,9 @@ function renderStudentFrontTab(student, todayIso) {
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
         <div class="bold-name-row"><h2>${escapeHtmlText(name)}</h2><span class="bold-admin-pill">Student</span></div>
-        <div class="bold-welcome-meta"><span class="bold-date">${todayText} &middot; ${escapeHtmlText(student.id)}</span><button type="button" class="teacher-logger-btn" onclick="openStudentSwitchChooser()">Switch student</button></div>
+        <div class="bold-welcome-meta student-welcome-meta"><span class="bold-student-id">${escapeHtmlText(student.id)}</span><span class="bold-date">${todayText}</span><button type="button" class="teacher-logger-btn" onclick="openStudentSwitchChooser()">Switch student</button></div>
       </div>
-      ${welcomeMonthPillHtml(front.monthLabel)}
+      <div id="welcome-calendar-slot" class="welcome-calendar-slot"></div>
       <div class="bold-welcome-tiles">
         <div class="bold-tile"><small>My Teacher</small><b class="bold-tile-name">${escapeHtmlText(parentFrontShortTeacherName(teacherName))}</b></div>
         <div class="bold-tile"><small>Course</small><b class="bold-tile-name">${escapeHtmlText(course)}</b></div>

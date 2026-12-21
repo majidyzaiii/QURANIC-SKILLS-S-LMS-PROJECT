@@ -294,6 +294,8 @@ body {
   padding: 16px;
   box-sizing: border-box !important;
 }
+/* The lesson editor opens above Student Progress / Lesson Details. */
+#sabaq-logger-modal { z-index: 60 !important; }
 .modal-backdrop.active {
   display: flex !important;
   align-items: center;

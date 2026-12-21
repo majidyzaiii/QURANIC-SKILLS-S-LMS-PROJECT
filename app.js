@@ -2711,6 +2711,10 @@ function authScreenShell(innerHtml) {
 function renderAuthScreen() {
   const root = document.getElementById('auth-screen-root');
   if (!root) return;
+  // The static boot skeleton (index.html) covers the first paint; once a
+  // real auth screen is known it must give way to it. While still
+  // 'checking' the skeleton stays, so no old UI flashes (2026-12-21).
+  if (AuthState.status !== 'checking') document.body.classList.add('boot-done');
   root.setAttribute('data-copyright-year', String(new Date().getFullYear()));
   if (AuthState.status === 'authenticated') { root.innerHTML = ''; return; }
   let inner = '';
@@ -3011,6 +3015,7 @@ function handleAuthStateChange(user) {
   }
   // Verified admin.
   AuthState.status = 'authenticated';
+  document.body.classList.add('boot-done');
   clearStudentSwitchContext();
   AuthState.revokedNotice = false;
   AuthState.permissionDenied = false;
@@ -15388,6 +15393,21 @@ window.addEventListener('resize', () => {
   }
 });
 
+// Welcome calendar pill (preview v3, 2026-12-21): on the Admin
+// Dashboard the month stepper leaves the header and sits in the
+// welcome card — compact on the right beside the name on PC, a slim
+// long pill above the tiles on mobile. Everywhere else it returns to
+// its header home. The node is rescued before the main container is
+// rewritten so a re-render can never destroy it.
+function placeMonthStepper(inWelcome) {
+  const stepper = document.getElementById('hero-month-stepper');
+  if (!stepper) return;
+  const slot = document.getElementById('welcome-calendar-slot');
+  const home = document.getElementById('hero-month-home');
+  const target = (inWelcome && slot) ? slot : home;
+  if (target && stepper.parentElement !== target) target.appendChild(stepper);
+}
+
 function renderApp() {
   _scheduledRenderToken++; // a direct render supersedes a pending one
   if (typeof LibraryState !== 'undefined' && LibraryState.shareMode) {
@@ -15488,6 +15508,7 @@ function renderApp() {
   document.body.classList.toggle('parent-front-page', AppState.currentRole === 'parent' && !['parent-ledger', 'parent-receipts', 'library'].includes(AppState.activeNav));
   document.body.classList.toggle('student-front-page', AppState.currentRole === 'student' && !['student-lessons', 'student-progress', 'library'].includes(AppState.activeNav));
   if (viewHtml !== null && viewHtml !== renderApp._lastViewHtml) {
+    placeMonthStepper(false); // rescue the stepper before the rewrite
     container.innerHTML = viewHtml;
     renderApp._lastViewHtml = viewHtml;
     if (typeof libraryFitMushaf === 'function') requestAnimationFrame(libraryFitMushaf);
@@ -15509,6 +15530,7 @@ function renderApp() {
   // The Library home (folders) page has no right side panel, so its
   // content takes the full width (Majid 2026-12-19).
   document.body.classList.toggle('library-home', AppState.activeNav === 'library' && typeof LibraryState !== 'undefined' && LibraryState.view === 'home');
+  placeMonthStepper(showingDashboard);
   renderNavLinks();
   updateHeaderDateDisplay();
   updatePortalChromeVisibility();
@@ -20672,14 +20694,15 @@ function renderAdminDashboardView() {
       <div class="bold-welcome-pic">${boldAdminPhoto ? `<img src="${boldAdminPhoto}" alt="">` : escapeHtmlText(boldAdminInitial)}</div>
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
-        <h2>${escapeHtmlText(boldAdminName)}</h2>
-        <div class="bold-welcome-meta"><span class="bold-admin-pill">Admin</span><span class="bold-date">${boldTodayText}</span></div>
+        <div class="bold-name-row"><h2>${escapeHtmlText(boldAdminName)}</h2><span class="bold-admin-pill">Admin</span></div>
+        <div class="bold-welcome-meta"><span class="bold-date">${boldTodayText}</span></div>
       </div>
+      <div id="welcome-calendar-slot" class="welcome-calendar-slot"></div>
       <div class="bold-welcome-tiles">
-        <div class="bold-tile"><small>Students</small><b>${boldActiveStudents.length} Active</b></div>
-        <div class="bold-tile"><small>Families</small><b>${boldFamilyCount} Families</b></div>
-        <div class="bold-tile"><small>Teachers</small><b>${staffTeacherCount} Teachers</b></div>
-        <div class="bold-tile"><small>Manager</small><b>${escapeHtmlText(boldManagerName)}</b></div>
+        <div class="bold-tile"><small>Students</small><b>${boldActiveStudents.length}</b></div>
+        <div class="bold-tile"><small>Families</small><b>${boldFamilyCount}</b></div>
+        <div class="bold-tile"><small>Teachers</small><b>${staffTeacherCount}</b></div>
+        <div class="bold-tile"><small>Manager</small><b class="bold-tile-name">${escapeHtmlText(boldManagerName)}</b></div>
       </div>
     </section>
 
@@ -29843,16 +29866,16 @@ function renderManagerFrontView() {
       <div class="bold-welcome-pic">${photo ? `<img src="${photo}" alt="" onerror="this.remove()">` : escapeHtmlText(initial)}</div>
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
-        <h2>${escapeHtmlText(name)}</h2>
-        <div class="bold-welcome-meta"><span class="bold-admin-pill">Manager</span><span class="bold-date">${todayText}</span>
+        <div class="bold-name-row"><h2>${escapeHtmlText(name)}</h2><span class="bold-admin-pill">Manager</span></div>
+        <div class="bold-welcome-meta"><span class="bold-date">${todayText}</span>
           <button type="button" onclick="managerFrontTeacherPortal()" class="teacher-logger-btn">Teacher Portal</button>
         </div>
       </div>
       <div class="bold-welcome-tiles">
-        <div class="bold-tile"><small>Live Classes</small><b>${front.live.length} Live Now</b></div>
-        <div class="bold-tile"><small>Trials</small><b>${front.trials.length} Awaiting</b></div>
-        <div class="bold-tile"><small>Substitutes</small><b>${front.substitutesNeeded} Needed</b></div>
-        <div class="bold-tile"><small>Students</small><b>${front.activeStudents.length} Students</b></div>
+        <div class="bold-tile"><small>Live Classes</small><b>${front.live.length}</b></div>
+        <div class="bold-tile"><small>Trials Awaiting</small><b>${front.trials.length}</b></div>
+        <div class="bold-tile"><small>Substitutes Needed</small><b>${front.substitutesNeeded}</b></div>
+        <div class="bold-tile"><small>Students</small><b>${front.activeStudents.length}</b></div>
       </div>
     </section>
 
@@ -30253,15 +30276,15 @@ function renderTeacherFrontWelcomeKpis(teacher, front) {
       <div class="bold-welcome-pic">${photo ? `<img src="${photo}" alt="" onerror="this.remove()">` : escapeHtmlText(initial)}</div>
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
-        <h2>${escapeHtmlText(teacher.name)}</h2>
-        <div class="bold-welcome-meta"><span class="bold-admin-pill">Teacher</span><span class="bold-date">${todayText}</span>
+        <div class="bold-name-row"><h2>${escapeHtmlText(teacher.name)}</h2><span class="bold-admin-pill">Teacher</span></div>
+        <div class="bold-welcome-meta"><span class="bold-date">${todayText}</span>
           <button type="button" onclick="openSabaqLoggerModal()" class="teacher-logger-btn">Open Lesson Logger</button>
         </div>
       </div>
       <div class="bold-welcome-tiles">
-        <div class="bold-tile"><small>My Students</small><b>${front.myStudentCount} Students</b></div>
-        <div class="bold-tile"><small>Today</small><b>${front.todayClasses.length} Classes</b></div>
-        <div class="bold-tile"><small>Salary Units</small><b>${formatPayrollUnits(units)} Units</b></div>
+        <div class="bold-tile"><small>My Students</small><b>${front.myStudentCount}</b></div>
+        <div class="bold-tile"><small>Classes Today</small><b>${front.todayClasses.length}</b></div>
+        <div class="bold-tile"><small>Salary Units</small><b>${formatPayrollUnits(units)}</b></div>
         <div class="bold-tile"><small>Type</small><b>${front.typeLabel}</b></div>
       </div>
     </section>
@@ -31304,14 +31327,14 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
       <div class="bold-welcome-pic">${escapeHtmlText(initial)}</div>
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
-        <h2>${escapeHtmlText(familyLabel)}</h2>
-        <div class="bold-welcome-meta"><span class="bold-admin-pill">Parent</span><span class="bold-date">${todayText}${familyTag ? ' &middot; ' + escapeHtmlText(familyTag) : ''}</span></div>
+        <div class="bold-name-row"><h2>${escapeHtmlText(familyLabel)}</h2><span class="bold-admin-pill">Parent</span></div>
+        <div class="bold-welcome-meta"><span class="bold-date">${todayText}${familyTag ? ' &middot; ' + escapeHtmlText(familyTag) : ''}</span></div>
       </div>
       <div class="bold-welcome-tiles">
-        <div class="bold-tile"><small>Children</small><b>${familyStudents.length} Student${familyStudents.length === 1 ? '' : 's'}</b></div>
-        <div class="bold-tile"><small>Classes This Week</small><b>${front.classDaysThisWeek} Day${front.classDaysThisWeek === 1 ? '' : 's'}</b></div>
-        <div class="bold-tile"><small>Weekday Teacher</small><b>${escapeHtmlText(front.weekdayTeacher)}</b></div>
-        <div class="bold-tile"><small>Weekend Teacher</small><b>${escapeHtmlText(front.weekendTeacher)}</b></div>
+        <div class="bold-tile"><small>Children</small><b>${familyStudents.length}</b></div>
+        <div class="bold-tile"><small>Class Days This Week</small><b>${front.classDaysThisWeek}</b></div>
+        <div class="bold-tile"><small>Weekday Teacher</small><b class="bold-tile-name">${escapeHtmlText(front.weekdayTeacher)}</b></div>
+        <div class="bold-tile"><small>Weekend Teacher</small><b class="bold-tile-name">${escapeHtmlText(front.weekendTeacher)}</b></div>
       </div>
     </section>
 
@@ -31579,14 +31602,14 @@ function renderStudentFrontTab(student, todayIso) {
       <div class="bold-welcome-pic">${picHtml}</div>
       <div class="bold-welcome-main">
         <div class="bold-salaam">Assalam-o-Alaikum,</div>
-        <h2>${escapeHtmlText(name)}</h2>
-        <div class="bold-welcome-meta"><span class="bold-admin-pill">Student</span><span class="bold-date">${todayText} &middot; ${escapeHtmlText(student.id)}</span><button type="button" class="teacher-logger-btn" onclick="openStudentSwitchChooser()">Switch student</button></div>
+        <div class="bold-name-row"><h2>${escapeHtmlText(name)}</h2><span class="bold-admin-pill">Student</span></div>
+        <div class="bold-welcome-meta"><span class="bold-date">${todayText} &middot; ${escapeHtmlText(student.id)}</span><button type="button" class="teacher-logger-btn" onclick="openStudentSwitchChooser()">Switch student</button></div>
       </div>
       <div class="bold-welcome-tiles">
-        <div class="bold-tile"><small>My Teacher</small><b>${escapeHtmlText(parentFrontShortTeacherName(teacherName))}</b></div>
-        <div class="bold-tile"><small>Course</small><b>${escapeHtmlText(course)}</b></div>
-        <div class="bold-tile"><small>Classes This Week</small><b>${front.weekClassDays.length} Day${front.weekClassDays.length === 1 ? '' : 's'}</b></div>
-        <div class="bold-tile"><small>Lessons This Month</small><b>${front.monthLessons} Lesson${front.monthLessons === 1 ? '' : 's'}</b></div>
+        <div class="bold-tile"><small>My Teacher</small><b class="bold-tile-name">${escapeHtmlText(parentFrontShortTeacherName(teacherName))}</b></div>
+        <div class="bold-tile"><small>Course</small><b class="bold-tile-name">${escapeHtmlText(course)}</b></div>
+        <div class="bold-tile"><small>Class Days This Week</small><b>${front.weekClassDays.length}</b></div>
+        <div class="bold-tile"><small>Lessons This Month</small><b>${front.monthLessons}</b></div>
       </div>
     </section>
 

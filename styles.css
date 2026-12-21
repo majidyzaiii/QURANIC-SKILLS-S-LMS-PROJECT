@@ -1917,7 +1917,7 @@ body.teacher-front-page #hero-greeting-row{justify-content:flex-end!important}
 .teacher-kpis .bold-kpi[onclick]{cursor:pointer}
 .teacher-front-grid{display:grid;grid-template-columns:1.55fr 1fr;gap:16px;margin-bottom:16px;align-items:start}
 .teacher-front-grid-2{grid-template-columns:1.55fr 1fr}
-.teacher-today-wrap{min-width:0}
+.teacher-today-wrap{min-width:0;scroll-margin-top:16px}
 .teacher-today-wrap .ts-card{border:none!important;border-radius:22px!important;box-shadow:0 10px 26px rgba(20,40,35,.10)!important}
 .teacher-front .uni-card{border:none;border-radius:22px;padding:24px 26px;box-shadow:0 10px 26px rgba(20,40,35,.10)}
 .teacher-front .uni-card h3{font-size:19px;font-weight:900;letter-spacing:-.3px}

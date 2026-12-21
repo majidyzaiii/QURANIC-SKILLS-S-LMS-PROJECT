@@ -15982,6 +15982,33 @@ function setNavTab(tabId) {
   scheduleRenderApp(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 }
 
+
+// KPI cards (2026-12-21, preview kpi-arrow v1): professional Microsoft
+// Fluent UI System Icons (MIT licence), 24px regular paths. Icon sits
+// top-left; the top-right arrow shows only on cards that open something.
+const KPI_FLUENT_ICONS = {
+  hat: "M9.9 3.7a3.9 3.9 0 0 1 4.2 0l8.05 5.17a.75.75 0 0 1 .01 1.26L19 12.19v5.56q0 .25-.15.45l-.01.02-.11.13q-.11.14-.32.33c-.28.27-.7.62-1.25.96A9.7 9.7 0 0 1 12 21a9.7 9.7 0 0 1-5.16-1.36 7 7 0 0 1-1.69-1.44 1 1 0 0 1-.15-.45V12.2l-2-1.3v5.36a.75.75 0 1 1-1.5 0V9.5q.02-.42.36-.64zm4.22 11.68a3.9 3.9 0 0 1-4.24 0l-3.38-2.2v4.29l.13.13q.31.32 1 .76A8 8 0 0 0 12 19.5a8 8 0 0 0 4.37-1.14 6 6 0 0 0 1.13-.89v-4.3zm-.84-10.42c-.78-.5-1.78-.5-2.56 0L3.63 9.51l7.07 4.62c.79.51 1.81.51 2.6 0l7.07-4.62z",
+  receipt: "M3 5.25C3 4.01 4 3 5.25 3h9.5C15.99 3 17 4 17 5.25V14h4v3.75c0 1.8-1.46 3.25-3.25 3.25H6.25A3.25 3.25 0 0 1 3 17.75zM17 19.5h.75c.97 0 1.75-.78 1.75-1.75V15.5H17zM5.25 4.5a.75.75 0 0 0-.75.75v12.5c0 .97.78 1.75 1.75 1.75h9.25V5.25a.75.75 0 0 0-.75-.75zm2 2.5a.75.75 0 0 0 0 1.5h5.5a.75.75 0 0 0 0-1.5zm-.75 4.75c0-.41.34-.75.75-.75h5.5a.75.75 0 0 1 0 1.5h-5.5a.75.75 0 0 1-.75-.75M7.25 15a.75.75 0 0 0 0 1.5h3a.75.75 0 0 0 0-1.5z",
+  money: "M10.5 8a3 3 0 1 0 0 6 3 3 0 0 0 0-6M9 11a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0M2 7.25C2 6.01 3 5 4.25 5h12.5C17.99 5 19 6 19 7.25v7.5c0 1.24-1 2.25-2.25 2.25H4.25C3.01 17 2 16 2 14.75zm2.25-.75a.75.75 0 0 0-.75.75V8h.75c.41 0 .75-.34.75-.75V6.5zm-.75 6h.75c1.24 0 2.25 1 2.25 2.25v.75h8v-.75c0-1.24 1-2.25 2.25-2.25h.75v-3h-.75c-1.24 0-2.25-1-2.25-2.25V6.5h-8v.75c0 1.24-1 2.25-2.25 2.25H3.5zm14-4.5v-.75a.75.75 0 0 0-.75-.75H16v.75c0 .41.34.75.75.75zm0 6h-.75a.75.75 0 0 0-.75.75v.75h.75c.41 0 .75-.34.75-.75zm-14 .75c0 .41.34.75.75.75H5v-.75a.75.75 0 0 0-.75-.75H3.5zm.9 3.75A3 3 0 0 0 7 20h10.25A4.75 4.75 0 0 0 22 15.25V10a3 3 0 0 0-1.5-2.6v7.85c0 1.8-1.46 3.25-3.25 3.25z",
+  clock: "M3.5 12a8.5 8.5 0 1 1 17 0 8.5 8.5 0 0 1-17 0M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 4.65a.75.75 0 0 0-1.5.1v6.1c.06.37.37.65.75.65h4.1a.75.75 0 0 0-.1-1.5H12V6.65",
+  warning: "M9.14 3.7a3.25 3.25 0 0 1 5.72 0l6.74 12.5a3.25 3.25 0 0 1-2.86 4.8H5.25a3.25 3.25 0 0 1-2.86-4.8zm4.4.72a1.75 1.75 0 0 0-3.08 0L3.7 16.92a1.75 1.75 0 0 0 1.54 2.58h13.5a1.75 1.75 0 0 0 1.53-2.58zM12 15a1 1 0 1 1 0 2 1 1 0 0 1 0-2m0-7.5c.41 0 .75.34.75.75v4.5a.75.75 0 0 1-1.5 0v-4.5c0-.41.34-.75.75-.75",
+  people: "M5.5 8a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M8 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8m7.5 5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0M17 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6m-2.75 13.04q1.04.44 2.75.46c2.28 0 3.59-.7 4.3-1.56a3 3 0 0 0 .7-1.73v-.03c0-1.2-.97-2.18-2.18-2.18H14.1q.6.63.81 1.5h4.91a.7.7 0 0 1 .68.7l-.04.18q-.05.25-.32.6C19.8 17.42 18.97 18 17 18c-.98 0-1.67-.15-2.17-.34q-.14.62-.58 1.38M4.25 14C3.01 14 2 15 2 16.25v.28l.01.2q.02.21.1.53c.09.42.29.98.68 1.55C3.61 19.97 5.17 21 8 21s4.39-1.03 5.2-2.2a4.5 4.5 0 0 0 .8-2.27v-.28c0-1.24-1-2.25-2.25-2.25zm-.75 2.5v-.25c0-.41.34-.75.75-.75h7.5c.41 0 .75.34.75.75v.34l-.06.33c-.07.28-.2.65-.46 1.02-.5.71-1.56 1.56-3.98 1.56s-3.49-.85-3.98-1.56a3 3 0 0 1-.52-1.43",
+  peopleTeam: "M14.75 10c.97 0 1.75.78 1.75 1.75v4.75a4.5 4.5 0 0 1-9 0v-4.75c0-.97.79-1.75 1.75-1.75zm0 1.5h-5.5a.25.25 0 0 0-.25.25v4.75a3 3 0 0 0 6 0v-4.75a.25.25 0 0 0-.25-.25m-11-1.5h3.38q-.53.63-.62 1.5H3.75a.25.25 0 0 0-.25.25V15a2.5 2.5 0 0 0 3.08 2.43q.13.76.45 1.43Q6.55 19 6 19a4 4 0 0 1-4-4v-3.25c0-.97.78-1.75 1.75-1.75m13.12 0h3.38c.97 0 1.75.78 1.75 1.75V15a4 4 0 0 1-5.03 3.87q.32-.68.46-1.44.27.07.57.07a2.5 2.5 0 0 0 2.5-2.5v-3.25a.25.25 0 0 0-.25-.25h-2.76a2.7 2.7 0 0 0-.62-1.5M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6m6.5 1a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5m-13 0a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5m6.5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3m6.5 1a1 1 0 1 0 0 2 1 1 0 0 0 0-2m-13 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2",
+  calendar: "M17.75 3C19.55 3 21 4.46 21 6.25v11.5c0 1.8-1.46 3.25-3.25 3.25H6.25A3.25 3.25 0 0 1 3 17.75V6.25C3 4.45 4.46 3 6.25 3zm1.75 5.5h-15v9.25c0 .97.78 1.75 1.75 1.75h11.5c.97 0 1.75-.78 1.75-1.75zm-11.75 6a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5m4.25 0a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5m-4.25-4a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5m4.25 0a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5m4.25 0a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5m1.5-6H6.25c-.97 0-1.75.78-1.75 1.75V7h15v-.75c0-.97-.78-1.75-1.75-1.75",
+  dataBar: "M5.75 3C6.99 3 8 4 8 5.25v13.5a2.25 2.25 0 1 1-4.5 0V5.25C3.5 4 4.5 3 5.75 3m6.5 4c1.24 0 2.25 1 2.25 2.25v9.5a2.25 2.25 0 1 1-4.5 0v-9.5C10 8 11 7 12.25 7m6.5 4c1.24 0 2.25 1 2.25 2.25v5.5a2.25 2.25 0 1 1-4.5 0v-5.5c0-1.24 1-2.25 2.25-2.25m-13-6.5a.75.75 0 0 0-.75.75v13.5a.75.75 0 0 0 1.5 0V5.25a.75.75 0 0 0-.75-.75m6.5 4a.75.75 0 0 0-.75.75v9.5a.75.75 0 0 0 1.5 0v-9.5a.75.75 0 0 0-.75-.75m6.5 4a.75.75 0 0 0-.75.75v5.5a.75.75 0 0 0 1.5 0v-5.5a.75.75 0 0 0-.75-.75",
+  star: "M10.79 3.1c.5-1 1.92-1 2.42 0l2.36 4.78 5.27.77c1.1.16 1.55 1.52.75 2.3l-3.82 3.72.9 5.25a1.35 1.35 0 0 1-1.96 1.42L12 18.86l-4.72 2.48a1.35 1.35 0 0 1-1.96-1.42l.9-5.25-3.81-3.72c-.8-.78-.36-2.14.75-2.3l5.27-.77zm1.2.94L9.75 8.6c-.2.4-.58.68-1.02.74l-5.05.74 3.66 3.56c.32.3.46.76.39 1.2l-.87 5.02 4.52-2.37c.4-.2.86-.2 1.26 0l4.51 2.37-.86-5.03c-.07-.43.07-.88.39-1.2l3.65-3.55-5.05-.74a1.4 1.4 0 0 1-1.01-.74z",
+  arrowSwap: "m14.78 2.22 4.5 4.5c.26.26.29.68.07.97l-.07.08-4.5 4.5a.75.75 0 0 1-1.13-.97l.07-.08L16.94 8H5.24a.75.75 0 0 1-.74-.65v-.1c0-.38.27-.7.64-.75h11.8l-3.22-3.22a.75.75 0 0 1-.07-.98l.07-.08a.75.75 0 0 1 .98-.07zl4.5 4.5zm4.72 14.43v.1c0 .38-.28.7-.64.74l-.1.01H7.06l3.22 3.22c.27.27.3.68.08.98l-.08.08a.75.75 0 0 1-.97.07l-.09-.07-4.5-4.5a.75.75 0 0 1-.07-.97l.07-.09 4.5-4.5a.75.75 0 0 1 1.14.98l-.08.08L7.07 16h11.69c.38 0 .7.28.74.65v.1z",
+  book: "M7 6a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1zm1.5 1.5h7v-1h-7zM4 4.5A2.5 2.5 0 0 1 6.5 2H18a2.5 2.5 0 0 1 2.5 2.5v14.25c0 .41-.34.75-.75.75H5.5a1 1 0 0 0 1 1h13.25a.75.75 0 0 1 0 1.5H6.5A2.5 2.5 0 0 1 4 19.5zM5.5 18H19V4.5a1 1 0 0 0-1-1H6.5a1 1 0 0 0-1 1z",
+  checkmark: "M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17m-1.25 9.94 4.47-4.47a.75.75 0 0 1 1.13.98l-.07.08-5 5a.75.75 0 0 1-.98.07l-.08-.07-2.5-2.5a.75.75 0 0 1 .98-1.13l.08.07zl4.47-4.47z",
+  wallet: "M15.5 13.75c0-.41.34-.75.75-.75h2a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1-.75-.75M3 5h.01c.13-1.12 1.08-2 2.24-2h11.5C17.99 3 19 4 19 5.25v.84a3.25 3.25 0 0 1 2.5 3.16v8.5c0 1.8-1.46 3.25-3.25 3.25h-12A3.25 3.25 0 0 1 3 17.75zm15.25 2.5H4.5v10.25c0 .97.78 1.75 1.75 1.75h12c.97 0 1.75-.78 1.75-1.75v-8.5c0-.97-.78-1.75-1.75-1.75M17.5 6v-.75a.75.75 0 0 0-.75-.75H5.25a.75.75 0 0 0 0 1.5z",
+  live: "M5.99 4.93c.3.3.3.77 0 1.06a8.5 8.5 0 0 0 0 12.02.75.75 0 0 1-1.06 1.06 10 10 0 0 1 0-14.14c.3-.3.77-.3 1.06 0m13.08 0a10 10 0 0 1 0 14.14.75.75 0 0 1-1.06-1.06 8.5 8.5 0 0 0 0-12.02.75.75 0 1 1 1.06-1.06M8.82 7.76c.3.29.3.76 0 1.06a4.5 4.5 0 0 0 0 6.36.75.75 0 0 1-1.06 1.06 6 6 0 0 1 0-8.48c.29-.3.77-.3 1.06 0m7.42 0a6 6 0 0 1 0 8.48.75.75 0 1 1-1.06-1.06 4.5 4.5 0 0 0 0-6.36.75.75 0 0 1 1.06-1.06M12 10.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3",
+  chevron: "M8.47 4.22c-.3.3-.3.77 0 1.06L15.19 12l-6.72 6.72a.75.75 0 1 0 1.06 1.06l7.25-7.25c.3-.3.3-.77 0-1.06L9.53 4.22a.75.75 0 0 0-1.06 0"
+};
+function kpiFluentIcon(name) {
+  return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + (KPI_FLUENT_ICONS[name] || '') + '"/></svg>';
+}
+const KPI_ARROW_HTML = '<span class="bold-kpi-arrow" aria-hidden="true">' + kpiFluentIcon('chevron') + '</span>';
+
 function handleKpiCardClick(type) {
   if (type === 'students') {
     AppState.activeNav = 'students';
@@ -20808,37 +20835,37 @@ function renderAdminDashboardView() {
     <!-- Bold fee KPI row (preview v3): label, icon tile, big number. -->
     <div class="kpi-cards-grid dashboard-kpi-grid dashboard-bold-kpis">
       <div onclick="handleKpiCardClick('students')" class="bold-kpi" title="Click to view student directory">
-        <span class="bold-kpi-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3 2 8l10 5 10-5-10-5Zm-6 7.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5M22 8v6"/></svg></span>
+        <span class="bold-kpi-ic">${kpiFluentIcon('hat')}</span>${KPI_ARROW_HTML}
         <small>Students</small>
         <b><span class="kpi-countup" data-countup="${dynamicTotalStudents}">${dynamicTotalStudents}</span></b>
         <span class="bold-kpi-sub">${boldAssignedCount} assigned · ${Math.max(0, boldActiveStudents.length - boldAssignedCount)} unassigned</span>
       </div>
       <div onclick="handleKpiCardClick('estimated-fees')" class="bold-kpi" title="Click to view fee ledger">
-        <span class="bold-kpi-ic gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1Zm2 5h6M9 12h6"/></svg></span>
+        <span class="bold-kpi-ic gold">${kpiFluentIcon('receipt')}</span>${KPI_ARROW_HTML}
         <small>Estimated Fees</small>
         <b><span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${boldEstimatedFeesPKR}" data-countup-format="pkr">${formatPKRNumber(boldEstimatedFeesPKR)}</span></b>
         <span class="bold-kpi-sub">${boldEstimatedFeesPKR > 0 ? activeFullMonthName + ' ' + activeYear : 'Fee not set yet'}</span>
       </div>
       <div onclick="handleKpiCardClick('fee-collected')" class="bold-kpi" title="Click to view paid fee ledger">
-        <span class="bold-kpi-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m4.5-15.5c-.8-1-2.4-1.5-4.5-1.5-2.8 0-4.5 1.3-4.5 3.2 0 4.6 9.3 2.5 9.3 7 0 1.9-1.9 3.3-4.8 3.3-2.2 0-4-.7-4.9-1.8"/></svg></span>
+        <span class="bold-kpi-ic">${kpiFluentIcon('money')}</span>${KPI_ARROW_HTML}
         <small>Fee Collected</small>
         <b><span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${dynamicFeeCollectedPKR}" data-countup-format="pkr">${formatPKRNumber(dynamicFeeCollectedPKR)}</span>${amountCollectionPct > 0 ? `<span class="bold-kpi-badge">${amountCollectionPct}%</span>` : ''}</b>
         <span class="bold-kpi-sub">${paidHeadcount} of ${grandTotal} students paid</span>
       </div>
       <div onclick="handleKpiCardClick('partial-due')" class="bold-kpi" title="Click to view partial & pending balances">
-        <span class="bold-kpi-ic gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/></svg></span>
+        <span class="bold-kpi-ic gold">${kpiFluentIcon('clock')}</span>${KPI_ARROW_HTML}
         <small>Due</small>
         <b><span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${dynamicBalanceDuePKR}" data-countup-format="pkr">${formatPKRNumber(dynamicBalanceDuePKR)}</span>${dynamicPartialCount > 0 ? `<span class="bold-kpi-badge gold">${dynamicPartialCount} Due</span>` : ''}</b>
         <span class="bold-kpi-sub">Partial / balance</span>
       </div>
       <div onclick="handleKpiCardClick('defaulters')" class="bold-kpi" title="Click to view overdue student accounts">
-        <span class="bold-kpi-ic rust"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4 2.5 20h19L12 4Zm0 6v4m0 3.5v.5"/></svg></span>
+        <span class="bold-kpi-ic rust">${kpiFluentIcon('warning')}</span>${KPI_ARROW_HTML}
         <small>Overdue</small>
         <b><span class="kpi-countup" data-countup="${dynamicDefaulterCount}">${dynamicDefaulterCount}</span></b>
         <span class="bold-kpi-sub">${dynamicDefaulterCount} students overdue${overdueDuePKR > 0 ? ' · ' + formatPKRAmount(overdueDuePKR) : ''}</span>
       </div>
       <div onclick="handleKpiCardClick('staff')" class="bold-kpi" title="Click to view staff payroll">
-        <span class="bold-kpi-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M16 19a4 4 0 0 0-8 0M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7 8a4 4 0 0 0-3-3.9M17.5 4.6a3.5 3.5 0 0 1 0 6.8M5 19a4 4 0 0 1 3-3.9M6.5 4.6a3.5 3.5 0 0 0 0 6.8"/></svg></span>
+        <span class="bold-kpi-ic">${kpiFluentIcon('peopleTeam')}</span>${KPI_ARROW_HTML}
         <small>All Staff</small>
         <b><span class="kpi-countup" data-countup="${allStaffCount}">${allStaffCount}</span></b>
         <span class="bold-kpi-sub">${staffTeacherCount} teachers · ${staffManagerCount} manager${staffManagerCount === 1 ? '' : 's'}</span>
@@ -29906,10 +29933,9 @@ function renderManagerFrontView() {
   const initial = (name.charAt(0) || 'M').toUpperCase();
   const todayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' });
   const weekdayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Asia/Karachi' });
-  const svg = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${inner}</svg>`;
   const kpi = (label, iconCls, icon, num, sub, onclick) => `
       <div class="bold-kpi" ${onclick ? `onclick="${onclick}" role="button" tabindex="0"` : ''}>
-        <span class="bold-kpi-ic ${iconCls}">${icon}</span>
+        <span class="bold-kpi-ic ${iconCls}">${icon}</span>${onclick ? KPI_ARROW_HTML : ''}
         <small>${label}</small>
         <b>${num}</b>
         <span class="bold-kpi-sub">${sub}</span>
@@ -29978,11 +30004,11 @@ function renderManagerFrontView() {
     </section>
 
     <div class="teacher-kpis manager-kpis">
-      ${kpi('Live Classes', 'rust', svg('<circle cx="12" cy="12" r="3.2"/><path stroke-linecap="round" d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/>'), front.live.length, 'Classes running now', '')}
-      ${kpi('Trials Awaiting', 'gold', svg('<path stroke-linecap="round" stroke-linejoin="round" d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8L12 3Z"/>'), front.trials.length, 'Follow-up pending', "setNavTab('manager-trials')")}
-      ${kpi('Substitutes', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0-4-4m4 4-4 4M16 17H4m0 0 4 4m-4-4 4-4"/>'), front.substitutesNeeded, front.pendingLeave ? `Leave cover needed &middot; ${front.pendingLeave} leave pending` : 'Leave cover needed today', "setNavTab('manager-substitute')")}
-      ${kpi('All Students', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M12 3 2 8l10 5 10-5-10-5Zm-6 7.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5M22 8v6"/>'), front.activeStudents.length, `${front.assignedCount} assigned &middot; ${Math.max(0, front.activeStudents.length - front.assignedCount)} unassigned`, "setNavTab('manager-students')")}
-      ${kpi('Estimated Salary', 'gold', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m4.5-15.5c-.8-1-2.4-1.5-4.5-1.5-2.8 0-4.5 1.3-4.5 3.2 0 4.6 9.3 2.5 9.3 7 0 1.9-1.9 3.3-4.8 3.3-2.2 0-4-.7-4.9-1.8"/>'), `<span class="kpi-amount-cur">Rs.</span>${formatPKRNumber(calc.netPayable)}`, `${front.monthLabel} &middot; ${calc.isPaid ? 'paid' : 'pending'}`, "setNavTab('manager-salary')")}
+      ${kpi('Live Classes', 'rust', kpiFluentIcon('live'), front.live.length, 'Classes running now', '')}
+      ${kpi('Trials Awaiting', 'gold', kpiFluentIcon('star'), front.trials.length, 'Follow-up pending', "setNavTab('manager-trials')")}
+      ${kpi('Substitutes', '', kpiFluentIcon('arrowSwap'), front.substitutesNeeded, front.pendingLeave ? `Leave cover needed &middot; ${front.pendingLeave} leave pending` : 'Leave cover needed today', "setNavTab('manager-substitute')")}
+      ${kpi('All Students', '', kpiFluentIcon('hat'), front.activeStudents.length, `${front.assignedCount} assigned &middot; ${Math.max(0, front.activeStudents.length - front.assignedCount)} unassigned`, "setNavTab('manager-students')")}
+      ${kpi('Estimated Salary', 'gold', kpiFluentIcon('money'), `<span class="kpi-amount-cur">Rs.</span>${formatPKRNumber(calc.netPayable)}`, `${front.monthLabel} &middot; ${calc.isPaid ? 'paid' : 'pending'}`, "setNavTab('manager-salary')")}
     </div>
 
     <div class="teacher-front-grid">
@@ -30363,12 +30389,11 @@ function renderTeacherFrontWelcomeKpis(teacher, front) {
   const initial = (String(teacher.name || '').replace(/\b(Muallim|Maulana|Mufti|Qari|Ustadh|Hafiz)\b/gi, ' ').trim().charAt(0) || 'T').toUpperCase();
   const kpi = (label, iconCls, icon, num, sub, onclick) => `
       <div class="bold-kpi" ${onclick ? `onclick="${onclick}" role="button" tabindex="0"` : ''}>
-        <span class="bold-kpi-ic ${iconCls}">${icon}</span>
+        <span class="bold-kpi-ic ${iconCls}">${icon}</span>${onclick ? KPI_ARROW_HTML : ''}
         <small>${label}</small>
         <b>${num}</b>
         <span class="bold-kpi-sub">${sub}</span>
       </div>`;
-  const svg = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${inner}</svg>`;
   return `
     <section class="bold-welcome welcome-has-pill teacher-welcome" aria-label="Welcome">
       <div class="bold-welcome-pic">${photo ? `<img src="${photo}" alt="" onerror="this.remove()">` : escapeHtmlText(initial)}</div>
@@ -30394,11 +30419,11 @@ function renderTeacherFrontWelcomeKpis(teacher, front) {
       </label>
     </div>` : ''}
     <div class="teacher-kpis">
-      ${kpi('Today Classes', '', svg('<circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>'), front.todayClasses.length, `${front.doneCount} done · ${Math.max(0, front.todayClasses.length - front.doneCount)} remaining`, '')}
-      ${kpi('My Students', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M12 3 2 8l10 5 10-5-10-5Zm-6 7.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5M22 8v6"/>'), front.myStudentCount, 'Assigned in timetable', "setNavTab('teacher-my-students')")}
-      ${kpi('Salary Units', 'gold', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>'), formatPayrollUnits(units), calc.isPerStudent || front.isManager ? `${formatPayrollUnits(extraUnits)} paid units` : `${formatPayrollUnits(Math.min(units, basicUnits))} basic · ${formatPayrollUnits(extraUnits)} extra`, "setNavTab('teacher-salary')")}
-      ${kpi('Estimated Salary', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m4.5-15.5c-.8-1-2.4-1.5-4.5-1.5-2.8 0-4.5 1.3-4.5 3.2 0 4.6 9.3 2.5 9.3 7 0 1.9-1.9 3.3-4.8 3.3-2.2 0-4-.7-4.9-1.8"/>'), `<span class="kpi-amount-cur">Rs.</span>${formatPKRNumber(calc.netPayable)}`, `${front.monthLabel} · ${calc.isPaid ? 'paid' : 'pending'}`, "setNavTab('teacher-salary')")}
-      ${kpi('Leave', 'rust', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1Zm2 5h6M9 12h6"/>'), front.leaveDays, front.pendingLeave ? `${front.pendingLeave} pending request${front.pendingLeave === 1 ? '' : 's'}` : front.leaveDays ? `Approved in ${front.monthLabel}` : 'No leave this month', "setNavTab('teacher-leave')")}
+      ${kpi('Today Classes', '', kpiFluentIcon('clock'), front.todayClasses.length, `${front.doneCount} done · ${Math.max(0, front.todayClasses.length - front.doneCount)} remaining`, '')}
+      ${kpi('My Students', '', kpiFluentIcon('hat'), front.myStudentCount, 'Assigned in timetable', "setNavTab('teacher-my-students')")}
+      ${kpi('Salary Units', 'gold', kpiFluentIcon('dataBar'), formatPayrollUnits(units), calc.isPerStudent || front.isManager ? `${formatPayrollUnits(extraUnits)} paid units` : `${formatPayrollUnits(Math.min(units, basicUnits))} basic · ${formatPayrollUnits(extraUnits)} extra`, "setNavTab('teacher-salary')")}
+      ${kpi('Estimated Salary', '', kpiFluentIcon('money'), `<span class="kpi-amount-cur">Rs.</span>${formatPKRNumber(calc.netPayable)}`, `${front.monthLabel} · ${calc.isPaid ? 'paid' : 'pending'}`, "setNavTab('teacher-salary')")}
+      ${kpi('Leave', 'rust', kpiFluentIcon('calendar'), front.leaveDays, front.pendingLeave ? `${front.pendingLeave} pending request${front.pendingLeave === 1 ? '' : 's'}` : front.leaveDays ? `Approved in ${front.monthLabel}` : 'No leave this month', "setNavTab('teacher-leave')")}
     </div>`;
 }
 
@@ -31350,10 +31375,9 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
   const todayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' });
   const notices = (typeof ACADEMY_NOTICES !== 'undefined' && Array.isArray(ACADEMY_NOTICES) ? ACADEMY_NOTICES : []).slice(0, 5);
   const latestLesson = getStudentProgress(activeStudent).lastSabaq;
-  const svg = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${inner}</svg>`;
   const kpi = (label, iconCls, icon, num, sub, onclick) => `
       <div class="bold-kpi" ${onclick ? `onclick="${onclick}" role="button" tabindex="0"` : ''}>
-        <span class="bold-kpi-ic ${iconCls}">${icon}</span>
+        <span class="bold-kpi-ic ${iconCls}">${icon}</span>${onclick ? KPI_ARROW_HTML : ''}
         <small>${label}</small>
         <b>${num}</b>
         <span class="bold-kpi-sub">${sub}</span>
@@ -31438,10 +31462,10 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
     </section>
 
     <div class="teacher-kpis parent-kpis">
-      ${kpi('Children', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 0 0-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 0 1 5.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 0 1 9.288 0M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM7 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/>'), familyStudents.length, 'All active students', '')}
-      ${kpi('Upcoming Classes', 'gold', svg('<circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>'), front.upcoming.length, 'Next 7 days', '')}
-      ${kpi('Fee Status', 'rust', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z"/>'), feeNum, front.monthLabel, "setNavTab('parent-ledger')")}
-      ${kpi('Lessons This Month', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>'), front.monthLessons, 'Across all children', '')}
+      ${kpi('Children', '', kpiFluentIcon('people'), familyStudents.length, 'All active students', '')}
+      ${kpi('Upcoming Classes', 'gold', kpiFluentIcon('clock'), front.upcoming.length, 'Next 7 days', '')}
+      ${kpi('Fee Status', 'rust', kpiFluentIcon('wallet'), feeNum, front.monthLabel, "setNavTab('parent-ledger')")}
+      ${kpi('Lessons This Month', '', kpiFluentIcon('book'), front.monthLessons, 'Across all children', '')}
     </div>
 
     <div class="teacher-front-grid">
@@ -31616,10 +31640,9 @@ function renderStudentFrontTab(student, todayIso) {
     ? `<img src="${escapeHtmlText(photo)}" alt="${escapeHtmlText(name)}" onerror="this.onerror=null; this.src='${getAvatarUrl(name)}';">`
     : escapeHtmlText(firstLetterOfName(name));
   const todayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' });
-  const svg = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${inner}</svg>`;
   const kpi = (label, iconCls, icon, num, sub, onclick) => `
       <div class="bold-kpi" ${onclick ? `onclick="${onclick}" role="button" tabindex="0"` : ''}>
-        <span class="bold-kpi-ic ${iconCls}">${icon}</span>
+        <span class="bold-kpi-ic ${iconCls}">${icon}</span>${onclick ? KPI_ARROW_HTML : ''}
         <small>${label}</small>
         <b>${num}</b>
         <span class="bold-kpi-sub">${sub}</span>
@@ -31714,10 +31737,10 @@ function renderStudentFrontTab(student, todayIso) {
     </section>
 
     <div class="teacher-kpis student-kpis">
-      ${kpi('Next Class', '', svg('<circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/>'), next ? escapeHtmlText(dayWord(next.dateIso)) : 'No class', next ? escapeHtmlText(next.localTime) + ' your local time' : 'No class scheduled yet', '')}
-      ${kpi('Classes This Week', 'gold', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/>'), front.weekClassCount, front.weekClassDays.length ? front.weekClassDays.join(', ') : 'No class this week', "setNavTab('student-timetable')")}
-      ${kpi('Lessons This Month', 'rust', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>'), front.monthLessons, front.monthLabel, "setNavTab('student-lessons')")}
-      ${kpi('Attendance', '', svg('<path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/>'), attendanceNum, 'This month', "setNavTab('student-progress')")}
+      ${kpi('Next Class', '', kpiFluentIcon('clock'), next ? escapeHtmlText(dayWord(next.dateIso)) : 'No class', next ? escapeHtmlText(next.localTime) + ' your local time' : 'No class scheduled yet', '')}
+      ${kpi('Classes This Week', 'gold', kpiFluentIcon('calendar'), front.weekClassCount, front.weekClassDays.length ? front.weekClassDays.join(', ') : 'No class this week', "setNavTab('student-timetable')")}
+      ${kpi('Lessons This Month', 'rust', kpiFluentIcon('book'), front.monthLessons, front.monthLabel, "setNavTab('student-lessons')")}
+      ${kpi('Attendance', '', kpiFluentIcon('checkmark'), attendanceNum, 'This month', "setNavTab('student-progress')")}
     </div>
 
     <div class="teacher-front-grid">

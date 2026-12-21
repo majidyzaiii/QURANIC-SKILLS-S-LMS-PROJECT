@@ -3,7 +3,39 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Quranic Skills LMS - Administrative & Learning Portal</title>
+    <title>Quranic Skills LMS - Administrative & Learning Portal</title>
+  <!-- Boot critical CSS (2026-12-21): inline and first, so the first paint
+       is the new-look boot skeleton below and never the old static header,
+       greeting or nav while styles.css / Tailwind / app.js are still
+       loading on a slow phone. -->
+  <style id="boot-critical">
+    html,body{background:#F8F6F1;margin:0;padding:0}
+    body.auth-locked>header,body.auth-locked>main,body.auth-locked>footer,
+    body.auth-locked>nav#mobile-bottom-nav,body.auth-locked>aside#mobile-drawer,
+    body.auth-locked #mobile-drawer-backdrop,body.auth-locked .modal-backdrop,
+    body.auth-locked .bulk-action-bar{display:none!important}
+    body.role-loading>nav#mobile-bottom-nav,
+    body.role-loading #hero-greeting-row,
+    body.role-loading #top-user-text{display:none!important}
+    body.boot-done #boot-skeleton{display:none!important}
+    body:not(.boot-done) #auth-screen-root{display:none!important}
+    #boot-skeleton{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+    #boot-skeleton .boot-head{background:linear-gradient(135deg,#0B3D36 0%,#0E4D45 45%,#14534B 100%);padding:18px 16px 22px}
+    #boot-skeleton .boot-head-in{max-width:1560px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    #boot-skeleton .boot-logo{height:46px;width:auto;max-width:170px;object-fit:contain}
+    #boot-skeleton .boot-circles{display:flex;gap:8px}
+    #boot-skeleton .boot-circle{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22)}
+    #boot-skeleton .boot-body{max-width:1560px;margin:0 auto;padding:20px 14px}
+    #boot-skeleton .boot-welcome{background:linear-gradient(135deg,#0B3D36 0%,#0E4D45 45%,#14534B 100%);border-radius:24px;padding:24px;box-shadow:0 14px 34px rgba(11,61,54,.22)}
+    #boot-skeleton .boot-tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:20px}
+    @media(min-width:768px){#boot-skeleton .boot-tiles{grid-template-columns:repeat(4,1fr)}#boot-skeleton .boot-logo{height:54px}}
+    #boot-skeleton .boot-tile{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);border-radius:16px;height:74px}
+    #boot-skeleton .boot-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:16px}
+    @media(min-width:1024px){#boot-skeleton .boot-kpis{grid-template-columns:repeat(3,1fr)}}
+    #boot-skeleton .boot-kpi{background:#fff;border-radius:22px;height:118px;box-shadow:0 10px 26px rgba(20,40,35,.10)}
+    #boot-skeleton .boot-sk{display:block;border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,.16),rgba(255,255,255,.34),rgba(255,255,255,.16));background-size:200% 100%;animation:boot-shimmer 1.4s infinite}
+    @keyframes boot-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+  </style>
 
   <!-- Google Fonts: Plus Jakarta Sans & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,46 +44,20 @@
   <link rel="preconnect" href="https://ia600401.us.archive.org">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <style>@font-face{font-family:'IndoPak Nastaleeq';src:url('https://verses.quran.foundation/fonts/quran/hafs/nastaleeq/indopak/indopak-nastaleeq-waqf-lazim-v4.2.1.woff2') format('woff2');font-display:swap}</style>
-  <link rel="stylesheet" href="digital-khatt.css">
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="digital-khatt.css">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <style>@font-face{font-family:'IndoPak Nastaleeq';src:url('https://verses.quran.foundation/fonts/quran/hafs/nastaleeq/indopak/indopak-nastaleeq-waqf-lazim-v4.2.1.woff2') format('woff2');font-display:swap}</style>
-  <link rel="stylesheet" href="digital-khatt.css">
-  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="digital-khatt.css">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 
   <!-- Tailwind CSS CDN (v3) -->
   <style>@font-face{font-family:'IndoPak Nastaleeq';src:url('https://verses.quran.foundation/fonts/quran/hafs/nastaleeq/indopak/indopak-nastaleeq-waqf-lazim-v4.2.1.woff2') format('woff2');font-display:swap}</style>
-  <link rel="stylesheet" href="digital-khatt.css">
-  <link href="https://fonts.googleapis.com/css2?family=Scheherazade+New:wght@400;700&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap" rel="stylesheet">
-  <link href="https://fonts.cdnfonts.com/css/jameel-noori-nastaleeq" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            tsTeal: {
-              DEFAULT: '#0E4D45',
-              dark: '#09342E',
-              active: '#236058',
-              light: '#14534B',
-              subtle: '#3B7A72',
-              muted: '#A3C2BE'
-            },
-            tsCream: '#F8F6F1',
-            tsCharcoal: '#141F1E',
-            tsSlate: '#7A8684',
-            tsBorder: '#ECEAE4'
-          },
-          fontFamily: {
-            sans: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif']
-          }
-        }
-      }
-    }
-  </script>
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="digital-khatt.css">
+  <link href="https://fonts.googleapis.com/css2?family=Scheherazade+New:wght@400;700&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link href="https://fonts.cdnfonts.com/css/jameel-noori-nastaleeq" rel="stylesheet" media="print" onload="this.media='all'">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261221-remaining-newlook">
+  <link rel="stylesheet" href="styles.css?v=20261221-welcome-calendar">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -69,7 +75,25 @@
 <body class="bg-[#F8F6F1] text-[#141F1E] min-h-screen flex flex-col font-sans selection:bg-[#0E4D45] selection:text-white overflow-x-hidden auth-locked role-loading">
 
   <!-- Login gate root: the sign-in / verify screens render here while the portal is locked -->
-  <div id="auth-screen-root"></div>
+    <div id="auth-screen-root"></div>
+
+  <!-- Boot skeleton: new-look placeholder painted from the inline critical
+       CSS above until app.js confirms auth/role (body.boot-done). -->
+  <div id="boot-skeleton" aria-hidden="true">
+    <div class="boot-head"><div class="boot-head-in">
+      <img class="boot-logo" src="assets/logo.png" alt="">
+      <div class="boot-circles"><span class="boot-circle"></span><span class="boot-circle"></span><span class="boot-circle"></span></div>
+    </div></div>
+    <div class="boot-body">
+      <div class="boot-welcome">
+        <span class="boot-sk" style="width:150px;height:14px"></span>
+        <span class="boot-sk" style="width:min(320px,70%);height:30px;margin-top:12px"></span>
+        <span class="boot-sk" style="width:190px;height:13px;margin-top:14px"></span>
+        <div class="boot-tiles"><span class="boot-tile"></span><span class="boot-tile"></span><span class="boot-tile"></span><span class="boot-tile"></span></div>
+      </div>
+      <div class="boot-kpis"><span class="boot-kpi"></span><span class="boot-kpi"></span><span class="boot-kpi"></span></div>
+    </div>
+  </div>
 
   <!-- ==========================================================================
        TOP DARK FOREST TEAL HEADER & HERO BANNER (#0E4D45) - EXACT TALENTSYNC GEOMETRY
@@ -129,11 +153,10 @@
           <div class="relative pl-1 border-l border-[#236058]" id="profile-dropdown-container">
             <button onclick="toggleProfileDropdown(event)" id="profile-dropdown-trigger" class="flex items-center gap-2 p-1 sm:pl-2 sm:pr-2.5 rounded-full hover:bg-[#14534B]/60 transition-all border border-transparent hover:border-[#236058] cursor-pointer" title="Click to Switch Portal or View Profile">
               <div id="top-user-avatar" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#14534B] border border-[#236058] flex items-center justify-center font-bold text-xs text-white shadow-sm flex-shrink-0">
-                M
               </div>
               <div id="top-user-text" class="hidden lg:block text-left pr-1">
-                <div id="top-user-name" class="text-xs font-bold text-white leading-tight">Majid</div>
-                <div id="top-user-role" class="text-[10px] text-[#A3C2BE] leading-tight">Super Administrator</div>
+                <div id="top-user-name" class="text-xs font-bold text-white leading-tight"></div>
+                <div id="top-user-role" class="text-[10px] text-[#A3C2BE] leading-tight"></div>
               </div>
               <svg class="w-3.5 h-3.5 text-[#A3C2BE] hidden lg:block transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 9l-7 7-7-7"/></svg>
             </button>
@@ -159,12 +182,12 @@
       <div id="hero-greeting-row" class="pt-4 sm:pt-5 flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-4">
         <div id="hero-greeting-left" class="min-w-0">
           <span class="text-xs sm:text-[15px] font-medium text-[#A3C2BE] block">Assalam-o-Alaikum,</span>
-          <h1 id="hero-user-name" class="text-xl sm:text-[28px] font-bold text-white tracking-tight mt-0.5">Majid</h1>
+          <h1 id="hero-user-name" class="text-xl sm:text-[28px] font-bold text-white tracking-tight mt-0.5"></h1>
           <span id="hero-today-date" class="text-xs text-[#A3C2BE] block mt-1"></span>
         </div>
 
         <!-- Right Controls: Interactive Month/Year Selector -->
-        <div class="flex items-center gap-2.5 w-auto justify-start md:justify-end shrink-0">
+        <div id="hero-month-home" class="flex items-center gap-2.5 w-auto justify-start md:justify-end shrink-0">
           
           <!-- Interactive Calendar / Month & Year Selector Popover Trigger -->
           <div id="hero-month-stepper" class="relative flex items-center justify-start bg-[#14534B]/90 border border-[#236058] rounded-full p-0.5 shadow-sm w-auto">
@@ -172,8 +195,8 @@
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
             </button>
             <button onclick="toggleMonthYearDropdown(event)" id="hero-date-pill" class="flex items-center gap-2 px-2.5 py-1 text-xs font-semibold text-white hover:text-[#A3C2BE] transition-colors cursor-pointer">
-              <svg class="w-3.5 h-3.5 text-[#A3C2BE]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-              <span id="hero-date-text" class="hidden sm:inline">November 2026</span><span id="hero-date-text-short" class="sm:hidden">Nov 2026</span>
+              <svg class="stepper-cal-icon w-3.5 h-3.5 text-[#A3C2BE]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg><span class="stepper-month-label">Month</span>
+              <span id="hero-date-text" class="hidden sm:inline"></span><span id="hero-date-text-short" class="sm:hidden"></span>
               <svg class="w-3 h-3 text-[#A3C2BE]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 9l-7 7-7-7"></path></svg>
             </button>
             <button type="button" onclick="stepAcademicMonth(1)" class="w-7 h-7 rounded-full flex items-center justify-center text-[#A3C2BE] hover:text-white hover:bg-[#236058] transition-colors cursor-pointer" title="Next Month">
@@ -3738,6 +3761,37 @@
     }
   </script>
 
+  <!-- Tailwind CSS CDN (v3): moved out of <head> 2026-12-21 so a slow CDN
+       cannot block the first paint (boot skeleton) for seconds. It still
+       loads before app.js below, and the portal stays behind the boot
+       skeleton until auth/role are confirmed. -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            tsTeal: {
+              DEFAULT: '#0E4D45',
+              dark: '#09342E',
+              active: '#236058',
+              light: '#14534B',
+              subtle: '#3B7A72',
+              muted: '#A3C2BE'
+            },
+            tsCream: '#F8F6F1',
+            tsCharcoal: '#141F1E',
+            tsSlate: '#7A8684',
+            tsBorder: '#ECEAE4'
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+
   <!-- Firebase Cloud Firestore SDK (Compat v10) -->
   <script src="firebase-app-compat.js"></script>
   <script src="firebase-auth-compat.js"></script>
@@ -3747,7 +3801,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261221-remaining-newlook"></script>
+  <script src="app.js?v=20261221-welcome-calendar"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

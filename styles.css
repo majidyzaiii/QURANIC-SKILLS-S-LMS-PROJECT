@@ -1356,6 +1356,13 @@ body:not(.auth-locked) #auth-screen-root { display: none; }
    (Majid 2026-12-20). renderNavLinks removes the class only after it
    has written the confirmed role's nav. */
 body.role-loading > nav#mobile-bottom-nav { display: none !important; }
+/* While the role/cloud gate settles, the old hero greeting row and the
+   top name/role stay hidden too — only the new gradient header and the
+   skeleton show, never the old greeting for a few seconds (2026-12-21).
+   The inline boot-critical CSS in index.html carries the same rule for
+   the first paint before this file arrives. */
+body.role-loading #hero-greeting-row,
+body.role-loading #top-user-text { display: none !important; }
 #auth-screen-root { min-height: 100vh; position: relative; }
 
 /* ==========================================================================
@@ -2226,3 +2233,80 @@ body:not(.library-full) .skeleton,body:not(.library-full) .sk{border-radius:14px
 body.bold-portal:not(.library-full) main .h-2.rounded-full,body.bold-portal:not(.library-full) main .h-1\.5.rounded-full{overflow:hidden}
 body.bold-portal:not(.library-full) main details{border-radius:18px}
 body.bold-portal:not(.library-full) main summary{font-weight:800;cursor:pointer}
+
+/* Clean header + welcome (approved preview, 2026-12-21): bigger logo,
+   calendar Option 1 compact pill with arrows, role pill beside the name,
+   welcome tiles without duplicate words, mobile bottom nav in the same
+   teal gradient as the PC header. All portals; Library untouched. */
+/* Bigger header logo (was small) */
+#academy-brand-logo{height:54px!important;width:auto!important;max-width:210px!important;object-fit:contain}
+@media(max-width:767.98px){#academy-brand-logo{height:46px!important;max-width:170px!important}}
+/* Calendar Option 1: compact pill, arrows only, Dec 2026 in the middle */
+#hero-month-stepper{padding:3px!important;gap:2px!important;border-radius:999px!important}
+#hero-month-stepper>button:first-child,#hero-month-stepper>button:last-of-type{width:26px!important;height:26px!important;flex:none}
+#hero-date-pill{padding:0 4px!important;gap:0!important;font-size:13px!important;font-weight:800!important;white-space:nowrap}
+#hero-date-pill svg{display:none!important}
+#hero-greeting-row{padding-top:12px!important}
+/* Welcome card: avatar + name block on top, tiles full width below */
+.bold-welcome{display:grid!important;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:18px 20px;padding:24px 26px}
+.bold-welcome-pic{width:64px;height:64px;font-size:20px}
+.bold-welcome-main{min-width:0}
+.bold-salaam{font-size:15px;color:#C7DAD3}
+.bold-name-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:2px;min-width:0}
+.bold-name-row h2{font-size:34px;line-height:1.05;margin:0}
+.bold-admin-pill{padding:5px 13px;font-size:13px;font-weight:900;white-space:nowrap;flex:none}
+.bold-welcome-meta{margin-top:5px}
+.bold-date{font-size:14px;color:#C7DAD3}
+.bold-welcome-tiles{grid-column:1/-1;width:100%;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.bold-tile{padding:14px 16px;min-height:76px}
+.bold-tile small{font-size:11px;letter-spacing:1.4px;color:#BFD2CB}
+.bold-tile b{display:block;margin-top:5px;font-size:24px;line-height:1.1;white-space:normal;overflow-wrap:anywhere}
+.bold-tile b.bold-tile-name{font-size:20px;padding-top:3px;line-height:1.2}
+@media(max-width:1100px){.bold-welcome-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+ .bold-welcome{padding:20px;gap:14px 12px;border-radius:22px}
+ .bold-welcome-pic{width:48px;height:48px;font-size:15px}
+ .bold-salaam{font-size:13px}
+ .bold-name-row{gap:7px;flex-wrap:nowrap}
+ .bold-name-row h2{font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .bold-admin-pill{padding:3px 9px;font-size:11px}
+ .bold-date{font-size:13px}
+ .bold-tile{padding:12px 14px;min-height:68px}
+ .bold-tile b{font-size:21px}
+ .bold-tile b.bold-tile-name{font-size:16px}
+}
+/* Mobile bottom nav + plus: same teal gradient as the PC header */
+.mobile-bottom-pill,.mobile-bottom-plus{background:linear-gradient(135deg,#0B3D36 0%,#0E4D45 45%,#14534B 100%)!important}
+.mobile-bottom-pill{box-shadow:0 14px 30px rgba(11,61,54,.35)!important}
+.mobile-bottom-plus{box-shadow:0 14px 30px rgba(11,61,54,.35)!important}
+#hero-date-text{display:none!important}
+#hero-date-text-short{display:inline!important}
+@media(max-width:640px){.bold-name-row{flex-wrap:nowrap}.bold-name-row h2{white-space:normal;overflow:visible;text-overflow:clip;flex:1 1 auto;min-width:0;font-size:20px;line-height:1.15}}
+
+/* Welcome calendar pill (preview v3, 2026-12-21): slim pill like the
+   reference. Header stays clean on the Admin Dashboard (logo, centred
+   PC nav, bell/settings/avatar); the month stepper sits in the welcome
+   card — compact on the right beside the name on PC, slim long pill
+   above the tiles on mobile. */
+body.admin-dashboard #hero-greeting-row{display:none!important}
+.stepper-month-label{display:none}
+.welcome-calendar-slot{display:flex;align-items:center;justify-content:flex-end;min-width:0}
+.dashboard-bold .bold-welcome{grid-template-columns:auto minmax(0,1fr) auto}
+.welcome-calendar-slot #hero-month-stepper{background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.22)!important;border-radius:999px!important;padding:3px 6px!important;gap:2px!important;box-shadow:none!important}
+.welcome-calendar-slot #hero-month-stepper>button:first-child,.welcome-calendar-slot #hero-month-stepper>button:last-of-type{width:24px!important;height:24px!important;flex:none;border-radius:50%}
+.welcome-calendar-slot #hero-date-pill{padding:0 2px!important;gap:5px!important;font-size:12.5px!important;font-weight:800!important;white-space:nowrap;color:#fff}
+.welcome-calendar-slot #hero-date-pill svg.stepper-cal-icon{display:block!important;width:14px;height:14px;color:#BFD2CB}
+.welcome-calendar-slot #hero-date-pill svg:last-child{display:none!important}
+.welcome-calendar-slot #month-year-dropdown{left:auto!important;right:0!important;top:calc(100% + 8px)}
+@media(max-width:767.98px){
+ .dashboard-bold .bold-welcome{grid-template-columns:auto minmax(0,1fr)}
+ .welcome-calendar-slot{grid-column:1/-1;justify-content:stretch}
+ .welcome-calendar-slot #hero-month-stepper{width:100%;height:40px;padding:5px 8px!important;gap:10px!important;background:rgba(255,255,255,.12)!important;justify-content:space-between}
+ .welcome-calendar-slot #hero-month-stepper>button:first-child,.welcome-calendar-slot #hero-month-stepper>button:last-of-type{width:28px!important;height:28px!important;background:transparent;border:1px solid rgba(255,255,255,.18);color:#fff}
+ .welcome-calendar-slot #hero-date-pill{flex:1;justify-content:center;gap:8px!important;font-size:15px!important}
+ .welcome-calendar-slot #hero-date-pill svg.stepper-cal-icon{width:24px;height:24px;padding:5px;border-radius:50%;background:#fff;color:#0E4D45}
+ .welcome-calendar-slot .stepper-month-label{display:inline;font-size:9.5px;letter-spacing:1.4px;font-weight:800;color:#BFD2CB;text-transform:uppercase}
+ .welcome-calendar-slot #hero-date-text{display:inline!important}
+ .welcome-calendar-slot #hero-date-text-short{display:none!important}
+ .welcome-calendar-slot #month-year-dropdown{width:min(288px,calc(100vw - 72px))}
+}

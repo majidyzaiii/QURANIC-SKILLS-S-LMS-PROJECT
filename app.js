@@ -30206,7 +30206,7 @@ function renderManagerFrontView() {
         <div class="manager-front-row">
           <div class="manager-front-time">Substitute</div>
           <div class="manager-front-main"><b>${front.substitutesNeeded ? `${front.substitutesNeeded} leave cover needed` : 'No substitute needed today'}<span class="manager-front-badge ok">${front.substitutesNeeded ? 'ACTION' : 'OK'}</span></b>
-          <p>${front.substitutesNeeded ? 'Pick a substitute teacher for the approved leave' : 'No substitutes needed today'}</p></div>
+          ${front.substitutesNeeded ? '<p>Pick a substitute teacher for the approved leave</p>' : ''}</div>
           <button type="button" class="manager-front-btn" onclick="setNavTab('manager-substitute')">${front.substitutesNeeded ? 'Assign' : 'View'}</button>
         </div>
       </section>
@@ -30929,9 +30929,9 @@ function portalDueDateLabel(monthIdx, year) {
 // portal sees, at the top, whose portal this is — with a way out.
 function portalPreviewStripHtml(text) {
   return `
-    <div class="flex items-center justify-between gap-3 rounded-full border border-[#E8E6DF] bg-white pl-4 pr-1.5 py-1.5">
-      <p class="text-[12px] text-[#334E4B] truncate">${text}</p>
-      <button onclick="exitPortalPreview()" class="h-8 px-3.5 rounded-full bg-[#E8EFEE] text-[12px] font-bold text-[#0E4D45] cursor-pointer whitespace-nowrap shrink-0">Exit</button>
+    <div class="portal-preview-strip" style="display:flex;align-items:center;justify-content:space-between;gap:10px;height:40px;border-radius:999px;border:1px solid #E8E6DF;background:#fff;padding:0 6px 0 16px">
+      <p style="font-size:12px;color:#334E4B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${text}</p>
+      <button onclick="exitPortalPreview()" style="height:28px;padding:0 14px;border:none;border-radius:999px;background:#E8EFEE;font-size:12px;font-weight:800;color:#0E4D45;cursor:pointer;white-space:nowrap;flex:none">Exit</button>
     </div>`;
 }
 
@@ -31483,6 +31483,90 @@ function parentFrontChildTeacherText(child) {
   return teacher ? parentFrontShortTeacherName(teacher.name) : 'Teacher not assigned';
 }
 
+// Parent timetable day pick: opens on today (PKT) like the Teacher
+// Schedule; a pick made on an earlier day never sticks.
+function setParentTimetableDay(iso) {
+  AppState.selectedParentTimetableDay = iso;
+  AppState.selectedParentTimetableDaySetOn = getPktTodayIso();
+  renderApp();
+}
+window.setParentTimetableDay = setParentTimetableDay;
+
+// Parent timetable in the same design as the Teacher My Schedule:
+// green Schedule header, Mon-Sun day pills, timeline cards in the
+// family's local time. Join class today, Request time change later.
+function renderParentTimetable(familyStudents) {
+  const todayIso = getPktTodayIso();
+  const pickedDay = AppState.selectedParentTimetableDay;
+  const pickedFresh = pickedDay && (!AppState.selectedParentTimetableDaySetOn || AppState.selectedParentTimetableDaySetOn === todayIso);
+  const selIso = pickedFresh ? pickedDay : todayIso;
+  const days = getPktWeekDays(selIso);
+  const selDay = days.find((d) => d.iso === selIso) || days[0];
+  const isToday = selDay.iso === todayIso;
+  const collect = (dateIso) => {
+    const byKey = new Map();
+    familyStudents.forEach(child => {
+      getStudentTodayClasses(child, dateIso).forEach(c => {
+        const start = parsePktTimeToMinutes(c.slot.pktTime);
+        const teacher = getSlotTeacher(c.slot, child);
+        const key = [start, teacher.id || teacher.name].join('|');
+        if (!byKey.has(key)) byKey.set(key, { start, slot: c.slot, teacher, minutes: scheduleDurationMinutes(c.slot.duration), course: child.course || 'Quran Class', children: [] });
+        const entry = byKey.get(key);
+        if (!entry.children.some(x => x.id === child.id)) entry.children.push(child);
+      });
+    });
+    return Array.from(byKey.values()).sort((a, b) => a.start - b.start);
+  };
+  const dayCounts = {};
+  days.forEach(d => { dayCounts[d.label] = collect(d.iso).length; });
+  const classes = collect(selDay.iso);
+  const selWeekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(new Date(selDay.iso + 'T12:00:00Z'));
+  const nowMinutes = getNowPktMinutes();
+  const cards = classes.map(c => {
+    const localStart = c.slot.time || formatMinutesTo12h(c.start);
+    const localStartMin = parsePktTimeToMinutes(localStart);
+    const localRange = localStartMin < 24 * 60 ? `${formatMinutesTo12h(localStartMin)} \u2013 ${formatMinutesTo12h(localStartMin + c.minutes)}` : localStart;
+    const title = c.children.map(x => studentFullName(x)).join(', ');
+    const first = c.children[0];
+    const session = getClassSessionFor(first.id, selDay.iso, c.start);
+    const isLive = !!(session && session.status === 'live');
+    const status = getTimelineClassStatus(first, selDay.iso, c.start, nowMinutes, isToday);
+    const isDone = status === 'Completed' || !!(session && session.status === 'completed');
+    const badge = isLive ? '<span class="uol-badge live">Live now</span>'
+      : isDone ? '<span class="uol-badge done">Done</span>'
+      : '<span class="uol-badge up">Upcoming</span>';
+    const action = isToday && !isDone
+      ? `<button type="button" class="uol-join" onclick="parentFrontJoinClass('${escapeHtmlText(first.id)}', '${escapeHtmlText(c.teacher.id || '')}')">Join class</button>`
+      : (!isToday && selDay.iso > todayIso)
+        ? `<button type="button" class="uol-join ghost" onclick="openTimeChangeModalForParent('${escapeHtmlText(first.id)}')">Request time change</button>`
+        : '';
+    return `
+      <div class="uol-slot ${isLive ? 'live' : isDone ? 'done' : 'up'}">
+        <div class="uol-card">
+          <div class="uol-card-main">
+            <div class="uol-time">${UOL_CLOCK_SVG}<span>${escapeHtmlText(localRange)}</span></div>
+            <span class="uol-code">${escapeHtmlText(first.id)} \u00b7 ${c.minutes} MIN</span>
+            <div class="uol-title-row"><h5>${escapeHtmlText(title)}</h5></div>
+            <div class="uol-meta">${UOL_PERSON_SVG}<span>${escapeHtmlText(c.teacher.name || 'Teacher not assigned')} \u00b7 ${escapeHtmlText(c.course)}</span></div>
+          </div>
+          <div class="uol-side">${badge}${action}</div>
+        </div>
+      </div>`;
+  }).join('');
+  const body = classes.length === 0
+    ? `<div class="uol-empty"><p class="uol-empty-title">No class on ${selWeekday}.</p></div>`
+    : `<div class="uol-timeline">${cards}</div>`;
+  return `
+    <div class="uol-schedule" aria-label="Timetable">
+      ${renderUolScheduleHeader(days, selDay.iso, todayIso, dayCounts, 'setParentTimetableDay')}
+      <div class="uol-day-body">
+        <h4>${selWeekday}</h4>
+        <p class="uol-day-sub">${classes.length} class${classes.length === 1 ? '' : 'es'} \u00b7 your local time</p>
+        ${body}
+      </div>
+    </div>`;
+}
+
 function renderParentOverviewTab(activeStudent, familyStudents) {
   const front = renderParentFrontData(activeStudent, familyStudents);
   const familyTag = String(activeStudent.familyTag || activeStudent.familyId || '').trim();
@@ -31535,27 +31619,6 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
         <span>${w.label}</span>
       </div>`).join('');
 
-  const upcomingRows = front.upcoming.slice(0, 5).map(c => {
-    const isToday = c.dateIso === front.todayIso;
-    const isTomorrow = c.dateIso === addDaysToIso(front.todayIso, 1);
-    const dayLabel = isToday ? 'Today' : isTomorrow ? 'Tomorrow' : portalWeekdayName(c.dateIso).slice(0, 3);
-    const localTime = c.slot.time || formatMinutesTo12h(c.start);
-    const title = c.children.length > 1
-      ? familyLabel.replace(/\s+Family$/i, '') + ' Group'
-      : studentFullName(c.children[0]);
-    const childNames = c.children.map(x => studentFirstName(x)).join(', ');
-    const action = isToday
-      ? `<button type="button" class="manager-front-btn" onclick="parentFrontJoinClass('${escapeHtmlText(c.children[0].id)}', '${escapeHtmlText(c.teacher.id || '')}')">Join class</button>`
-      : `<button type="button" class="manager-front-btn ghost parent-time-change-btn" onclick="openTimeChangeModalForParent('${escapeHtmlText(c.children[0].id)}')">Request time change</button>`;
-    return `
-        <div class="manager-front-row parent-class-row">
-          <div class="manager-front-time">${escapeHtmlText(dayLabel)} &middot; ${escapeHtmlText(localTime)}</div>
-          <div class="manager-front-main"><b>${escapeHtmlText(title)}</b>
-          <p>${escapeHtmlText(c.teacher.name || 'Teacher not assigned')} &middot; ${c.minutes} min &middot; ${escapeHtmlText(c.course)}${c.children.length > 1 ? ' &middot; ' + escapeHtmlText(childNames) : ''}</p></div>
-          ${action}
-        </div>`;
-  }).join('');
-
   const noticesHtml = notices.length === 0 ? '<p class="manager-front-empty">No academy notices yet.</p>' : notices.map(n => `
         <div class="manager-front-row"><div class="manager-front-main"><b>${escapeHtmlText(n.title || 'Academy notice')}</b>
         ${(n.desc || n.content || n.body) ? `<p>${escapeHtmlText(n.desc || n.content || n.body)}</p>` : ''}
@@ -31595,23 +31658,20 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
         <h3>Lessons Progress</h3>
         
         <div class="teacher-week-bars">${bars}</div>
-        <p class="parent-card-note">${front.monthLessons} lesson${front.monthLessons === 1 ? '' : 's'} this month &middot; gold bar is this week</p>
       </section>
     </div>
 
     <div class="teacher-front-grid teacher-front-grid-2">
-      <section class="uni-card parent-upcoming-card" aria-label="Upcoming classes">
-        <h3>Upcoming Classes</h3>
-        <div class="uni-cap">Your local time</div>
-        ${front.upcoming.length ? upcomingRows : '<p class="manager-front-empty">No classes in the next 7 days.</p>'}
+      <section class="parent-timetable-card" aria-label="Timetable">
+        ${renderParentTimetable(familyStudents)}
       </section>
       <section class="uni-card parent-fee-card" aria-label="Fee status">
         <h3>Fee Status</h3>
         <div class="uni-cap">${front.monthLabel}</div>
-        <p class="parent-fee-big">${escapeHtmlText(front.fee.currency)}${front.fee.monthlyFee} ${front.fee.monthlyFee <= 0 ? '<span class="parent-fee-badge grey">Fee not set yet</span>' : feeBadge}</p>
-        <p class="parent-card-note">${front.fee.monthlyFee <= 0
-          ? 'Fee not set yet.'
-          : `${front.monthSummary.status} for ${front.monthLabel}. Next payment ${front.fee.nextDue} &middot; ${escapeHtmlText(front.fee.monthlyFeeLabel)} for ${familyStudents.length} child${familyStudents.length === 1 ? '' : 'ren'}.`}</p>
+        ${front.fee.monthlyFee <= 0
+          ? '<p class="parent-fee-big">Fee not set yet</p>'
+          : `<p class="parent-fee-big">${escapeHtmlText(front.fee.currency)}${front.fee.monthlyFee} ${feeBadge}</p>
+        <p class="parent-card-note">${front.monthSummary.status} for ${front.monthLabel}. Next payment ${front.fee.nextDue}.</p>`}
         <div class="parent-fee-actions">
           <button type="button" class="manager-front-btn" onclick="setNavTab('parent-ledger')">View tuition ledger</button>
           <button type="button" class="manager-front-btn ghost parent-time-change-btn" onclick="setNavTab('parent-receipts')">View fee history</button>
@@ -31777,7 +31837,7 @@ function renderStudentFrontTab(student, todayIso) {
             ? `<button type="button" class="student-join-btn" onclick="joinStudentClass('${escapeHtmlText(student.id)}', '${escapeHtmlText(next.slot.pktTime)}')">Join class</button>`
             : nextDone ? '<span class="manager-front-badge ok">Completed</span>' : ''}
         </div>
-        ${front.afterNext ? `<p class="parent-card-note">Next class after this: <b>${escapeHtmlText(dayWord(front.afterNext.dateIso))} &middot; ${escapeHtmlText(front.afterNext.localTime)}</b></p>` : ''}`
+        ${front.afterNext ? `<p class="parent-card-note">Next: <b>${escapeHtmlText(dayWord(front.afterNext.dateIso))} &middot; ${escapeHtmlText(front.afterNext.localTime)}</b></p>` : ''}`
     : '<p class="manager-front-empty">No class scheduled yet.</p>';
 
   const otherTodayHtml = otherToday.length ? otherToday.map(c => {
@@ -31820,15 +31880,6 @@ function renderStudentFrontTab(student, todayIso) {
         <span>${w.label}</span>
       </div>`).join('');
 
-  const weekHtml = front.days.map(d => {
-    const classes = front.week[d.label] || [];
-    const isToday = d.iso === todayIso;
-    const body = classes.length
-      ? classes.map(c => `<b>${escapeHtmlText(c.slot.time || formatMinutesTo12h(parsePktTimeToMinutes(c.slot.pktTime)))}</b><span>${scheduleDurationMinutes(c.slot.duration)} min</span>`).join('')
-      : '<b class="student-day-off">No class</b><span>&mdash;</span>';
-    return `<div class="student-day ${isToday ? 'today' : ''} ${classes.length ? '' : 'off'}"><small>${d.label.toUpperCase()}</small>${body}</div>`;
-  }).join('');
-
   const attendanceNum = front.attendancePct === null ? 'No data' : front.attendancePct + '%';
   return `
     <section class="bold-welcome welcome-has-pill student-welcome" aria-label="Welcome">
@@ -31857,7 +31908,6 @@ function renderStudentFrontTab(student, todayIso) {
     <div class="teacher-front-grid">
       <section class="uni-card student-today-card" aria-label="Today's class">
         <h3>${nextIsToday || !next ? "Today's Class" : 'Next Class'}</h3>
-        <div class="uni-cap">Your local time</div>
         ${nextHtml}
         ${otherTodayHtml}
       </section>
@@ -31865,16 +31915,12 @@ function renderStudentFrontTab(student, todayIso) {
         <h3>Lessons Progress</h3>
         
         <div class="teacher-week-bars">${bars}</div>
-        <p class="parent-card-note">${front.monthLessons} lesson${front.monthLessons === 1 ? '' : 's'} this month &middot; gold bar is this week</p>
       </section>
     </div>
 
     <div class="teacher-front-grid teacher-front-grid-2">
-      <section class="uni-card student-timetable-card" aria-label="My timetable">
-        <h3>My Timetable</h3>
-        <div class="uni-cap">Your local time</div>
-        <div class="student-week">${weekHtml}</div>
-        <p class="parent-card-note">Teacher: <b>${escapeHtmlText(teacherName)}</b> &middot; ${escapeHtmlText(course)}</p>
+      <section class="student-front-timetable" aria-label="My timetable">
+        ${renderStudentTimetableTab(student)}
       </section>
       <section class="uni-card student-latest-card" aria-label="Latest lesson">
         <h3>Latest Lesson</h3>
@@ -31974,11 +32020,10 @@ function renderStudentLessonsTab(student) {
   const prog = getStudentProgress(student);
   const history = prog.recentHistory || [];
   return `
-    <div class="ts-card p-6">
-      <h3 class="text-[17px] font-bold text-[#141F1E]">My Lessons</h3>
-      ${history.length === 0 ? `<p class="text-xs text-[#7A8684] mt-3">No lessons logged yet.</p>` : `<div class="space-y-2.5 mt-3">${history.map(lesson => studentLessonFullHtml(student, lesson)).join('')}</div>`}
-      ${history.length === 1 ? `<p class="text-xs text-[#7A8684] mt-3">No other lessons logged yet.</p>` : ''}
-    </div>
+    <section class="uni-card student-lessons-tab-card" aria-label="My lessons">
+      <h3>My Lessons</h3>
+      ${history.length === 0 ? '<p class="manager-front-empty">No lessons logged yet.</p>' : `<div class="space-y-2.5 mt-3">${history.map(lesson => studentLessonFullHtml(student, lesson)).join('')}</div>`}
+    </section>
   `;
 }
 
@@ -31988,11 +32033,14 @@ function renderStudentProgressTab(student) {
   const prog = getStudentProgress(student);
   const surahs = prog.distinctSurahs || [];
   return `
-    <div class="ts-card p-6">
-      <h3 class="text-[17px] font-bold text-[#141F1E]">My Progress</h3>
-      ${prog.lastSabaq ? `<div class="mt-3">${studentLessonBoxHtml(prog.lastSabaq, lessonViewerTimeZone(student))}</div>` : `<p class="text-xs text-[#7A8684] mt-3">No lessons logged yet.</p>`}
-      <p class="text-xs text-[#7A8684] mt-3">Lessons logged: ${prog.totalLessons} · Surahs covered: ${surahs.length}</p>
-    </div>
+    <section class="uni-card student-progress-tab-card" aria-label="My progress">
+      <h3>My Progress</h3>
+      <div class="student-progress-stats">
+        <div><b>${prog.totalLessons}</b><small>Lessons</small></div>
+        <div><b>${surahs.length}</b><small>Surahs</small></div>
+      </div>
+      ${prog.lastSabaq ? `<div class="mt-3">${studentLessonBoxHtml(prog.lastSabaq, lessonViewerTimeZone(student))}</div>` : '<p class="manager-front-empty">No lessons logged yet.</p>'}
+    </section>
   `;
 }
 
@@ -32072,7 +32120,6 @@ function renderStudentTimetableTab(student) {
         <h4>${selWeekday}</h4>
         <p class="uol-day-sub">${classes.length} class${classes.length === 1 ? '' : 'es'} \u00b7 your local time</p>
         ${body}
-        ${classes.length ? `<p class="uol-endnote">${isToday ? `That is all for ${selWeekday}.` : 'Join class appears here on the class day.'}</p>` : ''}
       </div>
     </div>
   `;

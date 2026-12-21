@@ -16291,25 +16291,16 @@ let __mushafScrollRaf = false, __mushafEditorTimer = null, __mushafPagesHtml = n
 // page being read and its neighbours, so pages appear quickly without
 // losing sharpness. Neighbours preload ahead of scrolling.
 // Page cache removed (Majid 2026-12-17): caching cross-origin page
-// images in a service worker stalled loads for minutes on his phone,
-// so sw.js is now a kill switch that deletes the old caches and
-// unregisters itself. The versioned URL plus updateViaCache 'none'
-// forces any stuck old worker to update to the kill switch at once
-// instead of waiting on the browser's update check. Neighbour
-// preload below plus the browser HTTP cache keep scrolling smooth.
+// images in a service worker stalled loads for minutes on his phone.
+// Since 2026-12-21 sw.js is the installable-app worker: network
+// first for same-origin files only, cross-origin pages are never
+// intercepted or cached, and old Mushaf page caches are deleted on
+// activate. It is registered from index.html on load; this helper
+// only clears any leftover Mushaf page cache on this device.
 let __mushafSwTried = false;
 function libraryMushafRegisterSw() {
-  if (__mushafSwTried || !('serviceWorker' in navigator)) return;
+  if (__mushafSwTried) return;
   __mushafSwTried = true;
-  try {
-    // Only touch devices that still have the old worker; a clean
-    // device never installs the kill switch at all.
-    navigator.serviceWorker.getRegistration().then(existing => {
-      if (!existing && !navigator.serviceWorker.controller) return;
-      return navigator.serviceWorker.register('sw.js?v=20261217-mushaf-swfix', { updateViaCache: 'none' })
-        .then(reg => { try { reg.update(); } catch (e) {} });
-    }).catch(() => {});
-  } catch (e) {}
   try {
     if ('caches' in window) caches.keys().then(names => names
       .filter(n => n.indexOf('qs-mushaf-pages-') === 0)

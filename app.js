@@ -1764,25 +1764,25 @@ function loginNotificationHtml(limit) {
     }
     const buttons = [];
     if (device && (device.status === 'pending' || device.status === 'rejected' || device.status === 'removed')) {
-      buttons.push(`<button type="button" class="modal-btn-primary" onclick="approveLoginDevice(event,'${escapeHtmlText(device.id)}')">Approve device</button>`);
+      buttons.push(`<button type="button" class="nt-btn nt-btn-primary" onclick="approveLoginDevice(event,'${escapeHtmlText(device.id)}')">Approve device</button>`);
       if (device.status === 'pending') {
-        buttons.push(`<button type="button" class="modal-btn-secondary" onclick="rejectLoginDevice(event,'${escapeHtmlText(device.id)}')">Reject</button>`);
+        buttons.push(`<button type="button" class="nt-btn" onclick="rejectLoginDevice(event,'${escapeHtmlText(device.id)}')">Reject</button>`);
       }
     }
     if (!device || device.status !== 'pending') {
-      buttons.push(`<button type="button" class="modal-btn-secondary" onclick="markLoginNotificationRead(event,'${escapeHtmlText(e.id)}')">Mark read</button>`);
+      buttons.push(`<button type="button" class="nt-btn" onclick="markLoginNotificationRead(event,'${escapeHtmlText(e.id)}')">Mark read</button>`);
     }
-    return `<div class="p-3 rounded-xl bg-[#FDF6E0] border border-[#E8D9A8] flex items-start gap-2.5" data-login-notification="${escapeHtmlText(e.id)}">
-      <div class="w-7 h-7 rounded-lg bg-[#FEF3C7] text-[#92400E] flex items-center justify-center flex-shrink-0 text-xs">
+    return `<div class="nt-card nt-card-warn" data-login-notification="${escapeHtmlText(e.id)}">
+      <div class="nt-icon nt-icon-warn">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
       </div>
-      <div class="flex-1 min-w-0">
-        <div class="flex items-center justify-between gap-1">
-          <span class="font-bold text-[#141F1E] text-xs truncate">${escapeHtmlText(title)}</span>
-          <span class="text-[10px] text-[#7A8684] shrink-0">${escapeHtmlText(when)}</span>
+      <div class="nt-body">
+        <div class="nt-head">
+          <span class="nt-title">${escapeHtmlText(title)}</span>
+          <span class="nt-time">${escapeHtmlText(when)}</span>
         </div>
-        <p class="text-[11px] text-[#7A8684] mt-0.5 leading-snug">${escapeHtmlText(desc)}</p>
-        <div class="flex flex-wrap gap-1.5 mt-2">${buttons.join('')}</div>
+        <p class="nt-desc">${escapeHtmlText(desc)}</p>
+        <div class="nt-actions">${buttons.join('')}</div>
       </div>
     </div>`;
   }).join('');
@@ -14410,9 +14410,9 @@ function setActivityLogFilter(filter) {
   const buttons = document.querySelectorAll('.activity-filter-btn');
   buttons.forEach(btn => {
     if (btn.getAttribute('data-filter') === filter) {
-      btn.className = 'activity-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-[#0E4D45] text-white shadow-2xs transition-colors cursor-pointer';
+      btn.className = 'activity-filter-btn al-pill al-pill-on';
     } else {
-      btn.className = 'activity-filter-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F8F6F1] text-[#7A8684] hover:text-[#141F1E] transition-colors cursor-pointer';
+      btn.className = 'activity-filter-btn al-pill';
     }
   });
   renderFullActivityLogContent();
@@ -14502,74 +14502,61 @@ function renderFullActivityLogContent() {
 
   const footerSummary = document.getElementById('activity-log-footer-summary');
   if (footerSummary) {
-    footerSummary.textContent = `Showing ${filtered.length} of ${countAll} activity entries`;
+    footerSummary.textContent = `${filtered.length} of ${countAll}`;
   }
 
   if (filtered.length === 0) {
     container.innerHTML = `
-      <div class="py-14 text-center flex flex-col items-center justify-center text-[#7A8684]">
-        <div class="w-12 h-12 rounded-2xl bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-3">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      <div class="al-empty">
+        <div class="al-empty-icon">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         </div>
-        <p class="text-sm font-bold text-[#141F1E]">No Activity Records Found</p>
-        <p class="text-xs text-[#7A8684] mt-1">No log entries matched your filter or search criteria.</p>
+        <p>No activity</p>
       </div>
     `;
     return;
   }
 
   container.innerHTML = `
-    <div class="divide-y divide-[#F1EFEA]">
+    <div class="al-list">
       ${filtered.map(item => {
         let typeBadgeBg = 'bg-[#E0F2F1] text-[#0E4D45]';
-        let typeLabel = 'System Log';
+        let typeLabel = 'System';
         if (item.type === 'fee') {
           typeBadgeBg = 'bg-[#E0F2F1] text-[#0E4D45] border border-[#A7F3D0]/60';
-          typeLabel = 'Fee Settlement';
+          typeLabel = 'Fee';
         } else if (item.type === 'student') {
           typeBadgeBg = 'bg-[#E0F2F1] text-[#0E4D45] border border-[#A3C2BE]';
-          typeLabel = item.title?.includes('Removed') ? 'Student Deleted' : 'Student Enrollment';
+          typeLabel = item.title?.includes('Removed') ? 'Deleted' : 'Student';
         } else if (item.type === 'teacher') {
           typeBadgeBg = 'bg-[#E0F2F1] text-[#0E4D45] border border-[#E8E6DF]';
-          typeLabel = item.title?.includes('Removed') ? 'Faculty Removed' : 'Faculty Member';
+          typeLabel = item.title?.includes('Removed') ? 'Removed' : 'Faculty';
         } else if (item.type === 'manager') {
           typeBadgeBg = 'bg-[#E0F2F1] text-[#0E4D45] border border-[#E8E6DF]';
           typeLabel = item.title?.includes('Removed') ? 'Manager Removed' : 'Manager';
         } else if (item.type === 'notice') {
           typeBadgeBg = 'bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]';
-          typeLabel = item.title?.includes('Deleted') ? 'Notice Deleted' : 'Academy Notice';
+          typeLabel = item.title?.includes('Deleted') ? 'Deleted' : 'Notice';
         } else if (item.type === 'delete') {
           typeBadgeBg = 'bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA]';
-          typeLabel = 'Record Deleted';
+          typeLabel = 'Deleted';
         }
 
         return `
-          <div class="py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div class="flex items-start gap-3.5 min-w-0 flex-1">
-              ${getNotificationIconHtml(item.type)}
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 flex-wrap mb-1">
-                  <span class="font-bold text-[#141F1E] text-xs leading-snug">${item.title}</span>
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${typeBadgeBg}">${typeLabel}</span>
-                  <span class="text-[11px] text-[#7A8684] font-medium">• ${item.time || item.date || 'Nov 24, 2026'}</span>
-                </div>
-                <p class="text-xs text-[#334E4B] leading-relaxed">${item.desc}</p>
+          <div class="al-card">
+            ${getNotificationIconHtml(item.type)}
+            <div class="al-body">
+              <div class="al-head">
+                <span class="al-title">${escapeHtmlText(item.title || '')}</span>
+                <span class="al-chip ${typeBadgeBg}">${typeLabel}</span>
+                <span class="al-time">${escapeHtmlText(item.time || item.date || '')}</span>
               </div>
+              <p class="al-desc">${escapeHtmlText(item.desc || '')}</p>
+              ${(item.amount || item.receiptNo) ? `<div class="al-chips">
+                ${item.amount ? `<span class="al-chip al-chip-amount">${escapeHtmlText(item.amount)}</span>` : ''}
+                ${item.receiptNo ? `<span class="al-chip al-chip-receipt">#${escapeHtmlText(item.receiptNo)}</span>` : ''}
+              </div>` : ''}
             </div>
-            ${(item.amount || item.receiptNo) ? `
-              <div class="flex items-center gap-2 shrink-0 self-end sm:self-center pl-11 sm:pl-0">
-                ${item.amount ? `
-                  <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-extrabold bg-[#E8EFEE] text-[#0E4D45] border border-[#A3C2BE]/30">
-                    ${item.amount}
-                  </span>
-                ` : ''}
-                ${item.receiptNo ? `
-                  <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-[#F8F6F1] text-[#141F1E] border border-[#ECEAE4]">
-                    #${item.receiptNo}
-                  </span>
-                ` : ''}
-              </div>
-            ` : ''}
           </div>
         `;
       }).join('')}
@@ -14707,7 +14694,7 @@ async function markAllNotificationsAsRead(event) {
   const countPill = document.getElementById('notification-unread-count');
   if (countPill) {
     countPill.textContent = '0 New';
-    countPill.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F8F6F1] text-[#7A8684]';
+    countPill.className = 'nt-count';
   }
   renderNotificationsDropdownContent();
   showToastNotification('✓ All notifications marked as read');
@@ -14730,23 +14717,24 @@ function renderNotificationsDropdownContent() {
     if (pillEl) {
       pillEl.textContent = unreadCount > 0 ? `${unreadCount} New` : '0 New';
       pillEl.className = unreadCount > 0
-        ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E8EFEE] text-[#0E4D45]'
-        : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F8F6F1] text-[#7A8684]';
+        ? 'nt-count nt-count-new'
+        : 'nt-count';
     }
     if (!items.length) {
-      container.innerHTML = `<div class="py-8 text-center text-[#7A8684]"><p class="text-xs font-semibold text-[#141F1E]">No notifications yet</p></div>`;
+      container.innerHTML = `<div class="nt-empty"><p>No notifications yet</p></div>`;
       fitNotificationsDropdownToWholeItems();
       return;
     }
     container.innerHTML = items.slice(0, 20).map(({ notice: n, unread }) => `
-    <div class="p-3 rounded-xl ${unread ? 'bg-[#E8EFEE] border border-[#A3C2BE]/50' : 'bg-[#F8F6F1] border border-[#ECEAE4]'} transition-colors flex items-start gap-2.5" data-academy-notice="${escapeHtmlText(n.id)}">
-      <div class="flex-1 min-w-0">
-        <div class="flex items-center justify-between gap-1">
-          <span class="font-bold text-[#141F1E] text-xs">${escapeHtmlText(n.title || 'Academy notice')}</span>
-          <span class="text-[10px] text-[#7A8684] shrink-0">${escapeHtmlText(n.date || '')}</span>
+    <div class="nt-card${unread ? ' nt-unread' : ''}" data-academy-notice="${escapeHtmlText(n.id)}">
+      <div class="nt-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></div>
+      <div class="nt-body">
+        <div class="nt-head">
+          <span class="nt-title">${escapeHtmlText(n.title || 'Academy notice')}</span>
+          <span class="nt-time">${escapeHtmlText(n.date || '')}</span>
         </div>
-        ${(n.content || n.desc || n.body) ? `<p class="text-[11px] text-[#334E4B] mt-0.5 leading-snug">${escapeHtmlText(n.content || n.desc || n.body)}</p>` : ''}
-        ${unread ? `<button type="button" class="modal-btn-secondary mt-2" onclick="markNoticeAsRead(event,'${escapeHtmlText(n.id)}')">Mark read</button>` : ''}
+        ${(n.content || n.desc || n.body) ? `<p class="nt-desc">${escapeHtmlText(n.content || n.desc || n.body)}</p>` : ''}
+        ${unread ? `<div class="nt-actions"><button type="button" class="nt-btn" onclick="markNoticeAsRead(event,'${escapeHtmlText(n.id)}')">Mark read</button></div>` : ''}
       </div>
     </div>`).join('');
     fitNotificationsDropdownToWholeItems();
@@ -14766,8 +14754,8 @@ function renderNotificationsDropdownContent() {
   if (countPill) {
     countPill.textContent = unreadCount > 0 ? `${unreadCount} New` : '0 New';
     countPill.className = unreadCount > 0
-      ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E8EFEE] text-[#0E4D45]'
-      : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F8F6F1] text-[#7A8684]';
+      ? 'nt-count nt-count-new'
+      : 'nt-count';
   }
 
   // Latest 20 in the bell: pending device approvals first, then
@@ -14778,12 +14766,11 @@ function renderNotificationsDropdownContent() {
   const systemShown = bellItems.slice(0, Math.max(0, NOTIFICATION_BELL_MAX - loginShown));
   if (systemShown.length === 0 && !loginHtml) {
     container.innerHTML = `
-      <div class="py-8 text-center text-[#7A8684]">
-        <div class="w-9 h-9 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mx-auto mb-2 text-xs">
-          <svg class="w-4 h-4 text-[#0E4D45]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+      <div class="nt-empty">
+        <div class="nt-empty-icon">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
         </div>
-        <p class="text-xs font-semibold text-[#141F1E]">No new notifications</p>
-        <p class="text-[11px] text-[#7A8684] mt-0.5">Read notifications are in the Activity Log.</p>
+        <p>No new notifications</p>
       </div>
     `;
     fitNotificationsDropdownToWholeItems();
@@ -14791,17 +14778,17 @@ function renderNotificationsDropdownContent() {
   }
 
   container.innerHTML = loginHtml + systemShown.map(n => `
-    <div class="p-3 rounded-xl bg-[#F8F6F1] border border-[#ECEAE4] transition-colors flex items-start gap-2.5" data-system-notification="${escapeHtmlText(n.id)}">
-      <div class="w-7 h-7 rounded-lg ${n.type === 'success' ? 'bg-[#E0F2F1] text-[#0E4D45]' : 'bg-blue-50 text-blue-700'} flex items-center justify-center flex-shrink-0 text-xs">
-        ${n.type === 'success' ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>' : '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>'}
+    <div class="nt-card nt-unread" data-system-notification="${escapeHtmlText(n.id)}">
+      <div class="nt-icon">
+        ${n.type === 'success' ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>'}
       </div>
-      <div class="flex-1 min-w-0">
-        <div class="flex items-center justify-between gap-1">
-          <span class="font-bold text-[#141F1E] text-xs truncate">${escapeHtmlText(n.title || '')}</span>
-          <span class="text-[10px] text-[#7A8684] shrink-0">${escapeHtmlText(n.time || '')}</span>
+      <div class="nt-body">
+        <div class="nt-head">
+          <span class="nt-title">${escapeHtmlText(n.title || '')}</span>
+          <span class="nt-time">${escapeHtmlText(n.time || '')}</span>
         </div>
-        <p class="text-[11px] text-[#7A8684] mt-0.5 leading-snug">${escapeHtmlText(n.desc || '')}</p>
-        <button type="button" class="modal-btn-secondary mt-2" onclick="markNotificationAsRead(event,'${escapeHtmlText(n.id)}')">Mark read</button>
+        <p class="nt-desc">${escapeHtmlText(n.desc || '')}</p>
+        <div class="nt-actions"><button type="button" class="nt-btn" onclick="markNotificationAsRead(event,'${escapeHtmlText(n.id)}')">Mark read</button></div>
       </div>
     </div>
   `).join('');
@@ -29805,7 +29792,7 @@ function renderAdminTrialsAndNoticesView() {
                 <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.34 15.84c-.063.046-.114.105-.14.18l-1.99 5.7c-.238.683-.93 1.04-1.61.802a1.25 1.25 0 0 1-.802-1.61l1.455-4.172H5.25a2.25 2.25 0 0 1-2.25-2.25v-2.5a2.25 2.25 0 0 1 2.25-2.25h2.955l4.57-4.113A1.25 1.25 0 0 1 15 6.467v11.066a1.25 1.25 0 0 1-2.09.933l-2.57-2.626ZM19.5 12c0-2.3-1.25-4.31-3.12-5.38a.75.75 0 1 0-.76 1.3A4.75 4.75 0 0 1 18 12c0 1.63-.81 3.07-2.07 3.94a.75.75 0 1 0 .86 1.22A6.24 6.24 0 0 0 19.5 12Z"/></svg>
               </div>
               <p class="text-xs font-bold text-[#141F1E]">No published notices.</p>
-              <p class="text-[11px] text-[#7A8684] mt-0.5">Click "+ Post Academy Notice" to broadcast your first official announcement.</p>
+              
             </div>
           ` : ACADEMY_NOTICES.map(notice => {
             const isMenuOpen = AppState.activeNoticeActionMenuId === notice.id;
@@ -31649,7 +31636,7 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
     <div class="teacher-front-grid">
       <section class="uni-card parent-children-card" aria-label="My children">
         <h3>My Children</h3>
-        <div class="uni-cap">Tap Switch student to open a child's portal</div>
+        
         ${childRows}
       </section>
       <section class="uni-card parent-lessons-card" aria-label="Lessons progress">
@@ -33222,7 +33209,7 @@ function openSabaqDetailModal(studentId) {
     ${studentLessonFullHtml(student, last, 'Asia/Karachi')}
     <div>
       <div class="mt-2">${renderDetailStars(last.rating || 0)}</div>
-      <p class="text-[11px] text-[#7A8684] mt-1">Tap a star to change the rating</p>
+      
     </div>
     ${(last.tags || []).length ? `
     <div>

@@ -9269,7 +9269,7 @@ function renderTeacherLeaveTab(teacher) {
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
           </div>
           <p class="text-xs font-bold text-[#141F1E]">No leave requests yet</p>
-          <p class="text-[11px] text-[#7A8684] mt-0.5">When you send a request it will appear here with its status.</p>
+          
         </div>` : `
         <div class="space-y-3">
           ${mine.map(r => `
@@ -9588,7 +9588,7 @@ function renderAdvanceRequestsAdminCard() {
       <div class="flex items-start justify-between gap-3 mb-4">
         <div>
           <h3 class="text-base font-bold text-[#141F1E]">Advance / Loan Requests</h3>
-          <p class="text-[11px] text-[#7A8684] mt-1">${pending.length === 0 ? 'Nothing awaiting review' : pending.length + ' awaiting review'} — teachers and managers ask from My Salary. Approving starts automatic monthly deductions from next month.${areAdvanceRequestsEnabled() ? '' : ' Requests are currently closed.'}</p>
+          <p class="text-[11px] text-[#7A8684] mt-1">${pending.length ? pending.length + ' awaiting review' : ''}${areAdvanceRequestsEnabled() ? '' : ' Requests are closed.'}</p>
         </div>
       </div>
       ${reqs.length === 0 ? `<p class="text-xs text-[#7A8684]">No advance or loan request yet.</p>` : `
@@ -9629,15 +9629,15 @@ function renderPendingAdvanceWidgetMarkup() {
   const head = `
     <div class="flex items-start justify-between gap-3">
       <div>
-        <h3 class="text-base font-bold text-[#141F1E]">Pending Advance Requests</h3>
-        <p class="text-[11px] text-[#7A8684] mt-1">${pending.length === 0 ? 'Nothing awaiting review' : pending.length + ' awaiting review'}</p>
+        <h3 class="text-base font-bold text-[#141F1E]">Advance Requests</h3>
+        ${pending.length ? `<p class="text-[11px] text-[#7A8684] mt-1">${pending.length} awaiting review</p>` : ''}
       </div>
       <button type="button" onclick="setNavTab('teachers')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer shrink-0">Review</button>
     </div>`;
   if (pending.length === 0) {
     return head + (areAdvanceRequestsEnabled()
-      ? `<p class="text-xs text-[#7A8684] mt-4">No pending advance requests. New requests from teachers and managers will appear here.</p>`
-      : `<p class="text-xs text-[#7A8684] mt-4">Advance / Loan requests are closed — teachers and managers cannot send new ones.</p>`);
+      ? `<p class="text-xs text-[#7A8684] mt-4">No advance requests.</p>`
+      : `<p class="text-xs text-[#7A8684] mt-4">Requests are closed.</p>`);
   }
   const rows = pending.slice(0, 4).map(r => `
       <div class="py-3 border-b border-[#ECEAE4] last:border-0">
@@ -9918,13 +9918,13 @@ function renderPendingTimeChangeWidgetMarkup() {
   const head = `
     <div class="flex items-start justify-between gap-3">
       <div>
-        <h3 class="text-base font-bold text-[#141F1E]">Pending Time Change Requests</h3>
-        <p class="text-[11px] text-[#7A8684] mt-1">${pending.length === 0 ? 'Nothing awaiting review' : pending.length + ' awaiting review'}</p>
+        <h3 class="text-base font-bold text-[#141F1E]">Time Change Requests</h3>
+        ${pending.length ? `<p class="text-[11px] text-[#7A8684] mt-1">${pending.length} awaiting review</p>` : ''}
       </div>
       <button type="button" onclick="switchRole('manager'); setNavTab('manager-substitute')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer shrink-0">Review</button>
     </div>`;
   if (pending.length === 0) {
-    return head + `<p class="text-xs text-[#7A8684] mt-4">No pending time change requests. Requests from parents will appear here.</p>`;
+    return head + `<p class="text-xs text-[#7A8684] mt-4">No time change requests.</p>`;
   }
   const rows = pending.slice(0, 4).map(r => `
       <div class="py-3 border-b border-[#ECEAE4] last:border-0">
@@ -11895,7 +11895,7 @@ function setPhotoZoneState(prefix, opts) {
     initialEl.textContent = initial;
     initialEl.classList.toggle('hidden', hasPhoto || !initial);
   }
-  if (label) label.textContent = hasPhoto ? 'Photo attached (click to change)' : 'Click or drag image to upload a photo';
+  if (label) label.textContent = hasPhoto ? 'Change photo' : 'Add photo';
   if (input) input.value = hasPhoto ? photo : '';
   if (removeBtn) removeBtn.classList.toggle('hidden', !hasPhoto);
 }
@@ -14734,7 +14734,7 @@ function renderNotificationsDropdownContent() {
         : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F8F6F1] text-[#7A8684]';
     }
     if (!items.length) {
-      container.innerHTML = `<div class="py-8 text-center text-[#7A8684]"><p class="text-xs font-semibold text-[#141F1E]">No notifications yet</p><p class="text-[11px] text-[#7A8684] mt-0.5">Academy notices will appear here.</p></div>`;
+      container.innerHTML = `<div class="py-8 text-center text-[#7A8684]"><p class="text-xs font-semibold text-[#141F1E]">No notifications yet</p></div>`;
       fitNotificationsDropdownToWholeItems();
       return;
     }
@@ -20648,7 +20648,7 @@ function renderPayrollSummaryWidgetMarkup(monthIndex, year) {
     return `
       <h3 class="text-base font-bold text-[#141F1E]">Payroll This Month</h3>
       <p class="text-[11px] text-[#7A8684] mt-1">${monthName}</p>
-      <p class="text-xs text-[#7A8684] mt-4">No teachers yet. Add a teacher to see this month's payroll.</p>`;
+      <p class="text-xs text-[#7A8684] mt-4">No teachers yet.</p>`;
   }
   const rows = [...teachers.map(t => computeTeacherPayroll(t, monthIndex)), ...managers.map(m => computeManagerPayroll(m, monthIndex))];
   // With no managers the label is byte-identical to before ("N teachers").
@@ -20686,13 +20686,13 @@ function renderPendingLeaveWidgetMarkup() {
   const head = `
     <div class="flex items-start justify-between gap-3">
       <div>
-        <h3 class="text-base font-bold text-[#141F1E]">Pending Leave Requests</h3>
-        <p class="text-[11px] text-[#7A8684] mt-1">${pending.length === 0 ? 'Nothing awaiting review' : pending.length + ' awaiting review'}</p>
+        <h3 class="text-base font-bold text-[#141F1E]">Leave Requests</h3>
+        ${pending.length ? `<p class="text-[11px] text-[#7A8684] mt-1">${pending.length} awaiting review</p>` : ''}
       </div>
       <button type="button" onclick="switchRole('manager'); setNavTab('manager-substitute')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer shrink-0">Review</button>
     </div>`;
   if (pending.length === 0) {
-    return head + `<p class="text-xs text-[#7A8684] mt-4">No pending leave requests. New requests from teachers will appear here.</p>`;
+    return head + `<p class="text-xs text-[#7A8684] mt-4">No leave requests.</p>`;
   }
   const rows = pending.slice(0, 4).map(r => {
     const sub = leaveSubstituteName(r);
@@ -20711,13 +20711,13 @@ function renderTrialsFollowupWidgetMarkup() {
   const head = `
     <div class="flex items-start justify-between gap-3">
       <div>
-        <h3 class="text-base font-bold text-[#141F1E]">Trials Awaiting Follow-up</h3>
-        <p class="text-[11px] text-[#7A8684] mt-1">${awaiting.length === 0 ? 'Pipeline is clear' : awaiting.length + ' trial' + (awaiting.length === 1 ? '' : 's') + ' to follow up'}</p>
+        <h3 class="text-base font-bold text-[#141F1E]">Trials Follow-up</h3>
+        ${awaiting.length ? `<p class="text-[11px] text-[#7A8684] mt-1">${awaiting.length} to follow up</p>` : ''}
       </div>
       <button type="button" onclick="setNavTab('trials-notices')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer shrink-0">View Trials</button>
     </div>`;
   if (awaiting.length === 0) {
-    return head + `<p class="text-xs text-[#7A8684] mt-4">No trials awaiting follow-up. New trial bookings will appear here.</p>`;
+    return head + `<p class="text-xs text-[#7A8684] mt-4">No trials yet.</p>`;
   }
   const rows = awaiting.slice(0, 5).map(t => {
     const pill = t.status === 'Pending Review'
@@ -20746,12 +20746,11 @@ function renderRecentPaymentsWidgetMarkup() {
     <div class="flex items-start justify-between gap-3">
       <div>
         <h3 class="text-base font-bold text-[#141F1E]">Recent Payments</h3>
-        <p class="text-[11px] text-[#7A8684] mt-1">Latest fee payments received</p>
       </div>
       <button type="button" onclick="setNavTab('fee-matrix')" class="px-4 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer shrink-0">View Ledger</button>
     </div>`;
   if (rows.length === 0) {
-    return head + `<p class="text-xs text-[#7A8684] mt-4">No payments recorded yet. Received fees will appear here.</p>`;
+    return head + `<p class="text-xs text-[#7A8684] mt-4">No payments yet.</p>`;
   }
   const list = rows.map(p => {
     // Student for this payment: direct id, first allocation, or first
@@ -21110,7 +21109,7 @@ function renderAdminDashboardView() {
         <div class="flex items-center justify-between mb-4">
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Active Classes</h3>
-            <p class="text-xs text-[#7A8684] font-medium">${ACTIVE_CLASSES.length > 0 ? `<span class="font-bold text-[#141F1E] mr-1.5">${ACTIVE_CLASSES.length}</span> Classes Live &amp; Scheduled` : 'No classes scheduled yet'}</p>
+            ${ACTIVE_CLASSES.length > 0 ? `<p class="text-xs text-[#7A8684] font-medium"><span class="font-bold text-[#141F1E] mr-1.5">${ACTIVE_CLASSES.length}</span> live</p>` : ''}
           </div>
           ${ACTIVE_CLASSES.length > 0 ? `
           <div class="flex items-center gap-1.5">
@@ -21126,12 +21125,11 @@ function renderAdminDashboardView() {
 
         <div class="space-y-3">
           ${ACTIVE_CLASSES.length === 0 ? `
-            <div class="py-10 text-center flex flex-col items-center justify-center">
+            <div class="py-6 text-center flex flex-col items-center justify-center">
               <div class="w-10 h-10 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-2.5">
                 <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m15.75 10.5 4.72-4.72a.75.75 0 0 1 1.28.53v11.38a.75.75 0 0 1-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 0 0 2.25-2.25v-9a2.25 2.25 0 0 0-2.25-2.25h-9A2.25 2.25 0 0 0 2.25 7.5v9a2.25 2.25 0 0 0 2.25 2.25Z"/></svg>
               </div>
-              <p class="text-xs font-bold text-[#141F1E]">No live classes active right now</p>
-              <p class="text-[11px] text-[#7A8684] mt-0.5">Live teacher and student sessions will show here.</p>
+              <p class="text-xs font-bold text-[#141F1E]">No live classes</p>
             </div>
           ` : ACTIVE_CLASSES.map(cls => `
             <div class="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#F8F6F1] transition-colors">
@@ -21153,7 +21151,7 @@ function renderAdminDashboardView() {
         <div class="flex items-center justify-between mb-4">
           <div>
             <h3 class="text-base font-bold text-[#141F1E]">Upcoming Sessions</h3>
-            <p class="text-xs text-[#7A8684] font-medium">${UPCOMING_SESSIONS.length > 0 ? `<span class="font-bold text-[#141F1E] mr-1.5">${UPCOMING_SESSIONS.length}</span> Scheduled Today` : 'No classes scheduled yet'}</p>
+            ${UPCOMING_SESSIONS.length > 0 ? `<p class="text-xs text-[#7A8684] font-medium"><span class="font-bold text-[#141F1E] mr-1.5">${UPCOMING_SESSIONS.length}</span> today</p>` : ''}
           </div>
           ${UPCOMING_SESSIONS.length > 0 ? `
           <div class="flex items-center gap-1.5">
@@ -21169,12 +21167,11 @@ function renderAdminDashboardView() {
 
         <div class="space-y-3.5">
           ${UPCOMING_SESSIONS.length === 0 ? `
-            <div class="py-10 text-center flex flex-col items-center justify-center">
+            <div class="py-6 text-center flex flex-col items-center justify-center">
               <div class="w-10 h-10 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-2.5">
                 <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
               </div>
-              <p class="text-xs font-bold text-[#141F1E]">No upcoming sessions today</p>
-              <p class="text-[11px] text-[#7A8684] mt-0.5">Classes scheduled for today will appear here in real time.</p>
+              <p class="text-xs font-bold text-[#141F1E]">No upcoming sessions</p>
             </div>
           ` : UPCOMING_SESSIONS.map(session => {
             const student = AppState.students.find(s => s.id === session.studentId || `${s.firstName} ${s.lastName}`.toLowerCase() === session.name.toLowerCase());
@@ -21209,7 +21206,7 @@ function renderAdminDashboardView() {
           <h3 class="text-base font-bold text-[#141F1E]">Fee Collection Status</h3>
         </div>
         <div class="flex items-baseline justify-between mb-4">
-          <span class="text-xs text-[#7A8684]">Total Enrolled Students</span>
+          <span class="text-xs text-[#7A8684]">Students</span>
           <span class="text-xl font-semibold text-[#141F1E] tabular-nums">${dynamicTotalStudents}</span>
         </div>
 
@@ -21223,9 +21220,7 @@ function renderAdminDashboardView() {
           <div class="h-full bg-[#CBD5E1] transition-all border-l border-white" style="width: ${trialPct}%;" title="New Trials: ${trialsCount} (${trialPct}%)"></div>
         </div>
         ` : `
-        <div class="mb-5 py-2.5 px-3 rounded-xl bg-[#F8F6F1] border border-[#ECEAE4] text-center">
-          <span class="text-xs text-[#7A8684]">No fee activity recorded for this period</span>
-        </div>
+        <div class="mb-5 h-2.5 rounded-full bg-[#ECEAE4]"></div>
         `}
 
         <!-- Legend list with counts matching TalentSync -->
@@ -21233,7 +21228,7 @@ function renderAdminDashboardView() {
           <div class="flex items-center justify-between py-1 border-b border-[#F4F2EB]">
             <div class="flex items-center gap-2.5 text-[#141F1E]">
               <span class="w-2.5 h-2.5 rounded-full bg-[#0E4D45]"></span>
-              <span class="font-medium">Full Paid (Clear)</span>
+              <span class="font-medium">Full Paid</span>
             </div>
             <div class="flex items-center gap-2">
               <span class="text-[11px] text-[#7A8684] tabular-nums">${paidPct}%</span>
@@ -21244,7 +21239,7 @@ function renderAdminDashboardView() {
           <div class="flex items-center justify-between py-1 border-b border-[#F4F2EB]">
             <div class="flex items-center gap-2.5 text-[#141F1E]">
               <span class="w-2.5 h-2.5 rounded-full bg-[#3B7A72]"></span>
-              <span class="font-medium">Advance Paid (Next Months)</span>
+              <span class="font-medium">Advance Paid</span>
             </div>
             <div class="flex items-center gap-2">
               <span class="text-[11px] text-[#7A8684] tabular-nums">${advPct}%</span>
@@ -21255,7 +21250,7 @@ function renderAdminDashboardView() {
           <div class="flex items-center justify-between py-1 border-b border-[#F4F2EB]">
             <div class="flex items-center gap-2.5 text-[#141F1E]">
               <span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B]"></span>
-              <span class="font-medium">Partial Paid (Balance Due)</span>
+              <span class="font-medium">Partial Paid</span>
             </div>
             <div class="flex items-center gap-2">
               <span class="text-[11px] text-[#7A8684] tabular-nums">${partPct}%</span>
@@ -21266,7 +21261,7 @@ function renderAdminDashboardView() {
           <div class="flex items-center justify-between py-1 border-b border-[#F4F2EB]">
             <div class="flex items-center gap-2.5 text-[#141F1E]">
               <span class="w-2.5 h-2.5 rounded-full bg-[#EF4444]"></span>
-              <span class="font-medium">Overdue Defaulters (1-3 Mo)</span>
+              <span class="font-medium">Overdue</span>
             </div>
             <div class="flex items-center gap-2">
               <span class="text-[11px] text-[#7A8684] tabular-nums">${defPct}%</span>
@@ -21277,7 +21272,7 @@ function renderAdminDashboardView() {
           <div class="flex items-center justify-between py-1">
             <div class="flex items-center gap-2.5 text-[#141F1E]">
               <span class="w-2.5 h-2.5 rounded-full bg-[#CBD5E1]"></span>
-              <span class="font-medium text-[#7A8684]">Trial Students</span>
+              <span class="font-medium text-[#7A8684]">Trials</span>
             </div>
             <div class="flex items-center gap-2">
               <span class="text-[11px] text-[#7A8684] tabular-nums">${trialPct}%</span>
@@ -22389,12 +22384,11 @@ function renderAtRiskStudentsWidgetMarkup() {
         </div>
         <div>
           <h3 class="text-base font-bold text-[#141F1E] tracking-tight">At-Risk Students</h3>
-          <p class="text-xs text-[#7A8684]">Students requiring immediate admin attention</p>
         </div>
       </div>
 
       <!-- Header Counter Badge -->
-      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold ${
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap shrink-0 ${
         alertCount > 0 
           ? 'bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA]' 
           : 'bg-[#E0F2F1] text-[#0E4D45] border border-[#B2DFDB]/60'
@@ -22408,22 +22402,15 @@ function renderAtRiskStudentsWidgetMarkup() {
       </span>
     </div>
 
-    <!-- Subheader Note / Counter -->
-    <div class="flex items-center justify-between text-xs text-[#7A8684] mb-3 pb-2 border-b border-[#ECEAE4]">
-      <span>Status Priority: Fee Defaulters, Absences, Failing Progress</span>
-      <span class="font-medium">${alertCount} ${alertCount === 1 ? 'student flagged' : 'students flagged'}</span>
-    </div>
-
     <!-- Body: List of At-Risk Students or Positive Empty State -->
     ${alertCount === 0 ? `
-      <div class="py-12 px-4 text-center rounded-2xl bg-[#F8F6F1]/50 border border-dashed border-[#ECEAE4] flex flex-col items-center justify-center my-2">
+      <div class="py-6 px-4 text-center rounded-2xl bg-[#F8F6F1]/50 flex flex-col items-center justify-center my-2">
         <div class="w-12 h-12 rounded-full bg-[#E0F2F1] text-[#0E4D45] flex items-center justify-center mb-3 shadow-2xs">
           <svg class="w-6 h-6 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/>
           </svg>
         </div>
-        <p class="text-sm font-semibold text-[#141F1E]">All students are performing well. No critical alerts.</p>
-        <p class="text-xs text-[#7A8684] mt-1 max-w-sm">Zero attendance flags, failing progress scores, or overdue fee balances detected across the academy.</p>
+        <p class="text-sm font-semibold text-[#141F1E]">No alerts</p>
       </div>
     ` : `
       <div class="space-y-2.5 max-h-[295px] overflow-y-auto pr-1">
@@ -22873,7 +22860,7 @@ function renderAttendanceVsPassCardMarkup() {
   return `
     <!-- Card Header: Title & Professional Timeframe Selector -->
     <div class="flex items-center justify-between gap-4 mb-2">
-      <h3 class="text-base sm:text-lg font-bold text-[#141F1E] tracking-tight">Total Attendance vs Total Pass</h3>
+      <h3 class="text-base sm:text-lg font-bold text-[#141F1E] tracking-tight">Attendance</h3>
       
       <!-- Top Right Controls: Professional Timeframe Selector Dropdown -->
       <div class="relative" id="attendance-timeframe-dropdown-wrapper">
@@ -22907,7 +22894,7 @@ function renderAttendanceVsPassCardMarkup() {
     <!-- Subheader: AVG Passing Rate & Custom Legend -->
     <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
       <div class="flex items-baseline gap-2">
-        <span class="text-xs sm:text-sm font-medium text-[#7A8684]">AVG Passing Rate</span>
+        <span class="text-xs sm:text-sm font-medium text-[#7A8684]">Passing rate</span>
         <span class="text-xl sm:text-2xl font-semibold text-[#141F1E] tabular-nums" id="attendance-avg-pass-rate">${hasData ? avgPassingRate + '%' : '—'}</span>
         ${!hasData ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-[#F8F6F1] text-[#7A8684] border border-[#ECEAE4]">Pending</span>` : ''}
       </div>
@@ -22916,7 +22903,7 @@ function renderAttendanceVsPassCardMarkup() {
       <div class="flex items-center gap-4 text-xs font-medium text-[#7A8684]">
         <div class="flex items-center gap-1.5">
           <span class="w-3.5 h-3.5 rounded-full bg-[#D1D5DB] inline-block"></span>
-          <span>Total Attendance</span>
+          <span>Attendance</span>
         </div>
         <div class="flex items-center gap-1.5">
           <span class="w-3.5 h-3.5 rounded-full border-2 border-[#0E4D45] bg-white inline-block"></span>
@@ -22927,14 +22914,13 @@ function renderAttendanceVsPassCardMarkup() {
 
     <!-- Chart Body Container: Chart.js Canvas or Empty State -->
     ${!hasData ? `
-      <div class="py-12 px-4 text-center rounded-2xl bg-[#F8F6F1]/50 border border-dashed border-[#ECEAE4] flex flex-col items-center justify-center my-2">
+      <div class="py-6 px-4 text-center rounded-2xl bg-[#F8F6F1]/50 flex flex-col items-center justify-center my-2">
         <div class="w-12 h-12 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-3">
           <svg class="w-6 h-6 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"/>
           </svg>
         </div>
-        <p class="text-sm font-semibold text-[#141F1E]">No Attendance &amp; Pass Data Logged for ${selectedTf.label}</p>
-        <p class="text-xs text-[#7A8684] mt-1 max-w-md mx-auto leading-relaxed">No live attendance records found for ${selectedTf.label.toLowerCase()}. Attendance records will appear here as classes are conducted.</p>
+        <p class="text-sm font-semibold text-[#141F1E]">No attendance data</p>
       </div>
     ` : `
       <div class="relative w-full h-[260px] select-none overflow-visible" id="attendance-chart-wrapper">
@@ -24866,7 +24852,7 @@ function renderStudentDirectoryRows(students) {
               <svg class="w-6 h-6 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z"/></svg>
             </div>
             <p class="text-xs font-bold text-[#141F1E]">No active students found.</p>
-            <p class="text-[11px] text-[#7A8684] mt-1">Use the "+ Add Student" button above to enroll your first student into the directory.</p>
+            
           </div>
         </td>
       </tr>
@@ -29688,7 +29674,7 @@ function renderAdminTrialsAndNoticesView() {
                         <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
                       </div>
                       <p class="text-xs font-bold text-[#141F1E]">No pending trial candidates</p>
-                      <p class="text-[11px] text-[#7A8684] mt-0.5">Incoming trial booking assessments will appear here.</p>
+                      
                     </div>
                   </td>
                 </tr>
@@ -31685,7 +31671,7 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
         <div class="uni-cap">${front.monthLabel} &middot; family fee</div>
         <p class="parent-fee-big">${escapeHtmlText(front.fee.currency)}${front.fee.monthlyFee} ${front.fee.monthlyFee <= 0 ? '<span class="parent-fee-badge grey">Fee not set yet</span>' : feeBadge}</p>
         <p class="parent-card-note">${front.fee.monthlyFee <= 0
-          ? `When the academy sets your family fee, the amount, due date and payment history will appear here. One family fee covers all ${familyStudents.length} child${familyStudents.length === 1 ? '' : 'ren'}.`
+          ? 'Fee not set yet.'
           : `${front.monthSummary.status} for ${front.monthLabel}. Next payment ${front.fee.nextDue} &middot; ${escapeHtmlText(front.fee.monthlyFeeLabel)} for ${familyStudents.length} child${familyStudents.length === 1 ? '' : 'ren'}.`}</p>
         <div class="parent-fee-actions">
           <button type="button" class="manager-front-btn" onclick="setNavTab('parent-ledger')">View tuition ledger</button>
@@ -31859,7 +31845,7 @@ function renderStudentFrontTab(student, todayIso) {
             : nextDone ? '<span class="manager-front-badge ok">Completed</span>' : ''}
         </div>
         ${front.afterNext ? `<p class="parent-card-note">Next class after this: <b>${escapeHtmlText(dayWord(front.afterNext.dateIso))} &middot; ${escapeHtmlText(front.afterNext.localTime)}</b></p>` : ''}`
-    : '<p class="manager-front-empty">No class scheduled yet. Your class will appear here when the timetable is set.</p>';
+    : '<p class="manager-front-empty">No class scheduled yet.</p>';
 
   const otherTodayHtml = otherToday.length ? otherToday.map(c => {
     const session = getClassSessionFor(student.id, todayIso, c.start);
@@ -31993,7 +31979,7 @@ function renderStudentTodayTab(student, todayIso) {
   const classRows = classes.length === 0 ? `
     <div class="p-6 rounded-2xl border border-dashed border-[#ECEAE4] bg-[#F8F6F1]/50 text-center">
       <p class="text-xs font-bold text-[#141F1E]">No classes today.</p>
-      <p class="text-[11px] text-[#7A8684] mt-1">Your next class will appear here on its day.</p>
+      
     </div>` : classes.map(c => {
     const slot = c.slot;
     const start = parsePktTimeToMinutes(slot.pktTime);

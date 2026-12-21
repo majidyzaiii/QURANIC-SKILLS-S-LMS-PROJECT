@@ -21858,7 +21858,7 @@ function renderLiveClassMonitoringMarkup() {
   const inWindowCount = inWindowClasses.length;
 
   // Header pill text
-  const headerPillText = totalClassesCount === 0 ? 'No classes scheduled' : `${inWindowCount} of ${totalClassesCount} classes (±30 min)`;
+  const headerPillText = totalClassesCount === 0 ? 'No classes' : `${inWindowCount} of ${totalClassesCount} classes`;
 
   // Which classes to show:
   let displayClasses = AppState.liveClassShowAllToday ? dateClasses : inWindowClasses;
@@ -21912,81 +21912,74 @@ function renderLiveClassMonitoringMarkup() {
   return `
     <!-- Card Header -->
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-5">
-      <div>
-        <div class="flex items-center gap-2.5">
-          <h3 class="text-base font-bold text-[#141F1E]">Live Class Monitoring</h3>
-          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E8EFEE] text-[#0E4D45] border border-[#0E4D45]/20 tabular-nums">
-            ${headerPillText}
-          </span>
+      <div class="w-full sm:w-auto">
+        <h3 class="text-[17px] font-black tracking-tight text-[#141F1E] whitespace-nowrap">Live Class Monitoring</h3>
+        <div class="flex items-center justify-between sm:justify-start gap-2.5 mt-1.5">
+          <p class="text-xs text-[#7A8684] whitespace-nowrap">${formatLiveClassHeaderDate(targetDate)}</p>
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-[#E8EFEE] text-[#0E4D45] tabular-nums whitespace-nowrap shrink-0">${headerPillText}</span>
         </div>
-        <p class="text-xs text-[#7A8684] mt-0.5">${formatLiveClassHeaderDate(targetDate)}</p>
       </div>
 
       <!-- Header Controls: Show All Toggle, Generate, + Add Class -->
       <div class="flex items-center gap-2 shrink-0 flex-wrap">
         <button type="button"
           onclick="toggleLiveClassShowAllToday()"
-          class="px-3 py-1.5 rounded-lg text-xs font-semibold ${AppState.liveClassShowAllToday ? 'bg-[#0E4D45] text-white border border-[#0E4D45]' : 'bg-white text-[#7A8684] hover:text-[#141F1E] border border-[#ECEAE4] hover:border-[#CBD5E1]'} transition-all cursor-pointer">
-          ${AppState.liveClassShowAllToday ? 'Showing All Classes' : "Show All Today's Classes"}
+          class="px-3.5 py-2 rounded-full text-xs font-extrabold whitespace-nowrap ${AppState.liveClassShowAllToday ? 'bg-[#0E4D45] text-white border border-[#0E4D45]' : 'bg-white text-[#7A8684] hover:text-[#141F1E] border border-[#ECEAE4] hover:border-[#CBD5E1]'} transition-all cursor-pointer">
+          ${AppState.liveClassShowAllToday ? 'Showing all' : 'Show all'}
         </button>
 
         <button type="button"
           onclick="generateTodayLiveClasses()"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] hover:border-[#CBD5E1] transition-all cursor-pointer">
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold whitespace-nowrap bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] hover:border-[#CBD5E1] transition-all cursor-pointer">
           <svg class="w-3.5 h-3.5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
           <span>Generate</span>
         </button>
 
         <button type="button"
           onclick="openAddLiveClassModal()"
-          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#0E4D45] hover:bg-[#14534B] text-white transition-all shadow-xs cursor-pointer">
+          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold whitespace-nowrap bg-[#0E4D45] hover:bg-[#14534B] text-white transition-all shadow-xs cursor-pointer">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
-          <span>+ Add Class</span>
+          <span>Add Class</span>
         </button>
       </div>
     </div>
 
-    <!-- Compact Live Operational Strip -->
-    <div class="bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl p-3 mb-5">
-      ${totalClassesCount === 0 ? `
-        <div class="text-xs text-[#7A8684] text-center py-0.5 font-medium">
-          No classes scheduled yet
-        </div>
-      ` : `
+    ${totalClassesCount === 0 ? '' : `
+    <div class="bg-[#F8F6F1] rounded-[20px] p-4 mb-5">
       <div class="grid grid-cols-2 sm:grid-cols-3 md:flex md:items-center md:justify-between gap-3 text-xs">
         <div class="flex items-center gap-2">
-          <span class="text-[#7A8684] text-[11px] font-medium">Classes:</span>
-          <span class="font-bold text-[#141F1E] tabular-nums text-sm">${totalClassesCount}</span>
+          <span class="text-[#7A8684] text-[11px] font-medium whitespace-nowrap">Classes:</span>
+          <span class="font-bold text-[#141F1E] tabular-nums text-sm whitespace-nowrap">${totalClassesCount}</span>
         </div>
         <div class="hidden md:block w-px h-5 bg-[#ECEAE4]"></div>
 
         <div class="flex items-center gap-2">
-          <span class="text-[#7A8684] text-[11px] font-medium">Hours Taught:</span>
-          <span class="font-bold text-[#141F1E] tabular-nums text-sm">${hoursTaughtStr}</span>
+          <span class="text-[#7A8684] text-[11px] font-medium whitespace-nowrap">Hours:</span>
+          <span class="font-bold text-[#141F1E] tabular-nums text-sm whitespace-nowrap">${hoursTaughtStr}</span>
         </div>
         <div class="hidden md:block w-px h-5 bg-[#ECEAE4]"></div>
 
         <div class="flex items-center gap-2">
-          <span class="text-[#7A8684] text-[11px] font-medium">Taken Rate:</span>
-          <span class="font-bold ${takenCount > 0 ? 'text-[#0E4D45]' : 'text-[#141F1E]'} tabular-nums text-sm">${takenRateStr}</span>
+          <span class="text-[#7A8684] text-[11px] font-medium whitespace-nowrap">Taken:</span>
+          <span class="font-bold ${takenCount > 0 ? 'text-[#0E4D45]' : 'text-[#141F1E]'} tabular-nums text-sm whitespace-nowrap">${takenRateStr}</span>
         </div>
         <div class="hidden md:block w-px h-5 bg-[#ECEAE4]"></div>
 
         <div class="flex items-center gap-2">
-          <span class="text-[#7A8684] text-[11px] font-medium">Absent:</span>
-          <span class="font-bold ${absentCount > 0 ? 'text-[#B91C1C]' : 'text-[#141F1E]'} tabular-nums text-sm">${absentCount}</span>
+          <span class="text-[#7A8684] text-[11px] font-medium whitespace-nowrap">Absent:</span>
+          <span class="font-bold ${absentCount > 0 ? 'text-[#B91C1C]' : 'text-[#141F1E]'} tabular-nums text-sm whitespace-nowrap">${absentCount}</span>
         </div>
         <div class="hidden md:block w-px h-5 bg-[#ECEAE4]"></div>
 
         <div class="flex items-center gap-2">
-          <span class="text-[#7A8684] text-[11px] font-medium">Teachers on Duty:</span>
-          <span class="font-bold text-[#141F1E] tabular-nums text-sm">${teachersOnDutyStr}</span>
+          <span class="text-[#7A8684] text-[11px] font-medium whitespace-nowrap">Teachers:</span>
+          <span class="font-bold text-[#141F1E] tabular-nums text-sm whitespace-nowrap">${teachersOnDutyStr}</span>
         </div>
       </div>
-      `}
     </div>
+    `}
 
-    <!-- Minimalist Filter Toolbar (Stripe-Style — No Clutter) -->
+    <!-- Filter Toolbar -->
     <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-4 relative">
       <!-- Search Input -->
       <div class="relative flex-1">
@@ -21994,10 +21987,10 @@ function renderLiveClassMonitoringMarkup() {
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"/></svg>
         </div>
         <input type="text"
-          placeholder="Search student or teacher..."
+          placeholder="Search..."
           value="${AppState.liveClassSearch || ''}"
           oninput="handleLiveClassSearch(this.value)"
-          class="w-full pl-9 pr-3 py-2 bg-white border border-[#ECEAE4] rounded-xl text-xs text-[#141F1E] placeholder-[#7A8684] outline-none focus:border-[#0E4D45] transition-colors"
+          class="w-full pl-9 pr-3 py-2.5 bg-white border border-[#ECEAE4] rounded-xl text-xs text-[#141F1E] placeholder-[#7A8684] outline-none focus:border-[#0E4D45] transition-colors"
         />
       </div>
 
@@ -22008,24 +22001,24 @@ function renderLiveClassMonitoringMarkup() {
           <input type="date"
             value="${targetDate}"
             onchange="handleLiveClassDateChange(this.value)"
-            class="bg-white border border-[#ECEAE4] rounded-xl px-3 py-2 text-xs font-medium text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer"
+            class="bg-white border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-bold text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer"
           />
         </div>
 
         <!-- Single Filter Popover Trigger -->
-        <div class="relative" id="live-class-filter-container">
+        <div id="live-class-filter-container">
           <button type="button"
             onclick="toggleLiveClassFilterPopover(event)"
-            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold ${isAnyFilterActive ? 'bg-[#E8EFEE] text-[#0E4D45] border border-[#0E4D45]/30' : 'bg-white text-[#7A8684] border border-[#ECEAE4] hover:text-[#141F1E] hover:border-[#CBD5E1]'} transition-colors cursor-pointer">
+            class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full text-xs font-extrabold whitespace-nowrap ${isAnyFilterActive ? 'bg-[#E8EFEE] text-[#0E4D45] border border-[#0E4D45]/30' : 'bg-white text-[#7A8684] border border-[#ECEAE4] hover:text-[#141F1E] hover:border-[#CBD5E1]'} transition-colors cursor-pointer">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75"/></svg>
             <span>Filter</span>
             ${activeFilterCount > 0 ? `<span class="w-4 h-4 rounded-full bg-[#0E4D45] text-white text-[10px] flex items-center justify-center font-bold">${activeFilterCount}</span>` : ''}
           </button>
 
           <!-- Filter Popover -->
-          <div id="live-class-filter-popover" class="${AppState.liveClassFilterOpen ? '' : 'hidden'} absolute right-0 top-full mt-2 w-72 sm:w-80 bg-white border border-[#ECEAE4] rounded-2xl shadow-xl p-4 z-30">
+          <div id="live-class-filter-popover" class="${AppState.liveClassFilterOpen ? '' : 'hidden'} absolute right-0 top-full mt-2 w-[min(320px,calc(100vw-64px))] bg-white border border-[#ECEAE4] rounded-[20px] shadow-xl p-4 z-30">
             <div class="flex items-center justify-between pb-3 border-b border-[#ECEAE4] mb-3">
-              <span class="text-xs font-bold text-[#141F1E]">Filter Live Classes</span>
+              <span class="text-[13px] font-black text-[#141F1E]">Filter</span>
               ${isAnyFilterActive ? `<button type="button" onclick="resetLiveClassFilters(event)" class="text-[11px] font-semibold text-[#0E4D45] hover:underline cursor-pointer">Reset all</button>` : ''}
             </div>
 
@@ -22047,7 +22040,7 @@ function renderLiveClassMonitoringMarkup() {
               </div>
 
               <div>
-                <label class="block text-[11px] font-semibold text-[#7A8684] mb-1">Activity Status</label>
+                <label class="block text-[11px] font-semibold text-[#7A8684] mb-1">Status</label>
                 <select onchange="applyLiveClassFilter('status', this.value)" class="w-full bg-white border border-[#ECEAE4] rounded-lg px-2.5 py-1.5 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] cursor-pointer">
                   <option value="all" ${filters.status === 'all' ? 'selected' : ''}>All Statuses</option>
                   <option value="Taken" ${filters.status === 'Taken' ? 'selected' : ''}>Taken</option>
@@ -22071,7 +22064,7 @@ function renderLiveClassMonitoringMarkup() {
             </div>
 
             <div class="mt-4 pt-3 border-t border-[#ECEAE4] flex items-center justify-end">
-              <button type="button" onclick="closeLiveClassFilterPopover(event)" class="px-3.5 py-1.5 rounded-lg bg-[#0E4D45] hover:bg-[#14534B] text-white text-xs font-semibold cursor-pointer"><svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-width="2.2" d="M6 6l12 12M18 6L6 18"/></svg></button>
+              <button type="button" onclick="closeLiveClassFilterPopover(event)" class="px-5 py-2 rounded-full bg-[#0E4D45] hover:bg-[#14534B] text-white text-xs font-extrabold cursor-pointer">Done</button>
             </div>
           </div>
         </div>
@@ -22080,17 +22073,12 @@ function renderLiveClassMonitoringMarkup() {
 
     <!-- Empty State or Data Content -->
     ${displayClasses.length === 0 ? `
-      <div class="text-center py-12 px-4 bg-[#F8F6F1]/40 rounded-2xl border border-dashed border-[#ECEAE4]">
-        <div class="max-w-xs mx-auto flex flex-col items-center">
-          <div class="w-10 h-10 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-2.5">
+      <div class="text-center py-10 px-4 bg-[#F8F6F1]/40 rounded-[22px] border border-dashed border-[#ECEAE4]">
+        <div class="flex flex-col items-center">
+          <div class="w-11 h-11 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-2.5">
             <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
           </div>
-          <p class="text-xs font-semibold text-[#141F1E]">No classes scheduled for this window</p>
-          <p class="text-[11px] text-[#7A8684] mt-1 mb-4">Click Generate to load from today's schedule, or toggle Show All Today's Classes.</p>
-          <button type="button" onclick="generateTodayLiveClasses()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#0E4D45] hover:bg-[#14534B] text-white shadow-xs cursor-pointer transition-colors">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
-            <span>Generate Today's Classes</span>
-          </button>
+          <p class="text-sm font-extrabold text-[#141F1E] whitespace-nowrap">${totalClassesCount === 0 ? 'No classes yet' : 'No classes found'}</p>
         </div>
       </div>
     ` : `
@@ -22100,9 +22088,9 @@ function renderLiveClassMonitoringMarkup() {
           <thead>
             <tr class="border-b border-[#ECEAE4] text-[11px] font-semibold text-[#7A8684]">
               <th class="pb-3 w-10">#</th>
-              <th class="pb-3">A-Time (PKT)</th>
-              <th class="pb-3">T-Time</th>
-              <th class="pb-3">S-Time</th>
+              <th class="pb-3">PKT</th>
+              <th class="pb-3">Teacher time</th>
+              <th class="pb-3">Student time</th>
               <th class="pb-3">Student</th>
               <th class="pb-3">Teacher</th>
               <th class="pb-3">Status</th>
@@ -22123,7 +22111,7 @@ function renderLiveClassMonitoringMarkup() {
                   <td class="py-3 text-[#7A8684] whitespace-nowrap tabular-nums">${times.sTime}</td>
                   <td class="py-3">
                     <div class="flex items-center gap-2">
-                      <img src="${cls.studentAvatar}" alt="${cls.studentName}" class="w-6 h-6 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.src='${getAvatarUrl(cls.studentName)}'">
+                      ${cls.studentAvatar && !isGeneratedAvatar(cls.studentAvatar) ? `<img src="${cls.studentAvatar}" alt="${cls.studentName}" class="w-7 h-7 rounded-full object-cover shrink-0" onerror="this.style.display='none'">` : `<span class="w-7 h-7 rounded-full bg-[#0E4D45] text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">${firstLetterOfName(cls.studentName)}</span>`}
                       <div class="min-w-0">
                         <span class="font-medium text-[#141F1E] block truncate">${cls.studentName}</span>
                         <span class="text-[10px] text-[#7A8684] block">${cls.country || 'Global'} · ${cls.type} (${cls.duration})</span>
@@ -22132,7 +22120,7 @@ function renderLiveClassMonitoringMarkup() {
                   </td>
                   <td class="py-3 text-[#141F1E] font-medium whitespace-nowrap">${cls.teacherName}</td>
                   <td class="py-3 whitespace-nowrap">
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium border ${badge.class}">${badge.label}</span>
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold border whitespace-nowrap ${badge.class}">${badge.label}</span>
                   </td>
                   <td class="py-3 text-right whitespace-nowrap">
                     <div class="flex items-center justify-end gap-1.5">
@@ -22162,37 +22150,37 @@ function renderLiveClassMonitoringMarkup() {
           const times = formatMultiTimezoneTimes(cls.scheduledTime, cls.studentTimezone, cls.teacherTimezone);
           const badge = getLiveClassStatusBadge(cls.status);
           return `
-            <div class="bg-white border border-[#ECEAE4] rounded-2xl p-4 shadow-2xs space-y-3">
+            <div class="bg-[#F8F6F1] rounded-[20px] p-4 space-y-3">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <img src="${cls.studentAvatar}" alt="${cls.studentName}" class="w-9 h-9 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.src='${getAvatarUrl(cls.studentName)}'">
+                  ${cls.studentAvatar && !isGeneratedAvatar(cls.studentAvatar) ? `<img src="${cls.studentAvatar}" alt="${cls.studentName}" class="w-9 h-9 rounded-full object-cover shrink-0" onerror="this.style.display='none'">` : `<span class="w-9 h-9 rounded-full bg-[#0E4D45] text-white text-[13px] font-extrabold flex items-center justify-center shrink-0">${firstLetterOfName(cls.studentName)}</span>`}
                   <div class="min-w-0">
                     <h4 class="text-xs font-bold text-[#141F1E] truncate">${cls.studentName}</h4>
                     <p class="text-[11px] text-[#7A8684] truncate">${cls.teacherName} · <span class="text-[#334E4B]">${cls.country || 'Global'}</span></p>
                   </div>
                 </div>
-                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium border ${badge.class} shrink-0">${badge.label}</span>
+                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold border whitespace-nowrap ${badge.class} shrink-0">${badge.label}</span>
               </div>
 
               <!-- 3-Column Time Grid -->
-              <div class="grid grid-cols-3 gap-1 bg-[#F8F6F1] rounded-xl p-2.5 text-center border border-[#ECEAE4]">
+              <div class="grid grid-cols-3 gap-1 bg-white rounded-2xl p-2.5 text-center">
                 <div class="px-1">
-                  <span class="block text-[9px] font-bold text-[#7A8684] uppercase tracking-wider">A-Time</span>
-                  <span class="text-xs font-bold text-[#0E4D45] tabular-nums block truncate">${times.aTime}</span>
+                  <span class="block text-[9px] font-bold text-[#7A8684] uppercase tracking-wider">PKT</span>
+                  <span class="text-[11px] font-bold text-[#0E4D45] tabular-nums block whitespace-nowrap">${times.aTime}</span>
                 </div>
                 <div class="px-1 border-x border-[#ECEAE4]">
-                  <span class="block text-[9px] font-bold text-[#7A8684] uppercase tracking-wider">T-Time</span>
-                  <span class="text-xs font-semibold text-[#141F1E] tabular-nums block truncate">${times.tTime}</span>
+                  <span class="block text-[9px] font-bold text-[#7A8684] uppercase tracking-wider">Teacher</span>
+                  <span class="text-[11px] font-semibold text-[#141F1E] tabular-nums block whitespace-nowrap">${times.tTime}</span>
                 </div>
                 <div class="px-1">
-                  <span class="block text-[9px] font-bold text-[#7A8684] uppercase tracking-wider">S-Time</span>
-                  <span class="text-xs font-semibold text-[#141F1E] tabular-nums block truncate">${times.sTime}</span>
+                  <span class="block text-[9px] font-bold text-[#7A8684] uppercase tracking-wider">Student</span>
+                  <span class="text-[11px] font-semibold text-[#141F1E] tabular-nums block whitespace-nowrap">${times.sTime}</span>
                 </div>
               </div>
 
               <!-- Card Footer: Type & Actions -->
               <div class="flex items-center justify-between pt-1">
-                <span class="text-[10px] font-medium px-2 py-0.5 rounded bg-[#F8F6F1] border border-[#ECEAE4] text-[#7A8684]">${cls.type} (${cls.duration})</span>
+                <span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-white text-[#7A8684] whitespace-nowrap">${cls.type} (${cls.duration})</span>
                 <div class="flex items-center gap-2">
                   <select onchange="markLiveClassStatus('${cls.id}', this.value)" class="text-xs font-semibold bg-[#F8F6F1] text-[#0E4D45] border border-[#ECEAE4] rounded-lg px-2 py-1 outline-none cursor-pointer">
                     <option value="" disabled selected>Update</option>

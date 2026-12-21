@@ -3135,7 +3135,10 @@ async function handleSignOut() {
   AppState.previewStudentId = null;
   try { sessionStorage.removeItem('lms_joined_class'); } catch (e) {}
   clearLocalDataCaches();
-  try { await deleteCurrentAdminSession(); } catch (e) {}
+  if (typeof closeMySettingsModal === 'function') closeMySettingsModal();
+  if (AppState.authRole === 'admin') {
+    try { await Promise.race([deleteCurrentAdminSession(), new Promise(r => setTimeout(r, 800))]); } catch (e) {}
+  }
   const auth = getAuth();
   try { if (auth) await auth.signOut(); } catch (e) {}
   // onAuthStateChanged renders the login screen.
@@ -30455,7 +30458,7 @@ function renderTeacherFrontWelcomeKpis(teacher, front) {
         <div class="bold-tile"><small>My Students</small><b>${front.myStudentCount}</b></div>
         <div class="bold-tile"><small>Classes Today</small><b>${front.todayClasses.length}</b></div>
         <div class="bold-tile"><small>Salary Units</small><b>${formatPayrollUnits(units)}</b></div>
-        <div class="bold-tile"><small>Type</small><b>${front.typeLabel}</b></div>
+        <div class="bold-tile"><small>Type</small><b class="bold-tile-type">${front.typeLabel}</b></div>
       </div>
     </section>
     ${AppState.authRole === 'admin' ? `
@@ -34256,6 +34259,34 @@ function closeMySettingsModal() {
   if (modal) modal.classList.remove('active');
 }
 
+let MySettingsSaving = false;
+function setMySettingsSaving(on) {
+  MySettingsSaving = !!on;
+  const btn = document.getElementById('my-settings-save-btn');
+  if (btn) { btn.disabled = !!on; btn.textContent = on ? 'Saving\u2026' : 'Save Settings'; btn.style.opacity = on ? '0.75' : ''; }
+}
+// The panel login ID the admin set (majidurrehman@quranicskills.com),
+// never the hidden internal Firebase account behind it
+// (majidurrehman.qsXXXXXXXX@quranicskills.com).
+function mySettingsPanelLoginId(person, role) {
+  const isInternal = v => /\.qs[a-z0-9]{6,}@quranicskills\.com$/i.test(String(v || '').trim());
+  const clean = v => String(v || '').trim().toLowerCase();
+  const candidates = [];
+  if (person) candidates.push(person.academyLoginEmail);
+  if (person && role === 'teacher') {
+    const mgr = (AppState.managers || []).find(m => String(m.teacherRecordId || '') === String(person.id) || String(m.id) === String(person.managerRecordId || '') || String(m.id) === String(person.id));
+    if (mgr) candidates.push(mgr.academyLoginEmail);
+  }
+  if (person && role === 'manager') {
+    const tch = (AppState.teachers || []).find(t => String(t.id) === String(person.teacherRecordId || '') || String(t.managerRecordId || '') === String(person.id) || String(t.id) === String(person.id));
+    if (tch) candidates.push(tch.academyLoginEmail);
+  }
+  if (person) candidates.push(person.email);
+  candidates.push((AuthState.user && AuthState.user.email) || '');
+  for (const c of candidates) { const v = clean(c); if (v && !isInternal(v)) return v; }
+  return '';
+}
+
 function renderMySettingsBody() {
   const body = document.getElementById('my-settings-body');
   if (!body) return;
@@ -34305,8 +34336,7 @@ function renderMySettingsBody() {
         <span id="my-settings-parent-password-note" class="text-[11px] text-[#7A8684]"></span>` : `
         <p class="text-[11px] text-[#7A8684]">No email address is attached to this account, so a password cannot be changed here.</p>`}
       </div>
-      <div class="modal-section space-y-2">
-        <h4 class="modal-section-title">Sign Out</h4>
+      <div class="modal-section">
         <button type="button" onclick="handleSignOut()" class="modal-btn-danger-outline">Sign Out</button>
       </div>`;
     return;
@@ -34351,8 +34381,7 @@ function renderMySettingsBody() {
         <p class="text-[11px] text-[#7A8684]">Sharing this device with a brother or sister? Switch to their portal.</p>
         <button type="button" onclick="closeMySettingsModal(); openStudentSwitchChooser()" class="modal-btn-primary">Switch student</button>
       </div>
-      <div class="modal-section space-y-2">
-        <h4 class="modal-section-title">Sign Out</h4>
+      <div class="modal-section">
         <button type="button" onclick="handleSignOut()" class="modal-btn-danger-outline">Sign Out</button>
       </div>`;
     updateMySettingsPhotoPreview();
@@ -34379,7 +34408,7 @@ function renderMySettingsBody() {
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Full Name</label>
-          <input type="text" id="my-settings-name" class="w-full bg-white border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+          <div id="my-settings-name" class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium">${escapeHtmlText(person.name || '')}</div>
         </div>
         <div>
           <label class="block text-xs font-semibold text-[#141F1E] mb-1">Phone</label>
@@ -34387,9 +34416,9 @@ function renderMySettingsBody() {
         </div>
       </div>
       <div>
-        <label class="block text-xs font-semibold text-[#141F1E] mb-1">Email (login account)</label>
-        <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#7A8684] font-medium">${email || person.email || 'Not signed in with an email account'}</div>
-        <p class="text-[11px] text-[#7A8684] mt-1">Your login email can only be changed by the admin.</p>
+        <label class="block text-xs font-semibold text-[#141F1E] mb-1">Login ID</label>
+        <div id="my-settings-login-id" class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#7A8684] font-medium break-all">${escapeHtmlText(mySettingsPanelLoginId(person, role) || 'Set by the admin')}</div>
+        <p class="text-[11px] text-[#7A8684] mt-1">Your name and login ID are set by the admin. Contact the admin to change them.</p>
       </div>
     </div>
     <div class="modal-section space-y-2">
@@ -34404,14 +34433,11 @@ function renderMySettingsBody() {
       <h4 class="modal-section-title">Password</h4>
       <p class="text-[11px] text-[#7A8684]">Your password is set by the admin. Teachers do not change their own password — if you forget it, contact the admin.</p>
     </div>
-    <div class="modal-section space-y-2">
-      <h4 class="modal-section-title">Sign Out</h4>
+    <div class="modal-section">
       <button type="button" onclick="handleSignOut()" class="modal-btn-danger-outline">Sign Out</button>
     </div>`;
-  const nameEl = document.getElementById('my-settings-name');
   const phoneEl = document.getElementById('my-settings-phone');
   const linkEl = document.getElementById('my-settings-meeting-link');
-  if (nameEl) nameEl.value = person.name || '';
   if (phoneEl) phoneEl.value = person.phone || '';
   if (linkEl) linkEl.value = person.meetingLink || '';
   updateMySettingsPhotoPreview();
@@ -34463,6 +34489,11 @@ function handleMySettingsPhotoSelect(event) {
 }
 
 async function saveMySettings() {
+  if (MySettingsSaving) return;
+  setMySettingsSaving(true);
+  try { await saveMySettingsInner(); } finally { setMySettingsSaving(false); }
+}
+async function saveMySettingsInner() {
   const role = MySettingsRole;
   if (role === 'parent') return;
   if (role === 'student') {
@@ -34490,13 +34521,8 @@ async function saveMySettings() {
     if (typeof showToastNotification === 'function') showToastNotification('No profile found to save.', 'error');
     return;
   }
-  const name = (document.getElementById('my-settings-name') && document.getElementById('my-settings-name').value || '').trim();
   const phone = (document.getElementById('my-settings-phone') && document.getElementById('my-settings-phone').value || '').trim();
   const meetingLink = (document.getElementById('my-settings-meeting-link') && document.getElementById('my-settings-meeting-link').value || '').trim();
-  if (!name) {
-    if (typeof showToastNotification === 'function') showToastNotification('Enter your name.', 'error');
-    return;
-  }
   const phoneErr = validatePhoneValue(phone, person.country);
   if (phoneErr) {
     if (typeof showToastNotification === 'function') showToastNotification(phoneErr, 'error');
@@ -34507,26 +34533,9 @@ async function saveMySettings() {
     if (typeof showToastNotification === 'function') showToastNotification(linkErr, 'error');
     return;
   }
-  const oldName = person.name;
-  person.name = name;
   person.phone = phone;
   person.meetingLink = meetingLink;
   if (MySettingsPendingPhoto !== null) person.avatar = MySettingsPendingPhoto;
-  // Keep a generated avatar in step with a rename (a custom uploaded
-  // photo is left alone) — same rule as Edit Teacher.
-  if (name !== oldName && isGeneratedAvatar(person.avatar)) {
-    person.avatar = getAvatarUrl(name);
-  }
-  // A rename follows onto the assigned students' stored teacher name.
-  if (role === 'teacher' && name !== oldName) {
-    const assignedStudents = (AppState.students || []).filter(s => s.teacherId === person.id);
-    assignedStudents.forEach(s => {
-      s.teacherName = name;
-      s.assignedTeacher = name;
-      if (typeof dbSaveStudent === 'function') dbSaveStudent(s);
-    });
-    if (assignedStudents.length > 0 && typeof saveToStorage === 'function') saveToStorage('lms_students', AppState.students);
-  }
   let cloudSaved = false;
   if (role === 'manager') {
     if (typeof saveToStorage === 'function') saveToStorage('lms_managers', AppState.managers);

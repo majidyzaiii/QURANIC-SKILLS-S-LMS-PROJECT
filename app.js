@@ -5871,17 +5871,27 @@ function renderSkeletonLoader({ type = 'table', count = 4, columns = 5 } = {}) {
     // New-look skeleton (2026-12-21): gradient welcome card with avatar,
     // name, calendar pill and four tiles, then the bold KPI grid — the
     // same shape as every portal front, never the old stacked white cards.
-    const tile = '<span class="sk-tile" style="display:block;border-radius:16px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22)"></span>';
+    // Exact welcome-card shape (2026-12-21): every size is inline so the
+    // skeleton can never lose its padding if an older styles.css is
+    // cached — that clipped the green card on the phone. Mobile sizes
+    // match the real card (padding 24/20, avatar 48, row gaps 20,
+    // tiles 76); styles.css only enlarges them on desktop.
     const bar = (w,h,mt) => '<span class="boot-sk" style="display:block;width:' + w + ';height:' + h + 'px;margin-top:' + mt + 'px;border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,.16),rgba(255,255,255,.34),rgba(255,255,255,.16));background-size:200% 100%"></span>';
+    const tile = '<span class="sk-tile" style="display:block;height:76px;box-sizing:border-box;padding:14px;border-radius:16px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22)">' + bar('58%',11,0) + bar('42%',22,7) + '</span>';
+    const arrow = '<span style="width:28px;height:28px;flex:none;border-radius:50%;border:1px solid rgba(255,255,255,.18)"></span>';
     return `
       <div>
-        <div class="sk-welcome" style="background:linear-gradient(135deg,#0B3D36 0%,#0E4D45 45%,#14534B 100%);border-radius:24px;box-shadow:0 14px 34px rgba(11,61,54,.22);margin-bottom:16px">
-          <div class="flex items-center gap-4">
-            <span style="width:56px;height:56px;flex:none;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25)"></span>
-            <div class="min-w-0 flex-1">${bar('150px',14,0)}${bar('min(320px,80%)',30,12)}${bar('190px',13,14)}</div>
+        <div class="sk-welcome" style="background:linear-gradient(135deg,#0B3D36 0%,#0E4D45 45%,#14534B 100%);border-radius:22px;padding:24px 20px;box-shadow:0 14px 34px rgba(11,61,54,.22);margin-bottom:16px">
+          <div style="display:flex;align-items:center;gap:12px">
+            <span class="sk-avatar" style="width:48px;height:48px;flex:none;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.5)"></span>
+            <div style="min-width:0;flex:1">
+              ${bar('132px',14,0)}
+              <div style="display:flex;align-items:center;gap:8px;margin-top:6px">${bar('min(168px,58%)',24,0)}<span style="width:58px;height:22px;flex:none;border-radius:999px;background:rgba(255,255,255,.85)"></span></div>
+              ${bar('186px',14,8)}
+            </div>
           </div>
-          <span style="display:block;height:40px;border-radius:999px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);margin-top:20px"></span>
-          <div class="grid grid-cols-2 md:grid-cols-4" style="gap:14px;margin-top:20px">${tile}${tile}${tile}${tile}</div>
+          <span style="display:flex;align-items:center;justify-content:space-between;gap:10px;height:40px;box-sizing:border-box;padding:5px 8px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);margin-top:20px">${arrow}<span style="display:flex;align-items:center;gap:8px"><span style="width:24px;height:24px;flex:none;border-radius:50%;background:#fff"></span>${bar('118px',15,0)}</span>${arrow}</span>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:20px" class="sk-tiles">${tile}${tile}${tile}${tile}</div>
         </div>
         ${renderSkeletonLoader({ type: 'kpi' })}
       </div>

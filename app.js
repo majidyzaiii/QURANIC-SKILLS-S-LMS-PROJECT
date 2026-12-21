@@ -35303,3 +35303,51 @@ document.addEventListener('touchend', e => {
 // Mushaf is a vertical scroll reader now (Majid 2026-12-17): no swipe or
 // mouse-drag page turn, scrolling moves through the pages. The edge back
 // gesture above still applies.
+
+// Button press feedback + save loading state (2026-12-22): a pressed
+// button stays visibly pressed briefly even on a fast tap, and save-type
+// buttons show a spinner and ignore further taps until the popup closes
+// (or an error shows), so double-taps cannot save twice.
+(function () {
+  if (window.__btnFeedback) return;
+  window.__btnFeedback = 1;
+  var SAVE_RE = /handleSave|saveAcademy|saveAdmin|saveMy|handleAssignSubstitute|handleSubmit|handleAuthSignIn|paySalary|quickRecord|approveTrial|confirmAcademy|createLoginFor/;
+  function btnOf(e) {
+    var t = e.target;
+    if (!t || !t.closest) return null;
+    return t.closest('button,[role="button"],input[type="button"],input[type="submit"]');
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var b = btnOf(e);
+    if (!b || b.disabled) return;
+    b.classList.add('btn-pressed');
+    setTimeout(function () { b.classList.remove('btn-pressed'); }, 260);
+  }, true);
+  document.addEventListener('click', function (e) {
+    var b = btnOf(e);
+    if (!b || b.disabled || b.classList.contains('btn-saving')) return;
+    var oc = b.getAttribute('onclick') || '';
+    var label = (b.textContent || '').trim();
+    if (!SAVE_RE.test(oc) && !/^Save\b/.test(label)) return;
+    var busy = /sign in/i.test(label) ? 'Signing in\u2026' : (/^pay/i.test(label) ? 'Paying\u2026' : 'Saving\u2026');
+    var orig = b.innerHTML;
+    if (b.offsetWidth) b.style.minWidth = b.offsetWidth + 'px';
+    b.classList.add('btn-saving');
+    b.setAttribute('aria-busy', 'true');
+    b.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span><span>' + busy + '</span>';
+    var started = Date.now();
+    var iv = setInterval(function () {
+      var modal = b.closest ? b.closest('.modal-backdrop') : null;
+      var gone = !b.isConnected || (modal && !modal.classList.contains('active'));
+      var err = modal && modal.querySelector('.field-error-msg:not(.hidden),.field-error');
+      var errShown = err && err.offsetParent !== null && Date.now() - started > 500;
+      if (gone || errShown || Date.now() - started > 6000) {
+        clearInterval(iv);
+        b.classList.remove('btn-saving');
+        b.removeAttribute('aria-busy');
+        b.innerHTML = orig;
+        b.style.minWidth = '';
+      }
+    }, 200);
+  }, true);
+})();

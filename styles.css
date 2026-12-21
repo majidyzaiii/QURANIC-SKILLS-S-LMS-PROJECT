@@ -2517,3 +2517,8 @@ body.bold-portal:not(.library-full) .modal-content .academy-clean-btn{border-rad
 body.bold-portal:not(.library-full) .modal-content .academy-clean-create-all .modal-btn-primary{border-radius:10px!important;box-shadow:none!important}
 
 body.bold-portal:not(.library-full) #settings-modal .modal-content input.academy-clean-id-input{border-radius:0!important}
+
+/* Teacher type tile one line (2026-12-21): Commuting / Per Student
+   must not break with the last letter on a second line at 360px. */
+.bold-tile b.bold-tile-type{white-space:nowrap;overflow-wrap:normal;font-size:20px;line-height:1.15}
+@media(max-width:640px){.bold-tile b.bold-tile-type{font-size:17px}}

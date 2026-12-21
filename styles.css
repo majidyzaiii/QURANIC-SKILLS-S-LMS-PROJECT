@@ -2538,3 +2538,25 @@ body.bold-portal:not(.library-full) #settings-modal .modal-content input.academy
    must not break with the last letter on a second line at 360px. */
 .bold-tile b.bold-tile-type{white-space:nowrap;overflow-wrap:normal;font-size:20px;line-height:1.15}
 @media(max-width:640px){.bold-tile b.bold-tile-type{font-size:17px}}
+
+/* Button press feedback (2026-12-22): every button visibly reacts the
+   moment it is pressed, so a tap never looks ignored. */
+button:not(:disabled),[role="button"],input[type="button"]:not(:disabled),input[type="submit"]:not(:disabled){
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+  transition:transform .12s ease,filter .12s ease,box-shadow .12s ease,opacity .12s ease,background-color .12s ease;
+}
+button:not(:disabled):active,[role="button"]:active,input[type="button"]:not(:disabled):active,input[type="submit"]:not(:disabled):active,
+button.btn-pressed:not(:disabled),[role="button"].btn-pressed{
+  transform:scale(.95) translateY(1px);
+  filter:brightness(.9);
+}
+.bold-kpi[onclick]:active{transform:scale(.98);filter:brightness(.97)}
+button:focus-visible,[role="button"]:focus-visible{outline:2px solid #0E4D45;outline-offset:2px}
+button.btn-saving{pointer-events:none;opacity:.92}
+.btn-spinner{display:inline-block;width:15px;height:15px;margin-right:8px;vertical-align:-2px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:btnSpin .7s linear infinite}
+@keyframes btnSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+  button:not(:disabled):active,button.btn-pressed:not(:disabled){transform:none}
+  .btn-spinner{animation-duration:1.6s}
+}

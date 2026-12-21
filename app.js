@@ -9,6 +9,40 @@
  * 6. Live Radar & Substitute Teacher Dispatcher
  */
 
+// Fresh start vs refresh (Majid 2026-12-22): closing the app and
+// reopening it must start from the home page, while a refresh must
+// stay on the page that was open. The tab lives in the URL hash, and
+// a reopened app can restore that hash, so on a fresh launch
+// (navigation type "navigate") the hash and any restored preview
+// session are cleared before boot — each role then lands on its own
+// home page. A reload ("reload") and Back/forward keep the hash, so
+// the open page reopens exactly as before. Share links are exempt.
+(function () {
+  try {
+    if (/[?&]share=/.test(window.location.search || '')) return;
+    var navType = '';
+    try {
+      var entries = window.performance && performance.getEntriesByType
+        ? performance.getEntriesByType('navigation') : [];
+      if (entries && entries[0]) navType = entries[0].type || '';
+    } catch (e) {}
+    if (!navType && window.performance && performance.navigation) {
+      navType = performance.navigation.type === 1 ? 'reload'
+        : (performance.navigation.type === 2 ? 'back_forward' : 'navigate');
+    }
+    if (navType !== 'navigate') return;
+    try {
+      sessionStorage.removeItem('lms_preview_teacher');
+      sessionStorage.removeItem('lms_preview_manager');
+      sessionStorage.removeItem('lms_preview_student');
+      sessionStorage.removeItem('lms_student_switch');
+    } catch (e) {}
+    if (window.location.hash && window.history && window.history.replaceState) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  } catch (e) {}
+})();
+
 // ==========================================
 // 0. FIREBASE CLOUD FIRESTORE ENGINE & PERSISTENCE
 // ==========================================

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ONLINE QURAN ACADEMY LMS - CORE APPLICATION & REACTIVE ENGINE
  * Implements:
  * 1. Strict Design System matching TalentSync
@@ -224,17 +224,25 @@ function generateRandomPassword() {
 async function createTeacherLogin(email, displayName, passwordOverride) {
   const clean = String(email || '').trim().toLowerCase();
   if (!clean) return { status: 'failed', message: 'Email is missing.' };
-  // Teacher/manager accounts are academy IDs only (Majid 2026-12-20):
-  // no personal Gmail, no verification email, no reset link. The admin
-  // gets a password shown once for the admin record; the teacher changes it in
-  // My Settings at first login.
   if (!clean.endsWith('@quranicskills.com')) {
     return { status: 'failed', message: 'Teacher and manager logins must be academy IDs (name@quranicskills.com). No account was created.' };
   }
-  const secondaryAuth = getSecondaryAuth();
-  if (!secondaryAuth) return { status: 'failed', message: 'Firebase is not connected.' };
   const typed = String(passwordOverride || '').trim();
   const temp = typed.length >= 6 ? typed : generateTemporaryPassword();
+  const entry = academyTeacherAccountEntries().find(e =>
+    academyAccountEffectiveEmail(e) === clean
+    || String((academyAccountTeacher(e) || {}).academyLoginEmail || '').trim().toLowerCase() === clean
+    || String((academyAccountManager(e) || {}).academyLoginEmail || '').trim().toLowerCase() === clean);
+  if (entry) {
+    const result = await setAcademyPanelLogin(entry, clean, temp);
+    if (result.status === 'updated') {
+      AcademyTempPasswords.push({ name: displayName || entry.name, email: clean, password: temp });
+      return { status: 'created', message: 'Login set by admin — password shown once for the admin record.' };
+    }
+    return { status: 'failed', message: result.message };
+  }
+  const secondaryAuth = getSecondaryAuth();
+  if (!secondaryAuth) return { status: 'failed', message: 'Firebase is not connected.' };
   try {
     await secondaryAuth.createUserWithEmailAndPassword(clean, temp);
     await secondaryAuth.signOut();
@@ -479,10 +487,10 @@ function academyAccountStatus(entry) {
   const rec = entry.isManager ? (manager || teacher) : teacher;
   if (!rec) return { code: 'missing-record', label: 'Teacher record not found' };
   if (rec.academyLoginEmail && rec.academyLoginCreatedAt) {
-    return { code: 'created', label: 'Account created — password is with the admin' };
+    return { code: 'created', label: 'Login set by admin' };
   }
   if (rec.academyLoginEmail && rec.academyLoginExistsAt) {
-    return { code: 'exists', label: 'Account already exists — password unknown, needs reset' };
+    return { code: 'exists', label: 'Set the password in this panel' };
   }
   if (entry.inactive) return { code: 'inactive', label: 'Inactive teacher — account not created' };
   if (String(rec.email || '').trim().toLowerCase() === academyAccountEffectiveEmail(entry)) {
@@ -522,8 +530,8 @@ function editAcademyDeviceSummary(entry) {
   if (count('rejected')) parts.push(count('rejected') + ' rejected');
   if (count('removed')) parts.push(count('removed') + ' removed');
   let text = 'Device approval: ' + (parts.length ? parts.join(' · ') + '.' :
-    'no device recorded yet. The first sign-in on the academy device will need admin approval.');
-  text += ' Mobile login is blocked unless allowed in Settings.';
+    'no device recorded yet. The first sign-in on any device will need admin approval.');
+  text += ' Every new device needs admin approval.';
   if (lastSuccess) {
     text += ' Last login: ' + (lastSuccess.pktLabel || formatLoginTimePKT(lastSuccess.timestamp || lastSuccess.timestampMs))
       + (lastSuccess.deviceLabel ? ' · ' + lastSuccess.deviceLabel : '') + '.';
@@ -550,9 +558,9 @@ function renderEditAcademyLogin(kind) {
   if (!editingId && (created || !emailInput.value || !emailInput.value.trim().toLowerCase().endsWith('@quranicskills.com'))) {
     emailInput.value = effective;
   }
-  emailInput.readOnly = created;
-  emailInput.classList.toggle('cursor-not-allowed', created);
-  emailInput.classList.toggle('bg-[#EEF3F2]', created);
+  emailInput.readOnly = false; // admin sets the login ID in the panel, even after creation
+  emailInput.classList.toggle('cursor-not-allowed', false);
+  emailInput.classList.toggle('bg-[#EEF3F2]', false);
   if (pill) {
     pill.textContent = st.code === 'created' ? 'Created'
       : st.code === 'exists' ? 'Account exists'
@@ -563,12 +571,12 @@ function renderEditAcademyLogin(kind) {
   }
   if (statusEl) {
     statusEl.textContent = st.code === 'created'
-      ? 'Account created. The password is with the admin; the ' + kind + ' does not change it.'
+      ? 'Login is set by the admin in this panel. Change the ID or password here any time — the old password is not needed.'
       : st.code === 'exists'
-        ? 'An account already exists for this login ID. Use Change password (admin) with the current password.'
+        ? 'Use Change password (admin) to set the password on this same ID. The old password is not needed.'
         : st.code === 'inactive'
           ? 'Inactive record — account not created.'
-          : 'Not created yet. Create the login account here; the password will be shown once for the admin record.';
+          : 'Not created yet. Set the login ID and password here; the password will be shown once for the admin record.';
   }
   const canCreate = AppState.authRole === 'admin' && !created && st.code !== 'inactive' && st.code !== 'missing-record';
   if (createBtn) createBtn.classList.toggle('hidden', !canCreate);
@@ -632,12 +640,9 @@ async function changePasswordForEdit(kind) {
   const entry = editAcademyEntry(kind);
   if (!entry) return;
   const prefix = 'edit-' + kind;
-  const current = String((document.getElementById(prefix + '-login-current-password') || {}).value || '');
+  const loginId = String((document.getElementById(prefix + '-email') || {}).value || '').trim().toLowerCase()
+    || academyAccountEffectiveEmail(entry);
   const typedNew = String((document.getElementById(prefix + '-login-new-password') || {}).value || '').trim();
-  if (!current) {
-    showToastNotification('Enter the current password first. Without it the password cannot be changed from here.', 'error');
-    return;
-  }
   if (typedNew && typedNew.length < 6) {
     showToastNotification('New password must be at least 6 characters, or leave it blank to generate one.', 'error');
     return;
@@ -646,19 +651,13 @@ async function changePasswordForEdit(kind) {
   if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Changing...'; }
   AcademyAccountsBusy = true;
   const temp = typedNew || generateTemporaryPassword();
-  const result = await setStudentPassword(academyAccountEffectiveEmail(entry), current, temp);
+  const result = await setAcademyPanelLogin(entry, loginId, temp);
   AcademyAccountsBusy = false;
   if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Change password (admin)'; }
   if (result.status === 'updated') {
-    const teacher = academyAccountTeacher(entry);
-    const manager = academyAccountManager(entry);
-    const now = new Date().toISOString();
-    if (teacher) { teacher.mustChangePassword = false; teacher.academyLoginCreatedAt = teacher.academyLoginCreatedAt || now; delete teacher.academyLoginExistsAt; if (typeof dbSaveTeacher === 'function') await dbSaveTeacher(teacher); }
-    if (manager) { manager.mustChangePassword = false; manager.academyLoginCreatedAt = manager.academyLoginCreatedAt || now; delete manager.academyLoginExistsAt; if (typeof dbSaveManager === 'function') await dbSaveManager(manager); }
-    ['-login-current-password', '-login-new-password'].forEach(suffix => {
-      const el = document.getElementById(prefix + suffix); if (el) el.value = '';
-    });
-    AcademyTempPasswords.push({ name: entry.name, email: academyAccountEffectiveEmail(entry), password: temp });
+    const el = document.getElementById(prefix + '-login-new-password');
+    if (el) el.value = '';
+    AcademyTempPasswords.push({ name: entry.name, email: loginId, password: temp });
     renderEditAcademyLogin(kind);
     if (typeof renderAcademyTeacherAccounts === 'function') renderAcademyTeacherAccounts();
     openAcademyTempPasswordsModal();
@@ -668,6 +667,150 @@ async function changePasswordForEdit(kind) {
 }
 window.changePasswordForEditTeacher = function() { return changePasswordForEdit('teacher'); };
 window.changePasswordForEditManager = function() { return changePasswordForEdit('manager'); };
+
+
+// ----------------------------------------------------------
+// ADMIN PANEL LOGIN (Majid 2026-12-21) — simple, no paid plan.
+// The admin sets the teacher/manager login ID and password in the
+// admin panel; that is the login. If the teacher forgets, the admin
+// sets a NEW password on the SAME ID from the panel — the old
+// password stops working and no new ID (sami2@...) is ever made.
+// How: the panel password is stored in Firestore ONLY as a salted
+// PBKDF2-SHA256 hash (collection academyLogins, one doc per login
+// ID; rules allow a single-doc get so the sign-in screen can check
+// it, never a list, and only the admin can write). Behind it sits a
+// hidden Firebase Auth account with a long random internal password
+// the teacher never sees, stored AES-GCM-encrypted with a key
+// derived from the panel password. Sign-in checks the hash, decrypts
+// the internal password and signs in with it, so Firestore access,
+// roles and device approval work exactly as before. Resetting
+// creates a fresh hidden account and overwrites the hash, so the
+// old panel password can never sign in again. No Cloud Function,
+// no Blaze plan, no email link.
+// ----------------------------------------------------------
+const ACADEMY_PANEL_ITERATIONS = 310000;
+function panelBytesToB64(bytes) {
+  let bin = '';
+  bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return btoa(bin);
+}
+function panelB64ToBytes(b64) {
+  const bin = atob(String(b64 || ''));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function panelDerive(password, saltBytes, iterations) {
+  const material = await window.crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(String(password)), 'PBKDF2', false, ['deriveBits']);
+  const bits = await window.crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations }, material, 512);
+  const all = new Uint8Array(bits);
+  return { hash: all.slice(0, 32), keyBytes: all.slice(32, 64) };
+}
+function panelHashEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+function academyPanelDocId(loginId) {
+  return encodeURIComponent(String(loginId || '').trim().toLowerCase());
+}
+function academyInternalLoginEmail(loginId) {
+  const local = String(loginId || '').split('@')[0].replace(/[^a-z0-9._-]/g, '') || 'teacher';
+  const suffix = generateRandomPassword().replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase();
+  return local + '.qs' + suffix + '@quranicskills.com';
+}
+// Admin sets ID + password in the panel (create or reset, same code).
+async function setAcademyPanelLogin(entry, loginId, password) {
+  const clean = String(loginId || '').trim().toLowerCase();
+  const panelPassword = String(password || '');
+  if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(clean)) {
+    return { status: 'failed', message: 'Login ID must look like name@quranicskills.com.' };
+  }
+  if (panelPassword.length < 6) {
+    return { status: 'failed', message: 'The password must be at least 6 characters.' };
+  }
+  const invalid = validateAcademyLoginId(entry, clean);
+  if (invalid) return { status: 'failed', message: invalid };
+  if (!db || !window.crypto || !window.crypto.subtle) {
+    return { status: 'failed', message: 'Firestore is not connected. Nothing was changed.' };
+  }
+  const internalEmail = academyInternalLoginEmail(clean);
+  const internalPassword = generateRandomPassword() + generateRandomPassword();
+  const created = await createStudentLogin(internalEmail, internalPassword);
+  if (created.status !== 'created') {
+    return { status: 'failed', message: created.message || 'The login could not be created. Nothing was changed.' };
+  }
+  try {
+    const salt = new Uint8Array(16);
+    window.crypto.getRandomValues(salt);
+    const derived = await panelDerive(panelPassword, salt, ACADEMY_PANEL_ITERATIONS);
+    const key = await window.crypto.subtle.importKey('raw', derived.keyBytes, 'AES-GCM', false, ['encrypt']);
+    const iv = new Uint8Array(12);
+    window.crypto.getRandomValues(iv);
+    const cipher = await window.crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv }, key, new TextEncoder().encode(internalPassword));
+    const previousId = academyAccountEffectiveEmail(entry);
+    await db.collection('academyLogins').doc(academyPanelDocId(clean)).set({
+      loginId: clean,
+      teacherId: entry.teacherId,
+      managerId: entry.managerId || '',
+      role: entry.isManager ? 'manager' : 'teacher',
+      algo: 'PBKDF2-SHA256',
+      iterations: ACADEMY_PANEL_ITERATIONS,
+      salt: panelBytesToB64(salt),
+      passwordHash: panelBytesToB64(derived.hash),
+      internalEmail,
+      internalIv: panelBytesToB64(iv),
+      internalCipher: panelBytesToB64(new Uint8Array(cipher)),
+      updatedAt: new Date().toISOString()
+    });
+    if (previousId && previousId !== clean) {
+      try { await db.collection('academyLogins').doc(academyPanelDocId(previousId)).delete(); } catch (e) {}
+    }
+  } catch (e) {
+    return { status: 'failed', message: 'The login could not be saved: ' + ((e && e.message) || 'unknown error') };
+  }
+  const saved = await saveAcademyAccountRecords(entry, true, internalEmail, clean);
+  delete AcademyLoginIdDrafts[entry.teacherId];
+  return { status: 'updated', email: clean, password: panelPassword, saved };
+}
+window.setAcademyPanelLogin = setAcademyPanelLogin;
+// Sign-in check: returns null when no panel login exists for this ID
+// (legacy Firebase account — caller falls back), { found:true,
+// ok:false } on a wrong panel password (old password never works),
+// or { found:true, ok:true, internalEmail, internalPassword }.
+async function verifyAcademyPanelLogin(loginId, password) {
+  const clean = String(loginId || '').trim().toLowerCase();
+  if (!db || !window.crypto || !window.crypto.subtle) return null;
+  let data = null;
+  try {
+    const snap = await db.collection('academyLogins').doc(academyPanelDocId(clean)).get();
+    if (!snap || !snap.exists) return null;
+    data = snap.data() || {};
+  } catch (e) { return null; }
+  if (!data.passwordHash || !data.salt || !data.internalEmail) return null;
+  try {
+    const derived = await panelDerive(password, panelB64ToBytes(data.salt),
+      Number(data.iterations) || ACADEMY_PANEL_ITERATIONS);
+    if (!panelHashEqual(panelBytesToB64(derived.hash), String(data.passwordHash))) {
+      return { found: true, ok: false };
+    }
+    const key = await window.crypto.subtle.importKey('raw', derived.keyBytes, 'AES-GCM', false, ['decrypt']);
+    const plain = await window.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: panelB64ToBytes(data.internalIv) }, key, panelB64ToBytes(data.internalCipher));
+    return {
+      found: true, ok: true,
+      internalEmail: data.internalEmail,
+      internalPassword: new TextDecoder().decode(plain)
+    };
+  } catch (e) {
+    return { found: true, ok: false };
+  }
+}
+window.verifyAcademyPanelLogin = verifyAcademyPanelLogin;
 
 // Readable but strong temporary password, e.g. Qs-K7MP-4TX9-82.
 function generateTemporaryPassword() {
@@ -694,8 +837,8 @@ window.toggleAcademyAccountDetails = toggleAcademyAccountDetails;
 
 // Clean Settings rows (approved preview 2026-12-20): one tidy row per
 // teacher — name/role, academy ID, status pill, one action button and
-// a small chevron. Last login, devices, allow-mobile, history and the
-// forgot-password replacement live behind the chevron. A pending
+// a small chevron. Last login, devices, history and the
+// login history lives behind the chevron. A pending
 // device shows a yellow strip with Approve/Reject only while pending.
 function renderAcademyTeacherAccounts() {
   const box = document.getElementById('academy-teacher-accounts-list');
@@ -707,7 +850,6 @@ function renderAcademyTeacherAccounts() {
     const exists = st.code === 'exists';
     const pending = AcademyAccountsPending === entry.teacherId;
     const resetPending = AcademyAccountsPending === 'reset:' + entry.teacherId;
-    const replacePending = AcademyAccountsPending === 'replace:' + entry.teacherId;
     const expanded = !!AcademyAccountsExpanded[entry.teacherId];
     const pill = created
       ? '<span class="academy-clean-pill academy-clean-pill-yes" data-academy-status="' + entry.teacherId + '">Created</span>'
@@ -727,60 +869,50 @@ function renderAcademyTeacherAccounts() {
     let panel = '';
     if (pending) {
       panel = `<div class="academy-clean-panel">
-        <span class="academy-clean-panel-txt">Create the login account for ${escapeHtmlText(entry.name)}? The password will be shown once for your record.</span>
+        <span class="academy-clean-panel-txt">Set the login ID and password for ${escapeHtmlText(entry.name)}? The password will be shown once for your record.</span>
         <button type="button" class="modal-btn-primary academy-clean-btn" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountCreate('${entry.teacherId}')">Confirm create</button>
         <button type="button" class="modal-btn-secondary academy-clean-btn" onclick="cancelAcademyAccountPending()">Cancel</button>
       </div>`;
     } else if (resetPending) {
       panel = `<div class="academy-clean-panel">
-        <input type="password" id="academy-reset-current-${entry.teacherId}" placeholder="Current password" autocomplete="off" class="academy-clean-input">
-        <input type="password" id="academy-reset-new-${entry.teacherId}" placeholder="New password (blank = generate)" autocomplete="off" class="academy-clean-input">
+        <span class="academy-clean-panel-txt">Set the login ID and a new password. The old password is not needed and will stop working.</span>
+        <input type="email" id="academy-reset-id-${entry.teacherId}" value="${escapeHtmlText(academyAccountEffectiveEmail(entry))}" aria-label="Login ID" class="academy-clean-input">
+        <input type="password" id="academy-reset-new-${entry.teacherId}" placeholder="New password (blank = generate)" autocomplete="new-password" class="academy-clean-input">
         <button type="button" class="modal-btn-primary academy-clean-btn" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountReset('${entry.teacherId}')">Set new password</button>
-        <button type="button" class="modal-btn-secondary academy-clean-btn" onclick="cancelAcademyAccountPending()">Cancel</button>
-      </div>`;
-    } else if (replacePending) {
-      panel = `<div class="academy-clean-panel">
-        <span class="academy-clean-panel-txt">Create a replacement login ID with a new password? The old login will stop working in the LMS.</span>
-        <button type="button" class="modal-btn-primary academy-clean-btn" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountReplacement('${entry.teacherId}')">Confirm — new login ID</button>
         <button type="button" class="modal-btn-secondary academy-clean-btn" onclick="cancelAcademyAccountPending()">Cancel</button>
       </div>`;
     }
     // Pending devices: yellow strip, only while a device is pending.
-    const teacherRec = academyAccountTeacher(entry);
-    const managerRec = academyAccountManager(entry);
-    const allowMobile = !!((teacherRec && teacherRec.allowMobileLogin) || (managerRec && managerRec.allowMobileLogin));
     const pendingDevices = isAdmin ? LoginDevicesState.filter(d =>
       String(d.teacherId || d.accountKey) === String(entry.teacherId) && d.status === 'pending') : [];
     const pendingHtml = pendingDevices.map(d => `<div class="academy-clean-pending" data-pending-device="${escapeHtmlText(d.id)}">
         <div class="academy-clean-pending-txt"><b>New device waiting for approval</b>
           <span>${escapeHtmlText(d.deviceLabel || 'Unknown device')}${d.isMobile ? ' · Mobile' : ''} · ${escapeHtmlText(formatLoginTimePKT(d.lastSeenAt || d.lastSeenMs))} · ${escapeHtmlText(entry.name)}</span></div>
-        ${d.isMobile && !allowMobile
-          ? `<button type="button" class="modal-btn-primary academy-clean-btn" onclick="approveLoginDevice(event,'${escapeHtmlText(d.id)}',true)">Allow mobile &amp; approve</button>`
-          : `<button type="button" class="modal-btn-primary academy-clean-btn" onclick="approveLoginDevice(event,'${escapeHtmlText(d.id)}',false)">Approve device</button>`}
+        <button type="button" class="modal-btn-primary academy-clean-btn" onclick="approveLoginDevice(event,'${escapeHtmlText(d.id)}')">Approve device</button>
         <button type="button" class="modal-btn-secondary academy-clean-btn" onclick="rejectLoginDevice(event,'${escapeHtmlText(d.id)}')">Reject</button>
       </div>`).join('');
     const detailHtml = expanded ? `<div class="academy-clean-detail" data-academy-detail="${entry.teacherId}">
         ${(typeof academyLoginHistoryHtml === 'function') ? academyLoginHistoryHtml(entry, isAdmin) : ''}
-        ${isAdmin && (created || exists) ? `<div class="pt-1"><button type="button" class="modal-btn-secondary academy-clean-btn" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="requestAcademyAccountReplacement('${entry.teacherId}')">Forgot password — new login ID</button></div>` : ''}
       </div>` : '';
-    const idHtml = (isAdmin && !created && !exists && st.code !== 'missing-record' && st.code !== 'inactive')
+    const idHtml = (isAdmin && st.code !== 'missing-record' && st.code !== 'inactive')
       ? `<input type="email" value="${escapeHtmlText(academyAccountEffectiveEmail(entry))}"
            aria-label="Academy login ID for ${escapeHtmlText(entry.name)}"
            oninput="setAcademyLoginIdDraft('${escapeHtmlText(entry.teacherId)}', this.value)"
            class="academy-clean-id-input">`
       : `<p class="academy-clean-id">${escapeHtmlText(academyAccountEffectiveEmail(entry))}</p>`;
-    return `<div class="academy-clean-row" data-academy-account="${entry.teacherId}">
+    return `<div class="academy-clean-card"><div class="academy-clean-row" data-academy-account="${entry.teacherId}">
       <div class="academy-clean-who">
-        <p class="academy-clean-name">${escapeHtmlText(entry.name)} <span class="academy-clean-role">· ${escapeHtmlText(entry.roleLabel)}</span></p>
+        <p class="academy-clean-name">${escapeHtmlText(entry.name)}</p>
+        <p class="academy-clean-role">${escapeHtmlText(entry.roleLabel)}</p>
         ${idHtml}
       </div>
       ${pill}
       ${action}
-      <button type="button" class="academy-clean-chev${expanded ? ' academy-clean-chev-open' : ''}" aria-expanded="${expanded ? 'true' : 'false'}" title="Details" onclick="toggleAcademyAccountDetails('${entry.teacherId}')">⌄</button>
-    </div>${pendingHtml}${panel}${detailHtml}`;
+      <button type="button" class="academy-clean-chev${expanded ? ' academy-clean-chev-open' : ''}" aria-expanded="${expanded ? 'true' : 'false'}" aria-label="${expanded ? 'Hide' : 'Show'} details for ${escapeHtmlText(entry.name)}" onclick="toggleAcademyAccountDetails('${entry.teacherId}')"><span>Details</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>${pendingHtml}${panel}${detailHtml}</div>`;
   }).join('') + (AcademyAccountsPending === 'all' ? `
     <div class="academy-clean-panel">
-      <span class="academy-clean-panel-txt">Create academy accounts for all teachers who do not have one yet? Passwords will be shown once for your record.</span>
+      <span class="academy-clean-panel-txt">Set login ID and password for all teachers? Passwords will be shown once for your record.</span>
       <button type="button" class="modal-btn-primary academy-clean-btn" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountsCreateAll()">Confirm — create all</button>
       <button type="button" class="modal-btn-secondary academy-clean-btn" onclick="cancelAcademyAccountPending()">Cancel</button>
     </div>` : '');
@@ -790,15 +922,19 @@ function setAcademyLoginIdDraft(teacherId, value) {
   AcademyLoginIdDrafts[teacherId] = String(value || '').trim().toLowerCase();
 }
 window.setAcademyLoginIdDraft = setAcademyLoginIdDraft;
-function validateAcademyLoginId(entry) {
-  const email = academyAccountEffectiveEmail(entry);
+function validateAcademyLoginId(entry, loginIdOverride) {
+  const email = String(loginIdOverride || academyAccountEffectiveEmail(entry)).trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(email)) {
     return 'Login ID must look like name@quranicskills.com.';
   }
   const clash = academyTeacherAccountEntries().some(e =>
     String(e.teacherId) !== String(entry.teacherId)
     && academyAccountEffectiveEmail(e) === email);
-  if (clash || academyLoginEmailTaken(email, entry.teacherId)) {
+  const ownIds = [academyAccountEffectiveEmail(entry)];
+  const ownTeacher = academyAccountTeacher(entry);
+  const ownManager = academyAccountManager(entry);
+  [ownTeacher, ownManager].forEach(r => { if (r && r.academyLoginEmail) ownIds.push(String(r.academyLoginEmail).trim().toLowerCase()); });
+  if (clash || (academyLoginEmailTaken(email, entry.teacherId) && !ownIds.includes(email))) {
     return 'Login ID ' + email + ' is already used by someone else. Please change it.';
   }
   return '';
@@ -811,8 +947,7 @@ function validateEditAcademyLoginId(kind, val) {
     return 'Academy Login ID must look like name@quranicskills.com.';
   }
   const entry = editAcademyEntry(kind);
-  if (entry && academyAccountStatus(entry).code !== 'created'
-      && academyAccountStatus(entry).code !== 'exists') {
+  if (entry) {
     AcademyLoginIdDrafts[entry.teacherId] = email;
     const invalid = validateAcademyLoginId(entry);
     if (invalid) return invalid;
@@ -823,19 +958,18 @@ window.validateEditAcademyLoginId = validateEditAcademyLoginId;
 function requestAcademyAccountCreate(teacherId) { AcademyAccountsPending = teacherId; renderAcademyTeacherAccounts(); }
 function requestAcademyAccountsCreateAll() { AcademyAccountsPending = 'all'; renderAcademyTeacherAccounts(); }
 function requestAcademyAccountReset(teacherId) { AcademyAccountsPending = 'reset:' + teacherId; renderAcademyTeacherAccounts(); }
-function requestAcademyAccountReplacement(teacherId) { AcademyAccountsPending = 'replace:' + teacherId; renderAcademyTeacherAccounts(); }
 function cancelAcademyAccountPending() { AcademyAccountsPending = ''; renderAcademyTeacherAccounts(); }
 window.requestAcademyAccountCreate = requestAcademyAccountCreate;
 window.requestAcademyAccountsCreateAll = requestAcademyAccountsCreateAll;
 window.requestAcademyAccountReset = requestAcademyAccountReset;
-window.requestAcademyAccountReplacement = requestAcademyAccountReplacement;
 window.cancelAcademyAccountPending = cancelAcademyAccountPending;
 
 // Write the academy login onto the records after Auth creation.
 // Junaid: email on the manager record only (two hats, see above);
 // his teacher record email is cleared so he lands as manager.
-async function saveAcademyAccountRecords(entry, created, emailOverride) {
-  const loginEmail = emailOverride || academyAccountEffectiveEmail(entry);
+async function saveAcademyAccountRecords(entry, created, emailOverride, loginIdOverride) {
+  const loginEmail = loginIdOverride || academyAccountEffectiveEmail(entry);
+  const authEmail = emailOverride || loginEmail;
   const now = new Date().toISOString();
   const teacher = academyAccountTeacher(entry);
   const manager = academyAccountManager(entry);
@@ -846,17 +980,17 @@ async function saveAcademyAccountRecords(entry, created, emailOverride) {
       teacher.email = '';
       if (manager) teacher.managerRecordId = manager.id;
     } else {
-      teacher.email = loginEmail;
+      teacher.email = authEmail;
     }
-    if (created) { teacher.academyLoginCreatedAt = now; teacher.mustChangePassword = false; }
+    if (created) { teacher.academyLoginCreatedAt = now; teacher.mustChangePassword = false; delete teacher.academyLoginExistsAt; }
     else if (!teacher.academyLoginCreatedAt) teacher.academyLoginExistsAt = now;
     if (typeof dbSaveTeacher === 'function') ok = (await dbSaveTeacher(teacher)) && ok;
   }
   if (manager) {
-    manager.email = loginEmail;
+    manager.email = authEmail;
     manager.academyLoginEmail = loginEmail;
     if (teacher) manager.teacherRecordId = teacher.id;
-    if (created) { manager.academyLoginCreatedAt = now; manager.mustChangePassword = false; }
+    if (created) { manager.academyLoginCreatedAt = now; manager.mustChangePassword = false; delete manager.academyLoginExistsAt; }
     else if (!manager.academyLoginCreatedAt) manager.academyLoginExistsAt = now;
     if (typeof dbSaveManager === 'function') ok = (await dbSaveManager(manager)) && ok;
   }
@@ -871,21 +1005,12 @@ function academyTypedPassword() {
 }
 async function createOneAcademyAccount(entry, passwordOverride) {
   const loginEmail = academyAccountEffectiveEmail(entry);
-  const invalid = validateAcademyLoginId(entry);
-  if (invalid) return { entry, status: 'failed', message: invalid };
   const typedOverride = String(passwordOverride || '').trim();
   const temp = (typedOverride.length >= 6 ? typedOverride : '') || academyTypedPassword() || generateTemporaryPassword();
-  // createStudentLogin is the generic academy-login creator: secondary
-  // Auth app (admin stays signed in), no verification email.
-  const result = await createStudentLogin(loginEmail, temp);
-  if (result.status === 'created') {
-    const saved = await saveAcademyAccountRecords(entry, true);
+  const result = await setAcademyPanelLogin(entry, loginEmail, temp);
+  if (result.status === 'updated') {
     AcademyTempPasswords.push({ name: entry.name, email: loginEmail, password: temp });
-    return { entry, status: 'created', saved };
-  }
-  if (result.status === 'exists') {
-    await saveAcademyAccountRecords(entry, false);
-    return { entry, status: 'exists' };
+    return { entry, status: 'created', saved: result.saved };
   }
   return { entry, status: 'failed', message: result.message };
 }
@@ -900,7 +1025,7 @@ async function confirmAcademyAccountCreate(teacherId) {
   AcademyAccountsBusy = false;
   renderAcademyTeacherAccounts();
   if (r.status === 'created') openAcademyTempPasswordsModal();
-  else if (r.status === 'exists') showToastNotification('An account already exists for ' + academyAccountEffectiveEmail(entry) + ' — its password is unknown and was not changed. Use Change password (admin) with the current password, or ask the teacher.', 'error');
+  else if (r.status === 'exists') showToastNotification('Use Change password to set a new password on this same ID.', 'error');
   else showToastNotification('Account could not be created: ' + (r.message || 'unknown error'), 'error');
 }
 window.confirmAcademyAccountCreate = confirmAcademyAccountCreate;
@@ -912,7 +1037,7 @@ async function confirmAcademyAccountsCreateAll() {
   const results = [];
   for (const entry of academyTeacherAccountEntries()) {
     const st = academyAccountStatus(entry);
-    if (st.code === 'created' || st.code === 'missing-record' || st.code === 'inactive') { results.push({ entry, status: 'skipped' }); continue; }
+    if (st.code === 'missing-record' || st.code === 'inactive') { results.push({ entry, status: 'skipped' }); continue; }
     results.push(await createOneAcademyAccount(entry));
   }
   AcademyAccountsBusy = false;
@@ -922,37 +1047,33 @@ async function confirmAcademyAccountsCreateAll() {
   const failed = results.filter(r => r.status === 'failed');
   if (created) openAcademyTempPasswordsModal();
   let msg = created + ' account(s) created.';
-  if (exists) msg += ' ' + exists + ' already existed — password unknown, not changed.';
+  if (exists) msg += ' ' + exists + ' already existed.';
   if (failed.length) msg += ' Failed: ' + failed.map(r => academyAccountEffectiveEmail(r.entry)).join(', ') + '.';
   showToastNotification(msg, failed.length ? 'error' : undefined);
 }
 window.confirmAcademyAccountsCreateAll = confirmAcademyAccountsCreateAll;
 
-// Reset needs the CURRENT password: Firebase has no admin-side password
-// set from the client. Without it nothing is changed and we say so.
+// Admin sets a new password on the SAME login ID (or a new ID if he
+// typed one) — the old password is never needed and stops working.
 async function confirmAcademyAccountReset(teacherId) {
   if (AppState.authRole !== 'admin' || AcademyAccountsBusy) return;
   const entry = academyAccountEntryById(teacherId);
-  const curEl = document.getElementById('academy-reset-current-' + teacherId);
-  const current = (curEl && curEl.value) || '';
   if (!entry) return;
-  if (!current) {
-    showToastNotification('Enter the current password first. Without it the password cannot be reset from here — nothing was changed.', 'error');
+  const idEl = document.getElementById('academy-reset-id-' + teacherId);
+  const loginId = idEl ? String(idEl.value || '').trim().toLowerCase() : academyAccountEffectiveEmail(entry);
+  const newEl = document.getElementById('academy-reset-new-' + teacherId);
+  const typedNew = newEl ? String(newEl.value || '').trim() : '';
+  if (typedNew && typedNew.length < 6) {
+    showToastNotification('New password must be at least 6 characters, or leave it blank to generate one.', 'error');
     return;
   }
   AcademyAccountsBusy = true;
-  const newEl = document.getElementById('academy-reset-new-' + teacherId);
-  const typedNew = newEl ? String(newEl.value || '').trim() : '';
-  const temp = typedNew.length >= 6 ? typedNew : generateTemporaryPassword();
-  const result = await setStudentPassword(academyAccountEffectiveEmail(entry), current, temp);
+  const temp = typedNew || generateTemporaryPassword();
+  const result = await setAcademyPanelLogin(entry, loginId, temp);
   AcademyAccountsBusy = false;
   if (result.status === 'updated') {
     AcademyAccountsPending = '';
-    const teacher = academyAccountTeacher(entry);
-    const manager = academyAccountManager(entry);
-    if (teacher) { teacher.mustChangePassword = false; teacher.academyLoginCreatedAt = teacher.academyLoginCreatedAt || new Date().toISOString(); if (typeof dbSaveTeacher === 'function') await dbSaveTeacher(teacher); }
-    if (manager) { manager.mustChangePassword = false; manager.academyLoginCreatedAt = manager.academyLoginCreatedAt || new Date().toISOString(); if (typeof dbSaveManager === 'function') await dbSaveManager(manager); }
-    AcademyTempPasswords.push({ name: entry.name, email: academyAccountEffectiveEmail(entry), password: temp });
+    AcademyTempPasswords.push({ name: entry.name, email: loginId, password: temp });
     renderAcademyTeacherAccounts();
     openAcademyTempPasswordsModal();
   } else {
@@ -960,49 +1081,6 @@ async function confirmAcademyAccountReset(teacherId) {
   }
 }
 window.confirmAcademyAccountReset = confirmAcademyAccountReset;
-
-// Forgotten-password recovery. Firebase gives no admin-side password
-// reset from the client, and academy logins have no inbox for a reset
-// link — so if the current password is truly forgotten, the admin
-// creates a REPLACEMENT login ID (sami2@, sami3@, ...) with a new
-// temporary password and the record points to it. The old Auth
-// account still exists in Firebase but no longer matches any record,
-// so it opens only the "login not linked" screen. (Deleting the old
-// account in the Firebase Console and recreating the same ID is the
-// alternative, outside the LMS.)
-async function confirmAcademyAccountReplacement(teacherId) {
-  if (AppState.authRole !== 'admin' || AcademyAccountsBusy) return;
-  const entry = academyAccountEntryById(teacherId);
-  if (!entry) return;
-  AcademyAccountsBusy = true; AcademyAccountsPending = '';
-  renderAcademyTeacherAccounts();
-  const base = academyAccountEffectiveEmail(entry).split('@')[0].replace(/\d+$/, '');
-  let done = null;
-  for (let n = 2; n <= 20 && !done; n++) {
-    const email = base + n + '@quranicskills.com';
-    const temp = generateTemporaryPassword();
-    const result = await createStudentLogin(email, temp);
-    if (result.status === 'created') {
-      await saveAcademyAccountRecords(entry, true, email);
-      AcademyTempPasswords.push({ name: entry.name, email, password: temp });
-      done = email;
-    } else if (result.status !== 'exists') {
-      AcademyAccountsBusy = false;
-      renderAcademyTeacherAccounts();
-      showToastNotification('Replacement login could not be created: ' + (result.message || 'unknown error'), 'error');
-      return;
-    }
-  }
-  AcademyAccountsBusy = false;
-  renderAcademyTeacherAccounts();
-  if (done) {
-    showToastNotification('Replacement login created: ' + done + '. The old login no longer opens the portal.');
-    openAcademyTempPasswordsModal();
-  } else {
-    showToastNotification('Could not create a replacement login ID.', 'error');
-  }
-}
-window.confirmAcademyAccountReplacement = confirmAcademyAccountReplacement;
 
 function academyTempPasswordsText() {
   return AcademyTempPasswords.map(p => p.name + '\nLogin: ' + p.email + '\nPassword: ' + p.password).join('\n\n');
@@ -1078,9 +1156,9 @@ window.mustChangePasswordBannerHtml = mustChangePasswordBannerHtml;
 // A new browser, a different browser on the same PC, or an incognito
 // window is a new device and needs approval again: this is a browser
 // device ID (localStorage UUID + fingerprint), not a hardware lock,
-// so clearing browser storage also makes it a new device. Mobile
-// devices are blocked even when approved unless the admin explicitly
-// allows mobile for that teacher. Blocked attempts notify the admin
+// so clearing browser storage also makes it a new device. Every
+// device type follows the same rule: admin approval only. Blocked
+// attempts notify the admin
 // (bell + Settings) with Approve / Reject. The admin account and
 // student/parent logins are unrestricted. Firestore rules are
 // auth-only, so this UI gate is not a security boundary against a
@@ -1177,18 +1255,16 @@ function currentLoginAccount() {
       || null;
     const teacherId = (teacher && teacher.id) || manager.teacherRecordId || manager.id;
     return {
-      role: 'manager', email, name: manager.name || email,
+      role: 'manager', email: String(manager.academyLoginEmail || email).trim().toLowerCase(), name: manager.name || email,
       accountId: manager.id, teacherId, accountKey: teacherId,
-      allowMobile: !!(manager.allowMobileLogin || (teacher && teacher.allowMobileLogin)),
       teacher, manager
     };
   }
   if (AppState.authRole === 'teacher' && AppState.currentTeacher) {
     const teacher = AppState.currentTeacher;
     return {
-      role: 'teacher', email, name: teacher.name || email,
+      role: 'teacher', email: String(teacher.academyLoginEmail || email).trim().toLowerCase(), name: teacher.name || email,
       accountId: teacher.id, teacherId: teacher.id, accountKey: teacher.id,
-      allowMobile: !!teacher.allowMobileLogin,
       teacher, manager: null
     };
   }
@@ -1214,7 +1290,7 @@ function cacheApprovedLoginDevice(account, deviceInfo) {
     localStorage.setItem(LOGIN_DEVICE_APPROVED_CACHE_KEY, JSON.stringify({
       accountKey: account.accountKey, email: account.email,
       deviceId: deviceInfo.deviceId, deviceHash: deviceInfo.deviceHash,
-      allowMobile: !!account.allowMobile, at: new Date().toISOString()
+      at: new Date().toISOString()
     }));
   } catch (e) {}
 }
@@ -1224,8 +1300,7 @@ function cachedApprovedLoginDevice(account, deviceInfo) {
     if (!raw) return false;
     const c = JSON.parse(raw);
     return c.accountKey === account.accountKey && c.email === account.email
-      && c.deviceId === deviceInfo.deviceId && c.deviceHash === deviceInfo.deviceHash
-      && (!deviceInfo.isMobile || c.allowMobile);
+      && c.deviceId === deviceInfo.deviceId && c.deviceHash === deviceInfo.deviceHash;
   } catch (e) { return false; }
 }
 function clearApprovedLoginDeviceCache() {
@@ -1236,7 +1311,6 @@ function isTeacherDeviceAccessAllowed() {
   const account = currentLoginAccount();
   if (!account) return false;
   const info = currentLoginDeviceInfo();
-  if (info.isMobile && !account.allowMobile) return false;
   const key = account.email + '|' + info.deviceId;
   return DeviceAccessState.allowed && DeviceAccessState.key === key;
 }
@@ -1362,8 +1436,7 @@ async function enforceTeacherDeviceAccess() {
   const info = currentLoginDeviceInfo();
   const key = account.email + '|' + info.deviceId;
   if (DeviceAccessState.checking && DeviceAccessState.key === key) return;
-  if (DeviceAccessState.allowed && DeviceAccessState.key === key
-      && !(info.isMobile && !account.allowMobile)) {
+  if (DeviceAccessState.allowed && DeviceAccessState.key === key) {
     startOwnLoginDeviceWatcher(account, info);
     return;
   }
@@ -1371,11 +1444,6 @@ async function enforceTeacherDeviceAccess() {
   const pending = pendingLoginEvent();
   const isActualSignIn = !!(pending && pending.email === account.email);
   try {
-    if (info.isMobile && !account.allowMobile) {
-      await blockTeacherDeviceLogin(account, info, 'blocked_mobile',
-        'This device is not approved. Please use your academy device or contact admin.', 'pending');
-      return;
-    }
     if (!db) {
       if (cachedApprovedLoginDevice(account, info)) {
         DeviceAccessState = { key, allowed: true, checking: false };
@@ -1592,12 +1660,9 @@ async function updateLoginDeviceStatus(deviceDocId, status, extra) {
   if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
   return true;
 }
-async function approveLoginDevice(event, deviceDocId, allowMobile) {
+async function approveLoginDevice(event, deviceDocId) {
   if (event) event.stopPropagation();
   const device = LoginDevicesState.find(d => String(d.id) === String(deviceDocId));
-  if (allowMobile && device) {
-    await setTeacherMobileLoginAllowed(device.teacherId || device.accountKey, true, true);
-  }
   const ok = await updateLoginDeviceStatus(deviceDocId, 'approved');
   if (ok) showToastNotification('✓ Device approved' + (device ? ' for ' + device.name : '') + '. The teacher can sign in on that device now.');
 }
@@ -1614,39 +1679,10 @@ async function removeLoginDevice(event, deviceDocId) {
   if (ok) showToastNotification('Device removed. That device is blocked and any live session on it is signed out.');
 }
 window.removeLoginDevice = removeLoginDevice;
-async function setTeacherMobileLoginAllowed(teacherId, allowed, silent) {
-  if (AppState.authRole !== 'admin') return false;
-  const entry = academyAccountEntryById(teacherId);
-  const teacher = entry ? academyAccountTeacher(entry)
-    : (AppState.teachers || []).find(t => String(t.id) === String(teacherId));
-  const manager = entry ? academyAccountManager(entry) : null;
-  let ok = true;
-  if (teacher) {
-    teacher.allowMobileLogin = !!allowed;
-    if (typeof dbSaveTeacher === 'function') ok = (await dbSaveTeacher(teacher)) && ok;
-  }
-  if (manager) {
-    manager.allowMobileLogin = !!allowed;
-    if (typeof dbSaveManager === 'function') ok = (await dbSaveManager(manager)) && ok;
-  }
-  if (!silent) {
-    showToastNotification(allowed
-      ? 'Mobile login allowed for this teacher. The mobile device still needs approval.'
-      : 'Mobile login blocked for this teacher.');
-    refreshAcademyAccountsIfOpen();
-  }
-  return ok;
-}
-async function toggleTeacherMobileLogin(teacherId, checkbox) {
-  await setTeacherMobileLoginAllowed(teacherId, !!(checkbox && checkbox.checked), false);
-}
-window.toggleTeacherMobileLogin = toggleTeacherMobileLogin;
-window.setTeacherMobileLoginAllowed = setTeacherMobileLoginAllowed;
 function academyLoginHistoryHtml(entry, isAdmin) {
   if (!isAdmin) return '';
   const teacher = academyAccountTeacher(entry);
   const manager = academyAccountManager(entry);
-  const allowMobile = !!((teacher && teacher.allowMobileLogin) || (manager && manager.allowMobileLogin));
   const devices = LoginDevicesState.filter(d =>
     String(d.teacherId || d.accountKey) === String(entry.teacherId));
   const events = LoginEventsState.filter(e =>
@@ -1657,11 +1693,7 @@ function academyLoginHistoryHtml(entry, isAdmin) {
   const deviceRows = devices.filter(d => d.status !== 'pending').map(d => {
     const buttons = [];
     if (d.status === 'pending' || d.status === 'rejected' || d.status === 'removed') {
-      if (d.isMobile && !allowMobile) {
-        buttons.push(`<button type="button" class="modal-btn-secondary" onclick="approveLoginDevice(event,'${escapeHtmlText(d.id)}',true)">Allow mobile &amp; approve</button>`);
-      } else {
-        buttons.push(`<button type="button" class="modal-btn-secondary" onclick="approveLoginDevice(event,'${escapeHtmlText(d.id)}',false)">Approve</button>`);
-      }
+      buttons.push(`<button type="button" class="modal-btn-secondary" onclick="approveLoginDevice(event,'${escapeHtmlText(d.id)}')">Approve</button>`);
     }
     if (d.status === 'pending') {
       buttons.push(`<button type="button" class="modal-btn-secondary" onclick="rejectLoginDevice(event,'${escapeHtmlText(d.id)}')">Reject</button>`);
@@ -1678,7 +1710,7 @@ function academyLoginHistoryHtml(entry, isAdmin) {
   }).join('');
   const recent = events.slice(0, 3).map(e => {
     const what = e.status === 'success' ? 'Signed in'
-      : e.status === 'blocked_mobile' ? 'Mobile login blocked'
+      : e.status === 'blocked_mobile' ? 'Unapproved device blocked'
       : e.status === 'blocked_rejected' ? 'Rejected device blocked'
       : 'Unapproved device blocked';
     return `<p class="text-[11px] text-[#7A8684]">${escapeHtmlText(what)} · ${escapeHtmlText(e.deviceLabel || '')} · ${escapeHtmlText(e.pktLabel || formatLoginTimePKT(e.timestamp || e.timestampMs))}</p>`;
@@ -1686,11 +1718,6 @@ function academyLoginHistoryHtml(entry, isAdmin) {
   return `<div class="mt-1.5" data-login-history="${escapeHtmlText(entry.teacherId)}">
     <p class="text-[11px] text-[#7A8684]">Last login: <span class="font-semibold text-[#141F1E]">${lastSuccess ? escapeHtmlText((lastSuccess.pktLabel || formatLoginTimePKT(lastSuccess.timestamp)) + ' · ' + (lastSuccess.deviceLabel || '')) : 'No successful login recorded yet'}</span></p>
     ${lastAttempt && lastAttempt.status !== 'success' ? `<p class="text-[11px] text-[#92400E]">Last blocked attempt: ${escapeHtmlText((lastAttempt.pktLabel || formatLoginTimePKT(lastAttempt.timestamp)) + ' · ' + (lastAttempt.deviceLabel || ''))}</p>` : ''}
-    <label class="flex items-center gap-2 py-1 cursor-pointer">
-      <input type="checkbox" ${allowMobile ? 'checked' : ''} onchange="toggleTeacherMobileLogin('${escapeHtmlText(entry.teacherId)}', this)">
-      <span class="text-[11px] font-semibold text-[#141F1E]">Allow mobile login for this teacher</span>
-
-    </label>
     ${deviceRows || '<p class="text-[11px] text-[#7A8684]">No approved device yet.</p>'}
     ${recent}
   </div>`;
@@ -1704,26 +1731,16 @@ function loginNotificationHtml(limit) {
     const when = e.pktLabel || formatLoginTimePKT(e.timestamp || e.timestampMs);
     let title = 'New device login blocked';
     let desc = e.name + ' tried to sign in from an unapproved device — ' + (e.deviceLabel || 'Unknown device') + ', ' + when + '.';
-    if (e.status === 'blocked_mobile') {
-      title = 'Mobile login blocked';
-      desc = e.name + ' tried to sign in from a mobile device — ' + (e.deviceLabel || 'Mobile') + ', ' + when + '. Mobile login is blocked for this teacher.';
-    } else if (e.status === 'blocked_rejected') {
+    if (e.status === 'blocked_rejected') {
       title = 'Rejected device blocked';
       desc = e.name + ' tried to sign in from a rejected device — ' + (e.deviceLabel || 'Unknown device') + ', ' + when + '.';
     }
     const buttons = [];
     if (device && (device.status === 'pending' || device.status === 'rejected' || device.status === 'removed')) {
-      if (device.isMobile && e.status === 'blocked_mobile') {
-        buttons.push(`<button type="button" class="modal-btn-primary" onclick="approveLoginDevice(event,'${escapeHtmlText(device.id)}',true)">Allow mobile &amp; approve</button>`);
-      } else {
-        buttons.push(`<button type="button" class="modal-btn-primary" onclick="approveLoginDevice(event,'${escapeHtmlText(device.id)}',false)">Approve device</button>`);
-      }
+      buttons.push(`<button type="button" class="modal-btn-primary" onclick="approveLoginDevice(event,'${escapeHtmlText(device.id)}')">Approve device</button>`);
       if (device.status === 'pending') {
         buttons.push(`<button type="button" class="modal-btn-secondary" onclick="rejectLoginDevice(event,'${escapeHtmlText(device.id)}')">Reject</button>`);
       }
-    }
-    if (device && device.status === 'approved' && device.isMobile && e.status === 'blocked_mobile') {
-      buttons.push(`<button type="button" class="modal-btn-primary" onclick="approveLoginDevice(event,'${escapeHtmlText(device.id)}',true)">Allow mobile login</button>`);
     }
     if (!device || device.status !== 'pending') {
       buttons.push(`<button type="button" class="modal-btn-secondary" onclick="markLoginNotificationRead(event,'${escapeHtmlText(e.id)}')">Mark read</button>`);
@@ -2855,7 +2872,22 @@ async function handleAuthSignIn() {
   const errEl = document.getElementById('auth-error');
   if (errEl) errEl.classList.add('hidden');
   try {
-    await auth.signInWithEmailAndPassword(email, password);
+    let signInEmail = email;
+    let signInPassword = password;
+    if (String(email).trim().toLowerCase().endsWith('@quranicskills.com')
+        && typeof verifyAcademyPanelLogin === 'function') {
+      const panel = await verifyAcademyPanelLogin(email, password);
+      if (panel && panel.found && !panel.ok) {
+        const wrong = new Error('wrong panel password');
+        wrong.code = 'auth/wrong-password';
+        throw wrong;
+      }
+      if (panel && panel.found && panel.ok) {
+        signInEmail = panel.internalEmail;
+        signInPassword = panel.internalPassword;
+      }
+    }
+    await auth.signInWithEmailAndPassword(signInEmail, signInPassword);
     // onAuthStateChanged takes it from here: verified -> portal, unverified -> verify screen.
   } catch (err) {
     if (typeof clearPendingLoginEvent === 'function') clearPendingLoginEvent();
@@ -14975,11 +15007,11 @@ function resolveAuthRole() {
   const prevRole = AppState.currentRole;
   const prevAuth = AppState.authRole;
   const email = ((AuthState.user && AuthState.user.email) || '').trim().toLowerCase();
-  const teacher = email ? (AppState.teachers || []).find(t => (t.email || '').trim().toLowerCase() === email) : null;
+  const teacher = email ? (AppState.teachers || []).find(t => (t.email || '').trim().toLowerCase() === email || (t.academyLoginEmail || '').trim().toLowerCase() === email) : null;
   // Manager wins when both records carry the email (Junaid, manager +
   // teacher, one account): he must land in the Manager Portal with the
   // Teacher Portal switch, never teacher-only.
-  const manager = email ? (AppState.managers || []).find(m => (m.email || '').trim().toLowerCase() === email) : null;
+  const manager = email ? (AppState.managers || []).find(m => (m.email || '').trim().toLowerCase() === email || (m.academyLoginEmail || '').trim().toLowerCase() === email) : null;
   const student = !teacher && !manager && email ? (AppState.students || []).find(s => (s.loginEmail || '').trim().toLowerCase() === email) : null;
   const parentStudent = !teacher && !manager && !student && email ? (AppState.students || []).find(s => (s.parentLoginEmail || '').trim().toLowerCase() === email) : null;
   if (manager) {

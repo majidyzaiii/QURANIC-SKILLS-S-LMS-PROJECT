@@ -20651,6 +20651,8 @@ function renderDashboardTeacherChartsMarkup() {
   });
   const totalUnits = rows.reduce((a, r) => a + r.units, 0);
   const chart = (key, fmt) => {
+    // At least 72px per teacher; the scroll wrapper keeps that width
+    // instead of shrinking the chart (and its names) to fit the card.
     const W = Math.max(360, rows.length * 72), H = 215, base = 155, top = 18;
     const maxRaw = Math.max(1, ...rows.map(r => r[key]));
     const max = maxRaw <= 10 ? 5 : Math.ceil(maxRaw / 10) * 10;
@@ -20664,12 +20666,12 @@ function renderDashboardTeacherChartsMarkup() {
     const labels = rows.map((r, i) => `<text x="${x(i)}" y="178" text-anchor="middle">${esc(r.name)}</text><text class="uni-chart-val" x="${x(i)}" y="${y(r[key]) - 10}" text-anchor="middle">${fmt(r[key])}</text>`).join('');
     if (key === 'students') {
       const bars = rows.map((r, i) => `<rect x="${x(i) - 21}" y="${y(r[key])}" width="42" height="${Math.max(3, base - y(r[key]))}" rx="6"/>`).join('');
-      return `<svg class="uni-chart uni-bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Students by teacher"><g class="uni-grid">${grid}</g><g fill="#0E4D45">${bars}</g><g class="uni-chart-labels">${labels}</g></svg>`;
+      return `<div class="uni-chart-scroll"><svg class="uni-chart uni-bars" style="width:${W}px" viewBox="0 0 ${W} ${H}" role="img" aria-label="Students by teacher"><g class="uni-grid">${grid}</g><g fill="#0E4D45">${bars}</g><g class="uni-chart-labels">${labels}</g></svg></div>`;
     }
     const pts = rows.map((r, i) => `${x(i)},${y(r[key])}`).join(' ');
     const area = rows.length ? `M${x(0)},${base} L${rows.map((r, i) => `${x(i)},${y(r[key])}`).join(' L')} L${x(rows.length - 1)},${base} Z` : '';
     const dots = rows.map((r, i) => `<circle cx="${x(i)}" cy="${y(r[key])}" r="5"/>`).join('');
-    return `<svg class="uni-chart uni-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Payroll units by teacher"><g class="uni-grid">${grid}</g><path d="${area}" fill="rgba(14,77,69,.10)"/><polyline points="${pts}" fill="none" stroke="#0E4D45" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><g fill="#fff" stroke="#0E4D45" stroke-width="2.5">${dots}</g><g class="uni-chart-labels">${labels}</g></svg>`;
+    return `<div class="uni-chart-scroll"><svg class="uni-chart uni-line" style="width:${W}px" viewBox="0 0 ${W} ${H}" role="img" aria-label="Payroll units by teacher"><g class="uni-grid">${grid}</g><path d="${area}" fill="rgba(14,77,69,.10)"/><polyline points="${pts}" fill="none" stroke="#0E4D45" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><g fill="#fff" stroke="#0E4D45" stroke-width="2.5">${dots}</g><g class="uni-chart-labels">${labels}</g></svg></div>`;
   };
   return `
     <div class="uni-grid2b">

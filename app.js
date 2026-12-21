@@ -227,6 +227,9 @@ async function createTeacherLogin(email, displayName, passwordOverride) {
   if (!clean.endsWith('@quranicskills.com')) {
     return { status: 'failed', message: 'Teacher and manager logins must be academy IDs (name@quranicskills.com). No account was created.' };
   }
+  if (isAcademyInternalLoginEmail(clean)) {
+    return { status: 'failed', message: 'That is a hidden internal account, not a login ID. Use name@quranicskills.com.' };
+  }
   const typed = String(passwordOverride || '').trim();
   const temp = typed.length >= 6 ? typed : generateTemporaryPassword();
   const entry = academyTeacherAccountEntries().find(e =>
@@ -348,7 +351,9 @@ function academyLoginEmailTaken(email, exceptTeacherId) {
   const clean = String(email || '').trim().toLowerCase();
   const records = (AppState.teachers || []).concat(AppState.managers || []);
   if (records.some(r => String(r.id || '') !== String(exceptTeacherId || '')
-      && [r.email, r.academyLoginEmail].some(v => String(v || '').trim().toLowerCase() === clean))) return true;
+      && [r.email, r.academyLoginEmail, r.academyInternalEmail,
+          panelLoginIdFromInternalEmail(r.email), panelLoginIdFromInternalEmail(r.academyInternalEmail)]
+        .some(v => String(v || '').trim().toLowerCase() === clean))) return true;
   if ((AppState.students || []).some(st =>
       [st.loginEmail, st.parentLoginEmail].some(v => String(v || '').trim().toLowerCase() === clean))) return true;
   return ACADEMY_TEACHER_ACCOUNT_SEED.some(e =>
@@ -404,8 +409,10 @@ function academyTeacherAccountEntries() {
     const seed = seedByTeacherId[teacher.id] || null;
     const manager = managerForTeacher(teacher);
     if (manager) usedManagers.add(manager.id);
-    const stored = String((manager && manager.academyLoginEmail) || teacher.academyLoginEmail || '').trim().toLowerCase();
-    const recordEmail = String((manager && manager.email) || teacher.email || '').trim().toLowerCase();
+    const storedRaw = String((manager && manager.academyLoginEmail) || teacher.academyLoginEmail || '').trim().toLowerCase();
+    const stored = panelLoginIdFromInternalEmail(storedRaw) || storedRaw;
+    const recordRaw = String((manager && manager.email) || teacher.email || '').trim().toLowerCase();
+    const recordEmail = panelLoginIdFromInternalEmail(recordRaw) || recordRaw;
     let email = stored || (seed && seed.email)
       || (recordEmail.endsWith('@quranicskills.com') ? recordEmail : '');
     if (!email) {
@@ -428,8 +435,10 @@ function academyTeacherAccountEntries() {
     if (usedManagers.has(manager.id)) return;
     const linkedTeacherId = String(manager.teacherRecordId || '');
     if (linkedTeacherId && teachers.some(t => String(t.id) === linkedTeacherId)) return;
-    const stored = String(manager.academyLoginEmail || '').trim().toLowerCase();
-    const recordEmail = String(manager.email || '').trim().toLowerCase();
+    const storedRaw = String(manager.academyLoginEmail || '').trim().toLowerCase();
+    const stored = panelLoginIdFromInternalEmail(storedRaw) || storedRaw;
+    const recordRaw = String(manager.email || '').trim().toLowerCase();
+    const recordEmail = panelLoginIdFromInternalEmail(recordRaw) || recordRaw;
     let email = stored || (recordEmail.endsWith('@quranicskills.com') ? recordEmail : '');
     if (!email) email = suggestAcademyLoginEmail(manager.name, manager.id, reserved);
     reserved.add(email);
@@ -479,7 +488,8 @@ function academyAccountEffectiveEmail(entry) {
   const rec = entry.isManager ? (manager || teacher) : teacher;
   const created = rec && (rec.academyLoginCreatedAt || rec.academyLoginExistsAt);
   if (!created && AcademyLoginIdDrafts[entry.teacherId]) return AcademyLoginIdDrafts[entry.teacherId];
-  return (rec && rec.academyLoginEmail) || entry.email;
+  const storedId = String((rec && rec.academyLoginEmail) || entry.email || '').trim().toLowerCase();
+  return panelLoginIdFromInternalEmail(storedId) || storedId;
 }
 function academyAccountStatus(entry) {
   const teacher = academyAccountTeacher(entry);
@@ -737,7 +747,7 @@ function panelLoginIdFromInternalEmail(email) {
 async function setAcademyPanelLogin(entry, loginId, password) {
   const clean = String(loginId || '').trim().toLowerCase();
   const panelPassword = String(password || '');
-  if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(clean)) {
+  if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(clean) || isAcademyInternalLoginEmail(clean)) {
     return { status: 'failed', message: 'Login ID must look like name@quranicskills.com.' };
   }
   if (panelPassword.length < 6) {
@@ -935,7 +945,7 @@ function setAcademyLoginIdDraft(teacherId, value) {
 window.setAcademyLoginIdDraft = setAcademyLoginIdDraft;
 function validateAcademyLoginId(entry, loginIdOverride) {
   const email = String(loginIdOverride || academyAccountEffectiveEmail(entry)).trim().toLowerCase();
-  if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(email)) {
+  if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(email) || isAcademyInternalLoginEmail(email)) {
     return 'Login ID must look like name@quranicskills.com.';
   }
   const clash = academyTeacherAccountEntries().some(e =>
@@ -1272,7 +1282,7 @@ function currentLoginAccount() {
       || null;
     const teacherId = (teacher && teacher.id) || manager.teacherRecordId || manager.id;
     return {
-      role: 'manager', email: String(manager.academyLoginEmail || email).trim().toLowerCase(), name: manager.name || email,
+      role: 'manager', email: panelLoginIdFromInternalEmail(manager.academyLoginEmail || email) || String(manager.academyLoginEmail || email).trim().toLowerCase(), name: manager.name || panelLoginIdFromInternalEmail(email) || email,
       accountId: manager.id, teacherId, accountKey: teacherId,
       teacher, manager
     };
@@ -1280,7 +1290,7 @@ function currentLoginAccount() {
   if (AppState.authRole === 'teacher' && AppState.currentTeacher) {
     const teacher = AppState.currentTeacher;
     return {
-      role: 'teacher', email: String(teacher.academyLoginEmail || email).trim().toLowerCase(), name: teacher.name || email,
+      role: 'teacher', email: panelLoginIdFromInternalEmail(teacher.academyLoginEmail || email) || String(teacher.academyLoginEmail || email).trim().toLowerCase(), name: teacher.name || panelLoginIdFromInternalEmail(email) || email,
       accountId: teacher.id, teacherId: teacher.id, accountKey: teacher.id,
       teacher, manager: null
     };
@@ -1835,6 +1845,42 @@ function getFamilyParentLogin(student) {
   return found ? String(found.parentLoginEmail).trim() : '';
 }
 
+// One @quranicskills.com namespace for every login: a student or parent
+// login ID must never equal a teacher/manager panel ID (sign-in checks
+// the panel login first, so the parent/student password would always be
+// rejected and the family locked out), nor another student's login, nor
+// another family's parent login. Returns '' when the ID is free, else
+// the reason. Parent/student accounts are direct Firebase accounts —
+// the stored email IS the sign-in email, there is no hidden internal
+// account behind them like the teacher panel login.
+function familyLoginEmailClash(email, opts) {
+  opts = opts || {};
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return 'Login email is missing.';
+  if (isAcademyInternalLoginEmail(clean)) return 'That login email is not allowed. Please contact the admin.';
+  const staff = (AppState.teachers || []).concat(AppState.managers || []);
+  if (staff.some(r => [r.email, r.academyLoginEmail, r.academyInternalEmail,
+      panelLoginIdFromInternalEmail(r.email), panelLoginIdFromInternalEmail(r.academyInternalEmail)]
+      .some(v => String(v || '').trim().toLowerCase() === clean))
+      || ACADEMY_TEACHER_ACCOUNT_SEED.some(e => e.email === clean)) {
+    return 'Login ' + clean + ' is already used by a teacher or manager. It cannot also be a student or parent login.';
+  }
+  const tag = String(opts.familyTag || '').trim();
+  for (const st of (AppState.students || [])) {
+    if (String(st.loginEmail || '').trim().toLowerCase() === clean
+        && String(st.id || '') !== String(opts.studentId || '')) {
+      return 'Login ' + clean + ' is already used by another student.';
+    }
+    if (String(st.parentLoginEmail || '').trim().toLowerCase() === clean) {
+      const sameFamily = opts.kind === 'parent' && tag
+        && (String(st.familyId || '') === tag || String(st.familyTag || '') === tag);
+      if (!sameFamily) return 'Login ' + clean + ' is already used as a parent login for another family.';
+    }
+  }
+  return '';
+}
+window.familyLoginEmailClash = familyLoginEmailClash;
+
 // True for a student login email: the academy domain, or a student
 // record's stored login email. Student accounts can never verify an
 // email (the inbox does not exist), so the auth gate exempts them.
@@ -1947,6 +1993,8 @@ async function createLoginForEditStudent() {
   }
   if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Creating...'; }
   const loginEmail = student.loginEmail || generateStudentLoginEmail(student);
+  const clash = familyLoginEmailClash(loginEmail, { studentId: student.id, kind: 'student' });
+  if (clash) { if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; } showToastNotification(clash, 'error'); return; }
   const result = await createStudentLogin(loginEmail, password);
   if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
   if (pwEl) pwEl.value = '';
@@ -2039,6 +2087,11 @@ async function createLoginForEditParent() {
   }
   if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Creating...'; }
   const loginEmail = getFamilyParentLogin(student) || generateParentLoginEmail(student);
+  const clash = familyLoginEmailClash(loginEmail, {
+    studentId: student.id, kind: 'parent',
+    familyTag: String(student.familyTag || student.familyId || '').trim()
+  });
+  if (clash) { if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; } showToastNotification(clash, 'error'); return; }
   const result = await createStudentLogin(loginEmail, password);
   if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Create login account'; }
   if (pwEl) pwEl.value = '';
@@ -3390,6 +3443,10 @@ let sessionHeartbeatTimer = null;
 
 async function upsertAdminSession() {
   if (!db || !AuthState.user) return;
+  // Teacher/manager/parent/student academy logins are not admin
+  // sessions — never store their sign-in email (for teachers that is
+  // the hidden internal account) in the admin device list.
+  if (String(AuthState.user.email || '').trim().toLowerCase().endsWith('@quranicskills.com')) return;
   const deviceId = getAdminDeviceId();
   const ref = db.collection('admin_sessions').doc(deviceId);
   const now = firebase.firestore.FieldValue.serverTimestamp();
@@ -3405,6 +3462,7 @@ async function upsertAdminSession() {
 
 async function checkSessionAlive() {
   if (!db || !AuthState.user || AuthState.status !== 'authenticated') return;
+  if (String(AuthState.user.email || '').trim().toLowerCase().endsWith('@quranicskills.com')) return;
   try {
     const snap = await db.collection('admin_sessions').doc(getAdminDeviceId()).get();
     if (!snap || !snap.exists) {
@@ -3476,7 +3534,7 @@ function renderAdminSessionsList(rows) {
   listEl.innerHTML = rows.map(s => {
     const isCurrent = (s.deviceId === currentId) || (s.id === currentId);
     const label = (s.label || 'Unknown device');
-    const email = (s.userEmail || '');
+    const email = panelLoginIdFromInternalEmail(s.userEmail || '') || (s.userEmail || '');
     const first = formatSessionTime(s.firstSeen);
     const last = formatSessionTime(s.lastActive);
     const sid = String(s.deviceId || s.id || '').replace(/'/g, '');
@@ -11219,6 +11277,11 @@ function handleSaveEditSchedule() {
       alert(`Student ID "${newId}" is already assigned to another student! Please enter a unique ID.`);
       return;
     }
+    const loginClash = familyLoginEmailClash(generateStudentLoginEmail({ id: newId }), { studentId: originalId, kind: 'student' });
+    if (loginClash) {
+      alert(loginClash + ' Please enter a different Student ID.');
+      return;
+    }
 
     // Update student ID
     student.id = newId;
@@ -11939,6 +12002,8 @@ async function handleSaveNewStudent() {
       if (AppState.students.some(s => s.id.toLowerCase() === val.toLowerCase())) {
         return `Student ID "${val}" already exists! Choose a unique ID.`;
       }
+      const clash = familyLoginEmailClash(generateStudentLoginEmail({ id: val }), { kind: 'student' });
+      if (clash) return clash + ' Please choose a different Student ID.';
       return null;
     }},
     { id: 'add-student-full-name', required: true, label: 'Student Full Name' },
@@ -12258,7 +12323,7 @@ async function handleSaveNewTeacher() {
     { id: 'add-teacher-cnic', label: 'CNIC (National ID)', customValidator: (val) => validateCnicValue(val) },
     { id: 'add-teacher-email', label: 'Academy Login ID', customValidator: (val) => {
       const clean = String(val || '').trim().toLowerCase();
-      if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(clean)) {
+      if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(clean) || isAcademyInternalLoginEmail(clean)) {
         return 'Login ID must look like name@quranicskills.com.';
       }
       if (academyLoginEmailTaken(clean, teacherId)) {
@@ -12525,14 +12590,32 @@ async function handleSaveEditTeacher() {
   // changed once the save (or the rename) is confirmed to go ahead, so
   // cancelling a rename leaves the record untouched.
   const academyEntry = editAcademyEntry('teacher');
+  // A created panel login changes ID only together with a new password
+  // (Change password (admin) in this same modal). Saving the form with a
+  // different ID typed must not overwrite the record's login ID: the
+  // panel login still answers to the old ID, and on records saved
+  // before academyInternalEmail existed the old sign-in would then
+  // match nothing and land on "Login not linked yet".
+  let effectiveLoginId = email.trim().toLowerCase();
+  let loginIdKeptNote = '';
+  if (academyEntry) {
+    const mgrRec = academyAccountManager(academyEntry);
+    const loginCreated = !!(teacher.academyLoginCreatedAt || teacher.academyLoginExistsAt
+      || (mgrRec && (mgrRec.academyLoginCreatedAt || mgrRec.academyLoginExistsAt)));
+    const currentLoginId = academyAccountEffectiveEmail(academyEntry);
+    if (loginCreated && effectiveLoginId && currentLoginId && effectiveLoginId !== currentLoginId) {
+      effectiveLoginId = currentLoginId;
+      loginIdKeptNote = ' The login ID was not changed by Save — the old ID still works. To change it, use Change password (admin) in Edit Teacher and set the new ID with a new password.';
+    }
+  }
   const edits = {
     name,
     fatherName,
     cnic,
     // Junaid (manager + teacher): login email stays on the manager
     // record only; the teacher record keeps it as academyLoginEmail.
-    email: (academyEntry && academyEntry.isManager) ? '' : email.trim().toLowerCase(),
-    academyLoginEmail: email.trim().toLowerCase(),
+    email: (academyEntry && academyEntry.isManager) ? '' : effectiveLoginId,
+    academyLoginEmail: effectiveLoginId,
     meetingLink: document.getElementById('edit-teacher-meeting-link')?.value?.trim() || '',
     joiningDate,
     teacherType,
@@ -12591,9 +12674,9 @@ async function handleSaveEditTeacher() {
   closeEditTeacherModal();
   renderApp();
   if (cloudSaved) {
-    showToastNotification(`✓ Teacher ${name} (${teacher.id}) updated successfully!`);
+    showToastNotification(`✓ Teacher ${name} (${teacher.id}) updated successfully!${loginIdKeptNote}`);
   } else {
-    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.${loginIdKeptNote}`, 'error');
   }
 }
 window.handleSaveEditTeacher = handleSaveEditTeacher;
@@ -12945,7 +13028,7 @@ async function handleSaveNewManager() {
       return null;
     }},
     { id: 'add-manager-name', required: true, label: 'Manager Full Name' },
-    { id: 'add-manager-email', label: 'Academy Login ID', customValidator: (val) => /^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(String(val || '').trim().toLowerCase()) ? null : 'Login ID must look like name@quranicskills.com.' },
+    { id: 'add-manager-email', label: 'Academy Login ID', customValidator: (val) => (/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(String(val || '').trim().toLowerCase()) && !isAcademyInternalLoginEmail(val)) ? null : 'Login ID must look like name@quranicskills.com.' },
     { id: 'add-manager-phone', label: 'WhatsApp Number', customValidator: (val) => validatePhoneValue(val) },
     { id: 'add-manager-meeting-link', label: 'Meeting Link', customValidator: (val) => validateUrlValue(val) },
   ];
@@ -13085,9 +13168,26 @@ async function handleSaveEditManager() {
 
   const oldName = manager.name;
 
+  // Same rule as Edit Teacher: a created panel login changes ID only
+  // with a new password (Change password (admin)); Save alone keeps
+  // the current ID so the existing sign-in keeps matching this record.
+  let effectiveLoginId = email.trim().toLowerCase();
+  let loginIdKeptNote = '';
+  const academyEntry = editAcademyEntry('manager');
+  if (academyEntry) {
+    const tchRec = academyAccountTeacher(academyEntry);
+    const loginCreated = !!(manager.academyLoginCreatedAt || manager.academyLoginExistsAt
+      || (tchRec && (tchRec.academyLoginCreatedAt || tchRec.academyLoginExistsAt)));
+    const currentLoginId = academyAccountEffectiveEmail(academyEntry);
+    if (loginCreated && effectiveLoginId && currentLoginId && effectiveLoginId !== currentLoginId) {
+      effectiveLoginId = currentLoginId;
+      loginIdKeptNote = ' The login ID was not changed by Save — the old ID still works. To change it, use Change password (admin) in Edit Manager and set the new ID with a new password.';
+    }
+  }
+
   manager.name = name;
-  manager.email = email.trim().toLowerCase();
-  manager.academyLoginEmail = email.trim().toLowerCase();
+  manager.email = effectiveLoginId;
+  manager.academyLoginEmail = effectiveLoginId;
   manager.meetingLink = document.getElementById('edit-manager-meeting-link')?.value?.trim() || '';
   manager.phone = phone;
   manager.whatsapp = phone;
@@ -13125,9 +13225,9 @@ async function handleSaveEditManager() {
   closeEditManagerModal();
   renderApp();
   if (cloudSaved) {
-    showToastNotification(`✓ Manager ${name} (${manager.id}) updated successfully!`);
+    showToastNotification(`✓ Manager ${name} (${manager.id}) updated successfully!${loginIdKeptNote}`);
   } else {
-    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.`, 'error');
+    showToastNotification(`Could not save to cloud: ${firestoreSyncError || 'Firestore is not available'} — saved on this device only.${loginIdKeptNote}`, 'error');
   }
 }
 window.handleSaveEditManager = handleSaveEditManager;

@@ -30992,6 +30992,22 @@ function escapeHtmlText(value) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+// Dua and Kalima lists read one item per line: a value saved with
+// commas (older lessons) or with Enter line breaks both render as
+// separate lines. Other values keep their commas and only preserve
+// the line breaks the teacher typed.
+function lessonReportListSection(heading, label) {
+  return /dua|kalima/i.test(String(heading || '')) || /^(duas|kalimas)$/i.test(String(label || '').trim());
+}
+function lessonReportValueHtml(heading, label, value) {
+  const raw = String(value == null ? '' : value);
+  if (lessonReportListSection(heading, label)) {
+    const items = raw.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+    if (items.length > 1) return items.map(item => `<span class="block">${escapeHtmlText(item)}</span>`).join('');
+  }
+  return `<span class="whitespace-pre-line">${escapeHtmlText(raw)}</span>`;
+}
+
 // Full lesson report card (Majid 2026-12-09 02:26 PKT): the lesson as
 // the teacher sends it — student name, weekday and date at the top,
 // then the lesson under headings and sub-headings. A lesson entry
@@ -31016,13 +31032,13 @@ function studentLessonReportHtml(student, lesson, viewerTimeZone) {
     const allItems = sec.lines.every(l => l && l.item != null);
     const linesHtml = sec.lines.map(line => {
       if (line && line.value != null) {
-        return `<div class="flex gap-2 text-[13px] py-0.5">${line.label ? `<span class="shrink-0 min-w-[104px] font-semibold" style="color:${headingColor};font-weight:${subheadingWeight}">${escapeHtmlText(line.label)}</span>` : ''}<span class="font-semibold text-[#000000] min-w-0">${escapeHtmlText(line.value)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</span></div>`;
+        return `<div class="flex gap-2 text-[13px] py-0.5">${line.label ? `<span class="shrink-0 min-w-[104px] font-semibold" style="color:${headingColor};font-weight:${subheadingWeight}">${escapeHtmlText(line.label)}</span>` : ''}<span class="font-semibold text-[#000000] min-w-0">${lessonReportValueHtml(sec.heading, line.label, line.value)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</span></div>`;
       }
       if (line && line.text != null) {
-        return `<p class="text-[13px] font-semibold text-[#141F1E] py-0.5">${escapeHtmlText(line.text)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</p>`;
+        return `<p class="text-[13px] font-semibold text-[#141F1E] py-0.5">${lessonReportValueHtml(sec.heading, '', line.text)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</p>`;
       }
       if (line && line.item != null) {
-        return `<p class="text-[13px] text-[#141F1E] py-0.5">— ${escapeHtmlText(line.item)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</p>`;
+        return `<p class="text-[13px] text-[#141F1E] py-0.5">— <span class="whitespace-pre-line">${escapeHtmlText(line.item)}</span>${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</p>`;
       }
       return '';
     }).join('');
@@ -33696,7 +33712,7 @@ function renderLoggerSections() {
         <div class="logger-one-row flex-1 min-w-[190px] flex items-start gap-1 bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 focus-within:border-[#0E4D45]">
           <input type="text" value="${escapeHtmlText(line.label || '')}" placeholder="Sub-heading" oninput="currentLoggerSections[${i}].lines[${j}].label = this.value" class="w-[84px] shrink-0 text-xs bg-transparent border-0 outline-none p-0 text-[#141F1E] font-medium">
           <span class="text-xs text-[#141F1E] font-medium shrink-0">:</span>
-          <textarea rows="1" data-logger-value placeholder="Value" oninput="currentLoggerSections[${i}].lines[${j}].value = this.value; autoResizeLoggerValue(this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="flex-1 min-w-0 text-xs bg-transparent border-0 outline-none p-0 resize-none overflow-hidden text-[#000000] font-semibold leading-[1.45]">${escapeHtmlText(line.value || '')}</textarea>
+          <textarea rows="1" data-logger-value placeholder="Value" oninput="currentLoggerSections[${i}].lines[${j}].value = this.value; autoResizeLoggerValue(this)" class="flex-1 min-w-0 text-xs bg-transparent border-0 outline-none p-0 resize-none overflow-hidden text-[#000000] font-semibold leading-[1.45]">${escapeHtmlText(line.value || '')}</textarea>
         </div>
         ${newBox}${removeBtn}
       </div>`;
@@ -33742,7 +33758,12 @@ function collectLoggerSections() {
         return line.isNew ? { item, isNew: true } : { item };
       }
       const label = String(line.label || '').trim();
-      const value = String(line.value || '').trim();
+      let value = String(line.value || '').trim();
+      // Dua/Kalima lists save one item per line, whether the teacher
+      // typed Enter between items or separated them with commas.
+      if (lessonReportListSection(heading, label)) {
+        value = value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean).join('\n');
+      }
       if (!value) return null;
       const out = label ? { label, value } : { value };
       if (line.isNew) out.isNew = true;

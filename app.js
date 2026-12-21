@@ -9072,6 +9072,7 @@ function openTeacherProgressModal(studentId) {
   currentTeacherProgressStudentId = student.id;
   const disp = getStudentDisplay(student, 'teacher');
   const p = getStudentProgress(student);
+  const allLessons = getStudentLessonList(student);
   const monthLabel = `${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
   const isHifz = /hifz/i.test(student.course || '');
   const fmtDate = (iso) => {
@@ -9115,13 +9116,13 @@ function openTeacherProgressModal(studentId) {
     </div>` : ''}
     <div>
       <p class="text-[13px] font-semibold text-[#141F1E] mb-2">Recent Lessons</p>
-      ${p.recentHistory.length === 0 ? `<p class="text-sm text-[#334E4B]">No lessons logged yet.</p>` : `
-      <div class="space-y-2">
-        ${p.recentHistory.map((e, lessonIndex) => `
-        <button type="button" onclick="openSabaqDetailModal('${student.id}', ${lessonIndex})" class="w-full flex items-center justify-between gap-3 py-2 border-b border-[#F8F6F1] last:border-0 text-left cursor-pointer hover:bg-[#F8F6F1] rounded-lg px-1 -mx-1" aria-label="Open lesson from ${fmtDate(e.date)}">
+      ${allLessons.length === 0 ? `<p class="text-sm text-[#334E4B]">No lessons logged yet.</p>` : `
+      <div class="space-y-2 overflow-y-auto pr-1" style="max-height:min(46vh,340px)">
+        ${allLessons.map((e, lessonIndex) => `
+        <button type="button" onclick="openSabaqDetailModal('${student.id}', ${lessonIndex})" class="w-full flex items-center justify-between gap-3 py-2 border-b border-[#F8F6F1] last:border-0 text-left cursor-pointer hover:bg-[#F8F6F1] rounded-lg px-1 -mx-1" aria-label="Open lesson from ${formatFullDate(e.date)}">
           <div class="min-w-0">
             <p class="text-sm font-bold text-[#141F1E] truncate">${lessonDisplayTitle(e)}</p>
-            <p class="text-[13px] text-[#334E4B]">${fmtDate(e.date)}${e.tags && e.tags.length ? ' • ' + e.tags.join(', ') : ''}</p>
+            <p class="text-[13px] text-[#334E4B]">${formatFullDate(e.date)}${e.tags && e.tags.length ? ' • ' + e.tags.join(', ') : ''}</p>
           </div>
           <span class="flex items-center gap-1.5 shrink-0">
             <span class="ts-badge ${isAttendedStatus(e.status) ? 'ts-badge-paid' : 'ts-badge-partial'}">${e.status || ''}</span>
@@ -33045,7 +33046,20 @@ function sabaqStatusBadge(last) {
 // Reuses the logger modal: pre-fills the saved lesson, and saving updates
 // that lesson in place instead of logging a new one.
 let currentEditSabaqStudentId = null;
+let currentEditSabaqLessonKey = null;
 let currentLoggerRating = 5;
+
+// Identity of one saved lesson. loggedAt is the canonical instant when
+// present; older lessons without it match on date + surah + type.
+function sabaqLessonKey(lesson) {
+  if (!lesson) return null;
+  return { date: lesson.date || '', surah: lesson.surah || '', type: lesson.type || '', loggedAt: lesson.loggedAt || '' };
+}
+function isSameSabaqLesson(lesson, key) {
+  if (!lesson || !key) return false;
+  if (key.loggedAt) return lesson.loggedAt === key.loggedAt;
+  return (lesson.date || '') === key.date && (lesson.surah || '') === key.surah && (lesson.type || '') === key.type;
+}
 
 // Lesson report sections (Majid 2026-12-09 02:23 PKT): the teacher logs
 // the lesson the way they send it — Qaida or Hifz, plus Kalimas, Duas,
@@ -33077,7 +33091,7 @@ let currentLoggerSubheadingWeight = LESSON_DEFAULT_SUBHEADING_WEIGHT;
 
 function setLoggerMode(isEdit) {
   const title = document.getElementById('logger-modal-title');
-  if (title) title.textContent = isEdit ? 'Edit Lesson Log' : 'Log Lesson';
+  if (title) title.textContent = isEdit ? 'Edit Lesson' : 'Log Lesson';
   const sub = document.getElementById('logger-modal-subtitle');
   if (sub) sub.textContent = isEdit ? 'Update the saved lesson for this student.' : 'New lesson for this student.';
   const saveBtn = document.getElementById('logger-save-btn');
@@ -33150,16 +33164,21 @@ function resetLoggerForm() {
   setLoggerDateLabel();
 }
 
-function openSabaqEditModal(studentId) {
+function openSabaqEditModal(studentId, lessonIndex) {
   const student = (AppState.students || []).find((x) => x.id === studentId);
   if (!student || !student.lastSabaq) return;
+  const lessonList = getStudentLessonList(student);
+  const lessonToEdit = Number.isInteger(lessonIndex) && lessonList[lessonIndex]
+    ? lessonList[lessonIndex]
+    : student.lastSabaq;
   if (AppState.authRole === 'teacher' && !getTeacherStudents().some((x) => x.id === student.id)) {
     showToastNotification('You can only edit your own students.', 'error');
     return;
   }
   openSabaqLoggerModal(student.id);
   currentEditSabaqStudentId = student.id;
-  const last = student.lastSabaq;
+  currentEditSabaqLessonKey = sabaqLessonKey(lessonToEdit);
+  const last = lessonToEdit;
   const noteInput = document.getElementById('logger-note-input');
   if (noteInput) noteInput.value = last.teacherNote || '';
   document.querySelectorAll('.attendance-pill').forEach((el) => {
@@ -33192,6 +33211,7 @@ function openSabaqLoggerModal(preselectedStudentId = 'QA-1042') {
   const modal = document.getElementById('sabaq-logger-modal');
   if (!modal) return;
   currentEditSabaqStudentId = null;
+  currentEditSabaqLessonKey = null;
   resetLoggerForm();
   setLoggerMode(false);
 
@@ -33217,6 +33237,7 @@ function closeSabaqLoggerModal() {
   const modal = document.getElementById('sabaq-logger-modal');
   if (modal) modal.classList.remove('active');
   currentEditSabaqStudentId = null;
+  currentEditSabaqLessonKey = null;
 }
 
 // ---------- Sabaq detail modal (Open Lesson) ----------
@@ -33549,10 +33570,13 @@ function renderStudentDetailFeesTab(student) {
 }
 
 
-function relogSabaqFromDetail() {
+// The lesson is already logged, so the detail footer edits that same
+// saved record (same date) instead of logging a new one.
+function editSabaqFromDetail() {
   const id = currentDetailStudentId;
+  const lessonIndex = currentDetailLessonIndex;
   closeSabaqDetailModal();
-  if (id) openSabaqLoggerModal(id);
+  if (id) openSabaqEditModal(id, lessonIndex);
 }
 
 function handleSaveSabaq() {
@@ -33593,7 +33617,10 @@ function handleSaveSabaq() {
     // and update the matching history entry instead of adding a new one.
     // No new attendance log — an edit is a correction, not a new class.
     if (currentEditSabaqStudentId && currentEditSabaqStudentId === student.id) {
-      const prev = student.lastSabaq || {};
+      const editKey = currentEditSabaqLessonKey;
+      const prev = (student.sabaqHistory || []).find((h) => isSameSabaqLesson(h, editKey))
+        || (isSameSabaqLesson(student.lastSabaq, editKey) ? student.lastSabaq : null)
+        || student.lastSabaq || {};
       const updated = {
         date: prev.date || todayIso,
         type: prev.type || 'Daily Sabaq',
@@ -33608,13 +33635,15 @@ function handleSaveSabaq() {
       if (editSections.length) updated.sections = editSections;
       const editReportStyle = collectLoggerReportStyle();
       if (editReportStyle) updated.reportStyle = editReportStyle;
-      student.lastSabaq = updated;
+      // Only the latest lesson is mirrored into lastSabaq; editing an
+      // older lesson must not replace the newest one.
+      if (isSameSabaqLesson(student.lastSabaq, sabaqLessonKey(prev))) student.lastSabaq = updated;
       if (!student.sabaqHistory) student.sabaqHistory = [];
       // Match by the canonical instant when the lesson has one — two
       // surah-less lessons can share a date, so date + surah alone
       // could update the wrong entry. Lessons without loggedAt keep
       // the old date + surah match, exactly as before.
-      const idx = student.sabaqHistory.findIndex((h) => prev.loggedAt ? h.loggedAt === prev.loggedAt : (h.date === prev.date && h.surah === prev.surah));
+      const idx = student.sabaqHistory.findIndex((h) => isSameSabaqLesson(h, sabaqLessonKey(prev)));
       if (idx >= 0) student.sabaqHistory[idx] = updated;
       else student.sabaqHistory.push(updated);
       saveToStorage('lms_students', AppState.students);

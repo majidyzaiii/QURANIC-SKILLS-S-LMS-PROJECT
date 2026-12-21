@@ -2767,3 +2767,11 @@ body:not(.library-full) .modal-content .modal-btn-danger-outline{border-radius:9
   .parent-lessons-card .teacher-week-bars,.student-lessons-card .teacher-week-bars{min-height:0;flex:none}
   .teacher-week-bars{height:auto}
 }
+
+/* Student welcome (2026-12-22): photo beside the name like the other
+   portals. The Student main block is taller (ID, date, Switch), so
+   centring dropped the photo below the name line. */
+.student-welcome .bold-welcome-pic{align-self:start;margin-top:20px}
+@media(max-width:767.98px){
+  .student-welcome .bold-welcome-pic{margin-top:14px!important}
+}

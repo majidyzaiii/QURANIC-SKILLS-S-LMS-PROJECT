@@ -2317,44 +2317,42 @@ function isFamilyPairSwapped(studentA, nominalA, studentB, nominalB, dateIso) {
   return !!(ovA && ovB && Number(ovA.newPktStart) === Number(nominalB) && Number(ovB.newPktStart) === Number(nominalA));
 }
 
-// The family sibling a student could swap with at one time today: a
-// same-teacher sibling whose class is adjacent to this one (right
-// before or right after). Null when there is no adjacent sibling slot.
-function getFamilySwapSiblingForRow(student, startMinutes, dateIso, teacher) {
-  if (!student || !teacher) return null;
-  if (isMovedInFromAnotherDay(student, Number(startMinutes), dateIso)) return null;
+// Every family sibling a student could swap with today: all same-teacher
+// siblings with a class today, in class-time order (Majid 2026-12-22:
+// the last child must be able to come first in one swap, so any pair,
+// not only the adjacent one).
+function getFamilySwapSiblingsForRow(student, startMinutes, dateIso, teacher) {
+  if (!student || !teacher) return [];
+  if (isMovedInFromAnotherDay(student, Number(startMinutes), dateIso)) return [];
   const classes = getTeacherClassesForDate(teacher, dateIso);
   const mine = classes.find(c => c.student.id === student.id && parsePktTimeToMinutes(c.slot.pktTime) === Number(startMinutes));
-  if (!mine) return null;
-  const myDur = scheduleDurationMinutes(mine.slot.duration);
+  if (!mine) return [];
   const siblings = getFamilySiblings(student).filter(s => s.id !== student.id);
-  for (const c of classes) {
-    if (c.student.id === student.id) continue;
-    if (!siblings.some(s => s.id === c.student.id)) continue;
-    const sibStart = parsePktTimeToMinutes(c.slot.pktTime);
-    if (isMovedInFromAnotherDay(c.student, sibStart, dateIso)) continue;
-    const sibDur = scheduleDurationMinutes(c.slot.duration);
-    if (sibStart === Number(startMinutes) + myDur || Number(startMinutes) === sibStart + sibDur) {
-      return { sibling: c.student, siblingStart: sibStart, siblingDuration: sibDur };
-    }
-  }
-  return null;
+  const seen = new Set();
+  return classes
+    .filter(c => c.student.id !== student.id && siblings.some(s => s.id === c.student.id))
+    .map(c => ({ sibling: c.student, siblingStart: parsePktTimeToMinutes(c.slot.pktTime), siblingDuration: scheduleDurationMinutes(c.slot.duration) }))
+    .filter(x => x.siblingStart !== Number(startMinutes) && !isMovedInFromAnotherDay(x.sibling, x.siblingStart, dateIso))
+    .filter(x => { const k = x.sibling.id + '|' + x.siblingStart; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => a.siblingStart - b.siblingStart);
 }
 
-// The swap control for one teacher-schedule row (today only): a button
-// to swap this student with their adjacent sibling, or to restore the
-// usual order when the pair is already swapped. Empty when no adjacent
-// sibling exists. The teacher confirms the swap; an admin previewing
-// the portal gets the preview notice from the handler instead.
+// The swap control for one teacher-schedule row (today only): "Swap with"
+// plus a dropdown of every sibling in today's classes. Choosing a name
+// swaps the two times for today in one step; choosing the same pair
+// again restores the usual order. Empty when no sibling class today.
 function familySwapControlHtml(student, startMinutes, dateIso, teacher) {
   if (!student || !teacher) return '';
-  const found = getFamilySwapSiblingForRow(student, Number(startMinutes), dateIso, teacher);
-  if (!found) return '';
-  const nominalMine = getStudentNominalStartToday(student, Number(startMinutes), dateIso);
-  const nominalSib = getStudentNominalStartToday(found.sibling, found.siblingStart, dateIso);
-  const swapped = isFamilyPairSwapped(student, nominalMine, found.sibling, nominalSib, dateIso);
-  const label = swapped ? 'Restore usual order' : `Swap with ${studentFirstName(found.sibling)}`;
-  return `<button onclick="handleFamilySwap('${student.id}', '${startMinutes}', '${found.sibling.id}', '${found.siblingStart}', '${dateIso}')" class="px-2.5 py-1 text-[10px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer">${label}</button>`;
+  const options = getFamilySwapSiblingsForRow(student, Number(startMinutes), dateIso, teacher);
+  if (!options.length) return '';
+  const opts = options.map(o => {
+    const nominalMine = getStudentNominalStartToday(student, Number(startMinutes), dateIso);
+    const nominalSib = getStudentNominalStartToday(o.sibling, o.siblingStart, dateIso);
+    const swapped = isFamilyPairSwapped(student, nominalMine, o.sibling, nominalSib, dateIso);
+    const label = `${escapeHtmlText(studentFullName(o.sibling))} \u00b7 ${formatMinutesTo12h(o.siblingStart)}${swapped ? ' (usual order)' : ''}`;
+    return `<option value="${o.sibling.id}|${o.siblingStart}">${label}</option>`;
+  }).join('');
+  return `<label class="flex items-center gap-1.5 text-[10px] font-bold text-[#0E4D45] whitespace-nowrap w-full">Swap with <select aria-label="Swap with" onchange="handleFamilySwapSelect(this, '${student.id}', '${startMinutes}', '${dateIso}')" class="px-2.5 py-1 text-[11px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer flex-1 min-w-0"><option value="">Choose student</option>${opts}</select></label>`;
 }
 
 // One schedule override for a family order swap: this student moves
@@ -2594,6 +2592,16 @@ async function handleFamilySwap(studentId, startMinutes, siblingId, siblingStart
   return true;
 }
 window.handleFamilySwap = handleFamilySwap;
+
+// Dropdown pick on a schedule row: value is "siblingId|siblingStart".
+function handleFamilySwapSelect(selectEl, studentId, startMinutes, dateIso) {
+  const value = String((selectEl && selectEl.value) || '');
+  if (!value) return false;
+  const parts = value.split('|');
+  if (parts.length !== 2) return false;
+  return handleFamilySwap(studentId, startMinutes, parts[0], parts[1], dateIso);
+}
+window.handleFamilySwapSelect = handleFamilySwapSelect;
 
 // Swap suggestions banner for the teacher's schedule (today only).
 function renderFamilySwapSuggestionsHtml(teacher, dateIso) {

@@ -30808,7 +30808,7 @@ function renderTeacherPortalView() {
         ${myStudents.length === 0 ? `<p class="text-sm text-[#334E4B] mt-3">No students assigned yet — ask the Admin to assign your students.</p>` : ''}
 
         <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-0 md:min-w-[700px] responsive-table-cards">
+          <table class="w-full text-left border-collapse min-w-0 md:min-w-[700px] responsive-table-cards my-students-table">
             <thead>
               <tr class="border-b border-[#ECEAE4] text-xs font-semibold text-[#7A8684]">
                 <th class="pb-3">Student</th>
@@ -30825,11 +30825,11 @@ function renderTeacherPortalView() {
                 const prog = getStudentProgress(s);
                 return `
                   <tr class="hover:bg-[#F8F6F1]/50 transition-colors">
-                    <td class="py-3.5" data-label="Student">
-                      <div class="flex items-center gap-3">
+                    <td class="py-3.5 my-student-cell">
+                      <div class="flex items-center gap-3 my-student-identity">
                         <img src="${s.avatar || s.photo || getAvatarUrl(display.displayName)}" alt="${display.displayName}" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4] shadow-2xs" onerror="this.onerror=null; this.src='${getAvatarUrl(display.displayName)}';">
                         <div class="min-w-0">
-                          <div class="font-bold text-[#141F1E]">${display.displayName}</div>
+                          <div class="font-bold text-[#141F1E] my-student-name">${display.displayName}</div>
                         </div>
                       </div>
                     </td>

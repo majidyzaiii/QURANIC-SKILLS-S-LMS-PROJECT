@@ -2426,3 +2426,27 @@ button.portal-switch-btn:hover{background:rgba(255,255,255,.18);color:#fff}
  .bold-welcome-tiles{gap:14px}
  .bold-tile{padding:14px;min-height:76px}
 }
+
+/* Academy Teacher Accounts mobile stack (2026-12-21): the generic
+   mobile modal-button flex rule stretched Create account and squeezed
+   the name/email into a narrow column. On mobile each teacher is a
+   clean stack — name, role, academy ID, then the button with the
+   details chevron beside it. The Settings back bar sticks to the top
+   of the scroll area so the section heading is never cut off. */
+.settings-back-bar{position:sticky;top:-24px;z-index:5;background:#fff;margin:0 0 14px;padding:10px 0}
+.settings-back-bar strong{line-height:1.3}
+@media(max-width:640px){
+ .settings-back-bar{top:-16px}
+ .academy-clean-row{display:grid;grid-template-columns:minmax(0,1fr) 40px;grid-template-areas:"who who" "btn chev";align-items:center;gap:10px 8px;padding:14px 2px}
+ .academy-clean-who{grid-area:who;width:100%}
+ .academy-clean-name{font-size:14px}
+ .academy-clean-role{display:block;margin-top:2px;font-size:12.5px}
+ .academy-clean-id{font-size:12.5px;word-break:break-all}
+ .modal-content input.academy-clean-id-input{max-width:none;height:24px!important;margin-top:3px;font-size:12.5px!important;letter-spacing:0}
+ .modal-content .academy-clean-btn{grid-area:btn;flex:none!important;width:100%;height:44px!important;padding:0 14px!important;font-size:13px!important}
+ .academy-clean-chev{grid-area:chev;width:40px;height:44px;border:1px solid #E8E6DF;border-radius:999px}
+ .academy-clean-pending,.academy-clean-detail,.academy-clean-panel{margin-left:0;margin-right:0}
+ .academy-clean-panel .academy-clean-btn{flex:1 1 140px!important;width:auto}
+ #academy-typed-password{width:100%;min-width:0!important}
+ #academy-teacher-accounts-section .modal-btn-primary{width:100%}
+}

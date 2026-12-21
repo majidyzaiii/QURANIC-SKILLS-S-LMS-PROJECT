@@ -1931,6 +1931,10 @@ body.teacher-front-page #hero-greeting-row{justify-content:flex-end!important}
 .teacher-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-bottom:16px}
 .teacher-kpis .bold-kpi{background:#fff;border-radius:20px;padding:20px;box-shadow:0 10px 26px rgba(20,40,35,.10);position:relative;min-height:148px;min-width:0}
 .teacher-kpis .bold-kpi[onclick]{cursor:pointer}
+.salary-amount-row{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:27px}
+.salary-eye-btn{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:#E3EFEA;color:#0E4D45;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.salary-eye-btn:active{transform:scale(.94)}
+.salary-eye-btn svg{width:19px;height:19px}
 .teacher-front-grid{display:grid;grid-template-columns:1.55fr 1fr;gap:16px;margin-bottom:16px;align-items:start}
 .teacher-front-grid-2{grid-template-columns:1.55fr 1fr}
 .teacher-today-wrap{min-width:0;scroll-margin-top:16px}
@@ -1967,6 +1971,7 @@ body.teacher-front-page #hero-greeting-row{justify-content:flex-end!important}
  .teacher-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
  .teacher-kpis .bold-kpi{padding:16px;min-height:132px}
  .teacher-kpis .bold-kpi:last-child{grid-column:span 2}
+ .salary-amount-row{gap:6px;font-size:19px}.salary-eye-btn{width:30px;height:30px}
  .teacher-front .uni-card{padding:20px}
  .teacher-donut{width:150px;height:150px}
  .teacher-front .teacher-units-card{min-height:254px}

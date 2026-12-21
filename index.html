@@ -30,6 +30,7 @@
     body.auth-locked>nav#mobile-bottom-nav,body.auth-locked>aside#mobile-drawer,
     body.auth-locked #mobile-drawer-backdrop,body.auth-locked .modal-backdrop,
     body.auth-locked .bulk-action-bar{display:none!important}
+    .mobile-bottom-sheet-backdrop:not(.active),.modal-backdrop:not(.active){display:none!important}
     body.role-loading>nav#mobile-bottom-nav,
     body.role-loading #hero-greeting-row,
     body.role-loading #top-user-text{display:none!important}
@@ -73,7 +74,7 @@
   <link href="https://fonts.cdnfonts.com/css/jameel-noori-nastaleeq" rel="stylesheet" media="print" onload="this.media='all'">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261221-login-namespace-guard">
+  <link rel="stylesheet" href="styles.css?v=20261221-filter-hidden">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -3604,7 +3605,7 @@
   <!-- ==========================================================================
        MOBILE FEE LEDGER FILTER BOTTOM SHEET (STRIPE AESTHETIC)
        ========================================================================== -->
-  <div id="fee-filter-bottom-sheet" class="mobile-bottom-sheet-backdrop" onclick="handleFeeFilterBackdropClick(event)">
+  <div id="fee-filter-bottom-sheet" class="mobile-bottom-sheet-backdrop" style="display:none" onclick="handleFeeFilterBackdropClick(event)">
     <div class="mobile-bottom-sheet-content" onclick="event.stopPropagation()">
       <!-- Header: plain title, no icon tile, no close button -->
       <div class="pb-2 mb-3 border-b border-[#ECEAE4]">
@@ -3678,7 +3679,7 @@
        (Majid 2026-12-08: the three directory filters live here on mobile;
        the inline "Filter by:" bar is desktop-only.)
        ========================================================================== -->
-  <div id="directory-filter-bottom-sheet" class="mobile-bottom-sheet-backdrop" onclick="handleDirectoryFilterBackdropClick(event)">
+  <div id="directory-filter-bottom-sheet" class="mobile-bottom-sheet-backdrop" style="display:none" onclick="handleDirectoryFilterBackdropClick(event)">
     <div class="mobile-bottom-sheet-content" onclick="event.stopPropagation()">
       <!-- Header -->
       <div class="flex items-center justify-between pb-2 mb-3 border-b border-[#ECEAE4]">
@@ -3803,7 +3804,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261221-login-namespace-guard"></script>
+  <script src="app.js?v=20261221-filter-hidden"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

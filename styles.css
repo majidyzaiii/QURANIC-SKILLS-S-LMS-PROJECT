@@ -2177,3 +2177,52 @@ body.bold-portal:not(.library-full) .modal-content .modal-btn-danger-outline{bor
  body.bold-portal:not(.library-full) main .ts-card,
  body.bold-portal:not(.library-full) main .uni-card{border-radius:20px!important}
 }
+
+/* Remaining surfaces bold new look (2026-12-21): login, settings,
+   directory, ledger, payroll, trials, notices, logger, salary, leave,
+   receipts, progress, dropdowns, toasts, empty states — all portals,
+   Library excluded. No function/data change; mobile bottom untouched. */
+/* Login / auth screens */
+#auth-screen-root > div.min-h-screen::before{background-image:url("assets/logo-full.png"),linear-gradient(to right,rgba(249,248,245,0) 80%,rgba(249,248,245,1) 100%),linear-gradient(135deg,rgba(11,61,54,.90) 0%,rgba(14,77,69,.86) 45%,rgba(20,83,75,.90) 100%),url("https://images.pexels.com/photos/10571111/pexels-photo-10571111.jpeg?auto=compress&cs=tinysrgb&w=1200")}
+#auth-screen-root .max-w-md > .bg-white > h1{font-weight:900;letter-spacing:-.3px}
+#auth-screen-root label{font-weight:800}
+#auth-screen-root button.bg-\[\#0E4D45\]{background:linear-gradient(135deg,#0E4D45,#14534B)!important;border-radius:999px!important;box-shadow:0 8px 18px rgba(14,77,69,.28);font-weight:800!important}
+#auth-screen-root input[type="email"]:focus,#auth-screen-root input[type="password"]:focus{box-shadow:0 0 0 3px rgba(14,77,69,.16)}
+#auth-error{border-radius:14px!important;font-weight:700}
+@media(max-width:767.98px){#auth-screen-root > div.min-h-screen::before{background-image:url("assets/logo-full.png"),linear-gradient(to bottom,rgba(249,248,245,0) 82%,rgba(249,248,245,1) 100%),linear-gradient(135deg,rgba(11,61,54,.90) 0%,rgba(14,77,69,.86) 45%,rgba(20,83,75,.90) 100%),url("https://images.pexels.com/photos/10571111/pexels-photo-10571111.jpeg?auto=compress&cs=tinysrgb&w=1200")}}
+/* Settings menu rows + section lists */
+body.bold-portal:not(.library-full) .settings-menu button{font-weight:800;border-radius:14px;padding:0 12px;margin:2px 0}
+body.bold-portal:not(.library-full) .settings-menu button:hover{background:#EEF4F2}
+body.bold-portal:not(.library-full) .modal-content label{font-weight:800}
+/* Tables (directory, ledger, payroll, receipts, progress) */
+body.bold-portal:not(.library-full) main table thead th{font-weight:900;letter-spacing:.2px}
+body.bold-portal:not(.library-full) main table tbody tr{transition:background .15s}
+body.bold-portal:not(.library-full) main table tbody tr:hover{background:#F3F7F5}
+body.bold-portal:not(.library-full) main .overflow-x-auto{border-radius:18px}
+/* Badges, status pills, chips, tabs, toggles */
+body.bold-portal:not(.library-full) main .rounded-full{font-weight:800}
+body.bold-portal:not(.library-full) main button.border{border-radius:999px;font-weight:800}
+body.bold-portal:not(.library-full) main button.bg-red-600,body.bold-portal:not(.library-full) main button.bg-\[\#DC2626\]{border-radius:999px!important;font-weight:800!important;box-shadow:0 8px 18px rgba(220,38,38,.22)}
+body.bold-portal:not(.library-full) main a{font-weight:700}
+body.bold-portal:not(.library-full) main input[type=checkbox],body.bold-portal:not(.library-full) main input[type=radio],body.bold-portal:not(.library-full) .modal-content input[type=checkbox],body.bold-portal:not(.library-full) .modal-content input[type=radio]{accent-color:#0E4D45;width:17px;height:17px}
+body.bold-portal:not(.library-full) main input:focus,body.bold-portal:not(.library-full) main select:focus,body.bold-portal:not(.library-full) main textarea:focus,body.bold-portal:not(.library-full) .modal-content input:focus,body.bold-portal:not(.library-full) .modal-content select:focus,body.bold-portal:not(.library-full) .modal-content textarea:focus{outline:none;border-color:#0E4D45!important;box-shadow:0 0 0 3px rgba(14,77,69,.15)}
+/* All dropdowns / menus / sheets / palette / drawer */
+body.bold-portal:not(.library-full) #fee-filter-dropdown-menu,body.bold-portal:not(.library-full) #attendance-timeframe-dropdown-menu,body.bold-portal:not(.library-full) [id^="status-menu-group-"],body.bold-portal:not(.library-full) [id^="status-submenu-"],body.bold-portal:not(.library-full) #settings-menu{border-radius:18px!important;border:none!important;box-shadow:0 20px 48px rgba(11,61,54,.24)!important;overflow:hidden}
+body.bold-portal:not(.library-full) #fee-filter-dropdown-menu button,body.bold-portal:not(.library-full) #attendance-timeframe-dropdown-menu button,body.bold-portal:not(.library-full) #notifications-dropdown-menu button,body.bold-portal:not(.library-full) #profile-dropdown-menu button{font-weight:700;border-radius:12px}
+body:not(.library-full) .mobile-bottom-sheet-content{border-radius:26px 26px 0 0!important;box-shadow:0 -18px 48px rgba(11,61,54,.26)!important}
+body:not(.library-full) .mobile-bottom-sheet-content h2,body:not(.library-full) .mobile-bottom-sheet-content h3{font-weight:900!important;letter-spacing:-.3px}
+body:not(.library-full) .mobile-bottom-sheet-content button{font-weight:800}
+body.bold-portal:not(.library-full) #command-palette .modal-content{border-radius:24px!important}
+body.bold-portal:not(.library-full) .command-palette-item{border-radius:14px;font-weight:700}
+body.bold-portal:not(.library-full) .command-palette-item.selected{background:#EEF4F2}
+body:not(.library-full) #mobile-drawer{border-radius:0 26px 26px 0;box-shadow:24px 0 56px rgba(11,61,54,.28)}
+body:not(.library-full) #mobile-drawer button{font-weight:800;border-radius:14px}
+/* Toasts */
+body:not(.library-full) #toast-container > div{border:none!important;box-shadow:0 16px 40px rgba(11,61,54,.26)!important;padding-top:12px;padding-bottom:12px}
+body:not(.library-full) #toast-container > div span:last-child{font-weight:800!important}
+/* Empty states + skeleton + progress */
+body.bold-portal:not(.library-full) main .border-dashed{border-radius:22px!important;border-color:#CFDDD8!important}
+body:not(.library-full) .skeleton,body:not(.library-full) .sk{border-radius:14px}
+body.bold-portal:not(.library-full) main .h-2.rounded-full,body.bold-portal:not(.library-full) main .h-1\.5.rounded-full{overflow:hidden}
+body.bold-portal:not(.library-full) main details{border-radius:18px}
+body.bold-portal:not(.library-full) main summary{font-weight:800;cursor:pointer}

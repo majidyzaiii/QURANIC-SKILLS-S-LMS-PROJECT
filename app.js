@@ -30611,7 +30611,7 @@ function renderTeacherFrontCharts(teacher, front) {
         <span>${d.label}</span>
       </div>`).join('');
   return `
-    <div class="teacher-front-grid teacher-front-grid-2">
+    <div class="teacher-front-grid teacher-front-grid-2 teacher-charts-grid">
       <section class="uni-card teacher-week-card" aria-label="Classes this week">
         <h3>Classes This Week</h3>
         

@@ -2721,11 +2721,11 @@ function renderAuthScreen() {
   if (AuthState.status === 'checking') {
     inner = `
       <div class="py-8 flex flex-col items-center gap-3">
-        <span class="sk" style="width:48px;height:48px;border-radius:12px"></span>
+        <span class="sk" style="width:48px;height:48px;border-radius:14px;background:#DCE8E4"></span>
         <span class="sk" style="width:140px;height:14px"></span>
-        <span class="sk" style="width:100%;height:44px;border-radius:12px"></span>
-        <span class="sk" style="width:100%;height:44px;border-radius:12px"></span>
-        <span class="sk" style="width:100%;height:40px;border-radius:999px"></span>
+        <span class="sk" style="width:100%;height:48px;border-radius:12px"></span>
+        <span class="sk" style="width:100%;height:48px;border-radius:12px"></span>
+        <span class="sk" style="width:100%;height:44px;border-radius:999px;background:#B9D2CB"></span>
       </div>`;
   } else if (AuthState.status === 'fatal') {
     inner = `
@@ -3384,15 +3384,12 @@ async function deleteCurrentAdminSession() {
 // (avatar circle + name/sub bars + button bar).
 function renderDevicesSkeleton() {
   return [0, 1, 2].map(() => `
-    <div class="flex items-center justify-between gap-2 py-2.5 border-b border-[#F1EFEA] last:border-0">
-      <div class="flex items-center gap-2.5 min-w-0 flex-1">
-        <span class="sk sk-circle" style="width:32px;height:32px"></span>
-        <span class="min-w-0 flex-1">
-          <span class="sk" style="display:block;width:45%;height:11px;margin-bottom:6px"></span>
-          <span class="sk" style="display:block;width:65%;height:10px"></span>
-        </span>
-      </div>
-      <span class="sk" style="width:64px;height:28px;border-radius:999px;flex:none"></span>
+    <div class="flex items-center justify-between gap-2 py-3 border-b border-[#EEF2F0] last:border-0">
+      <span class="min-w-0 flex-1">
+        <span class="sk" style="display:block;width:45%;height:12px;margin-bottom:7px"></span>
+        <span class="sk" style="display:block;width:65%;height:10px"></span>
+      </span>
+      <span class="sk" style="width:72px;height:30px;border-radius:999px;flex:none"></span>
     </div>`).join('');
 }
 window.renderDevicesSkeleton = renderDevicesSkeleton;
@@ -5855,15 +5852,16 @@ function renderSkeletonLoader({ type = 'table', count = 4, columns = 5 } = {}) {
     return `
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         ${Array.from({ length: count || 3 }).map(() => `
-          <div class="p-5 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs space-y-3">
+          <div class="p-5 bg-white space-y-4" style="border-radius:22px;box-shadow:0 10px 26px rgba(20,40,35,.10)">
             <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-full sk shrink-0"></div>
-              <div class="space-y-1.5 flex-1">
+              <span class="sk sk-circle shrink-0" style="width:48px;height:48px;background:#DCE8E4"></span>
+              <div class="space-y-2 flex-1">
                 <div class="w-3/4 h-4 sk"></div>
                 <div class="w-1/2 h-3 sk"></div>
               </div>
+              <span class="sk shrink-0" style="width:28px;height:28px;border-radius:50%"></span>
             </div>
-            <div class="w-full h-8 sk rounded-xl"></div>
+            <div class="w-full sk" style="height:40px;border-radius:999px"></div>
           </div>
         `).join('')}
       </div>
@@ -5873,17 +5871,17 @@ function renderSkeletonLoader({ type = 'table', count = 4, columns = 5 } = {}) {
     // New-look skeleton (2026-12-21): gradient welcome card with avatar,
     // name, calendar pill and four tiles, then the bold KPI grid — the
     // same shape as every portal front, never the old stacked white cards.
-    const tile = '<span style="display:block;height:74px;border-radius:16px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22)"></span>';
+    const tile = '<span class="sk-tile" style="display:block;border-radius:16px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22)"></span>';
     const bar = (w,h,mt) => '<span class="boot-sk" style="display:block;width:' + w + ';height:' + h + 'px;margin-top:' + mt + 'px;border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,.16),rgba(255,255,255,.34),rgba(255,255,255,.16));background-size:200% 100%"></span>';
     return `
       <div>
-        <div style="background:linear-gradient(135deg,#0B3D36 0%,#0E4D45 45%,#14534B 100%);border-radius:24px;padding:24px;box-shadow:0 14px 34px rgba(11,61,54,.22);margin-bottom:16px">
+        <div class="sk-welcome" style="background:linear-gradient(135deg,#0B3D36 0%,#0E4D45 45%,#14534B 100%);border-radius:24px;box-shadow:0 14px 34px rgba(11,61,54,.22);margin-bottom:16px">
           <div class="flex items-center gap-4">
             <span style="width:56px;height:56px;flex:none;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25)"></span>
             <div class="min-w-0 flex-1">${bar('150px',14,0)}${bar('min(320px,80%)',30,12)}${bar('190px',13,14)}</div>
           </div>
           <span style="display:block;height:40px;border-radius:999px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);margin-top:20px"></span>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3" style="margin-top:14px">${tile}${tile}${tile}${tile}</div>
+          <div class="grid grid-cols-2 md:grid-cols-4" style="gap:14px;margin-top:20px">${tile}${tile}${tile}${tile}</div>
         </div>
         ${renderSkeletonLoader({ type: 'kpi' })}
       </div>
@@ -5891,17 +5889,17 @@ function renderSkeletonLoader({ type = 'table', count = 4, columns = 5 } = {}) {
   }
   // Default: 'table'
   return `
-    <div class="w-full bg-white rounded-2xl border border-[#ECEAE4] overflow-hidden shadow-xs">
-      <div class="p-4 border-b border-[#ECEAE4] flex items-center justify-between bg-[#F8F6F1]">
-        <div class="w-36 h-4 sk"></div>
-        <div class="w-28 h-6 sk rounded-full"></div>
+    <div class="w-full bg-white overflow-hidden" style="border-radius:22px;box-shadow:0 10px 26px rgba(20,40,35,.10)">
+      <div class="p-5 flex items-center justify-between gap-3">
+        <div class="w-36 h-5 sk"></div>
+        <span class="sk shrink-0" style="width:112px;height:34px;border-radius:999px"></span>
       </div>
-      <div class="p-4 space-y-3">
-        <div class="grid grid-cols-${columns} gap-3 pb-2 border-b border-[#ECEAE4]">
-          ${Array.from({ length: columns }).map(() => `<div class="h-3.5 sk"></div>`).join('')}
+      <div class="px-5 pb-5">
+        <div class="grid gap-3 pb-3 border-b border-[#EEF2F0]" style="grid-template-columns:repeat(${columns},minmax(0,1fr))">
+          ${Array.from({ length: columns }).map(() => `<div class="h-3.5 sk" style="background:#DCE8E4"></div>`).join('')}
         </div>
         ${Array.from({ length: count || 4 }).map(() => `
-          <div class="grid grid-cols-${columns} gap-3 py-2 border-b border-[#F8F6F1]">
+          <div class="grid gap-3 py-3.5 border-b border-[#F2F5F3] last:border-0" style="grid-template-columns:repeat(${columns},minmax(0,1fr))">
             ${Array.from({ length: columns }).map(() => `<div class="h-4 sk"></div>`).join('')}
           </div>
         `).join('')}
@@ -5915,8 +5913,8 @@ function showSharedSkeleton(tabId) {
   const container = document.getElementById('main-dynamic-content');
   if (!container) return;
   renderApp._lastViewHtml = null;
-  if (tabId === 'dashboard') container.innerHTML = renderSkeletonLoader({ type: 'dashboard' });
-  else if (tabId === 'teachers') container.innerHTML = renderSkeletonLoader({ type: 'cards', count: 4 });
+  if (['dashboard', 'teacher-schedule', 'manager-live', 'parent-portal', 'student-portal'].includes(tabId)) container.innerHTML = renderSkeletonLoader({ type: 'dashboard' });
+  else if (['teachers', 'students', 'teacher-my-students', 'manager-students', 'manager-trials', 'trials-notices'].includes(tabId)) container.innerHTML = renderSkeletonLoader({ type: 'cards', count: 4 });
   else container.innerHTML = renderSkeletonLoader({ type: 'table', count: 5 });
 }
 window.showSharedSkeleton = showSharedSkeleton;
@@ -14948,11 +14946,11 @@ function renderRoleLoadingState() {
     renderApp._lastViewHtml = null;
   }
   const heroEl = document.getElementById('hero-user-name');
-  if (heroEl) heroEl.innerHTML = '<span class="sk" style="display:inline-block;width:160px;height:20px;vertical-align:middle"></span>';
+  if (heroEl) heroEl.innerHTML = '<span class="sk" style="display:inline-block;width:160px;height:20px;vertical-align:middle;background:rgba(255,255,255,.25)"></span>';
   const dateEl = document.getElementById('hero-today-date');
-  if (dateEl) dateEl.innerHTML = '<span class="sk" style="display:inline-block;width:130px;height:12px;vertical-align:middle"></span>';
+  if (dateEl) dateEl.innerHTML = '<span class="sk" style="display:inline-block;width:130px;height:12px;vertical-align:middle;background:rgba(255,255,255,.25)"></span>';
   const nameEl = document.getElementById('top-user-name');
-  if (nameEl) nameEl.innerHTML = '<span class="sk" style="display:inline-block;width:90px;height:14px;vertical-align:middle"></span>';
+  if (nameEl) nameEl.innerHTML = '<span class="sk" style="display:inline-block;width:90px;height:14px;vertical-align:middle;background:rgba(255,255,255,.25)"></span>';
   const roleEl = document.getElementById('top-user-role');
   if (roleEl) roleEl.textContent = '';
 }
@@ -20009,8 +20007,7 @@ function renderQuranLibraryViewInner() {
         <button type="button" onclick="${backFn}" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center mb-3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="text-center bg-white border border-[#E8E6DF] rounded-2xl px-6 py-14">
           <h1 class="text-xl font-bold text-[#141F1E]">${LibraryState.lang === 'ur' ? (isTafsir ? 'تفسیر' : 'قرآن کریم') : (isTafsir ? 'Tafsir' : 'The Noble Quran')}</h1>
-          <p class="text-sm text-[#7A8684] mt-3">${LibraryState.loadError ? 'The Quran could not be loaded. Check your internet connection and try again.' : 'Loading the Quran…'}</p>
-          ${LibraryState.loadError ? '<button type="button" onclick="LibraryState.loadError=false;loadQuranData();renderApp()" class="mt-5 px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">Try again</button>' : ''}
+          ${LibraryState.loadError ? '<p class="text-sm text-[#7A8684] mt-3">The Quran could not be loaded. Check your internet connection and try again.</p><button type="button" onclick="LibraryState.loadError=false;loadQuranData();renderApp()" class="mt-5 px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">Try again</button>' : '<div class="max-w-md mx-auto mt-6 space-y-3" aria-hidden="true"><span class="sk" style="display:block;height:64px;border-radius:16px"></span><span class="sk" style="display:block;height:64px;border-radius:16px"></span><span class="sk" style="display:block;height:64px;border-radius:16px"></span></div><p class="text-sm text-[#7A8684] mt-4">Loading the Quran…</p>'}
         </div>
       </div>
     </div>`;
@@ -20152,7 +20149,7 @@ function renderQuranLibraryViewInner() {
         </div>` : ''}
       </div>` : '';
     const body = LibraryState.tafsirLoading
-      ? '<p class="text-center text-sm text-[#7A8684] py-10">Loading tafsir…</p>'
+      ? '<div class="space-y-3 py-2" aria-hidden="true">' + [0,1,2].map(() => '<div class="bg-white border border-[#E8E6DF] rounded-[20px] p-5"><span class="sk" style="display:block;width:76px;height:22px;border-radius:999px"></span><span class="sk" style="display:block;width:72%;height:30px;margin:18px auto 0"></span><span class="sk" style="display:block;width:100%;height:14px;margin-top:18px"></span><span class="sk" style="display:block;width:88%;height:14px;margin-top:8px"></span></div>').join('') + '</div><p class="text-center text-sm text-[#7A8684] py-4">Loading tafsir…</p>'
       : surah.ayahs.map((a, i) => `
       <div id="library-tafsir-ayah-${i}" class="bg-white border border-[#E8E6DF] rounded-[20px] p-5">
         <span class="inline-block bg-[#E6F2EE] text-[#0E4D45] text-xs font-bold px-3.5 py-1 rounded-full">Ayah ${i + 1}</span>
@@ -30282,7 +30279,7 @@ function renderManagerPortalView() {
   } else if (activeNav === 'manager-salary') {
     const currentManager = getCurrentManager();
     bodyContent = currentManager ? renderManagerSalaryTab(currentManager) : `
-      <div class="max-w-2xl mx-auto py-16 text-center mb-8 bg-white p-8 rounded-2xl border border-[#ECEAE4] shadow-xs">
+      <div class="max-w-2xl mx-auto py-16 text-center mb-8 bg-white p-8" style="border-radius:22px;box-shadow:0 10px 26px rgba(20,40,35,.10)">
         <div class="w-14 h-14 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mx-auto mb-3">
           <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
         </div>
@@ -30503,17 +30500,16 @@ function renderTeacherPortalView() {
     // once the teachers data has actually arrived and is still empty.
     if (!RoleDataDelivered.teachers) {
       return `
-      <div class="max-w-2xl mx-auto py-16 text-center mb-8 bg-white p-8 rounded-2xl border border-[#ECEAE4] shadow-xs">
-        <div class="w-14 h-14 rounded-full bg-[#E8EFEE] flex items-center justify-center mx-auto mb-3">
-          <span class="sk" style="display:inline-block;width:28px;height:28px;border-radius:9999px"></span>
-        </div>
-        <h3 class="text-base font-bold text-[#141F1E]">Loading teacher profile\u2026</h3>
+      <div class="max-w-2xl mx-auto py-16 text-center mb-8 bg-white p-8" style="border-radius:22px;box-shadow:0 10px 26px rgba(20,40,35,.10)">
+        <span class="sk sk-circle" style="display:block;width:56px;height:56px;margin:0 auto 14px;background:#DCE8E4"></span>
+        <span class="sk" style="display:block;width:190px;max-width:80%;height:18px;margin:0 auto"></span>
+        <h3 class="text-base text-[#141F1E] mt-4" style="font-weight:900">Loading teacher profile\u2026</h3>
         <p class="text-xs text-[#7A8684] mt-1 max-w-sm mx-auto">Teacher data is still loading. This takes a few seconds on a slow connection.</p>
       </div>
     `;
     }
     return `
-      <div class="max-w-2xl mx-auto py-16 text-center mb-8 bg-white p-8 rounded-2xl border border-[#ECEAE4] shadow-xs">
+      <div class="max-w-2xl mx-auto py-16 text-center mb-8 bg-white p-8" style="border-radius:22px;box-shadow:0 10px 26px rgba(20,40,35,.10)">
         <div class="w-14 h-14 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mx-auto mb-3">
           <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.26 10.147a60.438 60.438 0 0 0-.491 6.347A48.62 48.62 0 0 1 12 20.904a48.62 48.62 0 0 1 8.232-4.41 60.46 60.46 0 0 0-.491-6.347m-15.482 0a50.636 50.636 0 0 0-2.658-.813A59.906 59.906 0 0 1 12 3.493a59.903 59.903 0 0 1 10.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.717 50.717 0 0 1 12 13.489a50.702 50.702 0 0 1 7.74-3.342M6.75 15a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm0 0v-3.675A55.378 55.378 0 0 1 12 8.443m-7.007 11.55A5.981 5.981 0 0 0 6.75 15.75v-1.5"/></svg>
         </div>

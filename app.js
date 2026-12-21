@@ -722,6 +722,17 @@ function academyInternalLoginEmail(loginId) {
   const suffix = generateRandomPassword().replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase();
   return local + '.qs' + suffix + '@quranicskills.com';
 }
+// The hidden account behind a panel login: name.qsXXXXXXXX@quranicskills.com.
+// It must never be shown to anyone and must always resolve back to the
+// teacher/manager whose panel ID is name@quranicskills.com.
+function isAcademyInternalLoginEmail(email) {
+  return /\.qs[a-z0-9]{6,}@quranicskills\.com$/i.test(String(email || '').trim());
+}
+function panelLoginIdFromInternalEmail(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!isAcademyInternalLoginEmail(clean)) return '';
+  return clean.replace(/\.qs[a-z0-9]+@quranicskills\.com$/, '@quranicskills.com');
+}
 // Admin sets ID + password in the panel (create or reset, same code).
 async function setAcademyPanelLogin(entry, loginId, password) {
   const clean = String(loginId || '').trim().toLowerCase();
@@ -976,19 +987,25 @@ async function saveAcademyAccountRecords(entry, created, emailOverride, loginIdO
   let ok = true;
   if (teacher) {
     teacher.academyLoginEmail = loginEmail;
+    // The hidden internal account is kept in its own field. It used to
+    // sit in teacher.email, but Edit Teacher saves the panel ID into
+    // email — after that the internal sign-in matched no record and
+    // the teacher landed on "Login not linked yet".
+    if (isAcademyInternalLoginEmail(authEmail)) teacher.academyInternalEmail = authEmail;
     if (entry.isManager) {
       teacher.email = '';
       if (manager) teacher.managerRecordId = manager.id;
     } else {
-      teacher.email = authEmail;
+      teacher.email = loginEmail;
     }
     if (created) { teacher.academyLoginCreatedAt = now; teacher.mustChangePassword = false; delete teacher.academyLoginExistsAt; }
     else if (!teacher.academyLoginCreatedAt) teacher.academyLoginExistsAt = now;
     if (typeof dbSaveTeacher === 'function') ok = (await dbSaveTeacher(teacher)) && ok;
   }
   if (manager) {
-    manager.email = authEmail;
+    manager.email = loginEmail;
     manager.academyLoginEmail = loginEmail;
+    if (isAcademyInternalLoginEmail(authEmail)) manager.academyInternalEmail = authEmail;
     if (teacher) manager.teacherRecordId = teacher.id;
     if (created) { manager.academyLoginCreatedAt = now; manager.mustChangePassword = false; delete manager.academyLoginExistsAt; }
     else if (!manager.academyLoginCreatedAt) manager.academyLoginExistsAt = now;
@@ -14773,7 +14790,7 @@ function renderProfileDropdownContent() {
   // manager sees his two portals (Manager + Teacher, Majid 2026-12-12) —
   // the other portals are the admin's preview.
   const rolesList = AppState.authRole === 'unmatched' ? [] : AppState.authRole === 'teacher' ? ['teacher'] : AppState.authRole === 'manager' ? ['manager', 'teacher'] : AppState.authRole === 'student' ? ['student'] : AppState.authRole === 'parent' ? ['parent'] : ['admin', 'manager', 'teacher', 'parent', 'student'];
-  if (AppState.authRole === 'unmatched') current = { ...current, name: (AuthState.user && AuthState.user.email) || 'Login not linked yet', title: '', initials: '!', photoUrl: '' };
+  if (AppState.authRole === 'unmatched') current = { ...current, name: panelLoginIdFromInternalEmail((AuthState.user && AuthState.user.email) || '') || (AuthState.user && AuthState.user.email) || 'Login not linked yet', title: '', initials: '!', photoUrl: '' };
 
   // Avatar menu redesign, Option 1 (Majid 2026-12-10): the active portal
   // is a dark left bar on a light background — no tick, no badge text.
@@ -15010,11 +15027,23 @@ function resolveAuthRole() {
   const prevRole = AppState.currentRole;
   const prevAuth = AppState.authRole;
   const email = ((AuthState.user && AuthState.user.email) || '').trim().toLowerCase();
-  const teacher = email ? (AppState.teachers || []).find(t => (t.email || '').trim().toLowerCase() === email || (t.academyLoginEmail || '').trim().toLowerCase() === email) : null;
+  // Panel login: the signed-in Firebase account is the hidden internal
+  // one (name.qsXXXXXXXX@...), while the record carries the panel ID
+  // the admin set (name@...). Match the stored internal account, and
+  // also the panel ID derived from the internal account — that second
+  // match repairs records saved before academyInternalEmail existed
+  // (Edit Teacher had overwritten email with the panel ID).
+  const panelId = panelLoginIdFromInternalEmail(email);
+  const recordMatchesLogin = (r) => {
+    const fields = [r.email, r.academyLoginEmail, r.academyInternalEmail]
+      .map(v => String(v || '').trim().toLowerCase());
+    return fields.includes(email) || (!!panelId && fields.includes(panelId));
+  };
+  const teacher = email ? (AppState.teachers || []).find(recordMatchesLogin) : null;
   // Manager wins when both records carry the email (Junaid, manager +
   // teacher, one account): he must land in the Manager Portal with the
   // Teacher Portal switch, never teacher-only.
-  const manager = email ? (AppState.managers || []).find(m => (m.email || '').trim().toLowerCase() === email || (m.academyLoginEmail || '').trim().toLowerCase() === email) : null;
+  const manager = email ? (AppState.managers || []).find(recordMatchesLogin) : null;
   const student = !teacher && !manager && email ? (AppState.students || []).find(s => (s.loginEmail || '').trim().toLowerCase() === email) : null;
   const parentStudent = !teacher && !manager && !student && email ? (AppState.students || []).find(s => (s.parentLoginEmail || '').trim().toLowerCase() === email) : null;
   if (manager) {
@@ -15343,7 +15372,7 @@ function updateRolePillUI() {
   // Loading; once the data is in and there really is no person, show
   // only the plain role word.
   if (AppState.currentRole === 'unmatched') {
-    displayName = (AuthState.user && AuthState.user.email) || 'Login not linked yet';
+    displayName = panelLoginIdFromInternalEmail((AuthState.user && AuthState.user.email) || '') || (AuthState.user && AuthState.user.email) || 'Login not linked yet';
     displayHeroName = 'Login not linked yet'; displayTitle = ''; displayInitials = '!';
   }
   if (!person && (AppState.currentRole === 'teacher' || AppState.currentRole === 'manager')) {
@@ -15629,7 +15658,7 @@ function renderApp() {
   } else if (AppState.currentRole === 'student') {
     viewHtml = renderStudentPortalView();
   } else if (AppState.currentRole === 'unmatched') {
-    const unmatchedEmail = (AuthState.user && AuthState.user.email) || '';
+    const unmatchedEmail = panelLoginIdFromInternalEmail((AuthState.user && AuthState.user.email) || '') || (AuthState.user && AuthState.user.email) || '';
     viewHtml = '<div class="ts-card p-6 max-w-md mx-auto mt-10 text-center"><h3 class="text-base font-bold text-[#141F1E] mb-2">Login not linked yet</h3>' + (unmatchedEmail ? '<p class="text-xs font-semibold text-[#141F1E] break-all">' + unmatchedEmail + '</p>' : '') + '<p class="text-xs text-[#7A8684] mt-2">Please contact the admin.</p><button type="button" onclick="handleSignOut()" class="mt-5 px-5 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] cursor-pointer">Sign Out</button></div>';
   }
   if (viewHtml && AppState.activeNav !== 'library' && typeof mustChangePasswordBannerHtml === 'function') {

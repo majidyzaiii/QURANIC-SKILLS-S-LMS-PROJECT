@@ -1,11 +1,22 @@
 // Firestore Security Rules — Quranic Skills LMS
 // Paste the whole file into Firebase Console -> Firestore Database -> Rules -> Publish.
-// Requires Firebase Authentication for EVERY read and write (single admin for now;
-// roles for Teacher/Manager/Parent come later). Until these rules are published,
-// the database is still in test mode (open) and the login screen is UI-only.
+// Everything requires Firebase Authentication, with ONE exception:
+// academyLogins holds the admin-set teacher/manager login ID + salted
+// PBKDF2 password hash. The sign-in screen must read that single doc
+// before sign-in to check the password, so a single-doc get is public.
+// Listing the collection is never public, and only the verified admin
+// can create, change or delete a login — that is how the admin sets a
+// new password on the same ID when a teacher forgets it.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /academyLogins/{loginId} {
+      allow get: if true;
+      allow list: if request.auth != null;
+      allow create, update, delete: if request.auth != null
+        && request.auth.token.email == 'majidyzaiii@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
     match /{document=**} {
       allow read, write: if request.auth != null;
     }

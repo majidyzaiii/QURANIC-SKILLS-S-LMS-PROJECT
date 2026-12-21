@@ -2450,3 +2450,70 @@ button.portal-switch-btn:hover{background:rgba(255,255,255,.18);color:#fff}
  #academy-typed-password{width:100%;min-width:0!important}
  #academy-teacher-accounts-section .modal-btn-primary{width:100%}
 }
+
+/* Academy Teacher Accounts clean cards (2026-12-21): each teacher is
+   one contained card. The action is a real button, status sits with
+   the identity, and details is a labelled control with a small SVG
+   chevron instead of a large empty circle. */
+.academy-clean-intro{margin:2px 2px 14px;color:#7A8684;font-size:12.5px;line-height:1.55}
+#academy-teacher-accounts-list{display:flex;flex-direction:column;gap:10px}
+.academy-clean-card{overflow:hidden;background:#fff;border:1px solid #E7E5DE;border-radius:16px;box-shadow:0 1px 2px rgba(20,31,30,.03)}
+.academy-clean-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;grid-template-areas:"who pill btn chev";align-items:center;gap:12px;padding:16px 18px;border:0}
+.academy-clean-who{grid-area:who;min-width:0}
+.academy-clean-name{font-size:15px;font-weight:800;line-height:1.35;color:#141F1E;overflow-wrap:anywhere}
+.academy-clean-role{display:block;margin-top:2px;color:#7A8684;font-size:12.5px;font-weight:500;line-height:1.4}
+.academy-clean-id{margin-top:5px;color:#0E4D45;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.modal-content input.academy-clean-id-input{width:min(100%,30ch);max-width:320px;height:24px!important;margin-top:4px;padding:0 0 2px!important;border-bottom:1px dashed #CBDAD4!important;border-radius:0!important;font-size:13px!important;font-weight:600;letter-spacing:0}
+.academy-clean-pill{grid-area:pill;justify-self:end;width:fit-content;display:inline-flex;align-items:center;align-self:start;margin-top:2px;padding:4px 9px;font-size:10.5px;font-weight:800;line-height:1.25}
+.modal-content .academy-clean-row>.academy-clean-btn{grid-area:btn;justify-self:start;width:auto;min-width:142px;height:40px!important;min-height:40px;padding:0 16px!important;border-radius:10px!important;font-size:13px!important;font-weight:750!important;box-shadow:none!important}
+.modal-content .academy-clean-btn.modal-btn-secondary{background:#EEF5F2!important;border:1px solid #CFE0D9!important;color:#0E4D45!important}
+.modal-content .academy-clean-btn.modal-btn-secondary:hover{background:#E2EFE9!important}
+.modal-content .academy-clean-btn.modal-btn-primary{background:#0E4D45!important;border:1px solid #0E4D45!important;color:#fff!important}
+.academy-clean-chev{grid-area:chev;justify-self:end;display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;height:40px;padding:0 12px;border:1px solid #E3E1D9;border-radius:10px;background:#fff;color:#55625C;font-size:12.5px;font-weight:750;line-height:1;cursor:pointer;transition:background-color 150ms ease,border-color 150ms ease,color 150ms ease}
+.academy-clean-chev:hover{background:#F7F8F6;border-color:#D5DAD6;color:#0E4D45}
+.academy-clean-chev svg{width:16px;height:16px;flex:none;transition:transform 160ms ease}
+.academy-clean-chev-open{background:#EEF5F2;border-color:#CFE0D9;color:#0E4D45;transform:none}
+.academy-clean-chev-open svg{transform:rotate(180deg)}
+.academy-clean-chev:focus-visible,.modal-content .academy-clean-btn:focus-visible{outline:2px solid rgba(14,77,69,.35);outline-offset:2px}
+.academy-clean-detail,.academy-clean-panel,.academy-clean-pending{margin:0;border:0;border-top:1px solid #EEF0EC;border-radius:0;padding:14px 18px}
+.academy-clean-detail{background:#F8FAF9}
+.academy-clean-detail p,.academy-clean-detail label{font-size:12px!important;line-height:1.55}
+.academy-clean-detail label{gap:9px!important;padding:7px 0!important}
+.academy-clean-detail input[type="checkbox"]{width:17px;height:17px;flex:none;margin:0;accent-color:#0E4D45}
+.modal-content .academy-clean-detail .modal-btn-secondary{height:34px!important;min-height:34px;padding:0 12px!important;border-radius:9px!important;font-size:12px!important;box-shadow:none!important}
+.academy-clean-panel{background:#F8FAF9;gap:10px}
+.academy-clean-panel-txt{font-size:12.5px;line-height:1.5}
+.modal-content input.academy-clean-input{height:40px;border-radius:10px;font-size:12.5px}
+.modal-content .academy-clean-panel>.academy-clean-btn,.modal-content .academy-clean-pending>.academy-clean-btn{width:auto;height:40px!important;min-height:40px;padding:0 15px!important;border-radius:10px!important;font-size:12.5px!important;box-shadow:none!important}
+.academy-clean-pending{background:#FFF8E6}
+.academy-clean-create-all{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;margin-top:14px;padding:14px;border:1px solid #E7E5DE;border-radius:16px;background:#F8FAF9}
+.academy-clean-create-all #academy-typed-password{width:100%;min-width:0!important;height:42px!important;border-radius:10px!important;font-size:12.5px!important}
+.academy-clean-create-all .modal-btn-primary{width:auto;height:42px!important;min-height:42px;padding:0 18px!important;border-radius:10px!important;font-size:13px!important;box-shadow:none!important}
+.settings-back-bar{gap:10px}
+.settings-back-bar button{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;font-size:24px;padding:0 0 2px}
+.settings-back-bar strong{font-size:16px;font-weight:800;letter-spacing:-.01em}
+@media(max-width:640px){
+ .academy-clean-intro{margin-bottom:12px}
+ .academy-clean-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name name" "role pill" "id id" "btn chev";column-gap:10px;row-gap:0;padding:16px}
+ .academy-clean-who{display:contents}
+ .academy-clean-name{grid-area:name;font-size:15px}
+ .academy-clean-role{grid-area:role;align-self:center}
+ .academy-clean-id,.modal-content input.academy-clean-id-input{grid-area:id}
+ .academy-clean-pill{align-self:center;margin-top:2px}
+ .modal-content .academy-clean-row>.academy-clean-btn,.academy-clean-chev{margin-top:14px}
+ .academy-clean-pill{display:inline-flex}
+ .modal-content .academy-clean-row>.academy-clean-btn{width:auto;min-width:0;height:40px!important;padding:0 15px!important;font-size:13px!important}
+ .academy-clean-chev{width:auto;height:40px;padding:0 12px}
+ .academy-clean-detail,.academy-clean-panel,.academy-clean-pending{margin:0;padding:14px 16px}
+ .academy-clean-panel{align-items:stretch}
+ .academy-clean-panel-txt{flex-basis:100%}
+ .modal-content input.academy-clean-input{flex:1 1 100%;width:100%}
+ .modal-content .academy-clean-panel>.academy-clean-btn{flex:1 1 0!important}
+ .academy-clean-create-all{grid-template-columns:minmax(0,1fr);padding:14px}
+ .academy-clean-create-all .modal-btn-primary{width:100%}
+}
+
+body.bold-portal:not(.library-full) .modal-content .academy-clean-btn{border-radius:10px!important;box-shadow:none!important}
+body.bold-portal:not(.library-full) .modal-content .academy-clean-create-all .modal-btn-primary{border-radius:10px!important;box-shadow:none!important}
+
+body.bold-portal:not(.library-full) #settings-modal .modal-content input.academy-clean-id-input{border-radius:0!important}

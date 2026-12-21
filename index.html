@@ -73,7 +73,7 @@
   <link href="https://fonts.cdnfonts.com/css/jameel-noori-nastaleeq" rel="stylesheet" media="print" onload="this.media='all'">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261221-academy-accounts-mobile">
+  <link rel="stylesheet" href="styles.css?v=20261221-device-approve">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -2252,14 +2252,9 @@
               <p class="text-[11px] text-[#66736F] mt-1">The password is shown once after creation for the admin record.</p>
             </div>
           </div>
-          <div id="edit-teacher-login-change-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div id="edit-teacher-login-change-wrap" class="hidden grid grid-cols-1 gap-3">
             <div>
-              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-teacher-login-current-password">Current password</label>
-              <input type="password" id="edit-teacher-login-current-password" placeholder="Current admin password" autocomplete="off"
-                class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-teacher-login-new-password">New password (optional)</label>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-teacher-login-new-password">New password for this same login ID (optional)</label>
               <input type="password" id="edit-teacher-login-new-password" placeholder="Blank = generate password" autocomplete="new-password"
                 class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
             </div>
@@ -2599,14 +2594,9 @@
               <p class="text-[11px] text-[#66736F] mt-1">The password is shown once after creation for the admin record.</p>
             </div>
           </div>
-          <div id="edit-manager-login-change-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div id="edit-manager-login-change-wrap" class="hidden grid grid-cols-1 gap-3">
             <div>
-              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-manager-login-current-password">Current password</label>
-              <input type="password" id="edit-manager-login-current-password" placeholder="Current admin password" autocomplete="off"
-                class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-manager-login-new-password">New password (optional)</label>
+              <label class="block text-xs font-semibold text-[#141F1E] mb-1" for="edit-manager-login-new-password">New password for this same login ID (optional)</label>
               <input type="password" id="edit-manager-login-new-password" placeholder="Blank = generate password" autocomplete="new-password"
                 class="w-full bg-white border border-[#CFE0DC] rounded-lg h-10 px-3 text-xs text-[#141F1E] outline-none focus:border-[#0E4D45] transition-all">
             </div>
@@ -3007,9 +2997,9 @@
         <!-- SECTION: ACADEMY TEACHER ACCOUNTS -->
         <div id="academy-teacher-accounts-section" data-settings-panel="accounts" class="modal-section settings-panel hidden space-y-2">
           <h4 class="modal-section-title">Academy Teacher Accounts</h4>
-          <p class="text-[12px] text-[#7A8684]">Each teacher signs in with his academy ID only on his approved academy device.</p>
+          <p class="academy-clean-intro">Each teacher signs in with his academy ID only on a device approved by admin.</p>
           <div id="academy-teacher-accounts-list"></div>
-          <div class="flex flex-wrap items-center gap-2 pt-3">
+          <div class="academy-clean-create-all">
             <input type="password" id="academy-typed-password" placeholder="Optional password (blank = generate each)" autocomplete="off" class="bg-white border border-[#E8E6DF] rounded-lg h-10 px-3 text-xs outline-none focus:border-[#0E4D45]" style="min-width:240px">
             <button type="button" onclick="requestAcademyAccountsCreateAll()" class="modal-btn-primary">Create all teacher accounts</button>
           </div>
@@ -3813,7 +3803,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261221-academy-accounts-mobile"></script>
+  <script src="app.js?v=20261221-device-approve"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

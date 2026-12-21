@@ -1320,6 +1320,33 @@ html, body {
 #sabaq-detail-modal .modal-content,
 #salary-slip-modal .modal-content { max-width: 768px; }
 #full-activity-log-modal .modal-content { max-width: 896px; }
+
+/* Student Progress month-wise lessons (approved preview 2026-12-22):
+   Recent Lessons heading with the month + year selector on the same
+   line, date-only rows with the Present/Absent pill and chevron. */
+.tp-lesson-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tp-lesson-title { font-size: 15px; font-weight: 800; color: #141F1E; margin: 0; }
+.tp-lesson-msel { display: flex; align-items: center; gap: 6px; }
+.tp-lesson-arrow { width: 32px; height: 32px; border-radius: 50%; border: 1px solid #D8E2DD; background: #fff; color: #0E4D45; font-size: 17px; font-weight: 800; cursor: pointer; display: grid; place-items: center; line-height: 1; }
+.tp-lesson-arrow:active { background: #E7F2EE; }
+/* Scoped with !important: the global modal select rules would flatten
+   this pill back to a white 40px box and erase its chevron. */
+#teacher-progress-modal .tp-lesson-select { height: 36px !important; border: 1px solid #D8E2DD !important; border-radius: 999px !important; background-color: #F4F8F6 !important; color: #0E4D45 !important; font-weight: 800; font-size: 14px !important; padding: 0 30px 0 14px; cursor: pointer; appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%230e4d45' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 12px center !important; }
+.tp-lesson-list { max-height: 264px; overflow-y: auto; border-top: 1px solid #EEF0EC; margin-top: 10px; }
+.tp-lesson-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; box-sizing: border-box; text-align: left; background: #fff; border: 0; border-bottom: 1px solid #EEF0EC; padding: 14px 4px; cursor: pointer; }
+.tp-lesson-row:hover { background: #F7FAF8; }
+.tp-lesson-date { font-weight: 800; font-size: 15px; color: #17302B; }
+.tp-lesson-pill { margin-left: auto; background: #E7F2EE; color: #0E4D45; font-weight: 700; font-size: 12px; padding: 5px 11px; border-radius: 999px; white-space: nowrap; }
+.tp-lesson-pill-absent { background: #FDECEC; color: #B3261E; }
+.tp-lesson-chev { color: #7A8A85; font-size: 20px; line-height: 1; }
+.tp-lesson-empty { padding: 26px 4px; color: #6B7A75; font-size: 14px; text-align: center; }
+@media (max-width: 480px) {
+  .tp-lesson-row { gap: 8px; padding: 14px 2px; }
+  .tp-lesson-date { font-size: 14px; white-space: nowrap; }
+  .tp-lesson-pill { padding: 5px 9px; }
+  .tp-lesson-list { max-height: 320px; }
+  #teacher-progress-modal .tp-lesson-select { font-size: 13.5px !important; }
+}
 #image-cropper-modal .modal-content { max-width: 480px; }
 
 /* Weekly timetable modal (2026-12-19): the five-column schedule table

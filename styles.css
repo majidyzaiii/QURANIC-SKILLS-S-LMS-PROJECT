@@ -2560,3 +2560,21 @@ button.btn-saving{pointer-events:none;opacity:.92}
   button:not(:disabled):active,button.btn-pressed:not(:disabled){transform:none}
   .btn-spinner{animation-duration:1.6s}
 }
+
+/* Clean LMS pass (2026-12-22): pills/badges one line on mobile,
+   modal + settings sections in the bold new look. */
+.ts-badge,.pill-choice,.tab-filter-pill,.uol-badge,.remark-tag-pill,.parent-fee-badge,.manager-front-badge,.attendance-pill,.academy-clean-pill,.bold-admin-pill,[class*="-pill"],[class*="-badge"],[class*="-chip"]{
+  white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;
+}
+@media(max-width:640px){
+  .ts-badge,.pill-choice,.tab-filter-pill,.uol-badge,.remark-tag-pill,.parent-fee-badge,.manager-front-badge,.attendance-pill,.academy-clean-pill,.bold-admin-pill,[class*="-pill"],[class*="-badge"],[class*="-chip"]{
+    display:inline-flex!important;align-items:center;max-width:100%;font-size:11px!important;line-height:1.2;padding-left:9px!important;padding-right:9px!important;
+  }
+  .dashboard-bold .ts-card h3{font-size:17px!important}
+  #attendance-timeframe-dropdown-wrapper>button{white-space:nowrap!important;flex:none}
+  #attendance-timeframe-dropdown-wrapper>button span{white-space:nowrap!important}
+}
+.modal-content .modal-section{background:#F9F8F5;border-radius:18px;padding:16px;margin-bottom:14px}
+.modal-content .modal-section-title{font-size:13px;font-weight:900;letter-spacing:-.2px;color:#141F1E;margin-bottom:10px}
+#settings-modal .settings-menu button{border-radius:16px!important;font-weight:800!important}
+#add-student-modal .modal-content,#add-teacher-modal .modal-content,#settings-modal .modal-content{border-radius:24px!important}

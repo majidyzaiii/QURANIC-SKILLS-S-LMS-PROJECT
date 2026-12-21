@@ -2241,6 +2241,12 @@ body:not(.library-full) #toast-container > div span:last-child{font-weight:800!i
 /* Empty states + skeleton + progress */
 body.bold-portal:not(.library-full) main .border-dashed{border-radius:22px!important;border-color:#CFDDD8!important}
 body:not(.library-full) .skeleton,body:not(.library-full) .sk{border-radius:14px}
+body:not(.library-full) .sk.sk-circle{border-radius:50%}
+/* Skeleton audit (2026-12-21): welcome skeleton matches the taller
+   welcome card spacing on every portal front. */
+.sk-welcome{padding:24px}
+.sk-tile{height:76px}
+@media(min-width:768px){.sk-welcome{padding:30px}.sk-tile{height:84px}}
 body.bold-portal:not(.library-full) main .h-2.rounded-full,body.bold-portal:not(.library-full) main .h-1\.5.rounded-full{overflow:hidden}
 body.bold-portal:not(.library-full) main details{border-radius:18px}
 body.bold-portal:not(.library-full) main summary{font-weight:800;cursor:pointer}
@@ -2398,4 +2404,21 @@ button.portal-switch-btn:hover{background:rgba(255,255,255,.18);color:#fff}
 @media(max-width:767.98px){.header-actions{margin-top:10.8px}}
 @media(max-width:640px){
  #notifications-dropdown-menu{position:fixed!important;left:12px!important;right:12px!important;top:64px!important;width:auto!important;max-width:none!important}
+}
+
+/* Welcome card breathing room (2026-12-21): the green card is a
+   little taller on every portal front, with clear gaps between the
+   name/date block, the month pill and the tiles below, so it feels
+   open rather than packed. Calendar pill stays slim. */
+.bold-welcome{padding:30px 28px;row-gap:26px}
+.bold-name-row{margin-top:4px}
+.bold-welcome-meta{margin-top:8px}
+.bold-welcome-tiles{gap:14px}
+.bold-tile{padding:16px 18px;min-height:84px}
+@media(max-width:640px){
+ .bold-welcome{padding:24px 20px;row-gap:20px}
+ .bold-name-row{margin-top:3px}
+ .bold-welcome-meta{margin-top:7px}
+ .bold-welcome-tiles{gap:14px}
+ .bold-tile{padding:14px;min-height:76px}
 }

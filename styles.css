@@ -1225,6 +1225,28 @@ html, body {
 }
 #logger-sections-body .logger-one-row input { color: #141F1E; }
 #logger-sections-body .logger-one-row textarea { color: #000000; }
+/* Lesson editor rows never cut text (Majid 2026-12-22): heading,
+   sub-heading and value are growing textareas — as the teacher keeps
+   typing, the text wraps inside the box and the box grows taller,
+   instead of sliding sideways and clipping at the edge. The
+   sub-heading takes a share of the row (not a fixed 84px), so
+   "Current Lesson" fits whole beside the colon. */
+#logger-sections-body, #logger-sections-body * { box-sizing: border-box; min-width: 0; }
+#logger-sections-body textarea {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+#logger-sections-body .logger-one-row { max-width: 100%; }
+/* The label:value box takes the full row width; New/Remove sit on
+   their own line below it. Sharing the row squeezed the value to a
+   few pixels on mobile, cutting every word (Ayat ul Kursi's A). */
+#logger-sections-body .logger-line-wrap .logger-one-row { flex: 1 1 100%; width: 100%; }
+#logger-sections-body .logger-label-field { flex: 0 1 118px; width: 118px; }
+@media (max-width: 480px) {
+  #logger-sections-body .logger-label-field { flex-basis: 92px; width: 92px; }
+}
 .modal-content input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]):not([disabled]):focus,
 .modal-content select:focus,
 .modal-content textarea:focus { border-color: #0E4D45; outline: none; }

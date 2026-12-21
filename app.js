@@ -891,8 +891,7 @@ window.toggleAcademyAccountDetails = toggleAcademyAccountDetails;
 
 // Clean Settings rows (approved preview 2026-12-20): one tidy row per
 // teacher — name/role, academy ID, status pill, one action button and
-// a small chevron. Last login, devices, history and the
-// login history lives behind the chevron. A pending
+// a small chevron. Approved devices live behind Details. A pending
 // device shows a yellow strip with Approve/Reject only while pending.
 function renderAcademyTeacherAccounts() {
   const box = document.getElementById('academy-teacher-accounts-list');
@@ -1760,45 +1759,18 @@ async function removeLoginDevice(event, deviceDocId) {
 window.removeLoginDevice = removeLoginDevice;
 function academyLoginHistoryHtml(entry, isAdmin) {
   if (!isAdmin) return '';
-  const teacher = academyAccountTeacher(entry);
-  const manager = academyAccountManager(entry);
-  const devices = LoginDevicesState.filter(d =>
-    String(d.teacherId || d.accountKey) === String(entry.teacherId));
-  const events = LoginEventsState.filter(e =>
-    String(e.teacherId || e.accountKey) === String(entry.teacherId));
-  const lastSuccess = events.find(e => e.status === 'success');
-  const lastAttempt = events[0];
-  const statusLabel = { approved: 'Approved', pending: 'Pending approval', rejected: 'Rejected', removed: 'Removed' };
-  const deviceRows = devices.filter(d => d.status !== 'pending').map(d => {
-    const buttons = [];
-    if (d.status === 'pending' || d.status === 'rejected' || d.status === 'removed') {
-      buttons.push(`<button type="button" class="modal-btn-secondary" onclick="approveLoginDevice(event,'${escapeHtmlText(d.id)}')">Approve</button>`);
-    }
-    if (d.status === 'pending') {
-      buttons.push(`<button type="button" class="modal-btn-secondary" onclick="rejectLoginDevice(event,'${escapeHtmlText(d.id)}')">Reject</button>`);
-    }
-    if (d.status === 'approved') {
-      buttons.push(`<button type="button" class="modal-btn-secondary" onclick="removeLoginDevice(event,'${escapeHtmlText(d.id)}')">Remove device</button>`);
-    }
-    return `<div class="flex flex-wrap items-center gap-x-2 gap-y-1 py-1" data-login-device="${escapeHtmlText(d.id)}">
-      <span class="text-[11px] font-semibold ${d.status === 'approved' ? 'text-[#0E4D45]' : 'text-[#92400E]'}">${escapeHtmlText(statusLabel[d.status] || d.status || 'Pending approval')}</span>
-      <span class="text-[11px] text-[#141F1E]">${escapeHtmlText(d.deviceLabel || 'Unknown device')}${d.isMobile ? ' · Mobile' : ''}</span>
-      <span class="text-[11px] text-[#7A8684]">Last seen ${escapeHtmlText(formatLoginTimePKT(d.lastSeenAt || d.lastSeenMs))}</span>
-      ${buttons.join('')}
-    </div>`;
-  }).join('');
-  const recent = events.slice(0, 3).map(e => {
-    const what = e.status === 'success' ? 'Signed in'
-      : e.status === 'blocked_mobile' ? 'Unapproved device blocked'
-      : e.status === 'blocked_rejected' ? 'Rejected device blocked'
-      : 'Unapproved device blocked';
-    return `<p class="text-[11px] text-[#7A8684]">${escapeHtmlText(what)} · ${escapeHtmlText(e.deviceLabel || '')} · ${escapeHtmlText(e.pktLabel || formatLoginTimePKT(e.timestamp || e.timestampMs))}</p>`;
-  }).join('');
-  return `<div class="mt-1.5" data-login-history="${escapeHtmlText(entry.teacherId)}">
-    <p class="text-[11px] text-[#7A8684]">Last login: <span class="font-semibold text-[#141F1E]">${lastSuccess ? escapeHtmlText((lastSuccess.pktLabel || formatLoginTimePKT(lastSuccess.timestamp)) + ' · ' + (lastSuccess.deviceLabel || '')) : 'No successful login recorded yet'}</span></p>
-    ${lastAttempt && lastAttempt.status !== 'success' ? `<p class="text-[11px] text-[#92400E]">Last blocked attempt: ${escapeHtmlText((lastAttempt.pktLabel || formatLoginTimePKT(lastAttempt.timestamp)) + ' · ' + (lastAttempt.deviceLabel || ''))}</p>` : ''}
-    ${deviceRows || '<p class="text-[11px] text-[#7A8684]">No approved device yet.</p>'}
-    ${recent}
+  const approved = LoginDevicesState.filter(d =>
+    String(d.teacherId || d.accountKey) === String(entry.teacherId) && d.status === 'approved');
+  const icon = mobile => mobile
+    ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>'
+    : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
+  const rows = approved.map(d => `<div class="academy-dev-row" data-login-device="${escapeHtmlText(d.id)}">
+      <span class="academy-dev-name"><span class="academy-dev-ic">${icon(!!d.isMobile)}</span><span class="academy-dev-label">${escapeHtmlText(d.deviceLabel || 'Unknown device')}${d.isMobile ? ' \u00b7 Mobile' : ''}</span></span>
+      <button type="button" class="academy-dev-remove" onclick="removeLoginDevice(event,'${escapeHtmlText(d.id)}')">Remove</button>
+    </div>`).join('');
+  return `<div data-login-history="${escapeHtmlText(entry.teacherId)}">
+    <div class="academy-dev-head"><h3>Approved devices</h3><span class="academy-dev-count">${approved.length}</span></div>
+    ${rows || '<p class="academy-dev-empty">No approved devices yet.</p>'}
   </div>`;
 }
 window.academyLoginHistoryHtml = academyLoginHistoryHtml;

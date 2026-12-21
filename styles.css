@@ -1993,6 +1993,12 @@ body.manager-front-page #hero-greeting-row{justify-content:flex-end!important}
 .manager-front-badge.wait{background:#F3E2C7;color:#8A5A12}
 .manager-front-badge.ok{background:#DCEBE6;color:#0E4D45}
 .manager-front-empty{color:#7a8a84;font-size:14px;font-weight:600;padding:14px 0}
+/* Manager Classes This Week as tall as Trials beside it
+   (2026-12-22): equal top and bottom on desktop; stacked on mobile. */
+.manager-charts-grid{align-items:stretch}
+.manager-charts-grid>.uni-card{height:100%;display:flex;flex-direction:column}
+.manager-charts-grid .manager-week-card .teacher-week-bars{flex:1;height:auto;min-height:170px}
+.manager-charts-grid .manager-trials-card>.manager-front-row:last-child{margin-top:auto}
 @media(max-width:640px){
  .manager-front-row{flex-wrap:wrap;gap:8px 12px}
  .manager-front-time{min-width:0;width:100%}

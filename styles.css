@@ -2488,6 +2488,7 @@ button.portal-switch-btn:hover{background:rgba(255,255,255,.18);color:#fff}
    chevron instead of a large empty circle. */
 .academy-clean-intro{margin:2px 2px 14px;color:#7A8684;font-size:12.5px;line-height:1.55}
 #academy-teacher-accounts-list{display:flex;flex-direction:column;gap:10px}
+.academy-clean-empty{margin:0;padding:18px;text-align:center;color:#7A8684;font-size:13px;font-weight:600;background:#F8FAF9;border:1px solid #E7E5DE;border-radius:16px}
 .academy-clean-card{overflow:hidden;background:#fff;border:1px solid #E7E5DE;border-radius:16px;box-shadow:0 1px 2px rgba(20,31,30,.03)}
 .academy-clean-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;grid-template-areas:"who pill btn chev";align-items:center;gap:12px;padding:16px 18px;border:0}
 .academy-clean-who{grid-area:who;min-width:0}

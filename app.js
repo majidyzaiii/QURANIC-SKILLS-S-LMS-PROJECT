@@ -19769,7 +19769,7 @@ function libraryHadithSourceUr(src) {
 }
 function librarySearchBar(view, value) {
   const ur = LibraryState.lang === 'ur';
-  return '<input type="text" value="' + libraryEscape(value) + '" oninput="libraryCardSearch(\'' + view + '\', this.value)" placeholder="' + (ur ? 'نمبر یا نام سے تلاش کریں' : 'Search by number or name') + '" aria-label="' + (ur ? 'تلاش' : 'Search') + '" ' + (ur ? 'dir="rtl" ' : '') + 'class="library-card-search flex-1 min-w-0 px-3 sm:px-4 py-2 border border-[#E8E6DF] rounded-xl text-[13px] sm:text-[15px] bg-white outline-none focus:border-[#0E4D45]">';
+  return '<input type="text" value="' + libraryEscape(value) + '" oninput="libraryCardSearch(\'' + view + '\', this.value)" placeholder="' + (ur ? 'تلاش' : 'Search') + '" aria-label="' + (ur ? 'تلاش' : 'Search') + '" ' + (ur ? 'dir="rtl" ' : '') + 'class="library-card-search flex-1 min-w-0 px-3 sm:px-4 py-2 border border-[#E8E6DF] rounded-xl text-[13px] sm:text-[15px] bg-white outline-none focus:border-[#0E4D45]">';
 }
 
 function librarySetReciter(v) { LibraryState.reciter = v; }
@@ -19929,62 +19929,52 @@ function renderQuranLibraryViewInner() {
     <div class="p-4 sm:p-6">
       <div class="max-w-5xl mx-auto">
         <button type="button" onclick="setNavTab('dashboard')" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center mb-3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <h1 class="text-[28px] font-bold text-[#141F1E]" style="font-family:Georgia,serif">${ur ? 'پڑھیں، سنیں اور سیکھیں' : 'Read, listen, and learn'}</h1>
-        <p class="text-sm text-[#7A8684] mt-1">${ur ? 'قرآن کریم، مصحف، قاعدہ نورانیہ، تفسیر، چھ کلمے، چالیس احادیث، روزمرہ دعائیں، وضو اور نماز کا طریقہ۔' : 'The Noble Quran, Mushaf and Qaida Noorania, tafsir, the Six Kalimas, Forty Hadith, Daily Duas, and the methods of Wudu and Salah.'}</p>
+        <div class="library-hero"><h1>${ur ? 'لائبریری' : 'Library'}</h1><span class="library-hero-pill">${ur ? '۹ فولڈر' : '9 folders'}</span></div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-5">
-          <button type="button" onclick="libraryOpenFolder()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+          <button type="button" onclick="libraryOpenFolder()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">القرآن الكريم</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'قرآن کریم' : 'The Noble Quran'}</div>
-            <div class="text-[13px] text-[#8A948F] mt-1">${ur ? 'ہر سورت ترجمہ، تلاوت، تکرار اور تجوید کے رنگوں کے ساتھ۔' : "Every surah with Mufti Taqi Usmani's translation, recitation, repeat and tajweed colours."}</div>
-            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">${ur ? '۱۱۴ سورتیں' : '114 SURAHS'}</div>
+            <div class="library-count-pill">${ur ? '۱۱۴ سورتیں' : '114 SURAHS'}</div>
           </button>
-          <button type="button" onclick="libraryOpenMushaf()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+          <button type="button" onclick="libraryOpenMushaf()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">المصحف</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'مصحف (۱۶ سطریں)' : 'Mushaf (16 Lines)'}</div>
-            <div class="text-[13px] text-[#8A948F] mt-1">The exact Taj Company layout, page by page, for Nazra and Hifz practice.</div>
-            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">${ur ? '۵۴۹ صفحات' : '549 PAGES'}</div>
+            <div class="library-count-pill">${ur ? '۵۴۹ صفحات' : '549 PAGES'}</div>
           </button>
-          <button type="button" onclick="libraryOpenQaida()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+          <button type="button" onclick="libraryOpenQaida()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">القاعدة النورانية</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'قاعدہ نورانیہ' : 'Qaida Noorania'}</div>
-            <div class="text-[13px] text-[#8A948F] mt-1">The Noorani Qaida page by page, for beginners learning to read the Quran.</div>
-            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">${ur ? '۳۱ صفحات' : '31 PAGES'}</div>
+            <div class="library-count-pill">${ur ? '۳۱ صفحات' : '31 PAGES'}</div>
           </button>
-          <button type="button" onclick="libraryOpenTafsir()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+          <button type="button" onclick="libraryOpenTafsir()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">التفسير</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'تفسیر' : 'Tafsir'}</div>
-            <div class="text-[13px] text-[#8A948F] mt-1">Ma'arif al-Qur'an, Ibn Kathir and Bayan ul Quran, with information about each surah.</div>
-            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">${ur ? '۴ تفاسیر' : '4 TAFSIRS'}</div>
+            <div class="library-count-pill">${ur ? '۴ تفاسیر' : '4 TAFSIRS'}</div>
           </button>
-          <button type="button" onclick="libraryOpenKalimas()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+          <button type="button" onclick="libraryOpenKalimas()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">الكلمات الست</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'چھ کلمے' : 'The Six Kalimas'}</div>
-            <div class="text-[13px] text-[#8A948F] mt-1">Each kalima with English and Urdu translation and its purpose.</div>
-            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">${ur ? '۶ کلمے' : '6 KALIMAS'}</div>
+            <div class="library-count-pill">${ur ? '۶ کلمے' : '6 KALIMAS'}</div>
           </button>
-          <button type="button" onclick="libraryOpenHadith()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+          <button type="button" onclick="libraryOpenHadith()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">الأربعون حديثاً</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'چالیس احادیث' : 'Forty Hadith'}</div>
-            <div class="text-[13px] text-[#8A948F] mt-1">Forty short hadith with English and Urdu translation and explanation for children.</div>
-            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">${ur ? '۴۰ احادیث' : '40 HADITH'}</div>
+            <div class="library-count-pill">${ur ? '۴۰ احادیث' : '40 HADITH'}</div>
           </button>
-          <button type="button" onclick="libraryOpenDuas()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+          <button type="button" onclick="libraryOpenDuas()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">الأدعية اليومية</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'روزمرہ دعائیں' : 'Daily Duas'}</div>
-            <div class="text-[13px] text-[#8A948F] mt-1">Masnoon duas for every day, with English and Urdu translation and pictures for children.</div>
-            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">${ur ? '۴۹ دعائیں' : '49 DUAS'}</div>
+            <div class="library-count-pill">${ur ? '۴۹ دعائیں' : '49 DUAS'}</div>
           </button>
-          <button type="button" onclick="libraryOpenWudu()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+          <button type="button" onclick="libraryOpenWudu()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">الوضوء</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'وضو کا طریقہ' : 'Method of Wudu'}</div>
-            <div class="text-[13px] text-[#8A948F] mt-1">Step-by-step Hanafi method of wudu for men and women, with English and Urdu guidance.</div>
-            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">${ur ? 'مرحلہ وار' : 'STEP BY STEP'}</div>
+            <div class="library-count-pill">${ur ? 'مرحلہ وار' : 'STEP BY STEP'}</div>
           </button>
-          <button type="button" onclick="libraryOpenSalah()" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+          <button type="button" onclick="libraryOpenSalah()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">الصلاة</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'نماز کا طریقہ' : 'Method of Salah'}</div>
-            <div class="text-[13px] text-[#8A948F] mt-1">Step-by-step Hanafi method of salah for men and women, with English and Urdu guidance.</div>
-            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">${ur ? 'مرحلہ وار' : 'STEP BY STEP'}</div>
+            <div class="library-count-pill">${ur ? 'مرحلہ وار' : 'STEP BY STEP'}</div>
           </button>
         </div>
         ${credit}
@@ -20000,7 +19990,6 @@ function renderQuranLibraryViewInner() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'روزانہ کی دعائیں' : 'Daily Duas'}</h1>
-        ${lang === 'ur' ? '' : '<p class="text-sm text-[#7A8684] mt-1">Masnoon duas for eating, sleeping, wudu, home, mosque and every part of the day.</p>'}
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('dua', LibraryState.duaQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
@@ -20059,7 +20048,6 @@ function renderQuranLibraryViewInner() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'وضو کا طریقہ' : 'Method of Wudu'}</h1>
-        ${lang === 'ur' ? '' : '<p class="text-sm text-[#7A8684] mt-1">The Hanafi method of wudu, step by step, for men and for women.</p>'}
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('wudu', LibraryState.wuduQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
@@ -20117,7 +20105,6 @@ function renderQuranLibraryViewInner() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'نماز کا طریقہ' : 'Method of Salah'}</h1>
-        ${lang === 'ur' ? '' : '<p class="text-sm text-[#7A8684] mt-1">The Hanafi method of salah, step by step, for men and for women.</p>'}
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('salah', LibraryState.salahQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
@@ -20177,7 +20164,6 @@ function renderQuranLibraryViewInner() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'چالیس احادیث' : 'Forty Hadith'}</h1>
-        ${lang === 'ur' ? '' : '<p class="text-sm text-[#7A8684] mt-1">Forty short hadith — words whose letters are few, but whose meanings are very vast.</p>'}
         <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
           ${librarySearchBar('hadith', LibraryState.hadithQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
@@ -20249,8 +20235,7 @@ function renderQuranLibraryViewInner() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-xl font-bold text-[#141F1E] mt-2">${LibraryState.lang === 'ur' ? 'قرآن کریم' : 'The Noble Quran'}</h1>
-        <p class="text-sm text-[#7A8684] mt-1">${LibraryState.lang === 'ur' ? 'آیت بہ آیت پڑھیں، سنیں اور یاد کریں۔' : 'Read, listen and memorise — ayah by ayah.'}</p>
-        <input type="text" value="${libraryEscape(LibraryState.query)}" oninput="librarySearch(this.value)" placeholder="${LibraryState.lang === 'ur' ? 'سورت کا نام یا نمبر تلاش کریں…' : 'Search surah by name or number…'}" class="w-full mt-4 px-4 py-3 border border-[#E8E6DF] rounded-xl text-[15px] bg-white outline-none focus:border-[#0E4D45]">
+        <input type="text" value="${libraryEscape(LibraryState.query)}" oninput="librarySearch(this.value)" placeholder="${LibraryState.lang === 'ur' ? 'تلاش' : 'Search'}" class="w-full mt-4 px-4 py-3 border border-[#E8E6DF] rounded-xl text-[15px] bg-white outline-none focus:border-[#0E4D45]">
         <div class="flex gap-2 mt-3 flex-wrap">
           ${tabBtn('all', LibraryState.lang === 'ur' ? 'تمام سورتیں' : 'All Surahs')}${tabBtn('short', LibraryState.lang === 'ur' ? 'چھوٹی سورتیں' : 'Short Surahs')}
         </div>
@@ -20328,12 +20313,11 @@ function renderQuranLibraryViewInner() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">${LibraryState.lang === 'ur' ? 'تفسیر' : 'Tafsir'}</h1>
-        <p class="text-sm text-[#7A8684] mt-1">${LibraryState.lang === 'ur' ? 'پڑھنے کے لیے تفسیر منتخب کریں۔' : 'Choose a tafsir to read.'}</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
           ${LIBRARY_TAFSIRS.map(t => `
-          <button type="button" onclick="libraryChooseTafsir(${t.id})" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-[10px] p-5 text-left cursor-pointer transition-colors">
+          <button type="button" onclick="libraryChooseTafsir(${t.id})" class="library-folder-card">
             <div class="text-[16px] font-bold text-[#141F1E]">${t.name}</div>
-            <div class="text-[11px] font-bold tracking-wider text-[#B7791F] mt-3">${t.lang === 'ur' ? 'URDU' : 'ENGLISH'}</div>
+            <div class="library-count-pill">${t.lang === 'ur' ? 'URDU' : 'ENGLISH'}</div>
           </button>`).join('')}
         </div>
       </div>
@@ -20346,7 +20330,6 @@ function renderQuranLibraryViewInner() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowTafsirChoose()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[24px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">${(LIBRARY_TAFSIRS.find(t => t.id === LibraryState.tafsirId) || LIBRARY_TAFSIRS[0]).name}</h1>
-        <p class="text-sm text-[#7A8684] mt-1">${LibraryState.lang === 'ur' ? 'پڑھنے کے لیے سورت منتخب کریں۔' : 'Choose a surah to read.'}</p>
         <div class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mt-4">
           ${LibraryState.data.surahs.slice().reverse().map(s => `
           <button type="button" onclick="libraryOpenTafsirSurah(${s.n})" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-2xl p-4 text-left cursor-pointer transition-colors">

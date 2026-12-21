@@ -30794,15 +30794,15 @@ function renderTeacherPortalView() {
   } else if (activeNav === 'teacher-leave') {
     bodyContent = renderTeacherLeaveTab(currentTeacher);
   } else {
-    // Teacher front: existing Schedule timeline (today's classes with
-    // Start Class, week strip, attendance) beside the units donut,
-    // then week bars + leave card. Existing pages stay untouched.
+    // Teacher front: week bars + leave card right below the KPIs,
+    // then the existing Schedule timeline (today's classes with
+    // Start Class, week strip, attendance) beside the units donut.
     bodyContent = `
+      ${renderTeacherFrontCharts(currentTeacher, teacherFront)}
       <div class="teacher-front-grid">
         <div class="teacher-today-wrap" id="teacher-today-schedule">${renderTeacherScheduleTimeline(currentTeacher)}</div>
         ${renderTeacherUnitsDonut(currentTeacher, teacherFront)}
-      </div>
-      ${renderTeacherFrontCharts(currentTeacher, teacherFront)}`;
+      </div>`;
   }
 
   return `

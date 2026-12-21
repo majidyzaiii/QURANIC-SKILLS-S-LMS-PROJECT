@@ -2177,8 +2177,8 @@ function getStudentTodayClasses(student, dateIso) {
 
 // One week of classes for one student (Mon-Sun of the current PKT
 // week), with one-day moves applied per day.
-function getStudentWeekClasses(student) {
-  const days = getPktWeekDays();
+function getStudentWeekClasses(student, anchorIso) {
+  const days = getPktWeekDays(anchorIso);
   const week = {};
   days.forEach(d => {
     const classes = getStudentScheduleSlots(student)
@@ -7888,7 +7888,7 @@ function getMovedAwayEntries(teacher, dateIso) {
 
 // Whole-week classes for one teacher, grouped by day label, for the
 // "This Week" overview under today's schedule.
-function getTeacherWeekClasses(teacher) {
+function getTeacherWeekClasses(teacher, anchorIso) {
   const week = { Mon: [], Tue: [], Wed: [], Thu: [], Fri: [], Sat: [], Sun: [] };
   // Slot-aware (Majid 2026-12-11): same rule as getTeacherClassesForDate.
   (AppState.students || []).forEach(s => {
@@ -7898,7 +7898,7 @@ function getTeacherWeekClasses(teacher) {
       if (week[pktDay] && slotTeacherMatches(teacher, slot, s)) week[pktDay].push({ student: s, slot });
     });
   });
-  const days = getPktWeekDays();
+  const days = getPktWeekDays(anchorIso);
   days.forEach(d => {
     week[d.label] = applyScheduleOverridesToClasses(week[d.label] || [], d.iso, teacher);
     week[d.label] = addSubstitutedClassesForDate(week[d.label] || [], teacher, d.iso, 1);
@@ -8095,8 +8095,8 @@ function getNowPktMinutes() {
 }
 
 // Mon–Sun of the current PKT week: [{ iso, label, dateNum, monthShort, year }]
-function getPktWeekDays() {
-  const todayIso = getPktTodayIso();
+function getPktWeekDays(anchorIso) {
+  const todayIso = /^\d{4}-\d{2}-\d{2}$/.test(String(anchorIso || '')) ? anchorIso : getPktTodayIso();
   const [y, m, d] = todayIso.split('-').map(Number);
   const base = new Date(Date.UTC(y, m - 1, d));
   const dow = (base.getUTCDay() + 6) % 7; // Mon = 0
@@ -8188,9 +8188,9 @@ function uolWeekLabel(days) {
 }
 
 function renderUolScheduleHeader(days, selIso, todayIso, counts, pickFn) {
-  const selIdx = Math.max(0, days.findIndex((d) => d.iso === selIso));
-  const prevIso = selIdx > 0 ? days[selIdx - 1].iso : '';
-  const nextIso = selIdx < days.length - 1 ? days[selIdx + 1].iso : '';
+  const selDate = new Date(selIso + 'T12:00:00Z');
+  const prevIso = new Date(selDate.getTime() - 86400000).toISOString().split('T')[0];
+  const nextIso = new Date(selDate.getTime() + 86400000).toISOString().split('T')[0];
   const chevron = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
   const pills = days.map((d) => {
     const count = counts[d.label] || 0;
@@ -8201,7 +8201,7 @@ function renderUolScheduleHeader(days, selIso, todayIso, counts, pickFn) {
   return `
     <section class="uol-sched-head" aria-label="Schedule">
       <div class="uol-head-row">
-        <button type="button" class="uol-iconpill round" aria-label="Previous day" ${prevIso ? `onclick="${pickFn}('${prevIso}')"` : 'disabled'}>${chevron}</button>
+        <button type="button" class="uol-iconpill round" aria-label="Previous day" onclick="${pickFn}('${prevIso}')">${chevron}</button>
         <div class="uol-head-title">
           <h3>Schedule</h3>
           <p>${uolWeekLabel(days)}</p>
@@ -8209,9 +8209,9 @@ function renderUolScheduleHeader(days, selIso, todayIso, counts, pickFn) {
         <button type="button" class="uol-iconpill" onclick="${pickFn}('${todayIso}')">Today</button>
       </div>
       <div class="uol-days">
-        <button type="button" class="uol-day-arrow" aria-label="Previous day" ${prevIso ? `onclick="${pickFn}('${prevIso}')"` : 'disabled'}>&#8249;</button>
+        <button type="button" class="uol-day-arrow" aria-label="Previous day" onclick="${pickFn}('${prevIso}')">&#8249;</button>
         ${pills}
-        <button type="button" class="uol-day-arrow" aria-label="Next day" ${nextIso ? `onclick="${pickFn}('${nextIso}')"` : 'disabled'}>&#8250;</button>
+        <button type="button" class="uol-day-arrow" aria-label="Next day" onclick="${pickFn}('${nextIso}')">&#8250;</button>
       </div>
     </section>`;
 }
@@ -8244,16 +8244,16 @@ function scheduleDurationMinutes(d) {
 
 // The whole Schedule tab: week date strip + timeline for the selected day.
 function renderTeacherScheduleTimeline(teacher) {
-  const weekClasses = getTeacherWeekClasses(teacher);
   const todayIso = getPktTodayIso();
-  const days = getPktWeekDays();
   // Auto-select today unless a day was picked today itself: a stale
   // pick (made on an earlier PKT day, or left over from a previous
   // visit) falls back to today instead of sticking on the old date.
   const pickedDay = AppState.selectedScheduleDay;
   const pickedFresh = pickedDay && (!AppState.selectedScheduleDaySetOn || AppState.selectedScheduleDaySetOn === todayIso);
   const selIso = pickedFresh ? pickedDay : todayIso;
-  const selDay = days.find((d) => d.iso === selIso) || days.find((d) => d.iso === todayIso) || days[0];
+  const days = getPktWeekDays(selIso);
+  const weekClasses = getTeacherWeekClasses(teacher, selIso);
+  const selDay = days.find((d) => d.iso === selIso) || days[0];
   // One row per class: the same student at the same PKT time is never
   // shown twice (the Gemini mockup showed Amina twice at 06:00 AM).
   // Deduped for the whole week here, so the strip counts and the
@@ -31940,12 +31940,12 @@ function renderStudentProgressTab(student) {
 // in their local time only, one-day moves applied, Join class on the
 // class day itself through the existing joinStudentClass.
 function renderStudentTimetableTab(student) {
-  const { days, week } = getStudentWeekClasses(student);
   const todayIso = getPktTodayIso();
   const pickedDay = AppState.selectedStudentTimetableDay;
   const pickedFresh = pickedDay && (!AppState.selectedStudentTimetableDaySetOn || AppState.selectedStudentTimetableDaySetOn === todayIso);
   const selIso = pickedFresh ? pickedDay : todayIso;
-  const selDay = days.find((d) => d.iso === selIso) || days.find((d) => d.iso === todayIso) || days[0];
+  const { days, week } = getStudentWeekClasses(student, selIso);
+  const selDay = days.find((d) => d.iso === selIso) || days[0];
   const isToday = selDay.iso === todayIso;
   const nowMinutes = getNowPktMinutes();
   const dayCounts = {};

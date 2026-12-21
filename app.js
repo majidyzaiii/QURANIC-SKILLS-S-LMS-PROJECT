@@ -5836,12 +5836,16 @@ window.throttle = throttle;
 function renderSkeletonLoader({ type = 'table', count = 4, columns = 5 } = {}) {
   if (type === 'kpi') {
     return `
-      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 mb-6">
-        ${Array.from({ length: 5 }).map(() => `
-          <div class="p-4 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs">
+      <div class="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-6">
+        ${Array.from({ length: 6 }).map(() => `
+          <div class="bg-white p-4 sm:p-5" style="border-radius:22px;box-shadow:0 10px 26px rgba(20,40,35,.10)">
+            <div class="flex items-start justify-between mb-4">
+              <span class="sk" style="width:44px;height:44px;border-radius:14px;background:#DCE8E4"></span>
+              <span class="sk" style="width:28px;height:28px;border-radius:50%"></span>
+            </div>
             <div class="w-24 h-3.5 sk mb-3"></div>
-            <div class="w-16 h-7 sk mb-2"></div>
-            <div class="w-32 h-3 sk"></div>
+            <div class="w-16 h-8 sk mb-2"></div>
+            <div class="w-28 max-w-full h-3 sk"></div>
           </div>
         `).join('')}
       </div>
@@ -5866,20 +5870,22 @@ function renderSkeletonLoader({ type = 'table', count = 4, columns = 5 } = {}) {
     `;
   }
   if (type === 'dashboard') {
+    // New-look skeleton (2026-12-21): gradient welcome card with avatar,
+    // name, calendar pill and four tiles, then the bold KPI grid — the
+    // same shape as every portal front, never the old stacked white cards.
+    const tile = '<span style="display:block;height:74px;border-radius:16px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22)"></span>';
+    const bar = (w,h,mt) => '<span class="boot-sk" style="display:block;width:' + w + ';height:' + h + 'px;margin-top:' + mt + 'px;border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,.16),rgba(255,255,255,.34),rgba(255,255,255,.16));background-size:200% 100%"></span>';
     return `
-      <div class="space-y-6">
-        ${renderSkeletonLoader({ type: 'kpi' })}
-        <div class="p-6 bg-white rounded-2xl border border-[#ECEAE4] shadow-xs space-y-4">
-          <div class="flex items-center justify-between pb-3 border-b border-[#ECEAE4]">
-            <div class="w-48 h-5 sk"></div>
-            <div class="w-24 h-7 sk rounded-full"></div>
+      <div>
+        <div style="background:linear-gradient(135deg,#0B3D36 0%,#0E4D45 45%,#14534B 100%);border-radius:24px;padding:24px;box-shadow:0 14px 34px rgba(11,61,54,.22);margin-bottom:16px">
+          <div class="flex items-center gap-4">
+            <span style="width:56px;height:56px;flex:none;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25)"></span>
+            <div class="min-w-0 flex-1">${bar('150px',14,0)}${bar('min(320px,80%)',30,12)}${bar('190px',13,14)}</div>
           </div>
-          <div class="space-y-3">
-            <div class="w-full h-12 sk rounded-xl"></div>
-            <div class="w-full h-12 sk rounded-xl"></div>
-            <div class="w-full h-12 sk rounded-xl"></div>
-          </div>
+          <span style="display:block;height:40px;border-radius:999px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);margin-top:20px"></span>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3" style="margin-top:14px">${tile}${tile}${tile}${tile}</div>
         </div>
+        ${renderSkeletonLoader({ type: 'kpi' })}
       </div>
     `;
   }

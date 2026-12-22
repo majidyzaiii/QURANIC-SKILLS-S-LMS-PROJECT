@@ -30885,9 +30885,9 @@ function renderTeacherPortalView() {
                           class="px-3 py-1 text-[13px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors whitespace-nowrap shadow-2xs">
                           Details
                         </button>
-                        <button onclick="openSabaqLoggerModal('${s.id}')"
+                        <button onclick="${prog.totalLessons > 0 ? `openSabaqEditModal('${s.id}')` : `openSabaqLoggerModal('${s.id}')`}"
                           class="px-3 py-1 text-[13px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors whitespace-nowrap shadow-sm">
-                          Log Lesson
+                          ${prog.totalLessons > 0 ? 'Edit Lesson' : 'Log Lesson'}
                         </button>
                       </div>
                     </td>
@@ -33248,11 +33248,12 @@ function resetLoggerForm() {
 
 function openSabaqEditModal(studentId, lessonIndex) {
   const student = (AppState.students || []).find((x) => x.id === studentId);
-  if (!student || !student.lastSabaq) return;
+  if (!student) return;
   const lessonList = getStudentLessonList(student);
   const lessonToEdit = Number.isInteger(lessonIndex) && lessonList[lessonIndex]
     ? lessonList[lessonIndex]
-    : student.lastSabaq;
+    : (student.lastSabaq || lessonList[0]);
+  if (!lessonToEdit) return;
   if (AppState.authRole === 'teacher' && !getTeacherStudents().some((x) => x.id === student.id)) {
     showToastNotification('You can only edit your own students.', 'error');
     return;

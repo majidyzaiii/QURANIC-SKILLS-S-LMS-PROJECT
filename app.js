@@ -17646,7 +17646,7 @@ function libraryEditorOverChrome(x, y) {
   // by the canvas, so move events keep targeting the canvas even over
   // the toolbar; the stroke must break there by coordinates, not by
   // event target (Majid 2026-12-17).
-  const ids = ['mushaf-side-bar', 'library-side-panel', 'library-pen-fab', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-textbox'];
+  const ids = ['mushaf-side-bar', 'library-side-panel', 'library-pen-fab', 'library-lesson-btn', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-textbox'];
   const pill = document.querySelector('.library-player');
   if (pill) { const r = pill.getBoundingClientRect(); if (r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true; }
   for (const id of ids) {
@@ -20754,11 +20754,54 @@ function libraryLessonSyncDot() {
   const dot = document.getElementById('library-lesson-draft-dot');
   if (dot) dot.style.display = libraryLessonHasDraft() ? 'block' : 'none';
 }
+// Round icon-only Lesson button, movable like the editor pen
+// (Majid 2026-12-22): drag it anywhere, the place is remembered;
+// a plain tap still opens the Lesson form.
+let libraryLessonBtnDrag = null, libraryLessonBtnSuppressUntil = 0;
+function libraryLessonBtnPos() {
+  try {
+    const p = JSON.parse(localStorage.getItem('qs-library-lesson-btn-pos') || 'null');
+    if (p && typeof p.x === 'number' && typeof p.y === 'number') return p;
+  } catch (e) {}
+  return null;
+}
+function libraryLessonBtnDown(e) {
+  const b = e.currentTarget, r = b.getBoundingClientRect();
+  libraryLessonBtnDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, x: r.left, y: r.top, moved: false, el: b };
+}
+window.libraryLessonBtnDown = libraryLessonBtnDown;
+document.addEventListener('pointermove', e => {
+  if (!libraryLessonBtnDrag) return;
+  if (Math.abs(e.clientX - libraryLessonBtnDrag.sx) + Math.abs(e.clientY - libraryLessonBtnDrag.sy) > 6) libraryLessonBtnDrag.moved = true;
+  if (!libraryLessonBtnDrag.moved) return;
+  const b = libraryLessonBtnDrag.el;
+  libraryLessonBtnDrag.x = Math.max(4, Math.min(innerWidth - 52, e.clientX - libraryLessonBtnDrag.dx));
+  libraryLessonBtnDrag.y = Math.max(4, Math.min(innerHeight - 52, e.clientY - libraryLessonBtnDrag.dy));
+  b.style.left = libraryLessonBtnDrag.x + 'px';
+  b.style.top = libraryLessonBtnDrag.y + 'px';
+  b.style.right = 'auto';
+  b.style.bottom = 'auto';
+});
+document.addEventListener('pointerup', () => {
+  if (!libraryLessonBtnDrag) return;
+  if (libraryLessonBtnDrag.moved) {
+    try { localStorage.setItem('qs-library-lesson-btn-pos', JSON.stringify({ x: libraryLessonBtnDrag.x, y: libraryLessonBtnDrag.y })); } catch (e) {}
+    libraryLessonBtnSuppressUntil = Date.now() + 350;
+  }
+  libraryLessonBtnDrag = null;
+});
+function libraryLessonBtnClick() {
+  if (Date.now() < libraryLessonBtnSuppressUntil) return;
+  openLibraryLessonWindow();
+}
+window.libraryLessonBtnClick = libraryLessonBtnClick;
 function libraryLessonButtonHtml() {
   if (!libraryLessonCanUse()) return '';
-  return '<button type="button" id="library-lesson-btn" class="library-lesson-btn" onclick="openLibraryLessonWindow()" aria-label="Lesson">'
-    + '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>'
-    + '<span>Lesson</span><span id="library-lesson-draft-dot" class="library-lesson-dot" title="Unsaved draft" style="display:'
+  const p = libraryLessonBtnPos();
+  const style = p ? ' style="left:' + Math.max(4, Math.min(innerWidth - 52, p.x)) + 'px;top:' + Math.max(4, Math.min(innerHeight - 52, p.y)) + 'px;right:auto;bottom:auto"' : '';
+  return '<button type="button" id="library-lesson-btn" class="library-lesson-btn" onclick="libraryLessonBtnClick()" onpointerdown="libraryLessonBtnDown(event)" title="Lesson" aria-label="Lesson"' + style + '>'
+    + kpiFluentIcon('book')
+    + '<span id="library-lesson-draft-dot" class="library-lesson-dot" title="Unsaved draft" style="display:'
     + (libraryLessonHasDraft() ? 'block' : 'none') + '"></span></button>';
 }
 // Heading/current for a NEW lesson, from the Library view open now.
@@ -21392,7 +21435,7 @@ function libraryLayoutSyncBody() {
 function librarySetAlign(align) {
   if (!['left', 'center', 'right'].includes(align)) return;
   libraryLayout.align = align;
-  try { localStorage.removeItem('qs-editor-fab-pos'); } catch (e) {}
+  try { localStorage.removeItem('qs-editor-fab-pos'); localStorage.removeItem('qs-library-lesson-btn-pos'); } catch (e) {}
   libraryLayoutSave(); libraryLayoutSyncBody(); renderApp();
   if (typeof libraryPenFabSync === 'function') requestAnimationFrame(libraryPenFabSync);
 }

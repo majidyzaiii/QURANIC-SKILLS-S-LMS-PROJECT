@@ -2376,7 +2376,7 @@ function familySwapControlHtml(student, startMinutes, dateIso, teacher) {
     const label = `${escapeHtmlText(studentFullName(o.sibling))} \u00b7 ${formatMinutesTo12h(o.siblingStart)}${swapped ? ' (usual order)' : ''}`;
     return `<option value="${o.sibling.id}|${o.siblingStart}">${label}</option>`;
   }).join('');
-  return `<label class="flex items-center gap-1.5 text-[10px] font-bold text-[#0E4D45] whitespace-nowrap w-full">Swap with <select aria-label="Swap with" onchange="handleFamilySwapSelect(this, '${student.id}', '${startMinutes}', '${dateIso}')" class="px-2.5 py-1 text-[11px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer flex-1 min-w-0"><option value="">Choose student</option>${opts}</select></label>`;
+  return `<label class="flex items-center gap-1.5 text-[10px] font-bold text-[#0E4D45] whitespace-nowrap w-full">Swap with <select aria-label="Swap with" onchange="handleFamilySwapSelect(this, '${student.id}', '${startMinutes}', '${dateIso}')" class="px-2.5 py-1 text-[11px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer flex-1 min-w-0"><option value="">Select student</option>${opts}</select></label>`;
 }
 
 // One schedule override for a family order swap: this student moves
@@ -9362,6 +9362,7 @@ function renderTeacherLeaveTab(teacher) {
           <div>
             <label class="text-[11px] font-bold text-[#7A8684]">Reason</label>
             <select id="leave-reason" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white cursor-pointer">
+              <option value="__qs_placeholder__" selected>Select reason</option>
               <option value="Illness">Illness</option>
               <option value="Family emergency">Family emergency</option>
               <option value="Personal">Personal</option>
@@ -9418,7 +9419,8 @@ function handleSubmitLeaveRequest() {
   if (!teacher) return Promise.resolve(false);
   const fromDate = document.getElementById('leave-from-date')?.value || '';
   const toDate = document.getElementById('leave-to-date')?.value || fromDate;
-  const reason = document.getElementById('leave-reason')?.value || 'Personal';
+  const reason = document.getElementById('leave-reason')?.value || '';
+  if (!reason || reason === '__qs_placeholder__') { showToastNotification('Please select a reason.'); return Promise.resolve(false); }
   const preferredSubstituteId = document.getElementById('leave-substitute')?.value || '';
   const note = (document.getElementById('leave-note')?.value || '').trim();
   if (!fromDate) {
@@ -9580,7 +9582,8 @@ function handleSubmitAdvanceRequest() {
     return Promise.resolve(false);
   }
   const amount = Math.round(Number(document.getElementById('adv-amount')?.value || 0));
-  const plan = document.getElementById('adv-plan')?.value || 'full';
+  const plan = document.getElementById('adv-plan')?.value || '';
+  if (!plan || plan === '__qs_placeholder__') { showToastNotification('Please select a plan.', 'error'); return Promise.resolve(false); }
   let months = parseInt(document.getElementById('adv-months')?.value || '1', 10);
   if (isNaN(months) || months < 1) months = 1;
   const note = (document.getElementById('adv-note')?.value || '').trim();
@@ -9661,6 +9664,7 @@ function renderAdvanceRequestCard(person) {
           <div>
             <label class="text-[11px] font-bold text-[#7A8684]">Repayment</label>
             <select id="adv-plan" onchange="updateAdvancePreview()" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white cursor-pointer">
+              <option value="__qs_placeholder__" selected>Select plan</option>
               <option value="full">Full next month</option>
               <option value="installments">Monthly installments</option>
             </select>
@@ -9668,7 +9672,7 @@ function renderAdvanceRequestCard(person) {
           <div>
             <label class="text-[11px] font-bold text-[#7A8684]">Months (installments only, up to 24)</label>
             ${renderStepperInput({ id: 'adv-months', value: '3', min: 1, max: 24, step: 1, onchange: 'updateAdvancePreview()', wrapperClass: 'qs-stepper--wide mt-1', inputClass: 'flex-1 min-w-0 bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-center text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white' })}
-            <p id="adv-preview" class="text-[11px] text-[#7A8684] mt-1">${advancePreviewText(0, 'full', 3)}</p>
+            <p id="adv-preview" class="text-[11px] text-[#7A8684] mt-1">Select plan</p>
           </div>
           <div>
             <label class="text-[11px] font-bold text-[#7A8684]">Note (optional)</label>
@@ -10176,7 +10180,7 @@ function getEditScheduleMainTeacherId() {
 
 function editScheduleTeacherOptions(selectedId) {
   const staff = getTeachingStaff();
-  const opts = [`<option value="" ${!selectedId ? 'selected' : ''}>Unassigned</option>`];
+  const opts = [`<option value="__qs_placeholder__" ${!selectedId ? 'selected' : ''}>Select teacher</option>`, `<option value="">Unassigned</option>`];
   staff.forEach(t => { opts.push(`<option value="${t.id}" ${String(t.id) === String(selectedId || '') ? 'selected' : ''}>${t.name}</option>`); });
   return opts.join('');
 }
@@ -10380,7 +10384,7 @@ function getMatrixScheduleData(containerId, mainTeacherId) {
     // day keeps its own teacher; in One-teacher mode every day uses the
     // main teacher.
     const sel = document.getElementById(`${containerId}-teacher-${dayKey}`);
-    const dayTeacher = (EditScheduleDifferentTeachers && sel) ? (sel.value || '') : mainId;
+    const dayTeacher = (EditScheduleDifferentTeachers && sel) ? ((sel.value && sel.value !== '__qs_placeholder__') ? sel.value : '') : mainId;
     result[dayKey] = { active, time, teacherId: dayTeacher, extraSlots: [] };
   });
   // Extra classes, collected from the dynamically added rows. A day that
@@ -10398,7 +10402,7 @@ function getMatrixScheduleData(containerId, mainTeacherId) {
     const dk = inp ? (inp.getAttribute ? inp.getAttribute('data-extra-day') : (inp.dataset && inp.dataset.extraDay)) : '';
     const v = inp ? (inp.value || '').trim() : '';
     if (dk && result[dk] && result[dk].active && v) {
-      result[dk].extraSlots.push({ time: v, teacherId: (EditScheduleDifferentTeachers && sel) ? (sel.value || '') : mainId });
+      result[dk].extraSlots.push({ time: v, teacherId: (EditScheduleDifferentTeachers && sel) ? ((sel.value && sel.value !== '__qs_placeholder__') ? sel.value : '') : mainId });
       collected++;
     }
   });
@@ -10413,7 +10417,7 @@ function getMatrixScheduleData(containerId, mainTeacherId) {
         if (EditScheduleDifferentTeachers && inp.closest) {
           const row = inp.closest('[data-extra-row]');
           const sel = row && row.querySelector ? row.querySelector('select[data-extra-teacher-day]') : null;
-          if (sel) extraTeacher = sel.value || '';
+          if (sel) extraTeacher = (sel.value && sel.value !== '__qs_placeholder__') ? sel.value : '';
         }
         result[dk].extraSlots.push({ time: v, teacherId: extraTeacher });
       }
@@ -11038,14 +11042,14 @@ function populateTimezoneOptions(selectEl, country, currentValue) {
       selectEl.value = migrated;
       return migrated;
     }
-    selectEl.innerHTML = '<option value="" selected>Select Timezone</option>';
+    selectEl.innerHTML = '<option value="" selected>Select timezone</option>';
     selectEl.value = '';
     return '';
   }
   const values = zones.map(z => z.value);
   const inList = Boolean(migrated) && values.indexOf(migrated) !== -1;
-  const selected = inList ? migrated : (migrated || values[0]);
-  let html = '<option value="">Select Timezone</option>' + zones.map(z => '<option value="' + z.value + '"' + (z.value === selected ? ' selected' : '') + '>' + z.label + '</option>').join('');
+  const selected = inList ? migrated : (migrated || '');
+  let html = '<option value="">Select timezone</option>' + zones.map(z => '<option value="' + z.value + '"' + (z.value === selected ? ' selected' : '') + '>' + z.label + '</option>').join('');
   if (migrated && !inList) {
     html += '<option value="' + migrated + '" selected>' + migrated + ' (previous value)</option>';
   }
@@ -11899,7 +11903,7 @@ function openAddStudentModal() {
   // Teacher / Teacher - populate dropdown
   const teacherSelect = document.getElementById('add-student-teacher');
   if (teacherSelect) {
-    teacherSelect.innerHTML = `<option value="" disabled selected>Select Faculty / Teacher</option>` +
+    teacherSelect.innerHTML = `<option value="__qs_placeholder__" selected>Select teacher</option><option value="">Unassigned</option>` +
       getTeachingStaff().map(t => `<option value="${t.id}">${t.name}</option>`).join('');
   }
 
@@ -12215,7 +12219,8 @@ async function handleSaveNewStudent() {
   const addressVal = document.getElementById('add-student-address')?.value?.trim();
   const address = addressVal || '';
 
-  const selectedTeacherId = document.getElementById('add-student-teacher')?.value;
+  const _selTeacherRaw = document.getElementById('add-student-teacher')?.value;
+  const selectedTeacherId = (!_selTeacherRaw || _selTeacherRaw === '__qs_placeholder__') ? '' : _selTeacherRaw;
   const teacherId = selectedTeacherId || '';
   const teacherObj = (AppState.teachers || []).find(t => 
     String(t.id).trim().toLowerCase() === String(teacherId).trim().toLowerCase() ||
@@ -13649,7 +13654,7 @@ function openPublishNoticeModal(editNoticeId = null) {
     if (modalTitle) modalTitle.textContent = 'Post Academy Notice';
     if (submitBtn) submitBtn.innerHTML = '<svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg><span>Publish Notice</span>';
     if (titleInput) titleInput.value = '';
-    if (audienceSelect) audienceSelect.value = 'All Students & Parents';
+    if (audienceSelect) audienceSelect.value = '__qs_placeholder__';
     if (authorInput) authorInput.value = getAdminShortName();
     if (contentInput) contentInput.value = '';
     clearAllFormErrors(modal);
@@ -13679,7 +13684,7 @@ function handleSaveNotice() {
 
   const editId = idInput ? idInput.value.trim() : '';
   const title = titleInput ? titleInput.value.trim() : '';
-  const audience = audienceSelect ? audienceSelect.value : 'All Students & Parents';
+  const audience = audienceSelect ? audienceSelect.value : '';
   const author = (authorInput && authorInput.value.trim()) ? authorInput.value.trim() : getAdminShortName();
   const content = contentInput ? contentInput.value.trim() : '';
 
@@ -13691,6 +13696,7 @@ function handleSaveNotice() {
     { id: 'notice-content-input', required: true, label: 'Announcement message body' }
   ]);
   if (!isValid) return;
+  if (!audience || audience === '__qs_placeholder__') { setFormFieldError('notice-audience-select', 'Please select an audience.'); return; }
 
   try {
     if (editId) {
@@ -13785,9 +13791,11 @@ function openAddTrialModal() {
     const today = new Date().toISOString().split('T')[0];
     dateInput.value = `${today} 04:30 PM (PKT)`;
   }
+  const courseSelect = document.getElementById('add-trial-course');
+  if (courseSelect) courseSelect.value = '__qs_placeholder__';
   const teacherSelect = document.getElementById('add-trial-teacher');
   if (teacherSelect) {
-    teacherSelect.innerHTML = `<option value="Unassigned">Assign Faculty Later...</option>` +
+    teacherSelect.innerHTML = `<option value="__qs_placeholder__" selected>Select teacher</option><option value="Unassigned">Unassigned</option>` +
       getTeachingStaff().map(t => `<option value="${t.name}">${t.name}</option>`).join('');
   }
   clearAllFormErrors(modal);
@@ -13813,8 +13821,10 @@ function handleSaveNewTrial() {
   if (!isValid) return;
 
   const name = document.getElementById('add-trial-name')?.value?.trim();
-  const course = document.getElementById('add-trial-course')?.value || 'Qaida for Beginners';
-  const teacherName = document.getElementById('add-trial-teacher')?.value || 'Unassigned';
+  const course = document.getElementById('add-trial-course')?.value || '';
+  if (!course || course === '__qs_placeholder__') { setFormFieldError('add-trial-course', 'Please select a course.'); return; }
+  const _trialTeacherRaw = document.getElementById('add-trial-teacher')?.value || '';
+  const teacherName = (!_trialTeacherRaw || _trialTeacherRaw === '__qs_placeholder__') ? 'Unassigned' : _trialTeacherRaw;
   const dateTime = document.getElementById('add-trial-datetime')?.value?.trim() || `${new Date().toISOString().split('T')[0]} 04:30 PM (PKT)`;
   const country = document.getElementById('add-trial-country')?.value?.trim() || 'Global';
 
@@ -15367,7 +15377,7 @@ function getCurrentTeacher() {
 // "Preview as" picker inside the Teacher Portal). Teachers cannot use this.
 function setPreviewTeacher(teacherId) {
   if (AppState.authRole === 'teacher' || AppState.authRole === 'manager') return;
-  AppState.previewTeacherId = teacherId || null;
+  AppState.previewTeacherId = (!teacherId || teacherId === '__qs_placeholder__') ? null : teacherId;
   // Previewing another teacher opens their Schedule on today, not on a
   // day picked while viewing the previous teacher.
   if (typeof resetScheduleDayToToday === 'function') resetScheduleDayToToday();
@@ -22641,7 +22651,7 @@ function openAddLiveClassModal() {
       { id: 'QA-1025', firstName: 'Fatima', lastName: 'Zahra', assignedTeacher: 'Ustadha Fatima' },
       { id: 'QA-1033', firstName: 'Bilal', lastName: 'Ahmed', assignedTeacher: 'Ustadh Tariq' }
     ];
-    let opts = '<option value="" disabled selected>Choose student...</option>';
+    let opts = '<option value="" disabled selected>Select student</option>';
     students.forEach(st => {
       const name = (st.firstName + ' ' + (st.lastName || '')).trim() || st.name || st.id;
       opts += `<option value="${st.id}">${name} (${st.id})</option>`;
@@ -22656,7 +22666,7 @@ function openAddLiveClassModal() {
       { name: 'Ustadha Fatima' },
       { name: 'Ustadh Bilal' }
     ];
-    let opts = '<option value="" disabled selected>Choose teacher...</option>';
+    let opts = '<option value="" disabled selected>Select teacher</option>';
     teachers.forEach(t => {
       const name = t.name || t.fullName || (t.firstName + ' ' + (t.lastName || '')).trim() || t.id;
       opts += `<option value="${name}">${name}</option>`;
@@ -29862,7 +29872,8 @@ function updateAdvancePreview() {
   const el = (typeof document === 'undefined' || !document.getElementById) ? null : document.getElementById('adv-preview');
   if (!el) return;
   const amount = Math.round(Number(((typeof document !== 'undefined' && document.getElementById('adv-amount')) || {}).value || 0));
-  const plan = ((typeof document !== 'undefined' && document.getElementById('adv-plan')) || {}).value || 'full';
+  const plan = ((typeof document !== 'undefined' && document.getElementById('adv-plan')) || {}).value || '';
+  if (!plan || plan === '__qs_placeholder__') { el.textContent = 'Select plan'; return; }
   let months = parseInt(((typeof document !== 'undefined' && document.getElementById('adv-months')) || {}).value || '1', 10);
   if (isNaN(months) || months < 1) months = 1;
   if (months > 24) months = 24;
@@ -31670,7 +31681,8 @@ function renderTeacherFrontWelcomeKpis(teacher, front) {
     <div class="teacher-preview-row">
       <label>Preview as
         <select onchange="setPreviewTeacher(this.value)">
-          ${getTeachingStaff().map(t => `<option value="${t.id}" ${String(t.id) === String(teacher.id) ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('')}
+          <option value="__qs_placeholder__" ${!AppState.previewTeacherId ? 'selected' : ''}>Select teacher</option>
+          ${getTeachingStaff().map(t => `<option value="${t.id}" ${AppState.previewTeacherId && String(t.id) === String(teacher.id) ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('')}
         </select>
       </label>
     </div>` : ''}
@@ -31784,7 +31796,8 @@ function renderTeacherPortalView() {
       <label class="flex items-center gap-2 text-[11px] font-bold text-[#7A8684]">
         Preview as
         <select onchange="setPreviewTeacher(this.value)" class="text-xs bg-white border border-[#ECEAE4] rounded-full px-3 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer shadow-sm">
-          ${getTeachingStaff().map(t => `<option value="${t.id}" ${currentTeacher && t.id === currentTeacher.id ? 'selected' : ''}>${t.name}</option>`).join('')}
+          <option value="__qs_placeholder__" ${!AppState.previewTeacherId ? 'selected' : ''}>Select teacher</option>
+          ${getTeachingStaff().map(t => `<option value="${t.id}" ${AppState.previewTeacherId && currentTeacher && t.id === currentTeacher.id ? 'selected' : ''}>${t.name}</option>`).join('')}
         </select>
       </label>
     </div>
@@ -33306,7 +33319,7 @@ function updateModalFeePresets(targetId) {
     balance = famStudents.reduce((sum, s) => sum + getStudentBalanceDue(s), 0);
     currency = famStudents[0]?.currency || '$';
   } else {
-    const student = (AppState.students || []).find(s => s.id === targetId) || AppState.students[0];
+    const student = targetId ? (AppState.students || []).find(s => s.id === targetId) : null;
     if (student) {
       fee = Number(student.monthlyFee) || 0;
       balance = getStudentBalanceDue(student);
@@ -33376,10 +33389,9 @@ function openReceiveFeeModal(preselectedTarget = null) {
     return;
   }
 
-  // Default to first individual student if no target specified
-  if (!preselectedTarget) {
-    preselectedTarget = AppState.students[0]?.id;
-  }
+  // No student is pre-selected (Majid 2026-12-22): the field shows
+  // "Select student" until one is picked, unless a specific student
+  // or family was passed in from the Ledger.
 
   // Build dynamic families map
   const familiesMap = {};
@@ -33403,7 +33415,7 @@ function openReceiveFeeModal(preselectedTarget = null) {
   const selectEl = document.getElementById('modal-fee-student-select');
   if (selectEl) {
     // Individual Student Enrollees optgroup FIRST (Individual default mode)
-    let optionsHtml = '<optgroup label="Students">';
+    let optionsHtml = `<option value="__qs_placeholder__" ${!preselectedTarget ? 'selected' : ''}>Select student</option><optgroup label="Students">`;
     optionsHtml += AppState.students.map(s => {
       const bal = getStudentBalanceDue(s);
       const balText = bal > 0 ? ` • -${s.currency}${bal} Due` : (Number(s.monthlyFee) > 0 ? ' • Clear' : ' • Fee not set');
@@ -33430,7 +33442,7 @@ function openReceiveFeeModal(preselectedTarget = null) {
     optionsHtml += '</optgroup>';
 
     selectEl.innerHTML = optionsHtml;
-    selectEl.value = preselectedTarget;
+    selectEl.value = preselectedTarget || '__qs_placeholder__';
   }
 
   // Populate Month dropdown (defaults to actual payable month)
@@ -33444,7 +33456,7 @@ function openReceiveFeeModal(preselectedTarget = null) {
       const fam = familiesMap[preselectedTarget] || Object.values(familiesMap).find(f => f.familyId === preselectedTarget);
       const famAmt = fam && fam.totalDue > 0 ? fam.totalDue : (fam ? fam.totalMonthlyFee : 0); amountInput.value = famAmt > 0 ? String(famAmt) : '';
     } else {
-      const student = (AppState.students || []).find(s => s.id === preselectedTarget) || AppState.students[0];
+      const student = preselectedTarget ? (AppState.students || []).find(s => s.id === preselectedTarget) : null;
       const curMonth = student?.months ? student.months[defaultMonthIdx] : null;
       const curDue = curMonth ? (curMonth.remainingDue > 0 ? curMonth.remainingDue : curMonth.feeDue) : (Number(student?.monthlyFee) || 0);
       const amt = curDue > 0 ? curDue : (Number(student?.monthlyFee) || 0); amountInput.value = amt > 0 ? String(amt) : '';
@@ -33454,9 +33466,24 @@ function openReceiveFeeModal(preselectedTarget = null) {
   // Update dynamic presets
   updateModalFeePresets(preselectedTarget);
 
+  const methodSelect = document.getElementById('modal-fee-method-select');
+  if (methodSelect) methodSelect.value = '__qs_placeholder__';
   modal.classList.add('active');
   updateFIFOPreview();
+  syncReceiveFeeSaveButton();
 }
+
+function syncReceiveFeeSaveButton() {
+  const btn = document.getElementById('modal-fee-save-btn');
+  if (!btn) return;
+  const studentVal = document.getElementById('modal-fee-student-select')?.value || '';
+  const methodVal = document.getElementById('modal-fee-method-select')?.value || '';
+  const ready = studentVal && studentVal !== '__qs_placeholder__' && methodVal && methodVal !== '__qs_placeholder__';
+  btn.disabled = !ready;
+  btn.style.opacity = ready ? '' : '0.45';
+  btn.style.cursor = ready ? '' : 'default';
+}
+window.syncReceiveFeeSaveButton = syncReceiveFeeSaveButton;
 
 function closeReceiveFeeModal() {
   const modal = document.getElementById('receive-fee-modal');
@@ -33488,9 +33515,10 @@ function handleFeeTargetChange() {
         amountInput.value = (curDue > 0 ? curDue : (Number(student.monthlyFee) || 50)).toString();
       }
     }
-    updateModalFeePresets(val);
+    updateModalFeePresets(val && val !== '__qs_placeholder__' ? val : null);
   }
   updateFIFOPreview();
+  syncReceiveFeeSaveButton();
 }
 
 function setModalAmount(amt) {
@@ -33647,11 +33675,15 @@ function handleSaveFeePayment() {
   const targetId = selectEl.value;
   const amount = Number(amountInput.value);
   const targetMonthIdx = monthSelect ? parseInt(monthSelect.value, 10) : CURRENT_MONTH_INDEX;
-  const method = methodSelect ? methodSelect.value : 'Online Portal';
+  const method = methodSelect ? methodSelect.value : '';
 
   let hasError = false;
-  if (!targetId) {
+  if (!targetId || targetId === '__qs_placeholder__') {
     setFormFieldError('modal-fee-student-select', 'Please select a student or family group.');
+    hasError = true;
+  }
+  if (!method || method === '__qs_placeholder__') {
+    setFormFieldError('modal-fee-method-select', 'Please select a payment method.');
     hasError = true;
   }
   if (!amount || isNaN(amount) || amount <= 0) {
@@ -35155,10 +35187,11 @@ function openSubstituteModal() {
     const origSelect = document.getElementById('substitute-original-teacher');
     const targetSelect = document.getElementById('substitute-target-teacher');
     if (origSelect && AppState.teachers && AppState.teachers.length > 0) {
-      origSelect.innerHTML = getTeachingStaff().map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+      origSelect.innerHTML = `<option value="__qs_placeholder__" selected>Select teacher</option>` + getTeachingStaff().map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+      origSelect.disabled = false;
     }
     if (targetSelect && getTeachingStaff().length > 0) {
-      targetSelect.innerHTML = getTeachingStaff().map(t => `<option value="${t.id}">${t.name} (${t.status || 'Available'})</option>`).join('');
+      targetSelect.innerHTML = `<option value="__qs_placeholder__" selected>Select teacher</option>` + getTeachingStaff().map(t => `<option value="${t.id}">${t.name} (${t.status || 'Available'})</option>`).join('');
     }
     modal.classList.add('active');
   }
@@ -35187,7 +35220,7 @@ function openClassSubstituteModal(studentId, dateIso, pktTime) {
     origSelect.disabled = true;
   }
   if (targetSelect) {
-    targetSelect.innerHTML = staff.filter(t => !teacher || t.id !== teacher.id).map(t => `<option value="${t.id}">${t.name} (${t.status || 'Available'})</option>`).join('');
+    targetSelect.innerHTML = `<option value="__qs_placeholder__" selected>Select teacher</option>` + staff.filter(t => !teacher || t.id !== teacher.id).map(t => `<option value="${t.id}">${t.name} (${t.status || 'Available'})</option>`).join('');
   }
   // The combined move starts OFF every time the modal opens, with the
   // new date and time prefilled from this class's current slot.
@@ -35237,7 +35270,7 @@ async function handleAssignSubstitute() {
   const targetId = document.getElementById('substitute-target-teacher')?.value || '';
   const target = (AppState.teachers || []).find(t => t.id === targetId) || null;
   if (!target) {
-    showToastNotification('Please choose a substitute teacher.');
+    showToastNotification('Please select a substitute teacher.');
     return;
   }
   if (target.id === ctx.teacherId) {
@@ -36639,4 +36672,257 @@ document.addEventListener('click', e => {
       }
     }, 200);
   }, true);
+})();
+
+/* Rounded custom dropdowns (Majid 2026-12-22, preview v1 exact).
+   The listed selects show "Select ..." with nothing pre-selected and
+   open a white 20px-rounded list card (search on people lists).
+   The native select stays hidden underneath and keeps the value, so
+   every existing save handler reads it exactly as before. Filters,
+   Library settings and Edit forms are deliberately not in this list:
+   they keep showing their saved value. */
+(function () {
+  if (window.__qsDropdowns) return;
+  window.__qsDropdowns = 1;
+  var PH = '__qs_placeholder__';
+  var CONFIG = {
+    'modal-fee-student-select': { ph: 'Select student', people: true, search: 'Search student…' },
+    'modal-fee-method-select': { ph: 'Select payment method' },
+    'substitute-original-teacher': { ph: 'Select teacher', people: true, search: 'Search teacher…' },
+    'substitute-target-teacher': { ph: 'Select teacher', people: true, search: 'Search teacher…' },
+    'add-student-teacher': { ph: 'Select teacher', people: true, search: 'Search teacher…' },
+    'add-student-course': { ph: 'Select course' },
+    'add-student-timezone': { ph: 'Select timezone', search: 'Search timezone…' },
+    'add-trial-teacher': { ph: 'Select teacher', people: true, search: 'Search teacher…' },
+    'add-trial-course': { ph: 'Select course' },
+    'leave-reason': { ph: 'Select reason' },
+    'adv-plan': { ph: 'Select plan' },
+    'notice-audience-select': { ph: 'Select audience' },
+    'add-class-student': { ph: 'Select student', people: true, search: 'Search student…' },
+    'add-class-teacher': { ph: 'Select teacher', people: true, search: 'Search teacher…' }
+  };
+  function configFor(sel) {
+    if (!sel || sel.tagName !== 'SELECT') return null;
+    if (CONFIG[sel.id]) return CONFIG[sel.id];
+    if (sel.hasAttribute('data-extra-teacher-day') || /-teacher-(mon|tue|wed|thu|fri|sat|sun)$/.test(sel.id || '')) {
+      return { ph: 'Select teacher', people: true, search: 'Search teacher…' };
+    }
+    if ((sel.getAttribute('onchange') || '').indexOf('setPreviewTeacher') !== -1) {
+      return { ph: 'Select teacher', people: true, search: 'Search teacher…', compact: true };
+    }
+    return null;
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function initialOf(name) {
+    var clean = String(name || '').replace(/\b(Muallim|Maulana|Mufti|Qari|Ustadh|Ustadha|Hafiz|Hafiza)\b/gi, ' ').trim();
+    return (clean.charAt(0) || '?').toUpperCase();
+  }
+  // Split an option label into name + small sub line for the card.
+  function splitLabel(opt) {
+    var text = (opt.textContent || '').trim().replace(/\s+/g, ' ');
+    var value = opt.value;
+    var m = text.match(/^(QSK-[A-Z]+-\d+)\s*[-:]\s*(.+)$/);
+    if (m) {
+      var rest = m[2];
+      var paren = rest.match(/^([^(•]+?)\s*(\(.+)$/);
+      if (paren) return { name: paren[1].trim(), sub: m[1] + ' · ' + paren[2].replace(/[()]/g, '').trim() };
+      return { name: rest, sub: m[1] };
+    }
+    m = text.match(/^(.+?)\s*\((QSK-[^)]+)\)$/);
+    if (m) return { name: m[1].trim(), sub: m[2] };
+    m = text.match(/^(.+?)\s*\((Available|Busy|On Leave|Offline)\)$/i);
+    if (m) return { name: m[1].trim(), sub: (/^QSK-/.test(value) ? value + ' · ' : '') + m[2] };
+    if (/^QSK-EMP-/.test(value) && text && text !== 'Unassigned') return { name: text, sub: value };
+    var parts = text.split(/\s+[—·]\s+/);
+    if (parts.length > 1) return { name: parts[0], sub: parts.slice(1).join(' · ') };
+    return { name: text, sub: '' };
+  }
+  function isPlaceholderOpt(opt) {
+    return opt.value === PH || /^Select\b/i.test((opt.textContent || '').trim());
+  }
+  var openState = null;
+  function closeList() {
+    if (!openState) return;
+    openState.list.classList.remove('open');
+    openState.wrap.classList.remove('open');
+    openState.btn.setAttribute('aria-expanded', 'false');
+    openState = null;
+  }
+  function positionList(st) {
+    var r = st.btn.getBoundingClientRect();
+    var vw = window.innerWidth, vh = window.innerHeight, margin = 8;
+    var width = Math.min(Math.max(r.width, st.cfg.compact ? 240 : r.width), vw - margin * 2);
+    var left = Math.min(Math.max(margin, r.left), vw - margin - width);
+    st.list.style.width = width + 'px';
+    st.list.style.left = left + 'px';
+    var items = st.list.querySelector('.qs-dd-items');
+    var searchH = st.list.querySelector('.qs-dd-search') ? 48 : 0;
+    var below = vh - r.bottom - margin - 8;
+    var above = r.top - margin - 8;
+    var flip = below < 240 && above > below;
+    var avail = Math.max(120, (flip ? above : below) - searchH - 16);
+    if (items) items.style.maxHeight = Math.min(262, avail) + 'px';
+    st.list.style.visibility = 'hidden';
+    st.list.classList.add('open');
+    var lh = st.list.offsetHeight;
+    st.list.style.top = (flip ? Math.max(margin, r.top - 8 - lh) : Math.min(r.bottom + 8, vh - margin - lh)) + 'px';
+    st.list.style.visibility = '';
+  }
+  function renderItems(st, filter) {
+    var sel = st.sel, cfg = st.cfg;
+    var html = '', shown = 0, idx = 0;
+    function itemHtml(opt) {
+      if (isPlaceholderOpt(opt) || opt.disabled && opt.value === '') return '';
+      var parts = splitLabel(opt);
+      var hay = (parts.name + ' ' + parts.sub + ' ' + opt.value).toLowerCase();
+      if (filter && hay.indexOf(filter) === -1) return '';
+      shown++;
+      var selected = String(sel.value) === String(opt.value) && sel.value !== PH && !(sel.value === '' && opt.value !== '');
+      var soft = (idx++ % 2 === 1) ? ' soft' : '';
+      return '<button type="button" class="qs-dd-item' + (selected ? ' sel' : '') + '" data-value="' + esc(opt.value) + '" role="option" aria-selected="' + selected + '">'
+        + (cfg.people ? '<span class="qs-dd-avatar' + soft + '">' + esc(initialOf(parts.name)) + '</span>' : '')
+        + '<span class="qs-dd-txt"><span class="qs-dd-name">' + esc(parts.name) + '</span>'
+        + (parts.sub ? '<span class="qs-dd-sub">' + esc(parts.sub) + '</span>' : '') + '</span>'
+        + '<span class="qs-dd-tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></button>';
+    }
+    Array.prototype.forEach.call(sel.children, function (child) {
+      if (child.tagName === 'OPTGROUP') {
+        var inner = Array.prototype.map.call(child.children, itemHtml).join('');
+        if (inner) html += '<div class="qs-dd-group">' + esc(child.label) + '</div>' + inner;
+      } else if (child.tagName === 'OPTION') {
+        html += itemHtml(child);
+      }
+    });
+    st.itemsBox.innerHTML = html || '<div class="qs-dd-empty">No match</div>';
+    Array.prototype.forEach.call(st.itemsBox.querySelectorAll('.qs-dd-item'), function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        sel.value = b.getAttribute('data-value');
+        sel.dispatchEvent(new Event('input', { bubbles: true }));
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        syncDisplay(st);
+        closeList();
+        st.btn.focus();
+      });
+    });
+  }
+  function syncDisplay(st) {
+    var sel = st.sel, cfg = st.cfg;
+    var opt = sel.options[sel.selectedIndex] || null;
+    var hasValue = opt && !isPlaceholderOpt(opt) && sel.value !== PH;
+    st.btn.disabled = !!sel.disabled;
+    st.wrap.classList.toggle('qs-dd-error', sel.classList.contains('field-error'));
+    if (!hasValue) {
+      st.btn.innerHTML = (cfg.people ? '<span class="qs-dd-avatar q">?</span>' : '')
+        + '<span class="qs-dd-txt"><span class="qs-dd-name ph">' + esc(cfg.ph) + '</span></span>'
+        + '<span class="qs-dd-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>';
+      return;
+    }
+    var parts = splitLabel(opt);
+    st.btn.innerHTML = (cfg.people ? '<span class="qs-dd-avatar">' + esc(initialOf(parts.name)) + '</span>' : '')
+      + '<span class="qs-dd-txt"><span class="qs-dd-name">' + esc(parts.name) + '</span>'
+      + (parts.sub && !cfg.compact ? '<span class="qs-dd-sub">' + esc(parts.sub) + '</span>' : '') + '</span>'
+      + '<span class="qs-dd-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>';
+  }
+  function enhance(sel) {
+    var cfg = configFor(sel);
+    if (!cfg || sel.dataset.qsDd === '1' || !sel.parentNode) return;
+    sel.dataset.qsDd = '1';
+    var wrap = document.createElement('span');
+    wrap.className = 'qs-dd-wrap' + (cfg.compact ? ' qs-dd-compact' : '');
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+    sel.classList.add('qs-dd-native');
+    sel.setAttribute('aria-hidden', 'true');
+    sel.tabIndex = -1;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'qs-dd';
+    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-label', cfg.ph);
+    wrap.appendChild(btn);
+    var list = document.createElement('div');
+    list.className = 'qs-dd-list' + (cfg.people ? '' : ' plain');
+    list.setAttribute('role', 'listbox');
+    list.innerHTML = (cfg.search ? '<div class="qs-dd-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" placeholder="' + esc(cfg.search) + '" aria-label="' + esc(cfg.search) + '"></div>' : '')
+      + '<div class="qs-dd-items"></div>';
+    document.body.appendChild(list);
+    var st = { sel: sel, cfg: cfg, wrap: wrap, btn: btn, list: list, itemsBox: list.querySelector('.qs-dd-items') };
+    sel.__qsDdState = st;
+    syncDisplay(st);
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (btn.disabled) return;
+      if (openState === st) { closeList(); return; }
+      closeList();
+      renderItems(st, '');
+      var input = list.querySelector('.qs-dd-search input');
+      if (input) input.value = '';
+      openState = st;
+      wrap.classList.add('open');
+      btn.setAttribute('aria-expanded', 'true');
+      positionList(st);
+      if (input && window.innerWidth > 640) input.focus();
+    });
+    list.addEventListener('click', function (e) { e.stopPropagation(); });
+    var searchInput = list.querySelector('.qs-dd-search input');
+    if (searchInput) searchInput.addEventListener('input', function () {
+      renderItems(st, searchInput.value.trim().toLowerCase());
+      positionList(st);
+    });
+    sel.addEventListener('change', function () { syncDisplay(st); });
+    // Programmatic value sets (form opens, drafts) refresh the card too.
+    try {
+      var proto = Object.getPrototypeOf(sel);
+      var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+      if (desc && desc.configurable !== false) {
+        Object.defineProperty(sel, 'value', {
+          configurable: true,
+          get: function () { return desc.get.call(sel); },
+          set: function (v) { desc.set.call(sel, v); syncDisplay(st); }
+        });
+      }
+      var idxDesc = Object.getOwnPropertyDescriptor(proto, 'selectedIndex');
+      if (idxDesc && idxDesc.configurable !== false) {
+        Object.defineProperty(sel, 'selectedIndex', {
+          configurable: true,
+          get: function () { return idxDesc.get.call(sel); },
+          set: function (v) { idxDesc.set.call(sel, v); syncDisplay(st); }
+        });
+      }
+    } catch (err) { /* display still syncs on open and change */ }
+    new MutationObserver(function () {
+      syncDisplay(st);
+      if (openState === st) { renderItems(st, ''); positionList(st); }
+    }).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'class'] });
+  }
+  function scan(root) {
+    if (!root || root.nodeType !== 1) return;
+    if (root.tagName === 'SELECT') enhance(root);
+    if (root.querySelectorAll) root.querySelectorAll('select').forEach(enhance);
+  }
+  document.addEventListener('click', function () { closeList(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeList(); });
+  window.addEventListener('resize', function () { if (openState) positionList(openState); });
+  document.addEventListener('scroll', function (e) {
+    if (openState && !openState.list.contains(e.target)) positionList(openState);
+  }, true);
+  function boot() {
+    scan(document.body);
+    new MutationObserver(function (muts) {
+      muts.forEach(function (m) {
+        m.addedNodes.forEach(function (n) { scan(n); });
+        m.removedNodes.forEach(function (n) {
+          if (n.nodeType === 1 && n.querySelectorAll) {
+            n.querySelectorAll('select[data-qs-dd="1"]').forEach(function (sel) {
+              if (sel.__qsDdState) { if (openState === sel.__qsDdState) closeList(); sel.__qsDdState.list.remove(); }
+            });
+          }
+        });
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 })();

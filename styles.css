@@ -2951,13 +2951,14 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
   #sabaq-logger-modal .logger-opt-sec{padding:14px}
 }
 
-/* Library Lesson button (preview v4, 2026-12-22): bottom-left in
-   every Library folder, above the pen; amber dot = unsaved draft.
-   It opens the separate Edit Lesson window (not shared on Zoom). */
-.library-lesson-btn{position:fixed;left:16px;bottom:104px;z-index:90;background:#0E4D45;color:#fff;border:none;border-radius:999px;padding:12px 19px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 10px 26px rgba(14,77,69,.35);display:flex;align-items:center;gap:8px;font-family:inherit}
+/* Library Lesson button (Majid 2026-12-22): round like the editor
+   pen, professional book icon only, no text, movable by drag;
+   amber dot = unsaved draft. */
+.library-lesson-btn{position:fixed;left:16px;bottom:104px;z-index:202;width:48px;height:48px;background:#0E4D45;color:#fff;border:none;border-radius:50%;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-family:inherit;touch-action:none;padding:0}
+.library-lesson-btn svg{width:24px;height:24px;flex:none}
 .library-lesson-btn:active{transform:scale(.97)}
-.library-lesson-dot{width:9px;height:9px;border-radius:50%;background:#F2B33D;border:2px solid #0E4D45;flex:none}
-@media(max-width:640px){.library-lesson-btn{left:12px;bottom:104px;padding:10px 16px;font-size:14px}}
+.library-lesson-dot{position:absolute;top:1px;right:1px;width:11px;height:11px;border-radius:50%;background:#F2B33D;border:2px solid #fff;flex:none}
+@media(max-width:640px){.library-lesson-btn{left:12px;bottom:104px}}
 
 /* Library align + split panes + Lesson overlay (approved previews
    2026-12-22): Left/Center/Right for every Library folder, Lesson

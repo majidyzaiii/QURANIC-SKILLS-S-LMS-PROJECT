@@ -3051,3 +3051,50 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
  #logger-sections-body .lesson-clean-row textarea{font-size:13.5px}
  .lesson-clean-sec{padding:12px 13px 10px}
 }
+
+/* Rounded custom dropdowns (Majid 2026-12-22, preview v1 exact):
+   Select placeholders, white 20px-rounded list card, search for
+   people lists. The native select stays hidden underneath so all
+   existing save logic keeps reading its value. */
+.qs-dd-wrap{position:relative;display:block;width:100%;min-width:0}
+.qs-dd-wrap.qs-dd-compact{display:inline-block;width:auto;max-width:70vw;vertical-align:middle}
+.qs-dd-native{position:absolute!important;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;margin:0!important}
+.qs-dd{width:100%;display:flex;align-items:center;gap:11px;background:#f9f8f5;border:1.5px solid #e8e6df;border-radius:16px;padding:9px 12px 9px 14px;cursor:pointer;font-family:inherit;text-align:left;transition:border-color .15s,box-shadow .15s;min-height:54px}
+.qs-dd-compact .qs-dd{min-height:40px;border-radius:999px;padding:5px 8px 5px 12px;gap:8px;background:#fff}
+.qs-dd-avatar{width:34px;height:34px;border-radius:50%;background:#eef3f1;color:#0e4d45;display:grid;place-items:center;font-weight:800;font-size:14px;flex:none}
+.qs-dd-avatar.q{background:#fff;border:1.5px dashed #c9d6d0;color:#b3c0bb}
+.qs-dd-compact .qs-dd-avatar{width:28px;height:28px;font-size:12px}
+.qs-dd-txt{flex:1;min-width:0}
+.qs-dd-name{display:block;font-size:15px;font-weight:700;color:#17302b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.qs-dd-compact .qs-dd-name{font-size:12.5px}
+.qs-dd-name.ph{color:#9db0a9;font-weight:600}
+.qs-dd-sub{display:block;font-size:12px;color:#7a8a85;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.qs-dd-chev{width:28px;height:28px;border-radius:50%;background:#fff;border:1px solid #e8e6df;display:grid;place-items:center;color:#0e4d45;flex:none;transition:transform .18s}
+.qs-dd-chev svg{width:14px;height:14px}
+.qs-dd-wrap.open .qs-dd{border-color:#0e4d45;box-shadow:0 0 0 3px rgba(14,77,69,.13);background:#fff}
+.qs-dd-wrap.open .qs-dd-chev{transform:rotate(180deg)}
+.qs-dd-wrap.qs-dd-error .qs-dd{border-color:#dc2626;box-shadow:0 0 0 3px rgba(220,38,38,.12)}
+.qs-dd:disabled{opacity:.65;cursor:default}
+.qs-dd-list{position:fixed;background:#fff;border:1px solid #e8e6df;border-radius:20px;box-shadow:0 22px 48px rgba(18,42,37,.22);padding:8px;z-index:10050;display:none;box-sizing:border-box}
+.qs-dd-list.open{display:block}
+.qs-dd-search{display:flex;align-items:center;gap:9px;background:#f9f8f5;border:1px solid #e8e6df;border-radius:14px;padding:0 13px;height:42px;margin-bottom:6px}
+.qs-dd-search svg{width:16px;height:16px;color:#9db0a9;flex:none}
+.qs-dd-search input{flex:1;min-width:0;border:0;background:transparent;outline:none;font-size:14px;font-family:inherit;color:#17302b}
+.qs-dd-search input::placeholder{color:#b3c0bb}
+.qs-dd-items{max-height:262px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#d8e2dd transparent}
+.qs-dd-items::-webkit-scrollbar{width:5px}
+.qs-dd-items::-webkit-scrollbar-thumb{background:#d8e2dd;border-radius:99px}
+.qs-dd-group{font-size:11px;font-weight:800;color:#9db0a9;padding:8px 10px 3px;letter-spacing:.04em;text-transform:uppercase}
+.qs-dd-item{width:100%;display:flex;align-items:center;gap:11px;border:0;background:transparent;border-radius:14px;padding:8px 10px;cursor:pointer;font-family:inherit;text-align:left;min-height:0;height:auto}
+.qs-dd-item:hover,.qs-dd-item.hl{background:#f4f7f5}
+.qs-dd-item .qs-dd-avatar{width:36px;height:36px;background:#0e4d45;color:#fff}
+.qs-dd-item .qs-dd-avatar.soft{background:#e7efec;color:#0e4d45}
+.qs-dd-item .qs-dd-name{font-size:14.5px}
+.qs-dd-list.plain .qs-dd-item{padding:11px 12px}
+.qs-dd-list.plain .qs-dd-name{font-weight:600}
+.qs-dd-tick{width:22px;height:22px;border-radius:50%;background:#0e4d45;color:#fff;display:none;place-items:center;flex:none}
+.qs-dd-tick svg{width:12px;height:12px}
+.qs-dd-item.sel{background:#eef5f2}
+.qs-dd-item.sel .qs-dd-tick{display:grid}
+.qs-dd-empty{padding:14px 10px;font-size:13px;color:#7a8a85;text-align:center}
+@media(max-width:640px){.qs-dd-wrap.qs-dd-compact{max-width:62vw}.qs-dd-name{font-size:14.5px}}

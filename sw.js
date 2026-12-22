@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v15-20261222-payment-fields';
+const CACHE = 'qs-pwa-v16-20261223-notification';
 const SHELL = [
   './',
   './index.html',
@@ -80,5 +80,43 @@ self.addEventListener('fetch', event => {
       }
       throw e;
     }
+  })());
+});
+
+// Phone notification cards: a server push (when a sender is added)
+// shows the same card the app shows for a new bell item, and sets
+// the installed app icon badge. Tapping a card opens the app.
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; }
+  catch (e) { try { data = { body: event.data.text() }; } catch (e2) {} }
+  const title = data.title || 'Quranic Skills';
+  const options = {
+    body: data.body || '',
+    icon: 'assets/logo-icon.png',
+    badge: 'assets/logo-icon.png',
+    tag: data.tag || 'qs-notification',
+    renotify: true,
+    vibrate: [80],
+    data: { url: data.url || './' }
+  };
+  event.waitUntil((async () => {
+    try {
+      const n = Number(data.badgeCount);
+      if (!isNaN(n) && n > 0 && self.navigator && self.navigator.setAppBadge) await self.navigator.setAppBadge(n);
+      else if (n === 0 && self.navigator && self.navigator.clearAppBadge) await self.navigator.clearAppBadge();
+    } catch (e) {}
+    await self.registration.showNotification(title, options);
+  })());
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || './';
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of all) {
+      if ('focus' in client) { try { await client.focus(); return; } catch (e) {} }
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(target);
   })());
 });

@@ -15556,10 +15556,10 @@ function switchRole(role) {
       // whichever teacher was previewed before.
       if (prevRole === 'manager' && AppState.previewManagerId) {
         AppState.previewTeacherId = String(AppState.previewManagerId);
-      } else {
-        const t = (typeof getCurrentTeacher === 'function') ? getCurrentTeacher() : null;
-        AppState.previewTeacherId = t ? String(t.id) : null;
       }
+      // Otherwise nobody is pre-selected (Majid 2026-12-22): Preview as
+      // shows "Select teacher" until the admin picks one — the first
+      // teacher (Junaid) is never auto-selected.
     } else if (role === 'manager') {
       // And back: coming from a manager's Teacher Portal, Manager
       // Portal opens that same manager. A regular teacher preview keeps
@@ -15672,6 +15672,7 @@ function getShellPerson() {
     return { name: AppState.currentManager.name, title: AppState.currentRole === 'teacher' ? 'Teacher' : 'Academic Operations Manager', photoUrl: AppState.currentManager.avatar || '' };
   }
   if (AppState.currentRole === 'teacher' && typeof getCurrentTeacher === 'function') {
+    if (AppState.authRole === 'admin' && !AppState.previewTeacherId) return null;
     const t = getCurrentTeacher();
     if (t) return { name: t.name, title: 'Teacher', photoUrl: t.avatar || '' };
   }
@@ -16397,8 +16398,10 @@ const LibraryState = {
   reciter: 'ar.husary',
   repeat: 3,
   lang: 'en', // 'en' | 'ur' — one translation at a time
+  langChosen: false, // front shows "Select language" until picked; English is the inside default
   hideWords: false,
   font: 'A', // 'A' app font (Scheherazade New) | 'C' mushaf font (IndoPak Nastaleeq)
+  fontChosen: false, // front shows "Select font" until picked; App font is the inside default
   tajweed: false,
   juz: null,
   mushafPage: 1,
@@ -16502,6 +16505,7 @@ function libraryFontFamily() {
 }
 function librarySetFont(v) {
   LibraryState.font = ['A', 'C', 'D'].includes(v) ? v : 'A';
+  LibraryState.fontChosen = true;
   renderApp();
 }
 window.librarySetFont = librarySetFont;
@@ -19277,6 +19281,7 @@ function initLibraryShareMode() {
   } else if (share === 'mushaf') {
     LibraryState.view = 'mushaf';
     LibraryState.font = 'C';
+    LibraryState.fontChosen = true;
     LibraryState.mushafPage = Math.min(549, Math.max(1, Number(params.get('page')) || 1));
     loadMushafData();
   } else if (share === 'qaida') {
@@ -19978,7 +19983,7 @@ function libraryHadithSourceUr(src) {
 }
 function librarySearchBar(view, value) {
   const ur = LibraryState.lang === 'ur';
-  return '<input type="text" value="' + libraryEscape(value) + '" oninput="libraryCardSearch(\'' + view + '\', this.value)" placeholder="' + (ur ? 'تلاش' : 'Search') + '" aria-label="' + (ur ? 'تلاش' : 'Search') + '" ' + (ur ? 'dir="rtl" ' : '') + 'class="library-card-search flex-1 min-w-0 px-3 sm:px-4 py-2 border border-[#E8E6DF] rounded-xl text-[13px] sm:text-[15px] bg-white outline-none focus:border-[#0E4D45]">';
+  return '<input type="text" value="' + libraryEscape(value) + '" oninput="libraryCardSearch(\'' + view + '\', this.value)" placeholder="' + (ur ? 'تلاش' : 'Search') + '" aria-label="' + (ur ? 'تلاش' : 'Search') + '" ' + (ur ? 'dir="rtl" ' : '') + 'class="library-card-search flex-1 min-w-0 px-2 sm:px-4 py-2 border border-[#E8E6DF] rounded-xl text-[13px] sm:text-[15px] bg-white outline-none focus:border-[#0E4D45]">';
 }
 
 function librarySetReciter(v) { LibraryState.reciter = v; }
@@ -19987,6 +19992,7 @@ function librarySetRepeat(v) { LibraryState.repeat = Number(v) || 1; }
 window.librarySetRepeat = librarySetRepeat;
 function librarySetLang(v) {
   LibraryState.lang = v === 'ur' ? 'ur' : 'en';
+  LibraryState.langChosen = true;
   renderApp();
 }
 window.librarySetLang = librarySetLang;
@@ -19998,6 +20004,7 @@ function librarySetNobleMode(mode) {
 window.librarySetNobleMode = librarySetNobleMode;
 function librarySetNobleTranslation(value) {
   LibraryState.nobleTranslation = ['en', 'ur', 'off'].includes(value) ? value : 'en';
+  LibraryState.langChosen = true;
   try { localStorage.setItem('qs-library-noble-translation', LibraryState.nobleTranslation); } catch (e) {}
   if (LibraryState.nobleTranslation !== 'off') LibraryState.lang = LibraryState.nobleTranslation;
   renderApp();
@@ -20199,16 +20206,16 @@ function renderQuranLibraryViewInner() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'روزانہ کی دعائیں' : 'Daily Duas'}</h1>
-        <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
+        <div class="flex flex-nowrap items-center gap-1.5 sm:gap-3 mt-3">
           ${librarySearchBar('dua', LibraryState.duaQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="library-select-compact w-[102px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>${lang === 'ur' ? 'انگریزی' : 'English'}</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>${lang === 'ur' ? 'اردو' : 'Urdu'}</option>
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[78px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -20257,16 +20264,16 @@ function renderQuranLibraryViewInner() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'وضو کا طریقہ' : 'Method of Wudu'}</h1>
-        <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
+        <div class="flex flex-nowrap items-center gap-1.5 sm:gap-3 mt-3">
           ${librarySearchBar('wudu', LibraryState.wuduQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="library-select-compact w-[102px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>${lang === 'ur' ? 'انگریزی' : 'English'}</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>${lang === 'ur' ? 'اردو' : 'Urdu'}</option>
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[78px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -20314,16 +20321,16 @@ function renderQuranLibraryViewInner() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'نماز کا طریقہ' : 'Method of Salah'}</h1>
-        <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
+        <div class="flex flex-nowrap items-center gap-1.5 sm:gap-3 mt-3">
           ${librarySearchBar('salah', LibraryState.salahQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="library-select-compact w-[102px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>${lang === 'ur' ? 'انگریزی' : 'English'}</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>${lang === 'ur' ? 'اردو' : 'Urdu'}</option>
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[78px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -20373,16 +20380,16 @@ function renderQuranLibraryViewInner() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'چالیس احادیث' : 'Forty Hadith'}</h1>
-        <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
+        <div class="flex flex-nowrap items-center gap-1.5 sm:gap-3 mt-3">
           ${librarySearchBar('hadith', LibraryState.hadithQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="library-select-compact w-[102px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>${lang === 'ur' ? 'انگریزی' : 'English'}</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>${lang === 'ur' ? 'اردو' : 'Urdu'}</option>
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[78px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -20467,16 +20474,16 @@ function renderQuranLibraryViewInner() {
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" ${lang === 'ur' ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : 'style="font-family:Georgia,serif"'}>${lang === 'ur' ? 'چھ کلمے' : 'The Six Kalimas'}</h1>
-        <div class="flex flex-nowrap items-center gap-2 sm:gap-3 mt-3">
+        <div class="flex flex-nowrap items-center gap-1.5 sm:gap-3 mt-3">
           ${librarySearchBar('kalima', LibraryState.kalimaQuery)}
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span>
-            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="w-[68px] sm:w-auto px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Translation" onchange="librarySetLang(this.value)" class="library-select-compact w-[102px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="en" ${lang === 'en' ? 'selected' : ''}>${lang === 'ur' ? 'انگریزی' : 'English'}</option>
               <option value="ur" ${lang === 'ur' ? 'selected' : ''}>${lang === 'ur' ? 'اردو' : 'Urdu'}</option>
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="w-[92px] sm:w-auto px-1.5 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[78px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -31866,9 +31873,22 @@ function renderTeacherUnitsDonut(teacher, front) {
 }
 
 function renderTeacherPortalView() {
-  const currentTeacher = getCurrentTeacher();
   const activeNav = AppState.activeNav || 'teacher-schedule';
   if (activeNav === 'library') return renderQuranLibraryView();
+  // Admin preview with nobody picked yet: Select teacher first, no
+  // teacher's data (Majid 2026-12-22).
+  if (AppState.authRole === 'admin' && !AppState.previewTeacherId) {
+    return `
+    <div class="max-w-md mx-auto mt-10 bg-white p-6 text-center" style="border-radius:22px;box-shadow:0 10px 26px rgba(20,40,35,.10)">
+      <label class="block text-left text-[11px] font-bold text-[#7A8684]">Preview as
+        <select onchange="setPreviewTeacher(this.value)" class="mt-2 w-full text-sm bg-white border border-[#ECEAE4] rounded-full px-4 py-3 text-[#0E4D45] font-bold outline-none cursor-pointer shadow-sm">
+          <option value="__qs_placeholder__" selected>Select teacher</option>
+          ${getTeachingStaff().map(t => `<option value="${t.id}">${escapeHtmlText(t.name)}</option>`).join('')}
+        </select>
+      </label>
+    </div>`;
+  }
+  const currentTeacher = getCurrentTeacher();
 
   if (!currentTeacher) {
     // Data still on its way (slow connection): show loading, not the
@@ -36824,7 +36844,16 @@ document.addEventListener('click', e => {
     if (sel.hasAttribute('data-extra-teacher-day') || /-teacher-(mon|tue|wed|thu|fri|sat|sun)$/.test(sel.id || '')) {
       return { ph: 'Select teacher', people: true, search: 'Search teacher…' };
     }
-    if ((sel.getAttribute('onchange') || '').indexOf('setPreviewTeacher') !== -1) {
+    var libOnchange = sel.getAttribute('onchange') || '';
+    if (libOnchange.indexOf('librarySetLang') !== -1 || libOnchange.indexOf('librarySetNobleTranslation') !== -1) {
+      var urLang = window.LibraryState && window.LibraryState.lang === 'ur';
+      return { ph: urLang ? 'زبان چنیں' : 'Select language', plain: true, libraryChoice: 'lang' };
+    }
+    if (libOnchange.indexOf('librarySetFont') !== -1) {
+      var urFont = window.LibraryState && window.LibraryState.lang === 'ur';
+      return { ph: urFont ? 'فونٹ چنیں' : 'Select font', plain: true, libraryChoice: 'font' };
+    }
+    if (libOnchange.indexOf('setPreviewTeacher') !== -1) {
       return { ph: 'Select teacher', people: true, search: 'Search teacher…', compact: true };
     }
     // Every remaining dropdown gets the same rounded list card
@@ -36936,7 +36965,8 @@ document.addEventListener('click', e => {
   function syncDisplay(st) {
     var sel = st.sel, cfg = st.cfg;
     var opt = sel.options[sel.selectedIndex] || null;
-    var hasValue = opt && !isPlaceholderOpt(opt) && sel.value !== PH;
+    var hasValue = opt && !isPlaceholderOpt(opt) && sel.value !== PH
+      && !(cfg.libraryChoice && window.LibraryState && !window.LibraryState[cfg.libraryChoice + 'Chosen']);
     st.btn.disabled = !!sel.disabled;
     st.wrap.classList.toggle('qs-dd-error', sel.classList.contains('field-error'));
     if (!hasValue) {
@@ -36968,7 +36998,7 @@ document.addEventListener('click', e => {
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'qs-dd' + (cfg.bare ? ' qs-dd-bare-btn' : '')
-      + (cfg.plain ? ' qs-dd-plain ' + sel.className.replace(/\bhidden\b/g, '') : '');
+      + (cfg.plain ? ' qs-dd-plain ' + sel.className.replace(/\b(hidden|qs-dd-native)\b/g, '') : '');
     btn.setAttribute('aria-haspopup', 'listbox');
     btn.setAttribute('aria-expanded', 'false');
     btn.setAttribute('aria-label', cfg.ph);

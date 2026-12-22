@@ -16763,6 +16763,19 @@ function libraryMushafPanApply() {
   const layoutLeft = spare > 0 ? spare / 2 : 0;
   const tx = Math.round((spare / 2 - layoutLeft) + __mushafPanRatio * Math.abs(spare) / 2);
   area.style.setProperty('--mushaf-pan', tx + 'px');
+  // The Juz strip above moves left/right with the page (Majid
+  // 2026-12-22): same width as the page, aligned over it.
+  const head = document.getElementById('mushaf-header-text');
+  if (head) {
+    head.style.transform = 'none';
+    head.style.width = el.offsetWidth + 'px';
+    head.style.margin = '0 auto';
+    head.style.paddingLeft = '8px';
+    head.style.paddingRight = '8px';
+    const hr = head.getBoundingClientRect();
+    const ar = area.getBoundingClientRect();
+    head.style.transform = 'translateX(' + Math.round(ar.left + layoutLeft + tx - hr.left) + 'px)';
+  }
   // Editor marks are a screen-space bitmap: shift them by the same
   // amount so ink already on the page travels with the page.
   if (__mushafPanPx !== null && tx !== __mushafPanPx) {
@@ -20645,10 +20658,8 @@ function renderQuranLibraryViewInner() {
     return `
     <div class="bg-white flex flex-col" style="position:fixed;inset:0;height:100dvh;width:100vw;z-index:30">
       <div class="relative flex items-center px-2" style="flex:none;z-index:60;background:#fff;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px;min-height:36px">
-        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="absolute left-2 w-8 h-8 rounded-[9px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="absolute left-2 w-8 h-8 rounded-[9px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none;z-index:2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div id="mushaf-header-text" class="w-full text-center text-[13px] sm:text-[14px] leading-tight text-[#333] truncate" style="padding-left:44px;padding-right:44px"><b>${isQaida ? 'Qaida Noorania' : 'Mushaf (16 Lines)'}</b></div>
-      </div>
-      <div class="mushaf-top-scroll-row" aria-label="Move page left or right">
         <div id="mushaf-top-scroll" class="mushaf-top-scroll" role="slider" aria-label="Move page left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="${Math.round(libraryMushafPanRatio() * 100)}" tabindex="0" onpointerdown="libraryMushafPanStart(event)" onpointermove="libraryMushafPanMove(event)" onpointerup="libraryMushafPanEnd()" onpointercancel="libraryMushafPanEnd()" onkeydown="libraryMushafPanKey(event)"><div id="mushaf-top-scroll-thumb" class="mushaf-top-scroll-thumb"></div></div>
       </div>
       <div class="flex" style="flex:1;min-height:0">
@@ -21478,6 +21489,88 @@ window.addEventListener("pointerup",function(){
 }
 
 
+// Lesson panel resize from all four sides and corners (Majid
+// 2026-12-22): the panel moves by its header and grows/shrinks by
+// dragging any edge; the size and place are remembered.
+const LESSON_RESIZE_DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+function lessonResizeAddHandles(el) {
+  if (!el || el.querySelector('.lesson-resize-handle')) return;
+  LESSON_RESIZE_DIRS.forEach(dir => {
+    const h = document.createElement('div');
+    h.className = 'lesson-resize-handle dir-' + dir;
+    h.dataset.dir = dir;
+    h.setAttribute('aria-hidden', 'true');
+    h.addEventListener('pointerdown', e => lessonResizeStart(e, el, dir));
+    el.appendChild(h);
+  });
+}
+function lessonResizeStart(event, el, dir) {
+  event.preventDefault();
+  event.stopPropagation();
+  const isLibrary = el.id === 'library-lesson-overlay';
+  const start = el.getBoundingClientRect();
+  const sx = event.clientX, sy = event.clientY;
+  const minW = Math.min(240, innerWidth - 16);
+  const minH = Math.min(300, innerHeight - 16);
+  if (isLibrary) {
+    el.classList.add('positioned', 'resizing');
+    el.style.width = start.width + 'px';
+    el.style.height = start.height + 'px';
+    el.style.left = start.left + 'px';
+    el.style.top = start.top + 'px';
+    el.style.right = 'auto';
+    el.style.bottom = 'auto';
+  } else {
+    el.style.maxWidth = 'none';
+    el.style.setProperty('max-width', 'none', 'important');
+    el.style.setProperty('max-height', 'none', 'important');
+  }
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  function onMove(e) {
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    let left = start.left, top = start.top;
+    let right = start.right, bottom = start.bottom;
+    if (dir.indexOf('e') >= 0) right = clamp(start.right + dx, left + minW, innerWidth - 4);
+    if (dir.indexOf('w') >= 0) left = clamp(start.left + dx, 4, right - minW);
+    if (dir.indexOf('s') >= 0) bottom = clamp(start.bottom + dy, top + minH, innerHeight - 4);
+    if (dir.indexOf('n') >= 0) top = clamp(start.top + dy, 4, bottom - minH);
+    const w = right - left, h = bottom - top;
+    if (isLibrary) {
+      el.style.left = left + 'px';
+      el.style.top = top + 'px';
+      el.style.width = w + 'px';
+      el.style.height = h + 'px';
+    } else {
+      el.style.width = w + 'px';
+      el.style.height = h + 'px';
+      const r = el.getBoundingClientRect();
+      const ndx = (Number(el.dataset.dx) || 0) + (left - r.left);
+      const ndy = (Number(el.dataset.dy) || 0) + (top - r.top);
+      el.dataset.dx = ndx; el.dataset.dy = ndy;
+      el.style.transform = 'translate(' + ndx + 'px,' + ndy + 'px)';
+    }
+  }
+  function onUp() {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    el.classList.remove('resizing');
+    const r = el.getBoundingClientRect();
+    try {
+      if (isLibrary) {
+        localStorage.setItem('qs-lesson-clean-pos-library', JSON.stringify({ x: r.left, y: r.top, w: r.width, h: r.height }));
+      } else {
+        localStorage.setItem('qs-lesson-clean-pos-logger', JSON.stringify({
+          dx: Number(el.dataset.dx) || 0, dy: Number(el.dataset.dy) || 0, w: r.width, h: r.height
+        }));
+      }
+    } catch (err) {}
+  }
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+}
+
 // ---------- Library one screen + Lesson overlay ----------
 // Majid 2026-12-22: the 2/3 split screens and the Left/Center/Right
 // align option are removed - the Library is one screen again, so a
@@ -21492,7 +21585,7 @@ function libraryLessonOverlayApplyPos(overlay) {
   try {
     const pos = JSON.parse(localStorage.getItem('qs-lesson-clean-pos-library') || 'null');
     if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') return;
-    const w = Math.min(620, innerWidth - 16, pos.w || 620);
+    const w = Math.min(innerWidth - 16, pos.w || 620);
     const h = Math.min(innerHeight - 16, pos.h || Math.max(420, innerHeight - 72));
     overlay.style.width = w + 'px';
     overlay.style.height = h + 'px';
@@ -21560,6 +21653,7 @@ function libraryLessonOverlayOpen() {
   frame.title = 'Edit Lesson';
   frame.srcdoc = libraryLessonWindowHtml(libraryLessonWindowData());
   overlay.appendChild(frame);
+  lessonResizeAddHandles(overlay);
   document.body.appendChild(scrim);
   document.body.appendChild(overlay);
   libraryLessonOverlayApplyPos(overlay);
@@ -34166,6 +34260,12 @@ function lessonCleanApplyLoggerPos() {
   if (!card) return;
   try {
     const pos = JSON.parse(localStorage.getItem('qs-lesson-clean-pos-logger') || 'null');
+    if (pos && typeof pos.w === 'number' && typeof pos.h === 'number') {
+      card.style.setProperty('max-width', 'none', 'important');
+      card.style.setProperty('max-height', 'none', 'important');
+      card.style.width = Math.min(innerWidth - 16, pos.w) + 'px';
+      card.style.height = Math.min(innerHeight - 16, pos.h) + 'px';
+    }
     if (pos && typeof pos.dx === 'number' && typeof pos.dy === 'number') {
       card.dataset.dx = pos.dx; card.dataset.dy = pos.dy;
       card.style.transform = 'translate(' + pos.dx + 'px,' + pos.dy + 'px)';
@@ -34213,9 +34313,12 @@ document.addEventListener('pointermove', event => {
 document.addEventListener('pointerup', () => {
   if (!lessonCleanDrag) return;
   try {
+    const card = lessonCleanLoggerCard();
+    const r = card ? card.getBoundingClientRect() : null;
     localStorage.setItem('qs-lesson-clean-pos-logger', JSON.stringify({
       dx: Number(lessonCleanDrag.cdx != null ? lessonCleanDrag.cdx : lessonCleanDrag.dx),
-      dy: Number(lessonCleanDrag.cdy != null ? lessonCleanDrag.cdy : lessonCleanDrag.dy)
+      dy: Number(lessonCleanDrag.cdy != null ? lessonCleanDrag.cdy : lessonCleanDrag.dy),
+      w: r ? r.width : undefined, h: r ? r.height : undefined
     }));
   } catch (e) {}
   lessonCleanDrag = null;
@@ -34243,6 +34346,7 @@ function openSabaqLoggerModal(preselectedStudentId = null) {
   syncLoggerCopyButton();
 
   modal.classList.add('active');
+  lessonResizeAddHandles(lessonCleanLoggerCard());
   lessonCleanApplyLoggerPos();
   resizeAllLoggerFields();
 }

@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Quranic Skills">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="preload" as="script" href="app.js?v=20261223-logo-nav">
+  <link rel="preload" as="script" href="app.js?v=20261223-nav-pc">
   <link rel="preload" as="script" href="https://cdn.tailwindcss.com">
   <link rel="preload" as="script" href="firebase-app-compat.js">
   <link rel="preload" as="script" href="firebase-auth-compat.js">
@@ -19,9 +19,9 @@
   <link rel="preconnect" href="https://firestore.googleapis.com">
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com">
   <link rel="preconnect" href="https://securetoken.googleapis.com">
-  <link rel="icon" type="image/svg+xml" href="assets/icon.svg?v=20261223-logo-nav">
-  <link rel="icon" type="image/svg+xml" href="assets/icon.svg?v=20261223-logo-nav">
-  <link rel="apple-touch-icon" href="assets/icon.svg?v=20261223-logo-nav">
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg?v=20261223-nav-pc">
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg?v=20261223-nav-pc">
+  <link rel="apple-touch-icon" href="assets/icon.svg?v=20261223-nav-pc">
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
@@ -80,7 +80,29 @@
   <style>@font-face{font-family:'IndoPak Nastaleeq';src:url('https://verses.quran.foundation/fonts/quran/hafs/nastaleeq/indopak/indopak-nastaleeq-waqf-lazim-v4.2.1.woff2') format('woff2');font-display:swap}</style>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261223-logo-nav">
+  <link rel="stylesheet" href="styles.css?v=20261223-nav-pc">
+  <!-- Nav guarantee (Majid 2026-12-23): on his PC the dashboard loaded
+       with no nav bar at all at a shrunk window size. These rules sit
+       AFTER styles.css so they win even if an older cached stylesheet
+       (the one that hid the header nav up to 1100px) is served: one nav
+       at every width, header row from 769px up, bottom pill to 768px.
+       Loading and empty-nav states still hide both, as before. -->
+  <style id="nav-guarantee">
+    @media (min-width:769px){
+      #header-nav-row{display:flex!important;visibility:visible!important;opacity:1!important;height:auto!important}
+      #header-nav-links{overflow-x:auto!important;max-width:100%!important}
+      body.role-loading #header-nav-row,
+      #header-nav-row:has(>#header-nav-links:empty){display:none!important}
+    }
+    @media (max-width:768px){
+      #header-nav-row{display:none!important}
+      #mobile-bottom-nav{display:flex!important;visibility:visible!important;opacity:1!important;width:100%!important;height:auto!important}
+      body.modal-open #mobile-bottom-nav,
+      body.role-loading>nav#mobile-bottom-nav,
+      body.auth-locked>nav#mobile-bottom-nav,
+      #mobile-bottom-nav:has(>.mobile-bottom-pill:empty){display:none!important}
+    }
+  </style>
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -3748,7 +3770,7 @@
   <!-- Chart.js loads on demand (ensureChartJs in app.js): 210 KB off the first open. -->
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261223-logo-nav"></script>
+  <script src="app.js?v=20261223-nav-pc"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

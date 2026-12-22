@@ -16717,7 +16717,7 @@ function libraryMushafSetCurrentPage(n, immediateEditor) {
   const el = document.getElementById('mushaf-page-' + target);
   const head = document.getElementById('mushaf-header-text');
   if (head && el) head.innerHTML = el.getAttribute('data-header') || head.innerHTML;
-  libraryMushafTopScrollSync();
+  libraryMushafPanApply();
   const input = document.getElementById('mushaf-page-input');
   // Sync the side box on scroll even while it keeps focus after a go-to;
   // only leave it alone while Majid is actively typing a page number.
@@ -16730,65 +16730,100 @@ function libraryMushafSetCurrentPage(n, immediateEditor) {
   }
 }
 window.libraryMushafSetCurrentPage = libraryMushafSetCurrentPage;
-// Top horizontal page scroll strip (Majid 2026-12-22, preview v2):
-// the grey pill that used to sit on the side now sits horizontally
-// under the Juz line. Drag it right for later pages, left for earlier
-// ones; tapping the strip jumps straight to that page. No arrow
-// buttons - the strip is the only page navigation besides the side
-// page box.
-function libraryMushafTopScrollSync() {
-  const track = document.getElementById('mushaf-top-scroll');
-  const thumb = document.getElementById('mushaf-top-scroll-thumb');
-  if (!track || !thumb) return;
-  const total = libraryReaderTotal(), page = libraryReaderPage();
-  const half = thumb.offsetWidth / 2, w = track.clientWidth;
-  const ratio = total > 1 ? (page - 1) / (total - 1) : 0;
-  thumb.style.left = (half + Math.max(0, w - 2 * half) * ratio) + 'px';
-  track.setAttribute('aria-valuenow', page);
-  track.setAttribute('aria-valuemax', total);
-}
-window.libraryMushafTopScrollSync = libraryMushafTopScrollSync;
-let __mushafTopDrag = false;
-function libraryMushafTopScrollTo(clientX) {
+// Top horizontal strip (Majid 2026-12-22, corrected): this strip does
+// NOT change the page. It moves the page itself left or right on the
+// screen - drag the grey pill left and the page goes full left (room
+// on the right for the Lesson window), drag it right and the page
+// goes full right, middle is centre. Page number, header and scroll
+// position never change from this strip. The position is remembered
+// on this device.
+let __mushafPanRatio = (() => {
+  try {
+    const v = Number(localStorage.getItem('qs-library-page-pan'));
+    if (isFinite(v)) return Math.min(1, Math.max(-1, v));
+  } catch (e) {}
+  return 0;
+})();
+let __mushafPanPx = null, __mushafPanDrag = false;
+function libraryMushafPanRatio() { return __mushafPanRatio; }
+window.libraryMushafPanRatio = libraryMushafPanRatio;
+function libraryMushafPanApply() {
   const track = document.getElementById('mushaf-top-scroll');
   const thumb = document.getElementById('mushaf-top-scroll-thumb');
   const area = document.getElementById('mushaf-page-area');
-  if (!track || !thumb || !area) return;
-  const r = track.getBoundingClientRect(), half = thumb.offsetWidth / 2;
-  const ratio = Math.min(1, Math.max(0, (clientX - r.left - half) / Math.max(1, r.width - 2 * half)));
-  const target = Math.round(1 + ratio * (libraryReaderTotal() - 1));
-  const el = document.getElementById('mushaf-page-' + target);
-  libraryMushafSetCurrentPage(target, true);
-  if (el) area.scrollTop = Math.max(0, el.offsetTop - 12);
+  if (track && thumb) {
+    const half = thumb.offsetWidth / 2, w = track.clientWidth;
+    thumb.style.left = (half + Math.max(0, w - 2 * half) * ((__mushafPanRatio + 1) / 2)) + 'px';
+    track.setAttribute('aria-valuenow', String(Math.round(__mushafPanRatio * 100)));
+  }
+  if (!area) return;
+  const el = document.getElementById('mushaf-page-' + libraryReaderPage()) || area.firstElementChild;
+  if (!el) return;
+  const spare = area.clientWidth - el.offsetWidth;
+  const layoutLeft = spare > 0 ? spare / 2 : 0;
+  const tx = Math.round((spare / 2 - layoutLeft) + __mushafPanRatio * Math.abs(spare) / 2);
+  area.style.setProperty('--mushaf-pan', tx + 'px');
+  // Editor marks are a screen-space bitmap: shift them by the same
+  // amount so ink already on the page travels with the page.
+  if (__mushafPanPx !== null && tx !== __mushafPanPx) {
+    const c = document.getElementById('library-pen-canvas');
+    if (c && c.width && c.height) {
+      const keep = document.createElement('canvas');
+      keep.width = c.width; keep.height = c.height;
+      keep.getContext('2d').drawImage(c, 0, 0);
+      const ctx = c.getContext('2d');
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.drawImage(keep, tx - __mushafPanPx, 0);
+      if (typeof libraryEditorSave === 'function') libraryEditorSave();
+    }
+  }
+  __mushafPanPx = tx;
 }
-function libraryMushafTopScrollStart(e) {
-  __mushafTopDrag = true;
+window.libraryMushafPanApply = libraryMushafPanApply;
+function libraryMushafPanSet(ratio) {
+  __mushafPanRatio = Math.min(1, Math.max(-1, ratio));
+  if (Math.abs(__mushafPanRatio) < 0.04) __mushafPanRatio = 0;
+  try { localStorage.setItem('qs-library-page-pan', String(__mushafPanRatio)); } catch (e) {}
+  libraryMushafPanApply();
+}
+window.libraryMushafPanSet = libraryMushafPanSet;
+function libraryMushafPanTo(clientX) {
+  const track = document.getElementById('mushaf-top-scroll');
+  const thumb = document.getElementById('mushaf-top-scroll-thumb');
+  if (!track || !thumb) return;
+  const r = track.getBoundingClientRect(), half = thumb.offsetWidth / 2;
+  const pos = Math.min(1, Math.max(0, (clientX - r.left - half) / Math.max(1, r.width - 2 * half)));
+  libraryMushafPanSet(pos * 2 - 1);
+}
+function libraryMushafPanStart(e) {
+  __mushafPanDrag = true;
   const track = document.getElementById('mushaf-top-scroll');
   const thumb = document.getElementById('mushaf-top-scroll-thumb');
   if (thumb) thumb.classList.add('drag');
   try { if (track && e.pointerId !== undefined) track.setPointerCapture(e.pointerId); } catch (err) {}
-  libraryMushafTopScrollTo(e.clientX);
+  libraryMushafPanTo(e.clientX);
   e.preventDefault();
 }
-window.libraryMushafTopScrollStart = libraryMushafTopScrollStart;
-function libraryMushafTopScrollMove(e) {
-  if (__mushafTopDrag) libraryMushafTopScrollTo(e.clientX);
+window.libraryMushafPanStart = libraryMushafPanStart;
+function libraryMushafPanMove(e) {
+  if (__mushafPanDrag) libraryMushafPanTo(e.clientX);
 }
-window.libraryMushafTopScrollMove = libraryMushafTopScrollMove;
-function libraryMushafTopScrollEnd() {
-  __mushafTopDrag = false;
+window.libraryMushafPanMove = libraryMushafPanMove;
+function libraryMushafPanEnd() {
+  __mushafPanDrag = false;
   const thumb = document.getElementById('mushaf-top-scroll-thumb');
   if (thumb) thumb.classList.remove('drag');
 }
-window.libraryMushafTopScrollEnd = libraryMushafTopScrollEnd;
-function libraryMushafTopScrollKey(e) {
-  if (e.key === 'ArrowRight') { libraryMushafPage(libraryReaderPage() + 1); e.preventDefault(); }
-  else if (e.key === 'ArrowLeft') { libraryMushafPage(libraryReaderPage() - 1); e.preventDefault(); }
-  else if (e.key === 'Home') { libraryMushafPage(1); e.preventDefault(); }
-  else if (e.key === 'End') { libraryMushafPage(libraryReaderTotal()); e.preventDefault(); }
+window.libraryMushafPanEnd = libraryMushafPanEnd;
+function libraryMushafPanKey(e) {
+  if (e.key === 'ArrowRight') { libraryMushafPanSet(__mushafPanRatio + 0.1); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') { libraryMushafPanSet(__mushafPanRatio - 0.1); e.preventDefault(); }
+  else if (e.key === 'Home') { libraryMushafPanSet(-1); e.preventDefault(); }
+  else if (e.key === 'End') { libraryMushafPanSet(1); e.preventDefault(); }
 }
-window.libraryMushafTopScrollKey = libraryMushafTopScrollKey;
-window.addEventListener('resize', () => libraryMushafTopScrollSync());
+window.libraryMushafPanKey = libraryMushafPanKey;
+window.addEventListener('resize', () => libraryMushafPanApply());
 function libraryMushafScrolled() {
   if (__mushafScrollRaf) return;
   __mushafScrollRaf = true;
@@ -16824,6 +16859,7 @@ function libraryMushafZoom(delta) {
   if (!area) return;
   area.style.setProperty('--mushaf-w', (820 * z) + 'px');
   area.style.setProperty('--mushaf-zoom', z);
+  libraryMushafPanApply();
   const el = document.getElementById('mushaf-page-' + libraryReaderPage());
   if (el) area.scrollTop = Math.max(0, el.offsetTop - 12);
 }
@@ -16915,6 +16951,7 @@ function libraryMushafScrollInit() {
   area.dataset.mushafInit = '1';
   area.style.setProperty('--mushaf-w', (820 * (libraryReaderZoom() || 1)) + 'px');
   area.style.setProperty('--mushaf-zoom', libraryReaderZoom() || 1);
+  libraryMushafPanApply();
   libraryMushafPreloadAround(libraryReaderPage());
   libraryMushafBlurSync();
   const imgs = area.querySelectorAll('img[data-src]');
@@ -20611,10 +20648,8 @@ function renderQuranLibraryViewInner() {
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="absolute left-2 w-8 h-8 rounded-[9px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div id="mushaf-header-text" class="w-full text-center text-[13px] sm:text-[14px] leading-tight text-[#333] truncate" style="padding-left:44px;padding-right:44px"><b>${isQaida ? 'Qaida Noorania' : 'Mushaf (16 Lines)'}</b></div>
       </div>
-      <div class="mushaf-top-scroll-row" aria-label="Page scroll">
-        <span class="mushaf-top-scroll-end">1</span>
-        <div id="mushaf-top-scroll" class="mushaf-top-scroll" role="slider" aria-label="Drag to go to page" aria-valuemin="1" aria-valuemax="${isQaida ? 31 : 549}" aria-valuenow="${libraryReaderPage()}" tabindex="0" onpointerdown="libraryMushafTopScrollStart(event)" onpointermove="libraryMushafTopScrollMove(event)" onpointerup="libraryMushafTopScrollEnd()" onpointercancel="libraryMushafTopScrollEnd()" onkeydown="libraryMushafTopScrollKey(event)"><div id="mushaf-top-scroll-thumb" class="mushaf-top-scroll-thumb"></div></div>
-        <span class="mushaf-top-scroll-end">${isQaida ? 31 : 549}</span>
+      <div class="mushaf-top-scroll-row" aria-label="Move page left or right">
+        <div id="mushaf-top-scroll" class="mushaf-top-scroll" role="slider" aria-label="Move page left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="${Math.round(libraryMushafPanRatio() * 100)}" tabindex="0" onpointerdown="libraryMushafPanStart(event)" onpointermove="libraryMushafPanMove(event)" onpointerup="libraryMushafPanEnd()" onpointercancel="libraryMushafPanEnd()" onkeydown="libraryMushafPanKey(event)"><div id="mushaf-top-scroll-thumb" class="mushaf-top-scroll-thumb"></div></div>
       </div>
       <div class="flex" style="flex:1;min-height:0">
         <div id="mushaf-page-area" data-blurred="${libraryReaderBlurred() ? '1' : ''}" onscroll="libraryMushafScrolled()" style="position:relative;flex:1;min-width:0;overflow:auto;background:#F3F1EC;padding:12px 0 calc(12px + env(safe-area-inset-bottom));user-select:none">
@@ -20860,8 +20895,10 @@ function libraryLessonButtonHtml() {
     + '<span id="library-lesson-draft-dot" class="library-lesson-dot" title="Unsaved draft" style="display:'
     + (libraryLessonHasDraft() ? 'block' : 'none') + '"></span></button>';
 }
-// Heading/current for a NEW lesson, from the Library view open now.
-// An existing latest lesson always wins over this (never overwritten).
+// The Library view open now. This is NOT prefilled into a new lesson
+// any more (Majid 2026-12-22: no page number / current lesson filled
+// in beforehand when nothing has been added) - it is only kept to
+// recognise an old untouched prefill draft and clear it.
 function libraryLessonContext() {
   const v = LibraryState.view;
   if (v === 'mushaf') return { heading: 'Mushaf (16 Lines)', current: 'Page ' + LibraryState.mushafPage };
@@ -20906,19 +20943,14 @@ function libraryLessonCloneSections(sections) {
     lines: (sec.lines || []).map(l => ({ ...l }))
   }));
 }
+function libraryLessonBlankFields() {
+  return {
+    sections: [{ kind: 'kv', heading: '', lines: [{ label: '', value: '', isNew: false }] }],
+    stars: 0, remarks: '', note: '', style: libraryLessonDefaultStyle()
+  };
+}
 function libraryLessonFieldsOf(lesson, context) {
-  if (!lesson) {
-    return {
-      sections: [{
-        kind: 'kv', heading: context.heading,
-        lines: [
-          { label: 'Current Lesson', value: context.current || '', isNew: false },
-          { label: 'Previous Lesson', value: '', isNew: false }
-        ]
-      }],
-      stars: 0, remarks: '', note: '', style: libraryLessonDefaultStyle()
-    };
-  }
+  if (!lesson) return libraryLessonBlankFields();
   const sections = libraryLessonCloneSections(savedLessonToLoggerSections(lesson));
   if (!sections.length) sections.push({ kind: 'kv', heading: lessonDisplayTitle(lesson), lines: [{ label: 'Current Lesson', value: '', isNew: false }] });
   const rs = lesson.reportStyle || {};
@@ -20976,6 +21008,23 @@ function libraryLessonStudentEntry(student, type, meta, context, drafts) {
     dateLabel = parts.weekday && parts.long ? parts.weekday + ', ' + parts.long : (latest.date || '');
   }
   const name = studentFullName(student);
+  let draft = libraryLessonNormalizeDraft(drafts[student.id], baseline);
+  if (draft && JSON.stringify(draft) === JSON.stringify(baseline)) draft = null;
+  if (draft && !latest) {
+    // A draft left over from the old prefill, with nothing added by
+    // the teacher, is not a draft at all - the form opens blank.
+    const oldPrefill = {
+      sections: [{
+        kind: 'kv', heading: context.heading,
+        lines: [
+          { label: 'Current Lesson', value: context.current || '', isNew: false },
+          { label: 'Previous Lesson', value: '', isNew: false }
+        ]
+      }],
+      stars: 0, remarks: '', note: '', style: libraryLessonDefaultStyle()
+    };
+    if (JSON.stringify(draft) === JSON.stringify(oldPrefill)) draft = null;
+  }
   return {
     id: student.id,
     name,
@@ -20984,7 +21033,7 @@ function libraryLessonStudentEntry(student, type, meta, context, drafts) {
     meta: meta || '',
     latest: latest ? { dateLabel } : null,
     baseline,
-    draft: libraryLessonNormalizeDraft(drafts[student.id], baseline)
+    draft
   };
 }
 function libraryLessonWindowData() {
@@ -21216,7 +21265,7 @@ textarea.note{height:74px;resize:none}
 <div><div class="opt-lbl">Heading colour</div><div class="swatches" id="headingSwatches"></div></div>
 <div><div class="opt-lbl">Lesson background</div><div class="swatches" id="bgSwatches"></div></div>
 </div>
-<div class="preview" id="optPreview"><div class="pv-t" id="pvTitle">Lesson</div><div class="pv-h" id="pvHeading">QAIDAH NOORANIA</div><div class="pv-s"><span id="pvSub">Current Lesson</span> &nbsp;<b id="pvValue">Page 16, Lesson 09</b></div></div>
+<div class="preview" id="optPreview" style="display:none"><div class="pv-t" id="pvTitle">Lesson</div><div class="pv-h" id="pvHeading"></div><div class="pv-s"><span id="pvSub"></span> &nbsp;<b id="pvValue"></b></div></div>
 </div>
 <div class="opt-sec"><h5>REPORT WEIGHTS</h5><div id="weightRows"></div></div>
 <div class="opt-sec"><h5>REMARKS</h5>
@@ -21241,7 +21290,7 @@ var WEIGHTS=[[400,"Regular"],[500,"Medium"],[600,"Semi-bold"],[700,"Bold"],[800,
 function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 function clone(o){return JSON.parse(JSON.stringify(o));}
 function entry(){return DATA.students.find(function(s){return s.id===$("student").value;})||null;}
-function blankFields(){return{sections:[{kind:"kv",heading:DATA.context.heading||"",lines:[{label:"Current Lesson",value:DATA.context.current||"",isNew:false},{label:"Previous Lesson",value:"",isNew:false}]}],stars:0,remarks:"",note:"",style:{headingColor:"#0E4D45",bgColor:"#FFFFFF",titleWeight:800,headingWeight:800,subheadingWeight:400}};}
+function blankFields(){return{sections:[{kind:"kv",heading:"",lines:[{label:"",value:"",isNew:false}]}],stars:0,remarks:"",note:"",style:{headingColor:"#0E4D45",bgColor:"#FFFFFF",titleWeight:800,headingWeight:800,subheadingWeight:400}};}
 function grow(el){el.style.height="auto";var h=el.scrollHeight;if(h>0)el.style.height=(h+Math.max(0,el.offsetHeight-el.clientHeight))+"px";}
 function growAll(){[].forEach.call(document.querySelectorAll("textarea[data-grow]"),grow);}
 function renderSections(){
@@ -21292,12 +21341,15 @@ function syncPreview(){
   $("pvTitle").textContent=st?st.name+" — Lesson":"Lesson";
   $("pvTitle").style.color=cur.style.headingColor;
   $("pvTitle").style.fontWeight=cur.style.titleWeight;
-  $("pvHeading").textContent=sec?sec.heading.trim().toUpperCase():"QAIDAH NOORANIA";
+  $("pvHeading").textContent=sec?sec.heading.trim().toUpperCase():"";
   $("pvHeading").style.color=cur.style.headingColor;
   $("pvHeading").style.fontWeight=cur.style.headingWeight;
-  $("pvSub").textContent=line&&line.label?line.label.trim():"Current Lesson";
+  $("pvSub").textContent=line&&line.label?line.label.trim():"";
   $("pvSub").style.fontWeight=cur.style.subheadingWeight;
-  $("pvValue").textContent=line?String(line.value||line.text||line.item||"").trim()||"Page 16, Lesson 09":"Page 16, Lesson 09";
+  $("pvValue").textContent=line?String(line.value||line.text||line.item||"").trim():"";
+  // No dummy sample: with nothing added there is no preview at all;
+  // once the teacher adds a lesson, the preview shows only that.
+  $("optPreview").style.display=(sec||line)?"":"none";
   $("optPreview").style.background=cur.style.bgColor;
 }
 function refreshDraft(){
@@ -34905,9 +34957,9 @@ function syncLoggerColourSwatches() {
   });
   syncLoggerOptionsPreview();
 }
-// Live sample inside More options (preview v2, 2026-12-22): heading
-// colour, lesson background and the three weights show on a small
-// sample lesson as they are picked.
+// Preview inside More options: heading colour, lesson background and
+// the three weights show on the lesson actually added - never on a
+// dummy sample. Nothing added, no preview (Majid 2026-12-22).
 function syncLoggerOptionsPreview() {
   const pv = document.getElementById('logger-options-preview');
   if (!pv) return;
@@ -34925,15 +34977,17 @@ function syncLoggerOptionsPreview() {
     title.style.fontWeight = currentLoggerTitleWeight;
   }
   if (heading) {
-    heading.textContent = sec ? sec.heading.trim().toUpperCase() : 'QAIDAH NOORANIA';
+    heading.textContent = sec ? sec.heading.trim().toUpperCase() : '';
     heading.style.color = currentLoggerHeadingColor;
     heading.style.fontWeight = currentLoggerHeadingWeight;
   }
   if (sub) {
-    sub.textContent = line && line.label ? line.label.trim() : 'Current Lesson';
+    sub.textContent = line && line.label ? line.label.trim() : '';
     sub.style.fontWeight = currentLoggerSubheadingWeight;
   }
-  if (value) value.textContent = line ? String(line.value || line.text || line.item || '').trim() || 'Page 16, Lesson 09' : 'Page 16, Lesson 09';
+  if (value) value.textContent = line ? String(line.value || line.text || line.item || '').trim() : '';
+  // No dummy sample: nothing added, no preview; added lesson only.
+  pv.style.display = (sec || line) ? '' : 'none';
   pv.style.background = currentLoggerBgColor;
 }
 function selectLoggerWeight(level, weight) {

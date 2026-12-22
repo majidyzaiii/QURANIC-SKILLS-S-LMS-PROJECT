@@ -21092,6 +21092,18 @@ function libraryLessonCanUse() {
 function libraryLessonTeacher() {
   return (typeof getCurrentTeacher === 'function') ? getCurrentTeacher() : null;
 }
+// Admin opening the Library Lesson (Majid 2026-12-23) sees every
+// student in the dropdown; a teacher (and the manager in his
+// teacher hat) keeps seeing only his own students, as before.
+// Admin previewing a teacher portal is that teacher, not admin.
+function libraryLessonIsAdmin() {
+  return AppState.authRole === 'admin' && AppState.currentRole === 'admin';
+}
+function libraryLessonDraftOwnerId() {
+  if (libraryLessonIsAdmin()) return 'admin';
+  const teacher = libraryLessonTeacher();
+  return teacher ? teacher.id : null;
+}
 function libraryLessonDrafts() {
   try {
     const all = JSON.parse(localStorage.getItem(LIBRARY_LESSON_DRAFT_KEY) || '{}');
@@ -21099,9 +21111,9 @@ function libraryLessonDrafts() {
   } catch (e) { return {}; }
 }
 function libraryLessonTeacherDrafts() {
-  const teacher = libraryLessonTeacher();
+  const ownerId = libraryLessonDraftOwnerId();
   const all = libraryLessonDrafts();
-  return (teacher && all[teacher.id] && typeof all[teacher.id] === 'object') ? all[teacher.id] : {};
+  return (ownerId && all[ownerId] && typeof all[ownerId] === 'object') ? all[ownerId] : {};
 }
 function libraryLessonHasDraft() {
   return Object.keys(libraryLessonTeacherDrafts()).length > 0;
@@ -21324,7 +21336,8 @@ function libraryLessonStudentEntry(student, type, meta, context, drafts) {
   };
 }
 function libraryLessonWindowData() {
-  const teacher = libraryLessonTeacher();
+  const isAdmin = libraryLessonIsAdmin();
+  const teacher = isAdmin ? null : libraryLessonTeacher();
   const context = libraryLessonContext();
   const drafts = libraryLessonTeacherDrafts();
   const todayIso = getPktTodayIso();
@@ -21339,11 +21352,18 @@ function libraryLessonWindowData() {
     substitutes.push(libraryLessonStudentEntry(c.student, 'sub', 'Covering for ' + c.slot.substitutedFrom + ' · Today', context, drafts));
   });
   const mine = myStudents.map(s => libraryLessonStudentEntry(s, 'mine', '', context, drafts));
-  const students = mine.concat(substitutes);
+  // Admin: every student, name order so the long list is easy to scan.
+  const all = isAdmin
+    ? (AppState.students || []).slice()
+        .sort((a, b) => studentFullName(a).localeCompare(studentFullName(b)))
+        .map(s => libraryLessonStudentEntry(s, 'mine', '', context, drafts))
+    : [];
+  const students = isAdmin ? all : mine.concat(substitutes);
   return {
     todayLabel: getTodayDateLabelPKT(),
     context,
     students,
+    groupLabel: isAdmin ? 'All Students' : 'My Students',
     selectedId: ''
   };
 }
@@ -21351,26 +21371,26 @@ function libraryLessonWindowData() {
 // the window (or refreshing the Library) never loses unsaved work.
 // A draft equal to the saved lesson is no draft at all.
 function libraryLessonSetDraft(studentId, fields) {
-  const teacher = libraryLessonTeacher();
-  if (!teacher || !studentId || !fields) return;
+  const ownerId = libraryLessonDraftOwnerId();
+  if (!ownerId || !studentId || !fields) return;
   const data = libraryLessonWindowData();
   const entry = data.students.find(s => s.id === studentId);
   const clean = libraryLessonNormalizeDraft(fields, entry ? entry.baseline : libraryLessonFieldsOf(null, data.context));
   const all = libraryLessonDrafts();
-  if (!all[teacher.id] || typeof all[teacher.id] !== 'object') all[teacher.id] = {};
-  if (entry && JSON.stringify(clean) === JSON.stringify(entry.baseline)) delete all[teacher.id][studentId];
-  else all[teacher.id][studentId] = clean;
-  if (!Object.keys(all[teacher.id]).length) delete all[teacher.id];
+  if (!all[ownerId] || typeof all[ownerId] !== 'object') all[ownerId] = {};
+  if (entry && JSON.stringify(clean) === JSON.stringify(entry.baseline)) delete all[ownerId][studentId];
+  else all[ownerId][studentId] = clean;
+  if (!Object.keys(all[ownerId]).length) delete all[ownerId];
   try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
   libraryLessonSyncDot();
 }
 function libraryLessonClearDraft(studentId) {
-  const teacher = libraryLessonTeacher();
-  if (!teacher) return;
+  const ownerId = libraryLessonDraftOwnerId();
+  if (!ownerId) return;
   const all = libraryLessonDrafts();
-  if (all[teacher.id]) {
-    delete all[teacher.id][studentId];
-    if (!Object.keys(all[teacher.id]).length) delete all[teacher.id];
+  if (all[ownerId]) {
+    delete all[ownerId][studentId];
+    if (!Object.keys(all[ownerId]).length) delete all[ownerId];
     try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
   }
   libraryLessonSyncDot();
@@ -21408,9 +21428,9 @@ function libraryLessonCollectSections(sections) {
 // on the schedule card is kept; with no mark, a lesson saved in
 // class counts as Present, as in the logger.
 function libraryLessonSaveFromWindow(studentId, fields) {
-  const teacher = libraryLessonTeacher();
+  const teacher = libraryLessonIsAdmin() ? null : libraryLessonTeacher();
   const student = (AppState.students || []).find(s => s.id === studentId);
-  if (!teacher || !student || !fields) return { ok: false, error: 'Student not found.' };
+  if ((!teacher && !libraryLessonIsAdmin()) || !student || !fields) return { ok: false, error: 'Student not found.' };
   const allowed = libraryLessonWindowData().students.some(s => s.id === studentId);
   if (!allowed) return { ok: false, error: 'This student is not assigned to you.' };
   const sections = libraryLessonCollectSections(fields.sections);
@@ -21686,7 +21706,7 @@ function closeStudentList(){
 }
 function renderStudentItems(filter){
   var html="",shown=0,idx=0;
-  [["My Students",DATA.students.filter(function(s){return s.type!=="sub";})],
+  [[DATA.groupLabel||"My Students",DATA.students.filter(function(s){return s.type!=="sub";})],
    ["Substitute Students",DATA.students.filter(function(s){return s.type==="sub";})]].forEach(function(g){
     var inner=g[1].filter(function(s){return !filter||s.label.toLowerCase().indexOf(filter)!==-1;}).map(function(s){
       shown++;
@@ -21848,7 +21868,7 @@ window.addEventListener("pointerup",function(){
     return '<option value="'+esc(s.id)+'">'+esc(s.label)+"</option>";
   }).join("");};
   $("student").innerHTML='<option value="" selected>Select student</option>'
-    +(mine.length?'<optgroup label="My Students">'+opts(mine)+"</optgroup>":"")
+    +(mine.length?'<optgroup label="'+esc(DATA.groupLabel||"My Students")+'">'+opts(mine)+"</optgroup>":"")
     +(subs.length?'<optgroup label="Substitute Students">'+opts(subs)+"</optgroup>":"");
   loadStudent();
 })();

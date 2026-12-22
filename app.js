@@ -17543,6 +17543,7 @@ function libraryPenFabStyle() {
     const y = Math.max(4, Math.min(innerHeight * pz - 52, p.y));
     return 'left:' + (v.x + x / z) + 'px;top:' + (v.y + y / z) + 'px;bottom:auto;transform-origin:top left;' + scale;
   }
+  if (typeof libraryLessonSide === 'function' && libraryLessonSide() === 'right') return 'left:' + (v.x + v.w - 124 / z) + 'px;bottom:' + (innerHeight - (v.y + v.h) + 40 / z) + 'px;transform-origin:bottom right;' + scale;
   return 'left:' + (v.x + 16 / z) + 'px;bottom:' + (innerHeight - (v.y + v.h) + 40 / z) + 'px;transform-origin:bottom left;' + scale;
 }
 function libraryPenFabSync() {
@@ -17556,6 +17557,11 @@ function libraryPenFabSync() {
     b.style.top = (v.y + Math.max(4, Math.min(innerHeight * pz - 52, p.y)) / z) + 'px';
     b.style.bottom = 'auto';
     b.style.transformOrigin = 'top left';
+  } else if (typeof libraryLessonSide === 'function' && libraryLessonSide() === 'right') {
+    b.style.left = (v.x + v.w - 124 / z) + 'px';
+    b.style.top = 'auto';
+    b.style.bottom = (innerHeight - (v.y + v.h) + 40 / z) + 'px';
+    b.style.transformOrigin = 'bottom right';
   } else {
     b.style.left = (v.x + 16 / z) + 'px';
     b.style.top = 'auto';
@@ -21103,7 +21109,7 @@ textarea.note{height:74px;resize:none}
 </style></head><body>
 <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span>
 <span class="wtitle">Edit Lesson — Quranic Skills LMS</span>
-<span class="share-pill"><span class="sdot"></span>Not shared · Only you</span></div>
+<span class="share-pill"><span class="sdot"></span>Over the side pane</span></div>
 <div class="p-head"><div><h2 id="pTitle">Edit Lesson</h2>
 <div class="sub" id="pSub"></div></div>
 <button class="x" id="closeBtn" aria-label="Close">✕</button></div>
@@ -21140,6 +21146,7 @@ textarea.note{height:74px;resize:none}
 <div class="p-foot"><button class="cancel" id="cancelBtn">Cancel</button>
 <button class="save" id="saveBtn">Save Changes</button></div>
 <script>var DATA=${json};
+var HOST=(window.opener&&window.opener.libraryLessonSetDraft)?window.opener:((window.parent&&window.parent!==window)?window.parent:null);
 var $=function(id){return document.getElementById(id);};
 var cur=null;
 var HEADING_COLORS=["#0E4D45","#0d4d2e","#b26e12","#334E4B"];
@@ -21214,7 +21221,7 @@ function markDraft(){
   var st=entry();if(!st||!cur)return;
   st.draft=JSON.stringify(cur)===JSON.stringify(st.baseline)?null:clone(cur);
   refreshDraft();
-  try{if(window.opener&&window.opener.libraryLessonSetDraft)window.opener.libraryLessonSetDraft(st.id,clone(cur));}catch(e){}
+  try{if(HOST&&HOST.libraryLessonSetDraft)HOST.libraryLessonSetDraft(st.id,clone(cur));}catch(e){}
 }
 function loadStudent(){
   var st=entry();if(!st)return;
@@ -21272,7 +21279,7 @@ document.addEventListener("click",function(e){
   else if(t.dataset.wlevel){cur.style[t.dataset.wlevel]=Number(t.dataset.weight);renderOptions();markDraft();}
 });
 $("student").onchange=loadStudent;
-var closeWin=function(){window.close();};
+var closeWin=function(){if(window.frameElement&&HOST&&HOST.libraryLessonOverlayClose)HOST.libraryLessonOverlayClose();else window.close();};
 $("closeBtn").onclick=closeWin;$("cancelBtn").onclick=closeWin;
 $("saveBtn").onclick=function(){
   var st=entry();if(!st||!cur)return;
@@ -21281,7 +21288,7 @@ $("saveBtn").onclick=function(){
   });
   if(!has){$("errBox").textContent="Add a heading and lesson detail.";$("errBox").classList.add("on");return;}
   $("saveBtn").disabled=true;var res=null;
-  try{res=window.opener&&window.opener.libraryLessonSaveFromWindow?window.opener.libraryLessonSaveFromWindow(st.id,clone(cur)):null;}catch(e){res=null;}
+  try{res=HOST&&HOST.libraryLessonSaveFromWindow?HOST.libraryLessonSaveFromWindow(st.id,clone(cur)):null;}catch(e){res=null;}
   if(res&&res.ok){st.draft=null;refreshDraft();$("saveBtn").textContent="Saved ✓";setTimeout(closeWin,450);}
   else{$("saveBtn").disabled=false;$("errBox").textContent=(res&&res.error)||"Could not save. Keep the Library window open and try again.";$("errBox").classList.add("on");}
 };
@@ -21299,31 +21306,264 @@ $("saveBtn").onclick=function(){
 <\/script></body></html>`;
 }
 
-function openLibraryLessonWindow() {
+
+// ---------- Library align + split panes + Lesson overlay ----------
+// Approved previews (2026-12-22): Left/Center/Right alignment for
+// every Library folder with Lesson + pen on the opposite side;
+// 1/2/3 panes side by side (stacked on mobile), each pane holding a
+// Library folder; and when there is no room for the Lesson form it
+// opens as an overlay over the side pane, panes never squeezed.
+const LIBRARY_PANE_FOLDERS = [
+  ['home', 'Library Home'], ['noble', 'The Noble Quran'], ['mushaf', 'Mushaf (16 Lines)'],
+  ['qaida', 'Qaida Noorania'], ['tafsir', 'Tafsir'], ['kalimas', 'The Six Kalimas'],
+  ['hadith', 'Forty Hadith'], ['duas', 'Daily Duas'], ['wudu', 'Method of Wudu'],
+  ['salah', 'Method of Salah']
+];
+let libraryLayout = (() => {
+  const fallback = { align: 'center', paneCount: 1, panes: ['mushaf', 'duas', 'kalimas'], activePane: 0 };
+  try {
+    const saved = JSON.parse(localStorage.getItem('qs-library-layout-v1') || 'null');
+    if (saved && typeof saved === 'object') {
+      return {
+        align: ['left', 'center', 'right'].includes(saved.align) ? saved.align : 'center',
+        paneCount: [1, 2, 3].includes(saved.paneCount) ? saved.paneCount : 1,
+        panes: Array.isArray(saved.panes) && saved.panes.length ? saved.panes.slice(0, 3) : fallback.panes,
+        activePane: Math.min(2, Math.max(0, Number(saved.activePane) || 0))
+      };
+    }
+  } catch (e) {}
+  return fallback;
+})();
+let libraryPanes = null; // [{folder, snapshot, scroll, cachedHtml, cacheKey}]
+function libraryLayoutSave() {
+  try {
+    localStorage.setItem('qs-library-layout-v1', JSON.stringify({
+      align: libraryLayout.align, paneCount: libraryLayout.paneCount,
+      panes: (libraryPanes || []).map(p => p.folder), activePane: libraryLayout.activePane
+    }));
+  } catch (e) {}
+}
+function libraryFolderForView(view) {
+  if (view === 'home') return 'home';
+  if (view === 'mushaf') return 'mushaf';
+  if (view === 'qaida') return 'qaida';
+  if (view === 'tafsir' || view === 'tafsir-list' || view === 'tafsir-choose') return 'tafsir';
+  if (['kalimas', 'hadith', 'duas', 'wudu', 'salah'].includes(view)) return view;
+  return 'noble';
+}
+function libraryPaneSnapshot() {
+  const snap = {};
+  Object.keys(LibraryState).forEach(k => {
+    if (['data', 'mushafData', 'tafsirData', 'loading', 'loadError', 'shareMode', 'presentMode'].includes(k)) return;
+    try { snap[k] = JSON.parse(JSON.stringify(LibraryState[k])); } catch (e) { snap[k] = LibraryState[k]; }
+  });
+  return snap;
+}
+function libraryPaneApply(snap) {
+  if (!snap) return;
+  Object.keys(snap).forEach(k => {
+    try { LibraryState[k] = JSON.parse(JSON.stringify(snap[k])); } catch (e) { LibraryState[k] = snap[k]; }
+  });
+}
+function libraryPanesEnsure() {
+  const currentFolder = libraryFolderForView(LibraryState.view);
+  if (!libraryPanes) {
+    const folders = libraryLayout.panes.slice();
+    while (folders.length < 3) folders.push(['duas', 'kalimas', 'mushaf'].find(f => !folders.includes(f)) || 'duas');
+    libraryPanes = folders.slice(0, 3).map(folder => ({ folder, snapshot: null, scroll: 0, cachedHtml: '', cacheKey: '' }));
+    libraryLayout.activePane = Math.min(libraryLayout.paneCount - 1, libraryLayout.activePane);
+    libraryPanes[libraryLayout.activePane].folder = currentFolder;
+    libraryPanes[libraryLayout.activePane].snapshot = libraryPaneSnapshot();
+  }
+  const active = libraryPanes[libraryLayout.activePane];
+  if (active) { active.folder = currentFolder; active.snapshot = libraryPaneSnapshot(); }
+  return libraryPanes;
+}
+function libraryLessonSide() {
+  if (libraryLayout.align === 'left') return 'right';
+  if (libraryLayout.align === 'right') return 'left';
+  return libraryLayout.paneCount > 1 ? 'right' : 'left';
+}
+function libraryLayoutSyncBody() {
+  document.body.dataset.libraryAlign = libraryLayout.align;
+  document.body.dataset.libraryLessonSide = libraryLessonSide();
+  document.body.dataset.libraryPanes = String(libraryLayout.paneCount);
+}
+function librarySetAlign(align) {
+  if (!['left', 'center', 'right'].includes(align)) return;
+  libraryLayout.align = align;
+  try { localStorage.removeItem('qs-editor-fab-pos'); } catch (e) {}
+  libraryLayoutSave(); libraryLayoutSyncBody(); renderApp();
+  if (typeof libraryPenFabSync === 'function') requestAnimationFrame(libraryPenFabSync);
+}
+window.librarySetAlign = librarySetAlign;
+function librarySetPaneCount(count) {
+  count = [1, 2, 3].includes(Number(count)) ? Number(count) : 1;
+  libraryPanesEnsure();
+  const oldActive = libraryLayout.activePane;
+  libraryLayout.paneCount = count;
+  if (libraryLayout.activePane >= count) {
+    libraryLayout.activePane = count - 1;
+    if (libraryLayout.activePane !== oldActive) libraryPaneApply(libraryPanes[libraryLayout.activePane].snapshot);
+  }
+  libraryLayoutSave(); libraryLayoutSyncBody(); renderApp();
+  if (typeof libraryPenFabSync === 'function') requestAnimationFrame(libraryPenFabSync);
+}
+window.librarySetPaneCount = librarySetPaneCount;
+function libraryOpenFolderInPane(folder) {
+  if (folder === 'home') LibraryState.view = 'home';
+  else if (folder === 'noble') LibraryState.view = 'list';
+  else if (folder === 'mushaf') { LibraryState.mushafPage = libraryResumeMushafPage(); LibraryState.view = 'mushaf'; }
+  else if (folder === 'qaida') {
+    try { const saved = Number(localStorage.getItem('qs-library-qaida-page')); if (saved >= 1 && saved <= 31) LibraryState.qaidaPage = Math.floor(saved); } catch (e) {}
+    LibraryState.view = 'qaida';
+  }
+  else if (folder === 'tafsir') LibraryState.view = 'tafsir-choose';
+  else LibraryState.view = folder;
+}
+function libraryActivatePane(index) {
+  libraryPanesEnsure();
+  index = Math.min(libraryLayout.paneCount - 1, Math.max(0, Number(index) || 0));
+  if (index === libraryLayout.activePane) return;
+  libraryPanes[libraryLayout.activePane].snapshot = libraryPaneSnapshot();
+  libraryLayout.activePane = index;
+  const pane = libraryPanes[index];
+  if (pane.snapshot) libraryPaneApply(pane.snapshot);
+  else libraryOpenFolderInPane(pane.folder);
+  libraryLayoutSave(); renderApp();
+  if (typeof libraryEditorAfterPage === 'function') requestAnimationFrame(libraryEditorAfterPage);
+}
+window.libraryActivatePane = libraryActivatePane;
+function libraryPaneFolderChange(index, folder) {
+  libraryPanesEnsure();
+  index = Math.min(libraryLayout.paneCount - 1, Math.max(0, Number(index) || 0));
+  if (index !== libraryLayout.activePane) {
+    libraryPanes[libraryLayout.activePane].snapshot = libraryPaneSnapshot();
+    libraryLayout.activePane = index;
+  }
+  const pane = libraryPanes[index];
+  if (pane.folder !== folder || !pane.snapshot) {
+    pane.folder = folder; pane.snapshot = null; pane.scroll = 0; pane.cachedHtml = ''; pane.cacheKey = '';
+    libraryOpenFolderInPane(folder);
+  } else {
+    libraryPaneApply(pane.snapshot);
+  }
+  libraryLayoutSave(); renderApp();
+  if (typeof libraryEditorAfterPage === 'function') requestAnimationFrame(libraryEditorAfterPage);
+}
+window.libraryPaneFolderChange = libraryPaneFolderChange;
+function libraryClosePane(index) {
+  libraryPanesEnsure();
+  if (libraryLayout.paneCount <= 1) return;
+  index = Math.min(libraryLayout.paneCount - 1, Math.max(0, Number(index) || 0));
+  const wasActive = index === libraryLayout.activePane;
+  libraryPanes.splice(index, 1);
+  libraryPanes.push({ folder: ['duas', 'kalimas', 'mushaf', 'noble'].find(f => !libraryPanes.some(p => p.folder === f)) || 'duas', snapshot: null, scroll: 0, cachedHtml: '', cacheKey: '' });
+  libraryLayout.paneCount -= 1;
+  if (libraryLayout.activePane >= libraryLayout.paneCount) libraryLayout.activePane = libraryLayout.paneCount - 1;
+  else if (index < libraryLayout.activePane) libraryLayout.activePane -= 1;
+  if (wasActive) {
+    const pane = libraryPanes[libraryLayout.activePane];
+    if (pane.snapshot) libraryPaneApply(pane.snapshot); else libraryOpenFolderInPane(pane.folder);
+  }
+  libraryLayoutSave(); renderApp();
+}
+window.libraryClosePane = libraryClosePane;
+function libraryPaneScroll(index, el) {
+  if (libraryPanes && libraryPanes[index]) libraryPanes[index].scroll = el.scrollTop;
+}
+window.libraryPaneScroll = libraryPaneScroll;
+function libraryToolbarHtml() {
+  if (LibraryState.shareMode) return '';
+  const alignBtn = (id, label) => '<button type="button" data-align="' + id + '" class="' + (libraryLayout.align === id ? 'on' : '') + '" onclick="librarySetAlign(\'' + id + '\')" aria-pressed="' + (libraryLayout.align === id) + '">' + label + '</button>';
+  const paneBtn = n => '<button type="button" data-panes="' + n + '" class="' + (libraryLayout.paneCount === n ? 'on' : '') + '" onclick="librarySetPaneCount(' + n + ')" aria-pressed="' + (libraryLayout.paneCount === n) + '">' + n + '<span class="library-pane-word"> Pane' + (n > 1 ? 's' : '') + '</span></button>';
+  return '<div id="library-layout-toolbar" aria-label="Library layout">'
+    + '<div class="library-layout-seg" role="group" aria-label="Align">' + alignBtn('left', '⇤ Left') + alignBtn('center', 'Center') + alignBtn('right', 'Right ⇥') + '</div>'
+    + '<div class="library-layout-seg" role="group" aria-label="Panes">' + paneBtn(1) + paneBtn(2) + paneBtn(3) + '</div></div>';
+}
+function libraryPaneInnerHtml(pane, index) {
+  if (index === libraryLayout.activePane) return renderQuranLibraryViewInner();
+  const key = JSON.stringify(pane.snapshot || { folder: pane.folder })
+    + '|' + (LibraryState.data ? 'data' : 'nodata') + '|' + (LibraryState.tafsirData ? 'tafsir' : '');
+  if (pane.cachedHtml && pane.cacheKey === key) return pane.cachedHtml;
+  const activeSnap = libraryPaneSnapshot();
+  if (pane.snapshot) libraryPaneApply(pane.snapshot);
+  else libraryOpenFolderInPane(pane.folder);
+  let html = '';
+  try { html = renderQuranLibraryViewInner(); } catch (e) { html = '<div class="p-6 text-sm text-[#7A8684]">This pane could not be shown.</div>'; }
+  pane.snapshot = libraryPaneSnapshot();
+  libraryPaneApply(activeSnap);
+  // Inactive panes are a live-looking snapshot: no duplicate IDs and
+  // no fixed player/pen of their own; clicking the pane activates it.
+  html = html.replace(/\sid="([^"]+)"/g, ' data-pane-id="$1"');
+  pane.cachedHtml = html; pane.cacheKey = key;
+  return html;
+}
+function librarySplitHtml() {
+  libraryPanesEnsure();
+  const panes = libraryPanes.slice(0, libraryLayout.paneCount).map((pane, index) => {
+    const active = index === libraryLayout.activePane;
+    const options = LIBRARY_PANE_FOLDERS.map(([id, label]) =>
+      '<option value="' + id + '"' + (pane.folder === id ? ' selected' : '') + '>' + label + '</option>').join('');
+    return '<section class="library-pane' + (active ? ' active' : '') + '" data-pane-index="' + index + '" data-folder="' + pane.folder + '">'
+      + '<div class="library-pane-head"><select aria-label="Library item" onchange="libraryPaneFolderChange(' + index + ',this.value)">' + options + '</select>'
+      + '<button type="button" class="library-pane-close" title="Close pane" aria-label="Close pane" onclick="libraryClosePane(' + index + ')">×</button></div>'
+      + '<div class="library-pane-body' + (active ? '' : ' library-pane-inactive') + '" data-pane-body="' + index + '" onscroll="libraryPaneScroll(' + index + ',this)">'
+      + libraryPaneInnerHtml(pane, index)
+      + (active ? '' : '<button type="button" class="library-pane-catcher" aria-label="Open this pane" onclick="libraryActivatePane(' + index + ')"></button>')
+      + '</div></section>';
+  }).join('');
+  requestAnimationFrame(() => {
+    document.querySelectorAll('[data-pane-body]').forEach(el => {
+      const pane = libraryPanes[Number(el.dataset.paneBody)];
+      if (pane && pane.scroll) el.scrollTop = pane.scroll;
+    });
+  });
+  return '<div id="library-split-stage" data-count="' + libraryLayout.paneCount + '">' + panes + '</div>';
+}
+// Lesson overlay over the side pane (approved preview v3): the full
+// Edit Lesson form in an iframe over the side pane, so the panes keep
+// their width and the teacher keeps teaching from the other panes.
+function libraryLessonOverlayClose() {
+  const overlay = document.getElementById('library-lesson-overlay');
+  const scrim = document.getElementById('library-lesson-scrim');
+  if (overlay) overlay.remove();
+  if (scrim) scrim.remove();
+  libraryLessonSyncDot();
+}
+window.libraryLessonOverlayClose = libraryLessonOverlayClose;
+function libraryLessonOverlayOpen() {
   if (!libraryLessonCanUse()) return;
-  if (libraryLessonWindowRef && !libraryLessonWindowRef.closed) {
-    libraryLessonWindowRef.focus();
-    return;
-  }
-  const w = Math.min(560, Math.max(320, window.screen.availWidth || 560));
-  const h = Math.min(780, Math.max(520, window.screen.availHeight || 780));
-  const left = Math.max(0, (window.screen.availWidth || w) - w - 24);
-  const win = window.open('', 'qs-library-lesson',
-    'width=' + w + ',height=' + h + ',left=' + left + ',top=40,resizable=yes,scrollbars=yes');
-  if (!win) {
-    showToastNotification('Allow pop-ups for this site so the Edit Lesson window can open separately.', 'error');
-    return;
-  }
-  libraryLessonWindowRef = win;
-  win.document.open();
-  win.document.write(libraryLessonWindowHtml(libraryLessonWindowData()));
-  win.document.close();
-  win.focus();
+  if (document.getElementById('library-lesson-overlay')) { libraryLessonOverlayClose(); return; }
+  const scrim = document.createElement('div');
+  scrim.id = 'library-lesson-scrim';
+  scrim.onclick = libraryLessonOverlayClose;
+  const overlay = document.createElement('aside');
+  overlay.id = 'library-lesson-overlay';
+  overlay.className = 'library-lesson-overlay side-' + libraryLessonSide();
+  overlay.setAttribute('aria-label', 'Edit Lesson');
+  const frame = document.createElement('iframe');
+  frame.title = 'Edit Lesson';
+  frame.srcdoc = libraryLessonWindowHtml(libraryLessonWindowData());
+  overlay.appendChild(frame);
+  document.body.appendChild(scrim);
+  document.body.appendChild(overlay);
+  requestAnimationFrame(() => { scrim.classList.add('open'); overlay.classList.add('open'); });
+}
+window.libraryLessonOverlayOpen = libraryLessonOverlayOpen;
+
+function openLibraryLessonWindow() {
+  libraryLessonOverlayOpen();
 }
 window.openLibraryLessonWindow = openLibraryLessonWindow;
 
 function renderQuranLibraryView() {
-  return renderQuranLibraryViewInner() + librarySidePanel() + libraryLessonButtonHtml();
+  libraryPanesEnsure();
+  libraryLayoutSyncBody();
+  if (libraryLayout.paneCount > 1 && !LibraryState.shareMode) {
+    return libraryToolbarHtml() + librarySplitHtml() + librarySidePanel() + libraryLessonButtonHtml();
+  }
+  return libraryToolbarHtml() + renderQuranLibraryViewInner() + librarySidePanel() + libraryLessonButtonHtml();
 }
 window.renderQuranLibraryView = renderQuranLibraryView;
 window.LibraryState = LibraryState;

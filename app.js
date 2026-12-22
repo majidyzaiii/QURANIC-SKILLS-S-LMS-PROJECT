@@ -14782,7 +14782,7 @@ function renderPhoneNotificationRow() {
   }
 }
 window.renderPhoneNotificationRow = renderPhoneNotificationRow;
-async function showOutsideNotification(title, body, tag) {
+async function showOutsideNotification(title, body, tag, openTarget) {
   if (!phoneNotificationsSupported() || Notification.permission !== 'granted') return false;
   try {
     const reg = await navigator.serviceWorker.ready;
@@ -14793,7 +14793,7 @@ async function showOutsideNotification(title, body, tag) {
       tag: tag || 'qs-notification',
       renotify: true,
       vibrate: [80],
-      data: { url: './' }
+      data: { url: notificationOpenUrl(openTarget), openTarget: openTarget || null }
     });
     return true;
   } catch (e) { return false; }
@@ -14816,6 +14816,115 @@ async function enablePhoneNotifications(event) {
   }
 }
 window.enablePhoneNotifications = enablePhoneNotifications;
+// Tapping a phone notification card goes straight to that place
+// (Majid 2026-12-23), not just into the app: a notice opens the bell
+// on that notice, a device approval opens the bell on its Approve /
+// Reject card, and a system item opens its own page (fee, students,
+// staff, trials/notices, leave). The destination rides in the card
+// data; the service worker focuses an open app and messages it, or
+// opens a fresh app with the destination in the address, which is
+// picked up once the portal is ready.
+function notificationTargetForSystem(n) {
+  const type = String((n && n.type) || '').toLowerCase();
+  const text = ((n && n.title) || '') + ' ' + ((n && n.desc) || '');
+  if (type === 'fee' || /fee|tuition|payment|receipt|settlement/i.test(text)) return { kind: 'tab', tab: 'fee-matrix' };
+  if (/leave/i.test(text)) return { kind: 'tab', tab: 'manager-substitute' };
+  if (/advance|loan|salary|payroll/i.test(text)) return { kind: 'tab', tab: 'teachers' };
+  if (type === 'student' || /student|enrolled|trial/i.test(text)) return { kind: 'tab', tab: /trial/i.test(text) ? 'trials-notices' : 'students' };
+  if (type === 'teacher' || type === 'manager' || /teacher|faculty|manager/i.test(text)) return { kind: 'tab', tab: 'teachers' };
+  if (type === 'notice' || /notice/i.test(text)) return { kind: 'tab', tab: 'trials-notices' };
+  return { kind: 'system', id: String((n && n.id) || '') };
+}
+window.notificationTargetForSystem = notificationTargetForSystem;
+function notificationOpenUrl(openTarget) {
+  if (!openTarget || !openTarget.kind) return './';
+  const q = new URLSearchParams();
+  q.set('notif', openTarget.kind);
+  if (openTarget.id) q.set('id', openTarget.id);
+  if (openTarget.tab) q.set('tab', openTarget.tab);
+  return './?' + q.toString();
+}
+window.notificationOpenUrl = notificationOpenUrl;
+function openBellOnCard(selector) {
+  renderNotificationsDropdownContent();
+  const menu = document.getElementById('notifications-dropdown-menu');
+  if (menu) menu.classList.remove('hidden');
+  fitNotificationsDropdownToWholeItems();
+  const card = selector ? document.querySelector(selector) : null;
+  if (card) {
+    card.scrollIntoView({ block: 'center' });
+    // The bell list can re-render a moment later (badge sync), which
+    // would wipe a style set now; mark it again once settled.
+    const mark = () => {
+      const c = document.querySelector(selector);
+      if (!c) return;
+      c.scrollIntoView({ block: 'center' });
+      c.style.outline = '2px solid #0E4D45';
+      c.style.outlineOffset = '2px';
+      setTimeout(() => { c.style.outline = ''; c.style.outlineOffset = ''; }, 4000);
+    };
+    mark();
+    setTimeout(mark, 250);
+  }
+  return !!card;
+}
+function openNotificationTarget(openTarget) {
+  if (!openTarget || !openTarget.kind) return false;
+  window.__qsLastNotificationOpen = openTarget;
+  try {
+    if (openTarget.kind === 'notice') {
+      return openBellOnCard('[data-academy-notice="' + CSS.escape(String(openTarget.id || '')) + '"]');
+    }
+    if (openTarget.kind === 'login') {
+      if (AppState.authRole === 'admin' && typeof switchRole === 'function') switchRole('admin');
+      return openBellOnCard('[data-login-notification="' + CSS.escape(String(openTarget.id || '')) + '"]');
+    }
+    if (openTarget.kind === 'system') {
+      if (AppState.authRole === 'admin' && typeof switchRole === 'function') switchRole('admin');
+      return openBellOnCard('[data-system-notification="' + CSS.escape(String(openTarget.id || '')) + '"]');
+    }
+    if (openTarget.kind === 'tab' && openTarget.tab) {
+      closeNotificationsDropdown();
+      if (AppState.authRole === 'admin' && typeof switchRole === 'function') switchRole('admin');
+      if (typeof setNavTab === 'function') setNavTab(openTarget.tab);
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+window.openNotificationTarget = openNotificationTarget;
+// Fresh app opened from a card: the destination is in the address.
+// Wait until the portal has rendered, then go straight there and
+// clean the address so a refresh does not reopen it.
+function consumeNotificationOpenFromUrl() {
+  let params;
+  try { params = new URLSearchParams(window.location.search); } catch (e) { return; }
+  const kind = params.get('notif');
+  if (!kind) return;
+  const openTarget = { kind: kind, id: params.get('id') || '', tab: params.get('tab') || '' };
+  let tries = 0;
+  const attempt = () => {
+    tries++;
+    const ready = AppState && AppState.authRole && AppState.authRole !== 'unmatched'
+      && document.getElementById('notifications-dropdown-menu');
+    if (ready && openNotificationTarget(openTarget)) {
+      try { history.replaceState(null, '', window.location.pathname + window.location.hash); } catch (e) {}
+      return;
+    }
+    if (tries < 40) setTimeout(attempt, 500);
+  };
+  setTimeout(attempt, 300);
+}
+window.consumeNotificationOpenFromUrl = consumeNotificationOpenFromUrl;
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', event => {
+    const data = event.data || {};
+    if (data.type === 'qs-notification-open') openNotificationTarget(data.openTarget);
+  });
+}
+document.addEventListener('DOMContentLoaded', consumeNotificationOpenFromUrl);
+if (document.readyState !== 'loading') consumeNotificationOpenFromUrl();
+
 // items: [{key, title, body}] currently unread in the bell. The
 // first call only records what is already there (no cards for old
 // items); later, a genuinely new item shows a phone card when the
@@ -14834,7 +14943,7 @@ function syncOutsideNotifications(items, unreadCount) {
   if (!fresh.length) return;
   const appInFront = !document.hidden && document.hasFocus();
   if (appInFront) return;
-  fresh.slice(0, 3).forEach(x => showOutsideNotification(x.title, x.body, 'qs-' + String(x.key)));
+  fresh.slice(0, 3).forEach(x => showOutsideNotification(x.title, x.body, 'qs-' + String(x.key), x.openTarget));
 }
 window.syncOutsideNotifications = syncOutsideNotifications;
 
@@ -14946,7 +15055,8 @@ function renderNotificationsDropdownContent() {
     syncOutsideNotifications(items.filter(x => x.unread).map(x => ({
       key: 'notice-' + x.notice.id,
       title: x.notice.title || 'Academy notice',
-      body: x.notice.content || x.notice.desc || x.notice.body || ''
+      body: x.notice.content || x.notice.desc || x.notice.body || '',
+      openTarget: { kind: 'notice', id: String(x.notice.id) }
     })), unreadCount);
     if (!items.length) {
       container.innerHTML = `<div class="nt-empty"><p>No notifications yet</p></div>`;
@@ -14989,11 +15099,13 @@ function renderNotificationsDropdownContent() {
     loginItems.map(e => ({
       key: 'login-' + e.id,
       title: isPendingLoginNotification(e) ? 'Device approval needed' : 'New device login blocked',
-      body: (e.name || 'A teacher') + ' tried to sign in from an unapproved device.'
+      body: (e.name || 'A teacher') + ' tried to sign in from an unapproved device.',
+      openTarget: { kind: 'login', id: String(e.id) }
     })).concat(bellItems.map(n => ({
       key: 'system-' + n.id,
       title: n.title || 'Quranic Skills',
-      body: n.desc || ''
+      body: n.desc || '',
+      openTarget: notificationTargetForSystem(n)
     }))), unreadCount);
 
   // Latest 20 in the bell: pending device approvals first, then

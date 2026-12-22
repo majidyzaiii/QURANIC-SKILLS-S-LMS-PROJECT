@@ -577,7 +577,7 @@ function editAcademyDeviceSummary(entry) {
   text += ' Every new device needs admin approval.';
   if (lastSuccess) {
     text += ' Last login: ' + (lastSuccess.pktLabel || formatLoginTimePKT(lastSuccess.timestamp || lastSuccess.timestampMs))
-      + (lastSuccess.deviceLabel ? ' · ' + lastSuccess.deviceLabel : '') + '.';
+      + ' · ' + displayDeviceLabel(lastSuccess) + '.';
   }
   return text;
 }
@@ -945,7 +945,7 @@ function renderAcademyTeacherAccounts() {
       String(d.teacherId || d.accountKey) === String(entry.teacherId) && d.status === 'pending') : [];
     const pendingHtml = pendingDevices.map(d => `<div class="academy-clean-pending" data-pending-device="${escapeHtmlText(d.id)}">
         <div class="academy-clean-pending-txt"><b>New device waiting for approval</b>
-          <span>${escapeHtmlText(d.deviceLabel || 'Unknown device')}${d.isMobile ? ' · Mobile' : ''} · ${escapeHtmlText(formatLoginTimePKT(d.lastSeenAt || d.lastSeenMs))} · ${escapeHtmlText(entry.name)}</span></div>
+          <span>${escapeHtmlText(displayDeviceLabel(d))} · ${escapeHtmlText(formatLoginTimePKT(d.lastSeenAt || d.lastSeenMs))} · ${escapeHtmlText(entry.name)}</span></div>
         <button type="button" class="modal-btn-primary academy-clean-btn" onclick="approveLoginDevice(event,'${escapeHtmlText(d.id)}')">Approve device</button>
         <button type="button" class="modal-btn-secondary academy-clean-btn" onclick="rejectLoginDevice(event,'${escapeHtmlText(d.id)}')">Reject</button>
       </div>`).join('');
@@ -1264,7 +1264,57 @@ function loginDeviceHash(text) {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
 }
-function parseLoginDevice(ua) {
+// Exact phone name from its model code (e.g. SM-A546E is the Samsung
+// Galaxy A54 5G). The model comes from the user agent or, on Chrome's
+// reduced user agent, from User-Agent Client Hints. Unknown codes are
+// shown as-is so the admin still sees the exact device, never a guess.
+const SAMSUNG_MODEL_NAMES = {
+  'SM-A045': 'Galaxy A04', 'SM-A055': 'Galaxy A05', 'SM-A065': 'Galaxy A06',
+  'SM-A125': 'Galaxy A12', 'SM-A135': 'Galaxy A13', 'SM-A145': 'Galaxy A14',
+  'SM-A155': 'Galaxy A15', 'SM-A165': 'Galaxy A16', 'SM-A175': 'Galaxy A17',
+  'SM-A225': 'Galaxy A22', 'SM-A235': 'Galaxy A23', 'SM-A245': 'Galaxy A24',
+  'SM-A256': 'Galaxy A25 5G', 'SM-A266': 'Galaxy A26 5G',
+  'SM-A325': 'Galaxy A32', 'SM-A336': 'Galaxy A33 5G', 'SM-A346': 'Galaxy A34 5G',
+  'SM-A356': 'Galaxy A35 5G', 'SM-A366': 'Galaxy A36 5G',
+  'SM-A525': 'Galaxy A52', 'SM-A528': 'Galaxy A52s 5G', 'SM-A536': 'Galaxy A53 5G',
+  'SM-A546': 'Galaxy A54 5G', 'SM-A556': 'Galaxy A55 5G', 'SM-A566': 'Galaxy A56 5G',
+  'SM-A725': 'Galaxy A72', 'SM-A736': 'Galaxy A73 5G',
+  'SM-M125': 'Galaxy M12', 'SM-M135': 'Galaxy M13', 'SM-M145': 'Galaxy M14',
+  'SM-M155': 'Galaxy M15', 'SM-M325': 'Galaxy M32', 'SM-M336': 'Galaxy M33 5G',
+  'SM-M346': 'Galaxy M34 5G', 'SM-M356': 'Galaxy M35 5G',
+  'SM-M526': 'Galaxy M52 5G', 'SM-M536': 'Galaxy M53 5G',
+  'SM-M546': 'Galaxy M54 5G', 'SM-M556': 'Galaxy M55 5G',
+  'SM-S711': 'Galaxy S23 FE', 'SM-S721': 'Galaxy S24 FE', 'SM-S731': 'Galaxy S25 FE',
+  'SM-S901': 'Galaxy S22', 'SM-S906': 'Galaxy S22+', 'SM-S908': 'Galaxy S22 Ultra',
+  'SM-S911': 'Galaxy S23', 'SM-S916': 'Galaxy S23+', 'SM-S918': 'Galaxy S23 Ultra',
+  'SM-S921': 'Galaxy S24', 'SM-S926': 'Galaxy S24+', 'SM-S928': 'Galaxy S24 Ultra',
+  'SM-S931': 'Galaxy S25', 'SM-S936': 'Galaxy S25+', 'SM-S938': 'Galaxy S25 Ultra',
+  'SM-F711': 'Galaxy Z Flip3', 'SM-F721': 'Galaxy Z Flip4', 'SM-F731': 'Galaxy Z Flip5',
+  'SM-F741': 'Galaxy Z Flip6', 'SM-F926': 'Galaxy Z Fold3', 'SM-F936': 'Galaxy Z Fold4',
+  'SM-F946': 'Galaxy Z Fold5', 'SM-F956': 'Galaxy Z Fold6',
+  'SM-X710': 'Galaxy Tab S9', 'SM-X716': 'Galaxy Tab S9', 'SM-X810': 'Galaxy Tab S9+',
+  'SM-X816': 'Galaxy Tab S9+', 'SM-X910': 'Galaxy Tab S9 Ultra', 'SM-X916': 'Galaxy Tab S9 Ultra',
+  'SM-X820': 'Galaxy Tab S10+', 'SM-X826': 'Galaxy Tab S10+', 'SM-X920': 'Galaxy Tab S10 Ultra',
+  'SM-X926': 'Galaxy Tab S10 Ultra', 'SM-X510': 'Galaxy Tab S9 FE', 'SM-X610': 'Galaxy Tab S9 FE+'
+};
+function friendlyDeviceModel(model) {
+  let m = String(model || '').trim().replace(/\s+Build\/.*$/i, '').trim();
+  if (!m || m === 'K' || /^mobile$/i.test(m) || /^wv$/i.test(m)) return '';
+  const samsung = m.match(/^SM-[A-Z]\d{3}/i);
+  if (samsung) {
+    const name = SAMSUNG_MODEL_NAMES[samsung[0].toUpperCase()];
+    return name ? 'Samsung ' + name : 'Samsung ' + m.toUpperCase();
+  }
+  if (/^pixel\b/i.test(m)) return 'Google ' + m;
+  if (/^(redmi|poco|mi\b|xiaomi|oneplus|oppo|vivo|realme|infinix|tecno|itel|huawei|honor|nokia|motorola|moto\b|nothing|asus|sony|lg\b|htc|lenovo|zte|alcatel|tcl|iqoo|nubia)/i.test(m)) return m;
+  return m;
+}
+function deviceModelFromUserAgent(ua) {
+  const s = String(ua || '');
+  const m = s.match(/Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/|;|\))/i);
+  return m ? friendlyDeviceModel(m[1]) : '';
+}
+function parseLoginDevice(ua, modelHint) {
   const s = String(ua || '');
   let browser = 'Browser';
   if (/SamsungBrowser\//.test(s)) browser = 'Samsung Internet';
@@ -1281,7 +1331,24 @@ function parseLoginDevice(ua) {
   else if (/Mac OS X/.test(s)) os = 'Mac';
   else if (/Linux/.test(s)) os = 'Linux';
   const isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(s);
-  return { browser, os, isMobile, label: os + ' ' + browser };
+  let model = friendlyDeviceModel(modelHint) || deviceModelFromUserAgent(s);
+  if (!model && /iPhone/.test(s)) model = 'iPhone';
+  else if (!model && /iPad/.test(s)) model = 'iPad';
+  else if (!model && /iPod/.test(s)) model = 'iPod';
+  const label = model || (os + ' ' + browser);
+  return { browser, os, isMobile, model, label };
+}
+// Stored rows from older builds only say "Android Chrome"; their saved
+// user agent still carries the model, so show the exact name for them too.
+function displayDeviceLabel(record) {
+  const d = record || {};
+  const fromModel = friendlyDeviceModel(d.deviceModel);
+  if (fromModel) return fromModel;
+  const fromUa = deviceModelFromUserAgent(d.userAgent);
+  if (fromUa) return fromUa;
+  if (/iPhone/.test(String(d.userAgent || ''))) return 'iPhone';
+  if (/iPad/.test(String(d.userAgent || ''))) return 'iPad';
+  return d.deviceLabel || d.label || 'Unknown device';
 }
 let _loginDeviceInfo = null;
 function currentLoginDeviceInfo() {
@@ -1303,12 +1370,31 @@ function currentLoginDeviceInfo() {
     os: parsed.os,
     isMobile: parsed.isMobile,
     deviceLabel: parsed.label,
+    deviceModel: parsed.model || '',
     userAgent: ua.slice(0, 300),
     screen: screenSize,
     timezone,
     language
   };
   return _loginDeviceInfo;
+}
+// Chrome's reduced user agent hides the model ("Android 10; K"), so ask
+// User-Agent Client Hints for it before the device row is written. The
+// wait is capped so sign-in never hangs on it.
+async function enrichLoginDeviceInfo(info) {
+  const target = info || currentLoginDeviceInfo();
+  try {
+    const uaData = (typeof navigator !== 'undefined') && navigator.userAgentData;
+    if (uaData && typeof uaData.getHighEntropyValues === 'function') {
+      const values = await Promise.race([
+        uaData.getHighEntropyValues(['model']),
+        new Promise(resolve => setTimeout(() => resolve(null), 800))
+      ]);
+      const model = friendlyDeviceModel(values && values.model);
+      if (model) { target.deviceModel = model; target.deviceLabel = model; }
+    }
+  } catch (e) {}
+  return target;
 }
 function formatLoginTimePKT(value) {
   const d = value && typeof value.toDate === 'function' ? value.toDate() : (value ? new Date(value) : null);
@@ -1439,6 +1525,7 @@ async function writeLoginEvent(account, info, status, opts) {
     browser: info.browser,
     os: info.os,
     deviceLabel: info.deviceLabel,
+    deviceModel: info.deviceModel || '',
     isMobile: !!info.isMobile,
     userAgent: info.userAgent,
     screen: info.screen,
@@ -1478,6 +1565,7 @@ async function blockTeacherDeviceLogin(account, info, status, message, deviceSta
         name: account.name, loginEmail: account.email, role: account.role,
         deviceId: info.deviceId, deviceHash: info.deviceHash, fingerprintHash: info.fingerprintHash,
         browser: info.browser, os: info.os, deviceLabel: info.deviceLabel,
+        deviceModel: info.deviceModel || '',
         isMobile: !!info.isMobile, userAgent: info.userAgent, screen: info.screen,
         timezone: info.timezone, language: info.language,
         status: nextStatus,
@@ -1511,7 +1599,7 @@ async function enforceTeacherDeviceAccess() {
       && !(RoleDataConfirmed.teachers && RoleDataConfirmed.managers)) return;
   const account = currentLoginAccount();
   if (!account) return;
-  const info = currentLoginDeviceInfo();
+  const info = await enrichLoginDeviceInfo(currentLoginDeviceInfo());
   const key = account.email + '|' + info.deviceId;
   if (DeviceAccessState.checking && DeviceAccessState.key === key) return;
   if (DeviceAccessState.allowed && DeviceAccessState.key === key) {
@@ -1556,6 +1644,9 @@ async function enforceTeacherDeviceAccess() {
           lastLoginAt: isActualSignIn ? now.toISOString() : (existing.lastLoginAt || ''),
           lastLoginMs: isActualSignIn ? now.getTime() : (existing.lastLoginMs || 0),
           loginCount: (existing.loginCount || 0) + (isActualSignIn ? 1 : 0),
+          browser: info.browser, os: info.os, deviceLabel: info.deviceLabel,
+          deviceModel: info.deviceModel || '', isMobile: !!info.isMobile,
+          userAgent: info.userAgent,
           name: account.name, loginEmail: account.email
         }, { merge: true });
       } catch (e) {}
@@ -1765,7 +1856,7 @@ function academyLoginHistoryHtml(entry, isAdmin) {
     ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>'
     : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
   const rows = approved.map(d => `<div class="academy-dev-row" data-login-device="${escapeHtmlText(d.id)}">
-      <span class="academy-dev-name"><span class="academy-dev-ic">${icon(!!d.isMobile)}</span><span class="academy-dev-label">${escapeHtmlText(d.deviceLabel || 'Unknown device')}${d.isMobile ? ' \u00b7 Mobile' : ''}</span></span>
+      <span class="academy-dev-name"><span class="academy-dev-ic">${icon(!!d.isMobile)}</span><span class="academy-dev-label">${escapeHtmlText(displayDeviceLabel(d))}</span></span>
       <button type="button" class="academy-dev-remove" onclick="removeLoginDevice(event,'${escapeHtmlText(d.id)}')">Remove</button>
     </div>`).join('');
   return `<div data-login-history="${escapeHtmlText(entry.teacherId)}">
@@ -1781,10 +1872,10 @@ function loginNotificationHtml(limit) {
     const device = LoginDevicesState.find(d => String(d.id) === String(e.deviceDocId));
     const when = e.pktLabel || formatLoginTimePKT(e.timestamp || e.timestampMs);
     let title = 'New device login blocked';
-    let desc = e.name + ' tried to sign in from an unapproved device — ' + (e.deviceLabel || 'Unknown device') + ', ' + when + '.';
+    let desc = e.name + ' tried to sign in from an unapproved device — ' + displayDeviceLabel(e) + ', ' + when + '.';
     if (e.status === 'blocked_rejected') {
       title = 'Rejected device blocked';
-      desc = e.name + ' tried to sign in from a rejected device — ' + (e.deviceLabel || 'Unknown device') + ', ' + when + '.';
+      desc = e.name + ' tried to sign in from a rejected device — ' + displayDeviceLabel(e) + ', ' + when + '.';
     }
     const buttons = [];
     if (device && (device.status === 'pending' || device.status === 'rejected' || device.status === 'removed')) {
@@ -3446,21 +3537,15 @@ function getAdminDeviceId() {
   } catch (e) { return 'dev-unknown'; }
 }
 
-function parseDeviceLabel(ua) {
-  const s = String(ua || '');
-  let browser = 'Browser';
-  if (/Edg\//.test(s)) browser = 'Edge';
-  else if (/OPR\//.test(s) || /Opera/.test(s)) browser = 'Opera';
-  else if (/Chrome\//.test(s)) browser = 'Chrome';
-  else if (/Firefox\//.test(s)) browser = 'Firefox';
-  else if (/Safari\//.test(s)) browser = 'Safari';
-  let os = 'Unknown OS';
-  if (/Windows NT/.test(s)) os = 'Windows';
-  else if (/Android/.test(s)) os = 'Android';
-  else if (/iPhone|iPad|iPod/.test(s)) os = 'iOS';
-  else if (/Mac OS X/.test(s)) os = 'Mac';
-  else if (/Linux/.test(s)) os = 'Linux';
-  return browser + ' on ' + os;
+function parseDeviceLabel(ua, modelHint) {
+  const parsed = parseLoginDevice(ua, modelHint);
+  if (parsed.model) return parsed.model;
+  return parsed.browser + ' on ' + parsed.os;
+}
+async function currentDeviceLabel() {
+  const info = await enrichLoginDeviceInfo(currentLoginDeviceInfo());
+  return info.deviceLabel && info.deviceModel ? info.deviceModel
+    : parseDeviceLabel(navigator.userAgent, info.deviceModel);
 }
 
 function formatSessionTime(ts) {
@@ -3483,11 +3568,12 @@ async function upsertAdminSession() {
   const ref = db.collection('admin_sessions').doc(deviceId);
   const now = firebase.firestore.FieldValue.serverTimestamp();
   try {
+    const label = await currentDeviceLabel();
     const snap = await ref.get();
     if (snap && snap.exists) {
-      await ref.set({ label: parseDeviceLabel(navigator.userAgent), userEmail: AuthState.user.email, lastActive: now }, { merge: true });
+      await ref.set({ label, userEmail: AuthState.user.email, lastActive: now }, { merge: true });
     } else {
-      await ref.set({ deviceId: deviceId, label: parseDeviceLabel(navigator.userAgent), userEmail: AuthState.user.email, firstSeen: now, lastActive: now });
+      await ref.set({ deviceId: deviceId, label, userEmail: AuthState.user.email, firstSeen: now, lastActive: now });
     }
   } catch (e) { console.warn('[Auth] Session record failed:', e && e.message); }
 }
@@ -15188,7 +15274,7 @@ function renderNotificationsDropdownContent() {
     loginItems.map(e => ({
       key: 'login-' + e.id,
       title: isPendingLoginNotification(e) ? 'Device approval needed' : 'New device login blocked',
-      body: (e.name || 'A teacher') + ' tried to sign in from an unapproved device.',
+      body: (e.name || 'A teacher') + ' tried to sign in from ' + displayDeviceLabel(e) + '.',
       openTarget: { kind: 'login', id: String(e.id) }
     })).concat(bellItems.map(n => ({
       key: 'system-' + n.id,

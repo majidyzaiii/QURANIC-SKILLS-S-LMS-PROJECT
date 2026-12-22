@@ -1436,6 +1436,12 @@ body.role-loading #top-user-text { display: none !important; }
    border lines (2026-12-22). */
 body.role-loading #header-nav-row { display: none !important; }
 #header-nav-links:empty { display: none !important; }
+/* Empty nav in ANY state (not only role-loading): if the links are
+   cleared before the next portal's nav is written, the row's border
+   lines and the empty mobile pill must not show either — checked in
+   every portal (Majid 2026-12-22). */
+#header-nav-row:has(> #header-nav-links:empty) { display: none !important; }
+#mobile-bottom-nav:has(> .mobile-bottom-pill:empty) { display: none !important; }
 #auth-screen-root { min-height: 100vh; position: relative; }
 
 /* ==========================================================================

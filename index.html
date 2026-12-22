@@ -74,7 +74,7 @@
   <link href="https://fonts.cdnfonts.com/css/jameel-noori-nastaleeq" rel="stylesheet" media="print" onload="this.media='all'">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261222-library-one">
+  <link rel="stylesheet" href="styles.css?v=20261222-lesson-clean">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -447,45 +447,37 @@
        MODAL 2: 30-SECOND ZERO-TYPING SABAQ LOGGER MODAL (TEACHER)
        ========================================================================== -->
   <div id="sabaq-logger-modal" class="modal-backdrop">
-    <div class="modal-content">
-      <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white">
+    <div class="modal-content lesson-clean-card">
+      <div class="lesson-clean-head" onpointerdown="lessonCleanDragStart(event,'logger')">
         <div>
           <div class="flex items-center gap-2.5">
             
-            <h3 id="logger-modal-title" class="text-base font-bold text-[#141F1E]">Log Lesson</h3>
+            <h3 id="logger-modal-title">Log Lesson</h3><span id="logger-draft-dot" class="lesson-clean-dot" title="Unsaved draft" style="display:none"></span>
           </div>
-          <p id="logger-date-label" class="text-xs text-[#7A8684] mt-0.5"></p>
+          <p id="logger-date-label"></p>
         </div>
-        <button onclick="closeSabaqLoggerModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+        <button onclick="closeSabaqLoggerModal()" class="lesson-clean-x" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
 
-      <div class="p-6">
-        <div class="modal-section">
-          <h4 class="modal-section-title">Student</h4>
-        <!-- Student Selector -->
-        <div>
-          <select id="logger-student-select" onchange="syncLoggerCopyButton()" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
+      <div class="lesson-clean-body">
+        <div class="lesson-clean-student">
+          <span id="logger-student-avatar" class="lesson-clean-avatar">?</span>
+          <select id="logger-student-select" onchange="syncLoggerCopyButton()" aria-label="Student">
             <!-- Injected by app.js -->
           </select>
         </div>
-        </div>
-        <div class="modal-section">
-          <h4 class="modal-section-title">Lesson Report</h4>
-          <button type="button" id="logger-copy-last-btn" onclick="copyLastLesson()" class="hidden mb-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold rounded-full border border-[#0E4D45] text-[#0E4D45] hover:bg-[#E8EFEE] cursor-pointer">Copy last lesson</button>
-          <div id="logger-sections-body"></div>
-        </div>
-        <div class="modal-section">
-          <h4 class="modal-section-title">Stars</h4>
+        <button type="button" id="logger-copy-last-btn" onclick="copyLastLesson()" class="hidden">Copy last lesson</button>
+        <div id="logger-sections-body"></div>
+        <div class="lesson-clean-stars-wrap">
 <div id="logger-rating-row" class="flex items-center gap-1 cursor-pointer">
             <button type="button" onclick="setLoggerRating(1)" aria-label="Rate 1 out of 5" class="p-2 -m-2 cursor-pointer"><svg class="w-4 h-4 fill-amber-400 text-amber-400" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
             <button type="button" onclick="setLoggerRating(2)" aria-label="Rate 2 out of 5" class="p-2 -m-2 cursor-pointer"><svg class="w-4 h-4 fill-amber-400 text-amber-400" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
             <button type="button" onclick="setLoggerRating(3)" aria-label="Rate 3 out of 5" class="p-2 -m-2 cursor-pointer"><svg class="w-4 h-4 fill-amber-400 text-amber-400" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
             <button type="button" onclick="setLoggerRating(4)" aria-label="Rate 4 out of 5" class="p-2 -m-2 cursor-pointer"><svg class="w-4 h-4 fill-amber-400 text-amber-400" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
             <button type="button" onclick="setLoggerRating(5)" aria-label="Rate 5 out of 5" class="p-2 -m-2 cursor-pointer"><svg class="w-4 h-4 fill-amber-400 text-amber-400" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
-            <span id="logger-rating-label" class="text-xs text-[#7A8684] ml-2 font-medium">(not rated yet)</span>
           </div>
         </div>
-        <details id="logger-more-options" class="modal-section logger-more">
+        <details id="logger-more-options" class="logger-more lesson-clean-more">
           <summary class="logger-more-summary">More options <span class="logger-more-chev">›</span></summary>
           <div class="logger-opt-body">
             <div class="logger-opt-sec">
@@ -544,10 +536,10 @@
       </div>
 
       <!-- Modal Footer -->
-      <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex items-center justify-end">
+      <div class="lesson-clean-foot">
         <div class="flex items-center gap-2">
-          <button onclick="closeSabaqLoggerModal()" class="modal-btn-ghost">Cancel</button>
-          <button id="logger-save-btn" onclick="handleSaveSabaq()" class="modal-btn-primary">Save Lesson & Attendance</button>
+          <button onclick="closeSabaqLoggerModal()" class="lesson-clean-cancel">Cancel</button>
+          <button id="logger-save-btn" onclick="handleSaveSabaq()" class="lesson-clean-save">Save Lesson</button>
         </div>
       </div>
     </div>
@@ -3746,7 +3738,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261222-library-one"></script>
+  <script src="app.js?v=20261222-lesson-clean"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

@@ -14793,8 +14793,8 @@ async function showOutsideNotification(title, body, tag, openTarget) {
     const reg = await navigator.serviceWorker.ready;
     await reg.showNotification(title || 'Quranic Skills', {
       body: body || '',
-      icon: 'assets/logo-icon.png',
-      badge: 'assets/logo-icon.png',
+      icon: 'assets/icon.svg',
+      badge: 'assets/icon.svg',
       tag: tag || 'qs-notification',
       renotify: true,
       vibrate: [80],

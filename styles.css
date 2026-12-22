@@ -2699,6 +2699,13 @@ button.btn-saving{pointer-events:none;opacity:.92}
 #notifications-dropdown-menu .nt-perm-icon svg{width:15px;height:15px}
 #notifications-dropdown-menu .nt-perm-text{flex:1;min-width:0;font-size:12.5px;font-weight:800;color:#0E4D45;line-height:1.35}
 #notifications-dropdown-menu .nt-perm-on{flex:none;height:22px;padding:0 10px;border-radius:999px;background:#0E4D45;color:#fff;font-size:11px;font-weight:800;line-height:22px}
+#notifications-dropdown-menu .nt-perm-status{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:10.5px;font-weight:900;line-height:1;vertical-align:2px;white-space:nowrap}
+#notifications-dropdown-menu .nt-perm-status-on{background:#0E4D45;color:#fff}
+#notifications-dropdown-menu .nt-perm-status-off{background:#E3E7E4;color:#66756F}
+#notifications-dropdown-menu .nt-perm-status-blocked{background:#FDE8E8;color:#B42318}
+#notifications-dropdown-menu .nt-perm-sub{display:block;margin-top:2px;font-size:11px;font-weight:600;color:#5B6B67;line-height:1.35}
+#notifications-dropdown-menu .nt-perm .nt-btn{flex:none;height:32px;min-height:32px;padding:0 14px}
+#notifications-dropdown-menu .nt-perm .nt-btn:disabled{opacity:.65;cursor:default}
 #notifications-dropdown-menu .nt-menu-foot{padding-top:10px;margin-top:10px;border-top:1px solid #F1EFEA;text-align:center}
 #notifications-dropdown-menu .nt-foot-btn{font-size:12px;font-weight:800;color:#0E4D45;padding:4px 10px;border-radius:999px!important;cursor:pointer}
 #notifications-dropdown-menu .nt-foot-btn:hover{background:#EEF5F2}

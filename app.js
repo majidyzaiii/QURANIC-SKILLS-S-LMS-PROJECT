@@ -36913,7 +36913,7 @@ document.addEventListener('click', e => {
   function positionList(st) {
     var r = st.btn.getBoundingClientRect();
     var vw = window.innerWidth, vh = window.innerHeight, margin = 8;
-    var width = Math.min(Math.max(r.width, st.cfg.compact ? 240 : r.width), vw - margin * 2);
+    var width = Math.min(Math.max(r.width, st.cfg.compact ? 240 : (st.cfg.people ? 300 : 260)), vw - margin * 2);
     var left = Math.min(Math.max(margin, r.left), vw - margin - width);
     st.list.style.width = width + 'px';
     st.list.style.left = left + 'px';

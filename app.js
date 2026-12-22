@@ -8959,15 +8959,23 @@ function getStudentLessonList(student) {
 
 // Display title for a lesson (Majid 2026-12-09 03:33 PKT — no course
 // track, no separate surah field): the saved surah when the lesson
-// has one, else the first section heading (a surah-less lesson is
-// defined by its headings), else the generic word. Never an invented
-// surah, never a blank line. Old lessons keep rendering exactly as
-// today — they have a surah, so this returns it unchanged.
+// has one, else the first real section heading (a surah-less lesson
+// is defined by its headings), else the generic word. Never an
+// invented surah, never a blank line. Old lessons keep rendering
+// exactly as today — they have a surah, so this returns it
+// unchanged. Generic bookkeeping headings (a leading "Date" section
+// written into the report, 2026-12-22) are not the lesson, so they
+// are skipped and the next heading — the actual lesson — is shown.
 function lessonDisplayTitle(lesson) {
+  const generic = ['date', 'lesson date', 'day', 'attendance', 'status', 'rating', 'remarks', 'remark', 'note', 'teacher note', 'quick remarks'];
+  const isGeneric = (t) => generic.includes(String(t || '').trim().toLowerCase().replace(/[:.]+$/, ''));
   const s = (lesson && lesson.surah ? String(lesson.surah).trim() : '');
-  if (s) return s;
-  const first = (lesson && Array.isArray(lesson.sections) && lesson.sections.length) ? String(lesson.sections[0].heading || '').trim() : '';
-  if (first) return first;
+  if (s && !isGeneric(s)) return s;
+  const sections = (lesson && Array.isArray(lesson.sections)) ? lesson.sections : [];
+  for (const section of sections) {
+    const heading = String((section && section.heading) || '').trim();
+    if (heading && !isGeneric(heading)) return heading;
+  }
   return 'Sabaq';
 }
 

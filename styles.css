@@ -2974,10 +2974,10 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
  .library-lesson-overlay.open{transform:none}
 }
 
-/* Library top horizontal page scroll strip (preview v2): grey pill
-   under the Juz line, drag right/left to move through pages. */
+/* Library top strip: grey pill under the Juz line. Dragging it moves
+   the page left/right on screen; it never changes the page. */
 .mushaf-top-scroll-row{flex:none;display:flex;align-items:center;gap:8px;padding:2px 12px 8px;background:#fff;border-bottom:1px solid #ECE9E2;position:relative;z-index:60}
-.mushaf-top-scroll-end{flex:none;font-size:11px;color:#8A938E;min-width:22px;text-align:center}
+#mushaf-page-area>div{transform:translateX(var(--mushaf-pan,0px))}
 .mushaf-top-scroll{flex:1;min-width:0;height:18px;position:relative;cursor:pointer;touch-action:none;outline:none}
 .mushaf-top-scroll:before{content:"";position:absolute;left:0;right:0;top:50%;height:4px;transform:translateY(-50%);border-radius:99px;background:#ECE9E2}
 .mushaf-top-scroll-thumb{position:absolute;top:50%;left:38px;width:76px;height:12px;transform:translate(-50%,-50%);border-radius:99px;background:#C4C4C4;box-shadow:inset 0 0 0 1px rgba(0,0,0,.04);cursor:grab;touch-action:none}

@@ -16395,6 +16395,12 @@ function renderNavLinks() {
       renderNavLinks._headerHtml = headerHtml;
     }
   }
+  // Nav guarantee (Majid 2026-12-23): his PC showed a loaded dashboard
+  // with no nav bar at all. The confirmed role's links are written
+  // above, so lift the loading hide NOW, before the bottom-pill
+  // animation below; nothing after this point may leave both navs
+  // hidden behind a loaded portal.
+  if (links.length) document.body.classList.remove('role-loading');
 
   // 2. Mobile floating pill nav (Wellness No. 4 style): up to 4 quick tabs,
   // only the active tab shows a label (teal capsule), the rest are icons

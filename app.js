@@ -20781,45 +20781,105 @@ function libraryLessonRealSectionIndex(sections) {
     return h && !LIBRARY_LESSON_GENERIC.includes(h);
   });
 }
-// The editable fields of a saved lesson: its first real heading plus
-// the Current/Previous lines of that section. Every other section
-// (Duas, Kalimas, ...) is preserved untouched on save.
-function libraryLessonFieldsOf(lesson) {
-  const sections = (lesson && Array.isArray(lesson.sections)) ? lesson.sections : [];
-  const idx = libraryLessonRealSectionIndex(sections);
-  const sec = idx >= 0 ? sections[idx] : null;
-  const lines = (sec && Array.isArray(sec.lines)) ? sec.lines : [];
-  const byLabel = (re) => {
-    const line = lines.find(l => re.test(String((l && l.label) || '')));
-    return line ? String(line.value || '') : '';
-  };
-  const firstValue = lines.map(l => String((l && (l.value || l.text || l.item)) || '')).find(Boolean) || '';
+// The separate window shows the SAME full Edit Lesson form as the
+// Lesson Logger (2026-12-22): Student, the whole Lesson Report with
+// every heading/sub-heading, Stars, and More options (colours,
+// weights, manual Quick Remarks, Teacher Note) — not a shortened
+// form. Drafts therefore carry the full form state.
+function libraryLessonDefaultStyle() {
   return {
-    heading: sec ? String(sec.heading || '') : lessonDisplayTitle(lesson),
-    current: byLabel(/current/i) || firstValue,
-    previous: byLabel(/previous/i),
-    remarks: ((lesson && lesson.tags) || []).join(', '),
-    stars: Number(lesson && lesson.rating) || 0
+    headingColor: LESSON_DEFAULT_HEADING_COLOR, bgColor: LESSON_DEFAULT_BG_COLOR,
+    titleWeight: LESSON_DEFAULT_TITLE_WEIGHT, headingWeight: LESSON_DEFAULT_HEADING_WEIGHT,
+    subheadingWeight: LESSON_DEFAULT_SUBHEADING_WEIGHT
   };
+}
+function libraryLessonCloneSections(sections) {
+  return (sections || []).map(sec => ({
+    kind: sec.kind || ((sec.lines || []).every(l => l && l.item != null) ? 'items'
+      : ((sec.lines || []).every(l => l && l.text != null) ? 'text' : 'kv')),
+    heading: String(sec.heading || ''),
+    lines: (sec.lines || []).map(l => ({ ...l }))
+  }));
+}
+function libraryLessonFieldsOf(lesson, context) {
+  if (!lesson) {
+    return {
+      sections: [{
+        kind: 'kv', heading: context.heading,
+        lines: [
+          { label: 'Current Lesson', value: context.current || '', isNew: false },
+          { label: 'Previous Lesson', value: '', isNew: false }
+        ]
+      }],
+      stars: 0, remarks: '', note: '', style: libraryLessonDefaultStyle()
+    };
+  }
+  const sections = libraryLessonCloneSections(savedLessonToLoggerSections(lesson));
+  if (!sections.length) sections.push({ kind: 'kv', heading: lessonDisplayTitle(lesson), lines: [{ label: 'Current Lesson', value: '', isNew: false }] });
+  const rs = lesson.reportStyle || {};
+  const d = libraryLessonDefaultStyle();
+  return {
+    sections,
+    stars: Number(lesson.rating) || 0,
+    remarks: (lesson.tags || []).join(', '),
+    note: lesson.teacherNote || '',
+    style: {
+      headingColor: rs.headingColor || d.headingColor, bgColor: rs.bgColor || d.bgColor,
+      titleWeight: Number(rs.titleWeight) || d.titleWeight,
+      headingWeight: Number(rs.headingWeight) || d.headingWeight,
+      subheadingWeight: Number(rs.subheadingWeight) || d.subheadingWeight
+    }
+  };
+}
+// Drafts saved by the earlier short form (heading/current/previous)
+// are carried into the full form, never lost.
+function libraryLessonNormalizeDraft(draft, baseline) {
+  if (!draft) return null;
+  if (Array.isArray(draft.sections)) {
+    return {
+      sections: libraryLessonCloneSections(draft.sections),
+      stars: Number(draft.stars) || 0,
+      remarks: String(draft.remarks || ''), note: String(draft.note || ''),
+      style: { ...libraryLessonDefaultStyle(), ...(draft.style || {}) }
+    };
+  }
+  const out = JSON.parse(JSON.stringify(baseline));
+  const idx = libraryLessonRealSectionIndex(out.sections);
+  if (idx >= 0) {
+    const sec = out.sections[idx];
+    if (draft.heading != null) sec.heading = String(draft.heading);
+    const setLine = (label, value) => {
+      if (value == null) return;
+      const at = sec.lines.findIndex(l => new RegExp('^' + label, 'i').test(String((l && l.label) || '')));
+      if (at >= 0) sec.lines[at].value = String(value);
+      else sec.lines.push({ label: label + ' Lesson', value: String(value), isNew: false });
+    };
+    setLine('Current', draft.current);
+    setLine('Previous', draft.previous);
+  }
+  if (draft.remarks != null) out.remarks = String(draft.remarks);
+  if (draft.stars != null) out.stars = Number(draft.stars) || 0;
+  return out;
 }
 function libraryLessonStudentEntry(student, type, meta, context, drafts) {
   const list = getStudentLessonList(student);
   const latest = list.length ? list[0] : (student.lastSabaq || null);
-  const baseline = latest ? libraryLessonFieldsOf(latest)
-    : { heading: context.heading, current: context.current, previous: '', remarks: '', stars: 0 };
+  const baseline = libraryLessonFieldsOf(latest, context);
   let dateLabel = '';
   if (latest) {
     const parts = lessonViewerDateParts(latest, 'Asia/Karachi');
     dateLabel = parts.weekday && parts.long ? parts.weekday + ', ' + parts.long : (latest.date || '');
   }
+  const name = studentFullName(student);
   return {
     id: student.id,
-    name: studentFullName(student),
+    name,
+    label: student.id + ' • ' + name + (student.country ? ' (' + student.country + ')' : ''),
     type,
     meta: meta || '',
     latest: latest ? { dateLabel } : null,
     baseline,
-    draft: drafts[student.id] || null
+    draft: libraryLessonNormalizeDraft(drafts[student.id], baseline)
   };
 }
 function libraryLessonWindowData() {
@@ -20855,11 +20915,7 @@ function libraryLessonSetDraft(studentId, fields) {
   if (!teacher || !studentId || !fields) return;
   const data = libraryLessonWindowData();
   const entry = data.students.find(s => s.id === studentId);
-  const clean = {
-    heading: String(fields.heading || ''), current: String(fields.current || ''),
-    previous: String(fields.previous || ''), remarks: String(fields.remarks || ''),
-    stars: Number(fields.stars) || 0
-  };
+  const clean = libraryLessonNormalizeDraft(fields, entry ? entry.baseline : libraryLessonFieldsOf(null, data.context));
   const all = libraryLessonDrafts();
   if (!all[teacher.id] || typeof all[teacher.id] !== 'object') all[teacher.id] = {};
   if (entry && JSON.stringify(clean) === JSON.stringify(entry.baseline)) delete all[teacher.id][studentId];
@@ -20879,59 +20935,67 @@ function libraryLessonClearDraft(studentId) {
   }
   libraryLessonSyncDot();
 }
+// Same collection rules as the Lesson Logger: empty headings/lines
+// drop out, Dua/Kalima lists save one item per line.
+function libraryLessonCollectSections(sections) {
+  return (sections || []).map(sec => {
+    const heading = String(sec.heading || '').trim();
+    const lines = (sec.lines || []).map(line => {
+      if (sec.kind === 'text') {
+        const text = String(line.text || '').trim();
+        return text ? (line.isNew ? { text, isNew: true } : { text }) : null;
+      }
+      if (sec.kind === 'items') {
+        const item = String(line.item || '').trim();
+        return item ? (line.isNew ? { item, isNew: true } : { item }) : null;
+      }
+      const label = String(line.label || '').trim();
+      let value = String(line.value || '').trim();
+      if (lessonReportListSection(heading, label)) {
+        value = value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean).join('\n');
+      }
+      if (!value) return null;
+      const out = label ? { label, value } : { value };
+      if (line.isNew) out.isNew = true;
+      return out;
+    }).filter(Boolean);
+    return heading && lines.length ? { heading, lines } : null;
+  }).filter(Boolean);
+}
 // Save from the separate window: the student's latest lesson becomes
-// today's updated lesson (preview v3/v4), with every other report
-// section preserved. A student with no lesson gets a new one.
-// Attendance already marked on the schedule card is kept; with no
-// mark, a lesson saved in class counts as Present, as in the logger.
+// today's updated lesson with the full form exactly as edited. A
+// student with no lesson gets a new one. Attendance already marked
+// on the schedule card is kept; with no mark, a lesson saved in
+// class counts as Present, as in the logger.
 function libraryLessonSaveFromWindow(studentId, fields) {
   const teacher = libraryLessonTeacher();
   const student = (AppState.students || []).find(s => s.id === studentId);
   if (!teacher || !student || !fields) return { ok: false, error: 'Student not found.' };
   const allowed = libraryLessonWindowData().students.some(s => s.id === studentId);
   if (!allowed) return { ok: false, error: 'This student is not assigned to you.' };
-  const heading = String(fields.heading || '').trim();
-  const current = String(fields.current || '').trim();
-  const previous = String(fields.previous || '').trim();
-  if (!heading || !current) return { ok: false, error: 'Heading and Current Lesson are required.' };
+  const sections = libraryLessonCollectSections(fields.sections);
+  if (!sections.length) return { ok: false, error: 'Add a heading and lesson detail.' };
   const list = getStudentLessonList(student);
   const latest = list.length ? list[0] : (student.lastSabaq || null);
-  const sections = latest && Array.isArray(latest.sections)
-    ? JSON.parse(JSON.stringify(latest.sections)) : [];
-  let idx = libraryLessonRealSectionIndex(sections);
-  if (idx < 0) { sections.push({ heading, lines: [] }); idx = sections.length - 1; }
-  const sec = sections[idx];
-  sec.heading = heading;
-  if (!Array.isArray(sec.lines)) sec.lines = [];
-  const setLine = (label, value) => {
-    const at = sec.lines.findIndex(l => new RegExp('^' + label + '( lesson)?$', 'i').test(String((l && l.label) || '').trim()));
-    if (!value) { if (at >= 0) sec.lines.splice(at, 1); return; }
-    if (at >= 0) sec.lines[at] = { ...sec.lines[at], label: label + ' Lesson', value };
-    else sec.lines.push({ label: label + ' Lesson', value });
-  };
-  setLine('Current', current);
-  setLine('Previous', previous);
-  // Current first, Previous second, the rest of the section as saved.
-  const rank = (l) => /^current/i.test(String((l && l.label) || '')) ? 0 : (/^previous/i.test(String((l && l.label) || '')) ? 1 : 2);
-  sec.lines = sec.lines.map((l, i) => [rank(l), i, l]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
   const todayIso = getPktTodayIso();
   const marked = getAttendanceLogFor(student.id, todayIso)
     || getAttendanceLogFor(student.id, new Date().toISOString().split('T')[0]);
   const status = (marked && marked.status)
     || (latest && latest.date === todayIso && latest.status ? latest.status : 'Present');
   const tags = String(fields.remarks || '').split(/[,\n]+/).map(s => s.trim()).filter(Boolean);
+  const style = { ...libraryLessonDefaultStyle(), ...(fields.style || {}) };
   const entry = {
     date: todayIso,
     loggedAt: new Date().toISOString(),
     type: (latest && latest.type) || 'Daily Sabaq',
-    surah: latest && latest.surah && latest.surah === heading ? latest.surah : '',
+    surah: '',
     status,
     rating: Number(fields.stars) || (latest && latest.rating) || 5,
     tags,
-    teacherNote: (latest && latest.teacherNote) || '',
+    teacherNote: String(fields.note || '').trim(),
     sections
   };
-  if (latest && latest.reportStyle) entry.reportStyle = latest.reportStyle;
+  if (JSON.stringify(style) !== JSON.stringify(libraryLessonDefaultStyle())) entry.reportStyle = style;
   if (!student.sabaqHistory) student.sabaqHistory = [];
   if (latest) {
     const at = student.sabaqHistory.findIndex(h => isSameSabaqLesson(h, sabaqLessonKey(latest)));
@@ -20960,121 +21024,288 @@ window.libraryLessonSaveFromWindow = libraryLessonSaveFromWindow;
 
 function libraryLessonWindowHtml(data) {
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
-  return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
-    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
-    + '<title>Edit Lesson — Quranic Skills LMS</title><style>'
-    + '*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif}'
-    + 'body{background:#fff;color:#1c2b28;min-height:100vh;display:flex;flex-direction:column}'
-    + '.titlebar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#F2F0E9;border-bottom:1px solid #E4E1D4;flex:none}'
-    + '.dots{display:flex;gap:6px;flex:none}.dots i{width:11px;height:11px;border-radius:50%;display:block}'
-    + '.dots i:nth-child(1){background:#E06C5F}.dots i:nth-child(2){background:#E8B33D}.dots i:nth-child(3){background:#4CAF7D}'
-    + '.wtitle{font-size:13px;font-weight:700;color:#41534d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}'
-    + '.share-pill{flex:none;display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:800;white-space:nowrap;background:#FBF0DC;color:#8A5A12}'
-    + '.share-pill .sdot{width:7px;height:7px;border-radius:50%;background:currentColor}'
-    + '.p-head{display:flex;align-items:flex-start;justify-content:space-between;padding:14px 18px 10px;border-bottom:1px solid #EFEDE5;flex:none}'
-    + '.p-head h2{font-size:18px;font-weight:800}.p-head .sub{font-size:12.5px;color:#6b7a74;margin-top:2px}'
-    + '.x{width:32px;height:32px;border:none;border-radius:50%;background:#F2F0E9;font-size:15px;color:#41534d;cursor:pointer;flex:none}'
-    + '.p-body{padding:14px 18px;overflow-y:auto;flex:1;min-height:0}'
-    + 'label.f{display:block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6b7a74;margin:13px 0 6px}'
-    + 'label.f:first-child{margin-top:0}'
-    + 'select,input[type=text],textarea{width:100%;border:1.5px solid #E0DDD2;border-radius:13px;padding:11px 13px;font-size:15px;background:#FDFCFA;color:#1c2b28;outline:none;font-family:inherit}'
-    + 'select:focus,input:focus,textarea:focus{border-color:#0E4D45}textarea{resize:none;height:58px}'
-    + '.status{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:#EFF5F1;border-radius:13px;padding:10px 13px;font-size:13.5px;color:#0E4D45;font-weight:600}'
-    + '.status .top{display:flex;align-items:center;gap:8px}.status .dot{width:8px;height:8px;border-radius:50%;background:#1d9d6c;flex:none}'
-    + '.status .date{font-size:12.5px;color:#5b6b66;font-weight:600;padding-left:16px}'
-    + '.meta{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:#6b7a74;flex-wrap:wrap}'
-    + '.pill{display:inline-flex;align-items:center;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:800;white-space:nowrap}'
-    + '.pill.mine{background:#EFF5F1;color:#0E4D45}.pill.sub{background:#FBF0DC;color:#8A5A12}'
-    + '.draft{display:none;align-items:center;gap:8px;background:#FBF0DC;border:1px solid #EFD9AC;border-radius:13px;padding:9px 13px;font-size:13px;color:#7A4E0E;font-weight:700;margin-top:11px}'
-    + '.draft.on{display:flex}.draft .ddot{width:8px;height:8px;border-radius:50%;background:#D98E1B;flex:none}'
-    + '.stars{display:flex;gap:4px}.stars button{border:none;background:none;font-size:26px;color:#d9d4c4;cursor:pointer;padding:2px}'
-    + '.stars button.on{color:#E8A33D}'
-    + '.p-foot{padding:12px 18px 8px;border-top:1px solid #EFEDE5;display:flex;gap:10px;flex:none}'
-    + '.cancel{flex:0 0 auto;border:none;background:none;font-size:15px;font-weight:700;color:#5b6b66;padding:12px 8px;cursor:pointer}'
-    + '.save{flex:1;border:none;border-radius:999px;background:#0E4D45;color:#fff;font-size:15.5px;font-weight:800;padding:13px;cursor:pointer}'
-    + '.save:active{transform:scale(.98)}.save:disabled{opacity:.6}'
-    + '.foot-hint{padding:0 18px 13px;font-size:12px;color:#8a978f;text-align:center;flex:none}'
-    + '.err{display:none;background:#FDECEA;border:1px solid #F3C2BE;border-radius:13px;padding:9px 13px;font-size:13px;color:#8A1F16;font-weight:700;margin-top:11px}'
-    + '.err.on{display:block}'
-    + '@media(max-width:480px){.p-head{padding:10px 16px 8px}.p-body{padding:10px 16px}label.f{margin:9px 0 5px}select,input[type=text]{padding:9px 12px}.wtitle{font-size:12px}}'
-    + '</style></head><body>'
-    + '<div class="titlebar"><span class="dots"><i></i><i></i><i></i></span>'
-    + '<span class="wtitle">Edit Lesson — Quranic Skills LMS</span>'
-    + '<span class="share-pill"><span class="sdot"></span>Not shared · Only you</span></div>'
-    + '<div class="p-head"><div><h2 id="pTitle">Edit Lesson</h2>'
-    + '<div class="sub" id="pSub"></div></div>'
-    + '<button class="x" id="closeBtn" aria-label="Close">✕</button></div>'
-    + '<div class="p-body">'
-    + '<label class="f" for="student">Student</label><select id="student"></select>'
-    + '<div class="meta"><span class="pill mine" id="typePill">My student</span><span id="metaText"></span></div>'
-    + '<label class="f">Latest Lesson</label>'
-    + '<div class="status"><span class="top"><span class="dot"></span><span id="statusText"></span></span><span class="date" id="statusDate"></span></div>'
-    + '<div class="draft" id="draftBox"><span class="ddot"></span><span>Unsaved draft — kept here until you save.</span></div>'
-    + '<div class="err" id="errBox"></div>'
-    + '<label class="f" for="heading">Heading</label><input type="text" id="heading">'
-    + '<label class="f" for="current">Current Lesson</label><input type="text" id="current">'
-    + '<label class="f" for="previous">Previous Lesson</label><input type="text" id="previous">'
-    + '<label class="f">Stars</label><div class="stars" id="stars">'
-    + '<button type="button">★</button><button type="button">★</button><button type="button">★</button><button type="button">★</button><button type="button">★</button></div>'
-    + '<label class="f" for="remarks">Remarks</label>'
-    + '<textarea id="remarks" placeholder="Write remarks… e.g. MashaAllah Good"></textarea>'
-    + '</div>'
-    + '<div class="p-foot"><button class="cancel" id="cancelBtn">Close</button>'
-    + '<button class="save" id="saveBtn">Save Changes</button></div>'
-    + '<div class="foot-hint">Closing keeps your draft — reopen to continue where you left.</div>'
-    + '<script>var DATA=' + json + ';'
-    + 'var $=function(id){return document.getElementById(id);};'
-    + 'var curStars=0;'
-    + 'function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");}'
-    + 'function entry(){return DATA.students.find(function(s){return s.id===$("student").value;})||DATA.students[0];}'
-    + 'function setStars(n){curStars=n;[].forEach.call($("stars").children,function(b,i){b.classList.toggle("on",i<n);});}'
-    + 'function readFields(){return{heading:$("heading").value,current:$("current").value,previous:$("previous").value,remarks:$("remarks").value,stars:curStars};}'
-    + 'function writeFields(d){$("heading").value=d.heading||"";$("current").value=d.current||"";$("previous").value=d.previous||"";$("remarks").value=d.remarks||"";setStars(Number(d.stars)||0);}'
-    + 'function refreshDraft(){var st=entry();$("draftBox").classList.toggle("on",!!(st&&st.draft));}'
-    + 'function loadStudent(){var st=entry();if(!st)return;'
-    + '$("typePill").textContent=st.type==="sub"?"Substitute student":"My student";'
-    + '$("typePill").className="pill "+(st.type==="sub"?"sub":"mine");'
-    + '$("metaText").textContent=st.meta||"";'
-    + '$("pTitle").textContent=st.latest?"Edit Lesson":"Log Lesson";'
-    + 'document.title=(st.latest?"Edit Lesson":"Log Lesson")+" — Quranic Skills LMS";'
-    + '$("saveBtn").textContent=st.latest?"Save Changes":"Save Lesson";'
-    + '$("statusText").textContent=st.latest?"Latest lesson opened for editing":"No lesson yet — new lesson";'
-    + '$("statusDate").textContent=st.latest?st.latest.dateLabel:"";'
-    + '$("statusDate").style.display=st.latest?"":"none";'
-    + '$("errBox").classList.remove("on");'
-    + 'writeFields(st.draft||st.baseline);refreshDraft();}'
-    + 'function markDraft(){var st=entry();if(!st)return;var f=readFields();'
-    + 'st.draft=JSON.stringify(f)===JSON.stringify(st.baseline)?null:f;refreshDraft();'
-    + 'try{if(window.opener&&window.opener.libraryLessonSetDraft)window.opener.libraryLessonSetDraft(st.id,f);}catch(e){}}'
-    + '["heading","current","previous","remarks"].forEach(function(id){$(id).addEventListener("input",markDraft);});'
-    + '$("stars").onclick=function(e){if(e.target.tagName==="BUTTON"){setStars([].indexOf.call($("stars").children,e.target)+1);markDraft();}};'
-    + '$("student").onchange=loadStudent;'
-    + 'var closeWin=function(){window.close();};'
-    + '$("closeBtn").onclick=closeWin;$("cancelBtn").onclick=closeWin;'
-    + '$("saveBtn").onclick=function(){var st=entry();if(!st)return;var f=readFields();'
-    + 'if(!f.heading.trim()||!f.current.trim()){$("errBox").textContent="Heading and Current Lesson are required.";$("errBox").classList.add("on");return;}'
-    + '$("saveBtn").disabled=true;var res=null;'
-    + 'try{res=window.opener&&window.opener.libraryLessonSaveFromWindow?window.opener.libraryLessonSaveFromWindow(st.id,f):null;}catch(e){res=null;}'
-    + 'if(res&&res.ok){st.draft=null;refreshDraft();$("saveBtn").textContent="Saved ✓";setTimeout(closeWin,450);}'
-    + 'else{$("saveBtn").disabled=false;$("errBox").textContent=(res&&res.error)||"Could not save. Keep the Library window open and try again.";$("errBox").classList.add("on");}};'
-    + '(function init(){'
-    + '$("pSub").textContent=DATA.todayLabel+" · Works in every Library folder";'
-    + 'var mine=DATA.students.filter(function(s){return s.type!=="sub";});'
-    + 'var subs=DATA.students.filter(function(s){return s.type==="sub";});'
-    + 'var opts=function(list,suffix){return list.map(function(s){return "<option value=\\""+esc(s.id)+"\\" "+(s.id===DATA.selectedId?"selected":"")+">"+esc(s.name)+suffix+"</option>";}).join("");};'
-    + '$("student").innerHTML=(mine.length?"<optgroup label=\\"My Students\\">"+opts(mine,"")+"</optgroup>":"")'
-    + '+(subs.length?"<optgroup label=\\"Substitute Students\\">"+opts(subs," · Substitute")+"</optgroup>":"")'
-    + '||"<option value=\\"\\">No students assigned yet</option>";'
-    + 'loadStudent();})();'
-    + '<\/script></body></html>';
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit Lesson — Quranic Skills LMS</title><style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+body{background:#fff;color:#141F1E;min-height:100vh;display:flex;flex-direction:column}
+.titlebar{display:flex;align-items:center;gap:8px;padding:9px 14px;background:#F2F0E9;border-bottom:1px solid #E4E1D4;flex:none}
+.dots{display:flex;gap:6px;flex:none}.dots i{width:11px;height:11px;border-radius:50%;display:block}
+.dots i:nth-child(1){background:#E06C5F}.dots i:nth-child(2){background:#E8B33D}.dots i:nth-child(3){background:#4CAF7D}
+.wtitle{font-size:13px;font-weight:700;color:#41534d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.share-pill{flex:none;display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:800;white-space:nowrap;background:#FBF0DC;color:#8A5A12}
+.share-pill .sdot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.p-head{display:flex;align-items:flex-start;justify-content:space-between;padding:16px 24px 14px;border-bottom:1px solid #ECEAE4;flex:none}
+.p-head h2{font-size:16px;font-weight:800}.p-head .sub{font-size:12.5px;color:#7A8684;margin-top:3px}
+.x{width:32px;height:32px;border:none;border-radius:50%;background:#F2F0E9;font-size:15px;color:#41534d;cursor:pointer;flex:none}
+.p-body{padding:20px 24px 24px;overflow-y:auto;flex:1;min-height:0}
+.sec-title{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#141F1E;margin:22px 0 10px}
+.sec-title:first-child{margin-top:0}
+select,input[type=text],textarea{width:100%;border:1px solid #E8E6DF;border-radius:9px;padding:9px 12px;font-size:13.5px;background:#fff;color:#141F1E;outline:none;font-family:inherit}
+select:focus,input:focus,textarea:focus{border-color:#0E4D45}
+.meta{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:#6b7a74;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:800;white-space:nowrap}
+.pill.mine{background:#EFF5F1;color:#0E4D45}.pill.sub{background:#FBF0DC;color:#8A5A12}
+.draft{display:none;align-items:center;gap:8px;background:#FBF0DC;border:1px solid #EFD9AC;border-radius:13px;padding:9px 13px;font-size:13px;color:#7A4E0E;font-weight:700;margin-top:12px}
+.draft.on{display:flex}.draft .ddot{width:8px;height:8px;border-radius:50%;background:#D98E1B;flex:none}
+.err{display:none;background:#FDECEA;border:1px solid #F3C2BE;border-radius:13px;padding:9px 13px;font-size:13px;color:#8A1F16;font-weight:700;margin-top:12px}
+.err.on{display:block}
+.block{margin-top:12px;border-radius:20px;background:#F9F8F5;padding:14px}
+.block:first-child{margin-top:0}
+.remove{border:none;background:none;font-size:11px;font-weight:800;color:#991B1B;cursor:pointer;padding:2px}
+.remove:hover{text-decoration:underline}
+.block-top{display:flex;justify-content:flex-end}
+.heading{margin-top:6px;font-size:14px;font-weight:700;resize:none;overflow:hidden;line-height:1.4}
+.line-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;width:100%}
+.one-row{flex:1 1 100%;width:100%;display:flex;align-items:flex-start;gap:4px;background:#fff;border:1px solid #E8E6DF;border-radius:9px;padding:8px 12px}
+.one-row:focus-within{border-color:#0E4D45}
+.one-row textarea{border:0;padding:0;border-radius:0;font-size:13px;line-height:1.45;resize:none;overflow:hidden;background:transparent}
+.lbl{flex:0 1 118px;width:118px;font-weight:500}
+.val{flex:1;min-width:0;font-weight:600;color:#000}
+.colon{font-size:13px;font-weight:500;flex:none}
+.newbox{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:#7A8684;cursor:pointer;margin-left:auto}
+.add{border:none;background:none;font-size:11px;font-weight:800;color:#0E4D45;cursor:pointer;padding:2px;margin-top:10px}
+.add:hover{text-decoration:underline}
+.stars{display:flex;align-items:center;gap:2px}
+.stars button{border:none;background:none;font-size:19px;color:#E8E6DF;cursor:pointer;padding:2px;line-height:1}
+.stars button.on{color:#F59E0B}
+.stars .slabel{font-size:12.5px;color:#7A8684;margin-left:8px}
+details.more{margin-top:22px}
+details.more summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;color:#0E4D45}
+details.more summary::-webkit-details-marker{display:none}
+details.more .chev{color:#7A8684;font-weight:400}
+.opt-body{padding-top:14px}
+.opt-sec{background:#fff;border:1px solid #E8E6DF;border-radius:16px;padding:16px 18px;margin-bottom:12px}
+.opt-sec:last-child{margin-bottom:0}
+.opt-sec h5{margin:0 0 14px;font-size:11px;letter-spacing:.12em;color:#7A8A85;font-weight:800}
+.opt-grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.opt-lbl{display:block;font-size:13px;font-weight:700;color:#40534E;margin-bottom:9px}
+.swatches{display:flex;gap:10px}
+.sw{width:34px;height:34px;border-radius:50%;border:1px solid rgba(0,0,0,.12);cursor:pointer;position:relative;padding:0;flex:none}
+.sw.sel{box-shadow:0 0 0 2px #fff,0 0 0 4px #0E4D45}
+.sw.sel::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:15px;font-weight:800}
+.sw.light.sel::after{color:#0E4D45}
+.preview{border:1px solid #E8E6DF;border-radius:12px;padding:13px 16px;margin-top:14px}
+.pv-t{font-size:17px}.pv-h{font-size:12px;letter-spacing:.08em;margin-top:6px}
+.pv-s{font-size:13.5px;margin-top:4px;color:#40534E}.pv-s b{font-weight:600;color:#141F1E}
+.wrow{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:12px;margin-bottom:10px}
+.wrow:last-child{margin-bottom:0}.wrow .opt-lbl{margin:0}
+.seg{display:flex;background:#F1F4F2;border-radius:999px;padding:3px;gap:2px}
+.seg button{flex:1;border:0;background:transparent;border-radius:999px;padding:7px 2px;font-size:12.5px;color:#40534E;cursor:pointer;white-space:nowrap}
+.seg button.sel{background:#0E4D45;color:#fff;font-weight:700}
+.note-lbl{margin-top:14px}
+textarea.note{height:74px;resize:none}
+.p-foot{padding:14px 24px;background:#F9F8F5;border-top:1px solid #E8E6DF;display:flex;justify-content:flex-end;gap:8px;flex:none}
+.cancel{border:none;background:none;font-size:14px;font-weight:700;color:#41534d;padding:11px 16px;cursor:pointer;border-radius:999px}
+.save{border:none;border-radius:999px;background:#0E4D45;color:#fff;font-size:14px;font-weight:800;padding:11px 22px;cursor:pointer}
+.save:active{transform:scale(.98)}.save:disabled{opacity:.6}
+@media(max-width:480px){.p-head{padding:13px 16px 11px}.p-body{padding:16px}.p-foot{padding:12px 16px}.lbl{flex-basis:92px;width:92px}.opt-grid2{grid-template-columns:1fr}.wrow{grid-template-columns:78px 1fr}.seg button{font-size:11px}.wtitle{font-size:12px}}
+</style></head><body>
+<div class="titlebar"><span class="dots"><i></i><i></i><i></i></span>
+<span class="wtitle">Edit Lesson — Quranic Skills LMS</span>
+<span class="share-pill"><span class="sdot"></span>Not shared · Only you</span></div>
+<div class="p-head"><div><h2 id="pTitle">Edit Lesson</h2>
+<div class="sub" id="pSub"></div></div>
+<button class="x" id="closeBtn" aria-label="Close">✕</button></div>
+<div class="p-body">
+<div class="sec-title">Student</div>
+<select id="student"></select>
+<div class="meta"><span class="pill mine" id="typePill">My student</span><span id="metaText"></span></div>
+<div class="draft" id="draftBox"><span class="ddot"></span><span>Unsaved draft — kept here until you save.</span></div>
+<div class="err" id="errBox"></div>
+<div class="sec-title">Lesson Report</div>
+<div id="sections"></div>
+<div class="sec-title">Stars</div>
+<div class="stars" id="stars"><button type="button">★</button><button type="button">★</button><button type="button">★</button><button type="button">★</button><button type="button">★</button><span class="slabel" id="starsLabel"></span></div>
+<details class="more" id="moreOptions">
+<summary>More options <span class="chev">›</span></summary>
+<div class="opt-body">
+<div class="opt-sec"><h5>REPORT COLOURS</h5>
+<div class="opt-grid2">
+<div><div class="opt-lbl">Heading colour</div><div class="swatches" id="headingSwatches"></div></div>
+<div><div class="opt-lbl">Lesson background</div><div class="swatches" id="bgSwatches"></div></div>
+</div>
+<div class="preview" id="optPreview"><div class="pv-t" id="pvTitle">Lesson</div><div class="pv-h" id="pvHeading">QAIDAH NOORANIA</div><div class="pv-s"><span id="pvSub">Current Lesson</span> &nbsp;<b id="pvValue">Page 16, Lesson 09</b></div></div>
+</div>
+<div class="opt-sec"><h5>REPORT WEIGHTS</h5><div id="weightRows"></div></div>
+<div class="opt-sec"><h5>REMARKS</h5>
+<label class="opt-lbl" for="remarks">Quick Remarks</label>
+<input type="text" id="remarks" placeholder="Write remarks… e.g. MashaAllah Good">
+<label class="opt-lbl note-lbl" for="note">Teacher Note <span>(optional)</span></label>
+<textarea class="note" id="note" placeholder="Write a note about this lesson…"></textarea>
+</div>
+</div>
+</details>
+</div>
+<div class="p-foot"><button class="cancel" id="cancelBtn">Cancel</button>
+<button class="save" id="saveBtn">Save Changes</button></div>
+<script>var DATA=${json};
+var $=function(id){return document.getElementById(id);};
+var cur=null;
+var HEADING_COLORS=["#0E4D45","#0d4d2e","#b26e12","#334E4B"];
+var BG_COLORS=["#FFFFFF","#F9F8F5","#E8EFEE","#F7EFD8"];
+var WEIGHTS=[[400,"Regular"],[500,"Medium"],[600,"Semi-bold"],[700,"Bold"],[800,"Extra Bold"]];
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function clone(o){return JSON.parse(JSON.stringify(o));}
+function entry(){return DATA.students.find(function(s){return s.id===$("student").value;})||DATA.students[0];}
+function grow(el){el.style.height="auto";var h=el.scrollHeight;if(h>0)el.style.height=(h+Math.max(0,el.offsetHeight-el.clientHeight))+"px";}
+function growAll(){[].forEach.call(document.querySelectorAll("textarea[data-grow]"),grow);}
+function renderSections(){
+  var html=cur.sections.map(function(sec,i){
+    var lines=sec.lines.map(function(line,j){
+      var tail='<label class="newbox"><input type="checkbox" data-new="'+i+":"+j+'"'+(line.isNew?" checked":"")+'> New</label>'
+        +'<button type="button" class="remove" data-action="remove-line" data-i="'+i+'" data-j="'+j+'">Remove</button>';
+      if(sec.kind==="text"||sec.kind==="items"){
+        var key=sec.kind==="text"?"text":"item";
+        return '<div class="line-wrap"><div class="one-row"><textarea rows="1" data-grow data-field="'+key+'" data-i="'+i+'" data-j="'+j+'" placeholder="'+(sec.kind==="text"?"What was taught":"One item")+'">'+esc(line[key]||"")+'</textarea></div>'+tail+'</div>';
+      }
+      return '<div class="line-wrap"><div class="one-row">'
+        +'<textarea rows="1" data-grow class="lbl" data-field="label" data-i="'+i+'" data-j="'+j+'" placeholder="Sub-heading">'+esc(line.label||"")+'</textarea>'
+        +'<span class="colon">:</span>'
+        +'<textarea rows="1" data-grow class="val" data-field="value" data-i="'+i+'" data-j="'+j+'" placeholder="Value">'+esc(line.value||"")+'</textarea>'
+        +'</div>'+tail+'</div>';
+    }).join("");
+    return '<div class="block"><div class="block-top"><button type="button" class="remove" data-action="remove-section" data-i="'+i+'">Remove</button></div>'
+      +'<textarea rows="1" data-grow class="heading" data-heading="'+i+'" placeholder="Heading">'+esc(sec.heading||"")+'</textarea>'
+      +lines
+      +'<button type="button" class="add" data-action="add-line" data-i="'+i+'">+ Add sub-heading</button></div>';
+  }).join("");
+  $("sections").innerHTML=html+'<button type="button" class="add" data-action="add-section">+ Add heading</button>';
+  growAll();requestAnimationFrame(growAll);setTimeout(growAll,120);
 }
+function setStars(n){
+  cur.stars=n;
+  [].forEach.call($("stars").querySelectorAll("button"),function(b,i){b.classList.toggle("on",i<n);});
+  var word=n>=5?"Excellent":n===4?"Very Good":n===3?"Good":n===2?"Fair":n===1?"Needs Work":"";
+  $("starsLabel").textContent=n?"("+n+"/5 "+word+")":"(not rated yet)";
+}
+function renderOptions(){
+  $("headingSwatches").innerHTML=HEADING_COLORS.map(function(c){
+    return '<button type="button" class="sw'+(cur.style.headingColor===c?" sel":"")+'" data-hcolor="'+c+'" style="background:'+c+'" aria-label="Heading colour"></button>';
+  }).join("");
+  $("bgSwatches").innerHTML=BG_COLORS.map(function(c){
+    return '<button type="button" class="sw light'+(cur.style.bgColor===c?" sel":"")+'" data-bcolor="'+c+'" style="background:'+c+'" aria-label="Lesson background"></button>';
+  }).join("");
+  var rows=[["title","Title","titleWeight"],["heading","Heading","headingWeight"],["subheading","Sub-heading","subheadingWeight"]];
+  $("weightRows").innerHTML=rows.map(function(r){
+    return '<div class="wrow"><div class="opt-lbl">'+r[1]+'</div><div class="seg">'
+      +WEIGHTS.map(function(w){return '<button type="button" class="'+(cur.style[r[2]]===w[0]?"sel":"")+'" data-wlevel="'+r[2]+'" data-weight="'+w[0]+'">'+w[1]+'</button>';}).join("")
+      +'</div></div>';
+  }).join("");
+  syncPreview();
+}
+function syncPreview(){
+  var st=entry();
+  var sec=cur.sections.find(function(s){return (s.heading||"").trim();});
+  var line=sec?sec.lines.find(function(l){return ((l.label||"")+(l.value||"")+(l.text||"")+(l.item||"")).trim();}):null;
+  $("pvTitle").textContent=st?st.name+" — Lesson":"Lesson";
+  $("pvTitle").style.color=cur.style.headingColor;
+  $("pvTitle").style.fontWeight=cur.style.titleWeight;
+  $("pvHeading").textContent=sec?sec.heading.trim().toUpperCase():"QAIDAH NOORANIA";
+  $("pvHeading").style.color=cur.style.headingColor;
+  $("pvHeading").style.fontWeight=cur.style.headingWeight;
+  $("pvSub").textContent=line&&line.label?line.label.trim():"Current Lesson";
+  $("pvSub").style.fontWeight=cur.style.subheadingWeight;
+  $("pvValue").textContent=line?String(line.value||line.text||line.item||"").trim()||"Page 16, Lesson 09":"Page 16, Lesson 09";
+  $("optPreview").style.background=cur.style.bgColor;
+}
+function refreshDraft(){var st=entry();$("draftBox").classList.toggle("on",!!(st&&st.draft));}
+function markDraft(){
+  var st=entry();if(!st||!cur)return;
+  st.draft=JSON.stringify(cur)===JSON.stringify(st.baseline)?null:clone(cur);
+  refreshDraft();
+  try{if(window.opener&&window.opener.libraryLessonSetDraft)window.opener.libraryLessonSetDraft(st.id,clone(cur));}catch(e){}
+}
+function loadStudent(){
+  var st=entry();if(!st)return;
+  cur=clone(st.draft||st.baseline);
+  $("typePill").textContent=st.type==="sub"?"Substitute student":"My student";
+  $("typePill").className="pill "+(st.type==="sub"?"sub":"mine");
+  $("metaText").textContent=st.meta||"";
+  $("pTitle").textContent=st.latest?"Edit Lesson":"Log Lesson";
+  document.title=(st.latest?"Edit Lesson":"Log Lesson")+" — Quranic Skills LMS";
+  $("pSub").textContent=st.latest?st.latest.dateLabel:DATA.todayLabel;
+  $("saveBtn").textContent=st.latest?"Save Changes":"Save Lesson";
+  $("errBox").classList.remove("on");
+  $("remarks").value=cur.remarks||"";
+  $("note").value=cur.note||"";
+  renderSections();setStars(Number(cur.stars)||0);renderOptions();refreshDraft();
+}
+$("sections").addEventListener("input",function(e){
+  var t=e.target;
+  if(t.dataset.heading!=null)cur.sections[Number(t.dataset.heading)].heading=t.value;
+  else if(t.dataset.field)cur.sections[Number(t.dataset.i)].lines[Number(t.dataset.j)][t.dataset.field]=t.value;
+  else return;
+  grow(t);syncPreview();markDraft();
+});
+$("sections").addEventListener("change",function(e){
+  var t=e.target;
+  if(t.dataset.new==null)return;
+  var p=t.dataset.new.split(":");
+  cur.sections[Number(p[0])].lines[Number(p[1])].isNew=t.checked;
+  markDraft();
+});
+$("sections").addEventListener("click",function(e){
+  var b=e.target.closest("[data-action]");if(!b)return;
+  var i=Number(b.dataset.i),j=Number(b.dataset.j);
+  if(b.dataset.action==="add-section")cur.sections.push({kind:"kv",heading:"",lines:[{label:"",value:"",isNew:false}]});
+  else if(b.dataset.action==="remove-section")cur.sections.splice(i,1);
+  else if(b.dataset.action==="add-line"){
+    var sec=cur.sections[i];
+    sec.lines.push(sec.kind==="text"?{text:"",isNew:false}:sec.kind==="items"?{item:"",isNew:false}:{label:"",value:"",isNew:false});
+  }
+  else if(b.dataset.action==="remove-line")cur.sections[i].lines.splice(j,1);
+  if(!cur.sections.length)cur.sections.push({kind:"kv",heading:"",lines:[{label:"",value:"",isNew:false}]});
+  renderSections();syncPreview();markDraft();
+});
+$("stars").onclick=function(e){
+  var btns=[].slice.call($("stars").querySelectorAll("button"));
+  var at=btns.indexOf(e.target);if(at<0)return;
+  setStars(at+1);markDraft();
+};
+$("remarks").addEventListener("input",function(){cur.remarks=this.value;markDraft();});
+$("note").addEventListener("input",function(){cur.note=this.value;markDraft();});
+document.addEventListener("click",function(e){
+  var t=e.target;
+  if(t.dataset.hcolor){cur.style.headingColor=t.dataset.hcolor;renderOptions();markDraft();}
+  else if(t.dataset.bcolor){cur.style.bgColor=t.dataset.bcolor;renderOptions();markDraft();}
+  else if(t.dataset.wlevel){cur.style[t.dataset.wlevel]=Number(t.dataset.weight);renderOptions();markDraft();}
+});
+$("student").onchange=loadStudent;
+var closeWin=function(){window.close();};
+$("closeBtn").onclick=closeWin;$("cancelBtn").onclick=closeWin;
+$("saveBtn").onclick=function(){
+  var st=entry();if(!st||!cur)return;
+  var has=cur.sections.some(function(sec){
+    return (sec.heading||"").trim()&&sec.lines.some(function(l){return String(l.value||l.text||l.item||"").trim();});
+  });
+  if(!has){$("errBox").textContent="Add a heading and lesson detail.";$("errBox").classList.add("on");return;}
+  $("saveBtn").disabled=true;var res=null;
+  try{res=window.opener&&window.opener.libraryLessonSaveFromWindow?window.opener.libraryLessonSaveFromWindow(st.id,clone(cur)):null;}catch(e){res=null;}
+  if(res&&res.ok){st.draft=null;refreshDraft();$("saveBtn").textContent="Saved ✓";setTimeout(closeWin,450);}
+  else{$("saveBtn").disabled=false;$("errBox").textContent=(res&&res.error)||"Could not save. Keep the Library window open and try again.";$("errBox").classList.add("on");}
+};
+(function init(){
+  var mine=DATA.students.filter(function(s){return s.type!=="sub";});
+  var subs=DATA.students.filter(function(s){return s.type==="sub";});
+  var opts=function(list,suffix){return list.map(function(s){
+    return '<option value="'+esc(s.id)+'"'+(s.id===DATA.selectedId?" selected":"")+">"+esc(s.label)+suffix+"</option>";
+  }).join("");};
+  $("student").innerHTML=(mine.length?'<optgroup label="My Students">'+opts(mine,"")+"</optgroup>":"")
+    +(subs.length?'<optgroup label="Substitute Students">'+opts(subs," · Substitute")+"</optgroup>":"")
+    ||'<option value="">No students assigned yet</option>';
+  loadStudent();
+})();
+<\/script></body></html>`;
+}
+
 function openLibraryLessonWindow() {
   if (!libraryLessonCanUse()) return;
   if (libraryLessonWindowRef && !libraryLessonWindowRef.closed) {
     libraryLessonWindowRef.focus();
     return;
   }
-  const w = Math.min(430, Math.max(320, window.screen.availWidth || 430));
+  const w = Math.min(560, Math.max(320, window.screen.availWidth || 560));
   const h = Math.min(780, Math.max(520, window.screen.availHeight || 780));
   const left = Math.max(0, (window.screen.availWidth || w) - w - 24);
   const win = window.open('', 'qs-library-lesson',

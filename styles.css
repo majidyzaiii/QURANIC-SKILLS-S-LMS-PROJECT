@@ -3101,7 +3101,7 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 .qs-dd-wrap.open .qs-dd-chev{transform:rotate(180deg)}
 .qs-dd-wrap.qs-dd-error .qs-dd{border-color:#dc2626;box-shadow:0 0 0 3px rgba(220,38,38,.12)}
 .qs-dd:disabled{opacity:.65;cursor:default}
-.qs-dd-list{position:fixed;background:#fff;border:1px solid #e8e6df;border-radius:20px;box-shadow:0 22px 48px rgba(18,42,37,.22);padding:8px;z-index:10050;display:none;box-sizing:border-box}
+.qs-dd-list{position:fixed;min-width:min(260px,calc(100vw - 16px));background:#fff;border:1px solid #e8e6df;border-radius:20px;box-shadow:0 22px 48px rgba(18,42,37,.22);padding:8px;z-index:10050;display:none;box-sizing:border-box}
 .qs-dd-list.open{display:block}
 .qs-dd-search{display:flex;align-items:center;gap:9px;background:#f9f8f5;border:1px solid #e8e6df;border-radius:14px;padding:0 13px;height:42px;margin-bottom:6px}
 .qs-dd-search svg{width:16px;height:16px;color:#9db0a9;flex:none}

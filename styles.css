@@ -3144,3 +3144,21 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
   .parent-child-row .manager-front-main{flex:1 1 calc(100% - 62px);min-width:0}
   .parent-child-row .manager-front-btn{margin-left:62px}
 }
+
+/* Receive Fee payment fields: one height, one design (Majid 2026-12-22).
+   Amount, Month and Payment method tops/bottoms line up exactly. */
+#receive-fee-modal .payment-details-grid{align-items:start}
+#receive-fee-modal .payment-details-grid>div{display:flex;flex-direction:column;min-width:0}
+#receive-fee-modal .payment-details-grid label{min-height:18px;line-height:18px;margin-bottom:6px;white-space:nowrap}
+#receive-fee-modal .payment-details-grid #modal-fee-amount-input,
+#receive-fee-modal .payment-details-grid .qs-dd{height:54px;min-height:54px;box-sizing:border-box;border-radius:16px!important;background:#f9f8f5!important;border:1.5px solid #e8e6df!important}
+#receive-fee-modal .payment-details-grid #modal-fee-amount-input{font-size:15px;padding-top:0;padding-bottom:0}
+#receive-fee-modal .payment-details-grid .relative>span{top:50%;transform:translateY(-50%)}
+#receive-fee-modal .payment-details-grid .qs-dd{padding:9px 12px 9px 14px;gap:8px}
+#receive-fee-modal .payment-details-grid .qs-dd-name{font-size:14px;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.18;overflow-wrap:break-word}
+#receive-fee-modal .payment-details-grid .qs-dd-chev{width:28px;height:28px;background:#fff;border:1px solid #e8e6df}
+#receive-fee-modal .payment-details-grid .qs-dd-chev svg{width:14px;height:14px}
+/* Dropdown list text is always complete: long names/options wrap
+   inside the rounded card instead of ending in an ellipsis. */
+.qs-dd-list .qs-dd-item .qs-dd-name,
+.qs-dd-list .qs-dd-item .qs-dd-sub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;line-height:1.3}

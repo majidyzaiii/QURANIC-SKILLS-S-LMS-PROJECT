@@ -33236,9 +33236,6 @@ function resetLoggerForm() {
   if (noteInput) noteInput.value = '';
   const remarksInput = document.getElementById('logger-remarks-input');
   if (remarksInput) remarksInput.value = '';
-  document.querySelectorAll('.attendance-pill').forEach((el) => {
-    el.classList.remove('selected');
-  });
   setLoggerRating(0);
   currentLoggerSections = [newEmptyLoggerSection()];
   const more = document.getElementById('logger-more-options');
@@ -33272,9 +33269,6 @@ function openSabaqEditModal(studentId, lessonIndex) {
   const last = lessonToEdit;
   const noteInput = document.getElementById('logger-note-input');
   if (noteInput) noteInput.value = last.teacherNote || '';
-  document.querySelectorAll('.attendance-pill').forEach((el) => {
-    el.classList.toggle('selected', el.dataset.status === (last.status || 'Present'));
-  });
   const remarksInput = document.getElementById('logger-remarks-input');
   if (remarksInput) remarksInput.value = (last.tags || []).join(', ');
   setLoggerRating(last.rating || 5);
@@ -33692,8 +33686,13 @@ function handleSaveSabaq() {
   // back to the first section heading (lessonDisplayTitle), never an
   // invented surah. Editing keeps the saved surah of an old lesson.
   const note = (document.getElementById('logger-note-input')?.value || '').trim();
-  const statusEl = document.querySelector('.attendance-pill.selected');
-  const attendanceStatus = statusEl ? statusEl.dataset.status : 'Present';
+  // Attendance is marked only on the schedule card (Mark attendance) —
+  // the logger has no Attendance section (2026-12-22). Saving a lesson
+  // keeps the status already marked for today; with none marked, a
+  // logged lesson still counts as Present, as before. Editing keeps
+  // the saved lesson's own status (below), never a fresh default.
+  const markedToday = getAttendanceLogFor(student.id, new Date().toISOString().split('T')[0]);
+  const attendanceStatus = (markedToday && markedToday.status) || 'Present';
 
   // Quick Remarks are written manually (2026-12-22): comma or new
   // line separates remarks; they save in the existing tags list.
@@ -33715,7 +33714,7 @@ function handleSaveSabaq() {
         date: prev.date || todayIso,
         type: prev.type || 'Daily Sabaq',
         surah: prev.surah || '', 
-        status: attendanceStatus,
+        status: prev.status || attendanceStatus,
         rating: currentLoggerRating || 5,
         tags,
         teacherNote: note
@@ -33980,9 +33979,6 @@ function copyLastLesson() {
   if (!last) return;
   const noteInput = document.getElementById('logger-note-input');
   if (noteInput) noteInput.value = last.teacherNote || '';
-  document.querySelectorAll('.attendance-pill').forEach((el) => {
-    el.classList.toggle('selected', el.dataset.status === (last.status || 'Present'));
-  });
   const remarksInput = document.getElementById('logger-remarks-input');
   if (remarksInput) remarksInput.value = (last.tags || []).join(', ');
   setLoggerRating(last.rating || 5);

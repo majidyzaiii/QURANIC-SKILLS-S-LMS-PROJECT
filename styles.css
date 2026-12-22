@@ -1785,7 +1785,7 @@ div:has(> [data-library-card])::-webkit-scrollbar { display: none; }
 .audit-payroll-strip strong{display:block;font-size:17px;color:#141F1E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .audit-payroll-strip>div>p:first-child,.audit-payroll-strip>div>span:first-child{font-size:11px!important;color:#7A8684!important}
 .audit-payroll-strip>div>p:nth-child(2){font-size:17px!important;margin-top:2px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.library-card-search{min-height:44px}
+.library-card-search{min-height:44px;flex:1 1 0;width:0;min-width:0}
 @media(max-width:640px){
  .audit-summary-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
  .audit-summary-strip>div{padding:10px 12px!important}
@@ -3118,3 +3118,17 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 .qs-dd-wrap.qs-dd-bare{flex:1;min-width:0;width:auto}
 .qs-dd.qs-dd-bare-btn{background:transparent;border:0;min-height:0;padding:2px 0;font-size:15px;font-weight:700;color:#17302b}
 .qs-dd.qs-dd-bare-btn .qs-dd-chev{width:26px;height:26px}
+
+/* Library language/font: full "Select ..." placeholder, one line with Search */
+.qs-dd-wrap.qs-dd-inline:has(>.library-select-compact){max-width:none;flex:none}
+.qs-dd.qs-dd-plain.library-select-compact{gap:4px;padding-left:4px;padding-right:4px}
+.qs-dd.qs-dd-plain.library-select-compact .qs-dd-chev{width:12px;height:12px}
+.qs-dd.qs-dd-plain.library-select-compact .qs-dd-chev svg{width:10px;height:10px}
+
+/* Parent My Children: student name poora, kata hua nahi (2026-12-22) */
+.parent-child-row .manager-front-main b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.3}
+@media(max-width:640px){
+  .parent-child-row{flex-wrap:wrap}
+  .parent-child-row .manager-front-main{flex:1 1 calc(100% - 62px);min-width:0}
+  .parent-child-row .manager-front-btn{margin-left:62px}
+}

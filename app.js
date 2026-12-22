@@ -16717,10 +16717,7 @@ function libraryMushafSetCurrentPage(n, immediateEditor) {
   const el = document.getElementById('mushaf-page-' + target);
   const head = document.getElementById('mushaf-header-text');
   if (head && el) head.innerHTML = el.getAttribute('data-header') || head.innerHTML;
-  const prevBtn = document.getElementById('mushaf-prev-btn');
-  if (prevBtn) { prevBtn.disabled = target <= 1; prevBtn.style.opacity = target <= 1 ? '.35' : '1'; }
-  const nextBtn = document.getElementById('mushaf-next-btn');
-  if (nextBtn) { nextBtn.disabled = target >= libraryReaderTotal(); nextBtn.style.opacity = target >= libraryReaderTotal() ? '.35' : '1'; }
+  libraryMushafTopScrollSync();
   const input = document.getElementById('mushaf-page-input');
   // Sync the side box on scroll even while it keeps focus after a go-to;
   // only leave it alone while Majid is actively typing a page number.
@@ -16733,6 +16730,65 @@ function libraryMushafSetCurrentPage(n, immediateEditor) {
   }
 }
 window.libraryMushafSetCurrentPage = libraryMushafSetCurrentPage;
+// Top horizontal page scroll strip (Majid 2026-12-22, preview v2):
+// the grey pill that used to sit on the side now sits horizontally
+// under the Juz line. Drag it right for later pages, left for earlier
+// ones; tapping the strip jumps straight to that page. No arrow
+// buttons - the strip is the only page navigation besides the side
+// page box.
+function libraryMushafTopScrollSync() {
+  const track = document.getElementById('mushaf-top-scroll');
+  const thumb = document.getElementById('mushaf-top-scroll-thumb');
+  if (!track || !thumb) return;
+  const total = libraryReaderTotal(), page = libraryReaderPage();
+  const half = thumb.offsetWidth / 2, w = track.clientWidth;
+  const ratio = total > 1 ? (page - 1) / (total - 1) : 0;
+  thumb.style.left = (half + Math.max(0, w - 2 * half) * ratio) + 'px';
+  track.setAttribute('aria-valuenow', page);
+  track.setAttribute('aria-valuemax', total);
+}
+window.libraryMushafTopScrollSync = libraryMushafTopScrollSync;
+let __mushafTopDrag = false;
+function libraryMushafTopScrollTo(clientX) {
+  const track = document.getElementById('mushaf-top-scroll');
+  const thumb = document.getElementById('mushaf-top-scroll-thumb');
+  const area = document.getElementById('mushaf-page-area');
+  if (!track || !thumb || !area) return;
+  const r = track.getBoundingClientRect(), half = thumb.offsetWidth / 2;
+  const ratio = Math.min(1, Math.max(0, (clientX - r.left - half) / Math.max(1, r.width - 2 * half)));
+  const target = Math.round(1 + ratio * (libraryReaderTotal() - 1));
+  const el = document.getElementById('mushaf-page-' + target);
+  libraryMushafSetCurrentPage(target, true);
+  if (el) area.scrollTop = Math.max(0, el.offsetTop - 12);
+}
+function libraryMushafTopScrollStart(e) {
+  __mushafTopDrag = true;
+  const track = document.getElementById('mushaf-top-scroll');
+  const thumb = document.getElementById('mushaf-top-scroll-thumb');
+  if (thumb) thumb.classList.add('drag');
+  try { if (track && e.pointerId !== undefined) track.setPointerCapture(e.pointerId); } catch (err) {}
+  libraryMushafTopScrollTo(e.clientX);
+  e.preventDefault();
+}
+window.libraryMushafTopScrollStart = libraryMushafTopScrollStart;
+function libraryMushafTopScrollMove(e) {
+  if (__mushafTopDrag) libraryMushafTopScrollTo(e.clientX);
+}
+window.libraryMushafTopScrollMove = libraryMushafTopScrollMove;
+function libraryMushafTopScrollEnd() {
+  __mushafTopDrag = false;
+  const thumb = document.getElementById('mushaf-top-scroll-thumb');
+  if (thumb) thumb.classList.remove('drag');
+}
+window.libraryMushafTopScrollEnd = libraryMushafTopScrollEnd;
+function libraryMushafTopScrollKey(e) {
+  if (e.key === 'ArrowRight') { libraryMushafPage(libraryReaderPage() + 1); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') { libraryMushafPage(libraryReaderPage() - 1); e.preventDefault(); }
+  else if (e.key === 'Home') { libraryMushafPage(1); e.preventDefault(); }
+  else if (e.key === 'End') { libraryMushafPage(libraryReaderTotal()); e.preventDefault(); }
+}
+window.libraryMushafTopScrollKey = libraryMushafTopScrollKey;
+window.addEventListener('resize', () => libraryMushafTopScrollSync());
 function libraryMushafScrolled() {
   if (__mushafScrollRaf) return;
   __mushafScrollRaf = true;
@@ -20549,16 +20605,16 @@ function renderQuranLibraryViewInner() {
       if (!isQaida) __mushafPagesHtml = pages;
     }
     const sideBtn = (onclick, label, path) => '<button type="button" onclick="' + onclick + '" title="' + label + '" aria-label="' + label + '" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#55625C;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
-    const holdBtn = (dir, label, path) => '<button type="button" onpointerdown="libraryMushafHoldStart(' + dir + ',event)" onpointerup="libraryMushafHoldStop(true)" onpointerleave="libraryMushafHoldStop(false)" onpointercancel="libraryMushafHoldStop(false)" oncontextmenu="return false" title="' + label + '" aria-label="' + label + '" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#55625C;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></button>';
     return `
     <div class="bg-white flex flex-col" style="position:fixed;inset:0;height:100dvh;width:100vw;z-index:30">
       <div class="relative flex items-center px-2" style="flex:none;z-index:60;background:#fff;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px;min-height:36px">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="absolute left-2 w-8 h-8 rounded-[9px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div id="mushaf-header-text" class="w-full text-center text-[13px] sm:text-[14px] leading-tight text-[#333] truncate" style="padding-left:44px;padding-right:82px"><b>${isQaida ? 'Qaida Noorania' : 'Mushaf (16 Lines)'}</b></div>
-        <div class="absolute right-2 flex items-center" style="gap:6px">
-          <button type="button" id="mushaf-prev-btn" ${libraryReaderPage() <= 1 ? 'disabled' : ''} onpointerdown="libraryMushafHoldStart(-1,event)" onpointerup="libraryMushafHoldStop(true)" onpointerleave="libraryMushafHoldStop(false)" onpointercancel="libraryMushafHoldStop(false)" oncontextmenu="return false" aria-label="Previous page" title="Previous page (hold to scroll)" class="w-8 h-8 rounded-[9px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none;touch-action:none;user-select:none;-webkit-user-select:none;opacity:${libraryReaderPage() <= 1 ? '.35' : '1'}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-          <button type="button" id="mushaf-next-btn" ${libraryReaderPage() >= libraryReaderTotal() ? 'disabled' : ''} onpointerdown="libraryMushafHoldStart(1,event)" onpointerup="libraryMushafHoldStop(true)" onpointerleave="libraryMushafHoldStop(false)" onpointercancel="libraryMushafHoldStop(false)" oncontextmenu="return false" aria-label="Next page" title="Next page (hold to scroll)" class="w-8 h-8 rounded-[9px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none;touch-action:none;user-select:none;-webkit-user-select:none;opacity:${libraryReaderPage() >= libraryReaderTotal() ? '.35' : '1'}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
-        </div>
+        <div id="mushaf-header-text" class="w-full text-center text-[13px] sm:text-[14px] leading-tight text-[#333] truncate" style="padding-left:44px;padding-right:44px"><b>${isQaida ? 'Qaida Noorania' : 'Mushaf (16 Lines)'}</b></div>
+      </div>
+      <div class="mushaf-top-scroll-row" aria-label="Page scroll">
+        <span class="mushaf-top-scroll-end">1</span>
+        <div id="mushaf-top-scroll" class="mushaf-top-scroll" role="slider" aria-label="Drag to go to page" aria-valuemin="1" aria-valuemax="${isQaida ? 31 : 549}" aria-valuenow="${libraryReaderPage()}" tabindex="0" onpointerdown="libraryMushafTopScrollStart(event)" onpointermove="libraryMushafTopScrollMove(event)" onpointerup="libraryMushafTopScrollEnd()" onpointercancel="libraryMushafTopScrollEnd()" onkeydown="libraryMushafTopScrollKey(event)"><div id="mushaf-top-scroll-thumb" class="mushaf-top-scroll-thumb"></div></div>
+        <span class="mushaf-top-scroll-end">${isQaida ? 31 : 549}</span>
       </div>
       <div class="flex" style="flex:1;min-height:0">
         <div id="mushaf-page-area" data-blurred="${libraryReaderBlurred() ? '1' : ''}" onscroll="libraryMushafScrolled()" style="position:relative;flex:1;min-width:0;overflow:auto;background:#F3F1EC;padding:12px 0 calc(12px + env(safe-area-inset-bottom));user-select:none">
@@ -20569,8 +20625,6 @@ function renderQuranLibraryViewInner() {
           <div id="mushaf-editor-divider" style="display:none;width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
           <style>#mushaf-page-input::-webkit-outer-spin-button,#mushaf-page-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}#mushaf-page-area>div{transition:filter .25s ease}#mushaf-page-area[data-blurred="1"]>div{filter:blur(14px)}</style><input id="mushaf-page-input" type="number" min="1" max="${isQaida ? 31 : 549}" value="1" oninput="this.dataset.editing='1'" onblur="this.dataset.editing='';this.value=libraryReaderPage()" onchange="this.dataset.editing='';libraryMushafPage(this.value)" aria-label="Go to page" title="Go to page" style="width:clamp(calc(34px/var(--bz,1)),calc(10vw/var(--bz,1)),calc(44px/var(--bz,1)));text-align:center;padding:calc(7px/var(--bz,1)) 0;border:1px solid #E8E6DF;border-radius:calc(10px/var(--bz,1));font-size:clamp(calc(12px/var(--bz,1)),calc(3.6vw/var(--bz,1)),calc(14px/var(--bz,1)));background:#fff;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield">
           <div style="color:#8A938E;font-size:calc(12px/var(--bz,1));margin-bottom:calc(6px/var(--bz,1));text-align:center;width:100%">${isQaida ? 31 : 549}</div>
-          ${holdBtn(-1, 'Previous page (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')}
-          ${holdBtn(1, 'Next page (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')}
           <div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
           <button type="button" id="mushaf-eye-btn" onclick="libraryMushafToggleBlur()" title="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-label="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-pressed="${libraryReaderBlurred() ? 'true' : 'false'}" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:${libraryReaderBlurred() ? '#0E4D45' : 'transparent'};color:${libraryReaderBlurred() ? '#fff' : '#55625C'};display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="currentColor">${libraryReaderBlurred() ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN}</svg></button>
           ${sideBtn('libraryMushafZoom(0.1)', 'Zoom in', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M11 8v6M8 11h6"/>')}
@@ -20925,7 +20979,7 @@ function libraryLessonStudentEntry(student, type, meta, context, drafts) {
   return {
     id: student.id,
     name,
-    label: student.id + ' • ' + name + (student.country ? ' (' + student.country + ')' : ''),
+    label: name,
     type,
     meta: meta || '',
     latest: latest ? { dateLabel } : null,
@@ -20950,12 +21004,11 @@ function libraryLessonWindowData() {
   });
   const mine = myStudents.map(s => libraryLessonStudentEntry(s, 'mine', '', context, drafts));
   const students = mine.concat(substitutes);
-  const draftStudent = students.find(s => s.draft);
   return {
     todayLabel: getTodayDateLabelPKT(),
     context,
     students,
-    selectedId: draftStudent ? draftStudent.id : (students.length ? students[0].id : '')
+    selectedId: ''
   };
 }
 // Drafts are kept per teacher + student in localStorage, so closing
@@ -21077,54 +21130,47 @@ function libraryLessonWindowHtml(data) {
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
   return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Edit Lesson — Quranic Skills LMS</title><style>
-*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-body{background:#fff;color:#141F1E;min-height:100vh;display:flex;flex-direction:column}
-.titlebar{display:flex;align-items:center;gap:8px;padding:9px 14px;background:#F2F0E9;border-bottom:1px solid #E4E1D4;flex:none}
-.dots{display:flex;gap:6px;flex:none}.dots i{width:11px;height:11px;border-radius:50%;display:block}
-.dots i:nth-child(1){background:#E06C5F}.dots i:nth-child(2){background:#E8B33D}.dots i:nth-child(3){background:#4CAF7D}
-.wtitle{font-size:13px;font-weight:700;color:#41534d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
-.share-pill{flex:none;display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:800;white-space:nowrap;background:#FBF0DC;color:#8A5A12}
-.share-pill .sdot{width:7px;height:7px;border-radius:50%;background:currentColor}
-.p-head{display:flex;align-items:flex-start;justify-content:space-between;padding:16px 24px 14px;border-bottom:1px solid #ECEAE4;flex:none}
-.p-head h2{font-size:16px;font-weight:800}.p-head .sub{font-size:12.5px;color:#7A8684;margin-top:3px}
-.x{width:32px;height:32px;border:none;border-radius:50%;background:#F2F0E9;font-size:15px;color:#41534d;cursor:pointer;flex:none}
-.p-body{padding:20px 24px 24px;overflow-y:auto;flex:1;min-height:0}
-.sec-title{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#141F1E;margin:22px 0 10px}
-.sec-title:first-child{margin-top:0}
-select,input[type=text],textarea{width:100%;border:1px solid #E8E6DF;border-radius:9px;padding:9px 12px;font-size:13.5px;background:#fff;color:#141F1E;outline:none;font-family:inherit}
-select:focus,input:focus,textarea:focus{border-color:#0E4D45}
-.meta{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:#6b7a74;flex-wrap:wrap}
-.pill{display:inline-flex;align-items:center;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:800;white-space:nowrap}
-.pill.mine{background:#EFF5F1;color:#0E4D45}.pill.sub{background:#FBF0DC;color:#8A5A12}
-.draft{display:none;align-items:center;gap:8px;background:#FBF0DC;border:1px solid #EFD9AC;border-radius:13px;padding:9px 13px;font-size:13px;color:#7A4E0E;font-weight:700;margin-top:12px}
-.draft.on{display:flex}.draft .ddot{width:8px;height:8px;border-radius:50%;background:#D98E1B;flex:none}
-.err{display:none;background:#FDECEA;border:1px solid #F3C2BE;border-radius:13px;padding:9px 13px;font-size:13px;color:#8A1F16;font-weight:700;margin-top:12px}
+<title>Log Lesson</title><style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+body{background:#fff;color:#17302b;min-height:100vh;display:flex;flex-direction:column}
+.p-head{padding:18px 22px 14px;display:flex;align-items:flex-start;justify-content:space-between;flex:none;cursor:grab;touch-action:none;user-select:none}
+.p-head:active{cursor:grabbing}
+.p-head h2{font-size:19px;font-weight:800;display:flex;align-items:center;gap:9px}
+.dot{width:9px;height:9px;border-radius:50%;background:#d97706;flex:none;display:none}
+.dot.on{display:block}
+.p-head .sub{color:#7a8a85;font-size:13px;margin-top:3px}
+.x{width:34px;height:34px;border-radius:50%;border:0;background:#f1f4f2;color:#40534e;font-size:16px;cursor:pointer;flex:none}
+.p-body{padding:4px 22px 18px;overflow-y:auto;flex:1;min-height:0}
+.student{display:flex;align-items:center;gap:12px;background:#f9f8f5;border:1px solid #e8e6df;border-radius:16px;padding:10px 14px;margin-bottom:14px}
+.avatar{width:40px;height:40px;border-radius:50%;background:#0e4d45;color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px;flex:none}
+.student select{flex:1;min-width:0;border:0;background:transparent;font-size:15px;font-weight:700;color:#17302b;outline:none;cursor:pointer;font-family:inherit}
+.no-student .dim{opacity:.45;pointer-events:none}
+.err{display:none;background:#FDECEA;border:1px solid #F3C2BE;border-radius:13px;padding:9px 13px;font-size:13px;color:#8A1F16;font-weight:700;margin-bottom:12px}
 .err.on{display:block}
-.block{margin-top:12px;border-radius:20px;background:#F9F8F5;padding:14px}
-.block:first-child{margin-top:0}
-.remove{border:none;background:none;font-size:11px;font-weight:800;color:#991B1B;cursor:pointer;padding:2px}
-.remove:hover{text-decoration:underline}
-.block-top{display:flex;justify-content:flex-end}
-.heading{margin-top:6px;font-size:14px;font-weight:700;resize:none;overflow:hidden;line-height:1.4}
-.line-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;width:100%}
-.one-row{flex:1 1 100%;width:100%;display:flex;align-items:flex-start;gap:4px;background:#fff;border:1px solid #E8E6DF;border-radius:9px;padding:8px 12px}
-.one-row:focus-within{border-color:#0E4D45}
-.one-row textarea{border:0;padding:0;border-radius:0;font-size:13px;line-height:1.45;resize:none;overflow:hidden;background:transparent}
-.lbl{flex:0 1 118px;width:118px;font-weight:500}
-.val{flex:1;min-width:0;font-weight:600;color:#000}
-.colon{font-size:13px;font-weight:500;flex:none}
-.newbox{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:#7A8684;cursor:pointer;margin-left:auto}
-.add{border:none;background:none;font-size:11px;font-weight:800;color:#0E4D45;cursor:pointer;padding:2px;margin-top:10px}
-.add:hover{text-decoration:underline}
-.stars{display:flex;align-items:center;gap:2px}
-.stars button{border:none;background:none;font-size:19px;color:#E8E6DF;cursor:pointer;padding:2px;line-height:1}
-.stars button.on{color:#F59E0B}
-.stars .slabel{font-size:12.5px;color:#7A8684;margin-left:8px}
-details.more{margin-top:22px}
-details.more summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;color:#0E4D45}
+.sec{border:1px solid #e8e6df;border-radius:16px;padding:14px 16px 12px;margin-bottom:12px;position:relative;background:#fff}
+.sec .del{position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:50%;border:0;background:transparent;color:#b3c0bb;font-size:15px;cursor:pointer}
+.sec .del:hover{background:#f1f4f2;color:#40534e}
+.heading{width:calc(100% - 34px);border:0;background:transparent;outline:none;resize:none;overflow:hidden;font-family:inherit;font-size:15px;font-weight:800;color:#0e4d45;line-height:1.4;padding:0;margin-bottom:4px}
+.row{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-top:1px solid #f0eee7}
+.row:first-of-type{border-top:0}
+.row textarea{border:0;background:transparent;font-size:14px;color:#17302b;outline:none;font-family:inherit;padding:2px 0;resize:none;overflow:hidden;line-height:1.5}
+.row .lab{width:118px;flex:none;color:#7a8a85;font-weight:600;overflow-wrap:anywhere}
+.row .colon{color:#b3c0bb;flex:none;padding-top:2px}
+.row .val{flex:1;min-width:0;width:100%;font-weight:600;overflow-wrap:anywhere}
+::placeholder{color:#b3c0bb;font-weight:500}
+.newpill{flex:none;border:1px solid #d8e2dd;background:#fff;color:#7a8a85;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;margin-top:1px;font-family:inherit}
+.newpill.on{background:#0e4d45;border-color:#0e4d45;color:#fff}
+.linedel{flex:none;width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:#b3c0bb;font-size:14px;cursor:pointer}
+.linedel:hover{background:#f1f4f2;color:#40534e}
+.addrow{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 14px}
+.addbtn{border:1px dashed #c9d6d0;background:#fff;color:#0e4d45;border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.stars{display:flex;align-items:center;gap:4px;padding:2px 2px 14px}
+.stars button{border:0;background:none;font-size:26px;line-height:1;color:#d8e2dd;cursor:pointer;padding:2px}
+.stars button.on{color:#e8a33d}
+details.more{border:1px solid #e8e6df;background:#f9f8f5;border-radius:16px;padding:14px 16px}
+details.more summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;color:#0e4d45}
 details.more summary::-webkit-details-marker{display:none}
-details.more .chev{color:#7A8684;font-weight:400}
+details.more .chev{color:#7a8a85}
 .opt-body{padding-top:14px}
 .opt-sec{background:#fff;border:1px solid #E8E6DF;border-radius:16px;padding:16px 18px;margin-bottom:12px}
 .opt-sec:last-child{margin-bottom:0}
@@ -21142,32 +21188,26 @@ details.more .chev{color:#7A8684;font-weight:400}
 .wrow{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:12px;margin-bottom:10px}
 .wrow:last-child{margin-bottom:0}.wrow .opt-lbl{margin:0}
 .seg{display:flex;background:#F1F4F2;border-radius:999px;padding:3px;gap:2px}
-.seg button{flex:1;border:0;background:transparent;border-radius:999px;padding:7px 2px;font-size:12.5px;color:#40534E;cursor:pointer;white-space:nowrap}
+.seg button{flex:1;border:0;background:transparent;border-radius:999px;padding:7px 2px;font-size:12.5px;color:#40534E;cursor:pointer;white-space:nowrap;font-family:inherit}
 .seg button.sel{background:#0E4D45;color:#fff;font-weight:700}
 .note-lbl{margin-top:14px}
+input[type=text],textarea.note{width:100%;border:1px solid #D8E2DD;border-radius:12px;padding:11px 13px;font-size:14px;color:#17302B;background:#fff;outline:none;font-family:inherit}
 textarea.note{height:74px;resize:none}
-.p-foot{padding:14px 24px;background:#F9F8F5;border-top:1px solid #E8E6DF;display:flex;justify-content:flex-end;gap:8px;flex:none}
-.cancel{border:none;background:none;font-size:14px;font-weight:700;color:#41534d;padding:11px 16px;cursor:pointer;border-radius:999px}
-.save{border:none;border-radius:999px;background:#0E4D45;color:#fff;font-size:14px;font-weight:800;padding:11px 22px;cursor:pointer}
-.save:active{transform:scale(.98)}.save:disabled{opacity:.6}
-@media(max-width:480px){.p-head{padding:13px 16px 11px}.p-body{padding:16px}.p-foot{padding:12px 16px}.lbl{flex-basis:92px;width:92px}.opt-grid2{grid-template-columns:1fr}.wrow{grid-template-columns:78px 1fr}.seg button{font-size:11px}.wtitle{font-size:12px}}
+.p-foot{border-top:1px solid #e8e6df;padding:14px 22px;display:flex;justify-content:flex-end;gap:20px;align-items:center;background:#fff;flex:none}
+.cancel{font-weight:700;color:#40534e;background:none;border:0;font-size:14px;cursor:pointer;font-family:inherit}
+.save{background:#0e4d45;color:#fff;border:0;border-radius:999px;padding:12px 26px;font-weight:800;font-size:14.5px;cursor:pointer;font-family:inherit}
+.save:active{transform:scale(.98)}.save:disabled{opacity:.45;cursor:default}
+@media(max-width:520px){.p-head{padding:15px 16px 12px}.p-body{padding:2px 14px 14px}.p-foot{padding:12px 16px}.row .lab{width:92px;font-size:13px}.row textarea{font-size:13.5px}.sec{padding:12px 13px 10px}.opt-grid2{grid-template-columns:1fr}.wrow{grid-template-columns:78px 1fr}.seg button{font-size:11px}}
 </style></head><body>
-<div class="titlebar"><span class="dots"><i></i><i></i><i></i></span>
-<span class="wtitle">Edit Lesson — Quranic Skills LMS</span>
-<span class="share-pill"><span class="sdot"></span>Over the Library</span></div>
-<div class="p-head"><div><h2 id="pTitle">Edit Lesson</h2>
+<div class="p-head" id="dragHead"><div><h2><span id="pTitle">Log Lesson</span><span class="dot" id="draftDot" title="Unsaved draft"></span></h2>
 <div class="sub" id="pSub"></div></div>
-<button class="x" id="closeBtn" aria-label="Close">✕</button></div>
-<div class="p-body">
-<div class="sec-title">Student</div>
-<select id="student"></select>
-<div class="meta"><span class="pill mine" id="typePill">My student</span><span id="metaText"></span></div>
-<div class="draft" id="draftBox"><span class="ddot"></span><span>Unsaved draft — kept here until you save.</span></div>
+<button class="x" id="closeBtn" aria-label="Close">×</button></div>
+<div class="p-body" id="formBody">
+<div class="student"><span class="avatar" id="studentAvatar">?</span><select id="student" aria-label="Student"></select></div>
+<div class="dim">
 <div class="err" id="errBox"></div>
-<div class="sec-title">Lesson Report</div>
 <div id="sections"></div>
-<div class="sec-title">Stars</div>
-<div class="stars" id="stars"><button type="button">★</button><button type="button">★</button><button type="button">★</button><button type="button">★</button><button type="button">★</button><span class="slabel" id="starsLabel"></span></div>
+<div class="stars" id="stars"><button type="button" aria-label="1 star">★</button><button type="button" aria-label="2 stars">★</button><button type="button" aria-label="3 stars">★</button><button type="button" aria-label="4 stars">★</button><button type="button" aria-label="5 stars">★</button></div>
 <details class="more" id="moreOptions">
 <summary>More options <span class="chev">›</span></summary>
 <div class="opt-body">
@@ -21188,8 +21228,9 @@ textarea.note{height:74px;resize:none}
 </div>
 </details>
 </div>
+</div>
 <div class="p-foot"><button class="cancel" id="cancelBtn">Cancel</button>
-<button class="save" id="saveBtn">Save Changes</button></div>
+<button class="save" id="saveBtn" disabled>Save Lesson</button></div>
 <script>var DATA=${json};
 var HOST=(window.opener&&window.opener.libraryLessonSetDraft)?window.opener:((window.parent&&window.parent!==window)?window.parent:null);
 var $=function(id){return document.getElementById(id);};
@@ -21199,37 +21240,35 @@ var BG_COLORS=["#FFFFFF","#F9F8F5","#E8EFEE","#F7EFD8"];
 var WEIGHTS=[[400,"Regular"],[500,"Medium"],[600,"Semi-bold"],[700,"Bold"],[800,"Extra Bold"]];
 function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 function clone(o){return JSON.parse(JSON.stringify(o));}
-function entry(){return DATA.students.find(function(s){return s.id===$("student").value;})||DATA.students[0];}
+function entry(){return DATA.students.find(function(s){return s.id===$("student").value;})||null;}
+function blankFields(){return{sections:[{kind:"kv",heading:DATA.context.heading||"",lines:[{label:"Current Lesson",value:DATA.context.current||"",isNew:false},{label:"Previous Lesson",value:"",isNew:false}]}],stars:0,remarks:"",note:"",style:{headingColor:"#0E4D45",bgColor:"#FFFFFF",titleWeight:800,headingWeight:800,subheadingWeight:400}};}
 function grow(el){el.style.height="auto";var h=el.scrollHeight;if(h>0)el.style.height=(h+Math.max(0,el.offsetHeight-el.clientHeight))+"px";}
 function growAll(){[].forEach.call(document.querySelectorAll("textarea[data-grow]"),grow);}
 function renderSections(){
   var html=cur.sections.map(function(sec,i){
     var lines=sec.lines.map(function(line,j){
-      var tail='<label class="newbox"><input type="checkbox" data-new="'+i+":"+j+'"'+(line.isNew?" checked":"")+'> New</label>'
-        +'<button type="button" class="remove" data-action="remove-line" data-i="'+i+'" data-j="'+j+'">Remove</button>';
+      var tail='<button type="button" class="newpill'+(line.isNew?" on":"")+'" data-new="'+i+":"+j+'">New</button>'
+        +'<button type="button" class="linedel" data-action="remove-line" data-i="'+i+'" data-j="'+j+'" aria-label="Remove line">×</button>';
       if(sec.kind==="text"||sec.kind==="items"){
         var key=sec.kind==="text"?"text":"item";
-        return '<div class="line-wrap"><div class="one-row"><textarea rows="1" data-grow data-field="'+key+'" data-i="'+i+'" data-j="'+j+'" placeholder="'+(sec.kind==="text"?"What was taught":"One item")+'">'+esc(line[key]||"")+'</textarea></div>'+tail+'</div>';
+        return '<div class="row"><textarea rows="1" data-grow class="val" data-field="'+key+'" data-i="'+i+'" data-j="'+j+'" placeholder="'+(sec.kind==="text"?"What was taught":"One item")+'">'+esc(line[key]||"")+'</textarea>'+tail+'</div>';
       }
-      return '<div class="line-wrap"><div class="one-row">'
-        +'<textarea rows="1" data-grow class="lbl" data-field="label" data-i="'+i+'" data-j="'+j+'" placeholder="Sub-heading">'+esc(line.label||"")+'</textarea>'
+      return '<div class="row">'
+        +'<textarea rows="1" data-grow class="lab" data-field="label" data-i="'+i+'" data-j="'+j+'" placeholder="Label">'+esc(line.label||"")+'</textarea>'
         +'<span class="colon">:</span>'
         +'<textarea rows="1" data-grow class="val" data-field="value" data-i="'+i+'" data-j="'+j+'" placeholder="Value">'+esc(line.value||"")+'</textarea>'
-        +'</div>'+tail+'</div>';
+        +tail+'</div>';
     }).join("");
-    return '<div class="block"><div class="block-top"><button type="button" class="remove" data-action="remove-section" data-i="'+i+'">Remove</button></div>'
+    return '<div class="sec"><button type="button" class="del" data-action="remove-section" data-i="'+i+'" aria-label="Remove section">×</button>'
       +'<textarea rows="1" data-grow class="heading" data-heading="'+i+'" placeholder="Heading">'+esc(sec.heading||"")+'</textarea>'
-      +lines
-      +'<button type="button" class="add" data-action="add-line" data-i="'+i+'">+ Add sub-heading</button></div>';
+      +lines+'</div>';
   }).join("");
-  $("sections").innerHTML=html+'<button type="button" class="add" data-action="add-section">+ Add heading</button>';
+  $("sections").innerHTML=html+'<div class="addrow"><button type="button" class="addbtn" data-action="add-section">+ Heading</button><button type="button" class="addbtn" data-action="add-line">+ Sub-heading</button></div>';
   growAll();requestAnimationFrame(growAll);setTimeout(growAll,120);
 }
 function setStars(n){
   cur.stars=n;
   [].forEach.call($("stars").querySelectorAll("button"),function(b,i){b.classList.toggle("on",i<n);});
-  var word=n>=5?"Excellent":n===4?"Very Good":n===3?"Good":n===2?"Fair":n===1?"Needs Work":"";
-  $("starsLabel").textContent=n?"("+n+"/5 "+word+")":"(not rated yet)";
 }
 function renderOptions(){
   $("headingSwatches").innerHTML=HEADING_COLORS.map(function(c){
@@ -21238,10 +21277,10 @@ function renderOptions(){
   $("bgSwatches").innerHTML=BG_COLORS.map(function(c){
     return '<button type="button" class="sw light'+(cur.style.bgColor===c?" sel":"")+'" data-bcolor="'+c+'" style="background:'+c+'" aria-label="Lesson background"></button>';
   }).join("");
-  var rows=[["title","Title","titleWeight"],["heading","Heading","headingWeight"],["subheading","Sub-heading","subheadingWeight"]];
+  var rows=[["Title","titleWeight"],["Heading","headingWeight"],["Sub-heading","subheadingWeight"]];
   $("weightRows").innerHTML=rows.map(function(r){
-    return '<div class="wrow"><div class="opt-lbl">'+r[1]+'</div><div class="seg">'
-      +WEIGHTS.map(function(w){return '<button type="button" class="'+(cur.style[r[2]]===w[0]?"sel":"")+'" data-wlevel="'+r[2]+'" data-weight="'+w[0]+'">'+w[1]+'</button>';}).join("")
+    return '<div class="wrow"><div class="opt-lbl">'+r[0]+'</div><div class="seg">'
+      +WEIGHTS.map(function(w){return '<button type="button" class="'+(cur.style[r[1]]===w[0]?"sel":"")+'" data-wlevel="'+r[1]+'" data-weight="'+w[0]+'">'+w[1]+'</button>';}).join("")
       +'</div></div>';
   }).join("");
   syncPreview();
@@ -21261,7 +21300,11 @@ function syncPreview(){
   $("pvValue").textContent=line?String(line.value||line.text||line.item||"").trim()||"Page 16, Lesson 09":"Page 16, Lesson 09";
   $("optPreview").style.background=cur.style.bgColor;
 }
-function refreshDraft(){var st=entry();$("draftBox").classList.toggle("on",!!(st&&st.draft));}
+function refreshDraft(){
+  var st=entry();
+  var has=st?!!st.draft:DATA.students.some(function(s){return !!s.draft;});
+  $("draftDot").classList.toggle("on",has);
+}
 function markDraft(){
   var st=entry();if(!st||!cur)return;
   st.draft=JSON.stringify(cur)===JSON.stringify(st.baseline)?null:clone(cur);
@@ -21269,41 +21312,55 @@ function markDraft(){
   try{if(HOST&&HOST.libraryLessonSetDraft)HOST.libraryLessonSetDraft(st.id,clone(cur));}catch(e){}
 }
 function loadStudent(){
-  var st=entry();if(!st)return;
+  var st=entry();
+  $("errBox").classList.remove("on");
+  if(!st){
+    cur=blankFields();
+    $("formBody").classList.add("no-student");
+    $("studentAvatar").textContent="?";
+    $("pTitle").textContent="Log Lesson";
+    document.title="Log Lesson";
+    $("pSub").textContent=DATA.todayLabel;
+    $("saveBtn").textContent="Save Lesson";
+    $("saveBtn").disabled=true;
+    $("remarks").value="";$("note").value="";
+    renderSections();setStars(0);renderOptions();refreshDraft();
+    return;
+  }
   cur=clone(st.draft||st.baseline);
-  $("typePill").textContent=st.type==="sub"?"Substitute student":"My student";
-  $("typePill").className="pill "+(st.type==="sub"?"sub":"mine");
-  $("metaText").textContent=st.meta||"";
+  $("formBody").classList.remove("no-student");
+  $("studentAvatar").textContent=(st.name||"?").trim().charAt(0).toUpperCase()||"?";
   $("pTitle").textContent=st.latest?"Edit Lesson":"Log Lesson";
-  document.title=(st.latest?"Edit Lesson":"Log Lesson")+" — Quranic Skills LMS";
+  document.title=st.latest?"Edit Lesson":"Log Lesson";
   $("pSub").textContent=st.latest?st.latest.dateLabel:DATA.todayLabel;
   $("saveBtn").textContent=st.latest?"Save Changes":"Save Lesson";
-  $("errBox").classList.remove("on");
+  $("saveBtn").disabled=false;
   $("remarks").value=cur.remarks||"";
   $("note").value=cur.note||"";
   renderSections();setStars(Number(cur.stars)||0);renderOptions();refreshDraft();
 }
 $("sections").addEventListener("input",function(e){
-  var t=e.target;
+  var t=e.target;if(!entry())return;
   if(t.dataset.heading!=null)cur.sections[Number(t.dataset.heading)].heading=t.value;
   else if(t.dataset.field)cur.sections[Number(t.dataset.i)].lines[Number(t.dataset.j)][t.dataset.field]=t.value;
   else return;
   grow(t);syncPreview();markDraft();
 });
-$("sections").addEventListener("change",function(e){
-  var t=e.target;
-  if(t.dataset.new==null)return;
-  var p=t.dataset.new.split(":");
-  cur.sections[Number(p[0])].lines[Number(p[1])].isNew=t.checked;
-  markDraft();
-});
 $("sections").addEventListener("click",function(e){
+  if(!entry())return;
+  var nb=e.target.closest("[data-new]");
+  if(nb){
+    var p=nb.dataset.new.split(":");
+    var line=cur.sections[Number(p[0])].lines[Number(p[1])];
+    line.isNew=!line.isNew;nb.classList.toggle("on",line.isNew);markDraft();return;
+  }
   var b=e.target.closest("[data-action]");if(!b)return;
   var i=Number(b.dataset.i),j=Number(b.dataset.j);
   if(b.dataset.action==="add-section")cur.sections.push({kind:"kv",heading:"",lines:[{label:"",value:"",isNew:false}]});
   else if(b.dataset.action==="remove-section")cur.sections.splice(i,1);
   else if(b.dataset.action==="add-line"){
-    var sec=cur.sections[i];
+    if(!cur.sections.length)cur.sections.push({kind:"kv",heading:"",lines:[]});
+    var sec=cur.sections[cur.sections.length-1];
     sec.lines.push(sec.kind==="text"?{text:"",isNew:false}:sec.kind==="items"?{item:"",isNew:false}:{label:"",value:"",isNew:false});
   }
   else if(b.dataset.action==="remove-line")cur.sections[i].lines.splice(j,1);
@@ -21311,13 +21368,15 @@ $("sections").addEventListener("click",function(e){
   renderSections();syncPreview();markDraft();
 });
 $("stars").onclick=function(e){
+  if(!entry())return;
   var btns=[].slice.call($("stars").querySelectorAll("button"));
   var at=btns.indexOf(e.target);if(at<0)return;
   setStars(at+1);markDraft();
 };
-$("remarks").addEventListener("input",function(){cur.remarks=this.value;markDraft();});
-$("note").addEventListener("input",function(){cur.note=this.value;markDraft();});
+$("remarks").addEventListener("input",function(){if(!entry())return;cur.remarks=this.value;markDraft();});
+$("note").addEventListener("input",function(){if(!entry())return;cur.note=this.value;markDraft();});
 document.addEventListener("click",function(e){
+  if(!entry())return;
   var t=e.target;
   if(t.dataset.hcolor){cur.style.headingColor=t.dataset.hcolor;renderOptions();markDraft();}
   else if(t.dataset.bcolor){cur.style.bgColor=t.dataset.bcolor;renderOptions();markDraft();}
@@ -21337,15 +21396,30 @@ $("saveBtn").onclick=function(){
   if(res&&res.ok){st.draft=null;refreshDraft();$("saveBtn").textContent="Saved ✓";setTimeout(closeWin,450);}
   else{$("saveBtn").disabled=false;$("errBox").textContent=(res&&res.error)||"Could not save. Keep the Library window open and try again.";$("errBox").classList.add("on");}
 };
+var dragging=false;
+$("dragHead").addEventListener("pointerdown",function(e){
+  if(e.target.closest("button"))return;
+  dragging=true;
+  try{if(HOST&&HOST.libraryLessonOverlayDragStart)HOST.libraryLessonOverlayDragStart(e.screenX,e.screenY);}catch(err){}
+  e.preventDefault();
+});
+window.addEventListener("pointermove",function(e){
+  if(!dragging)return;
+  try{if(HOST&&HOST.libraryLessonOverlayDragMove)HOST.libraryLessonOverlayDragMove(e.screenX,e.screenY);}catch(err){}
+});
+window.addEventListener("pointerup",function(){
+  if(!dragging)return;dragging=false;
+  try{if(HOST&&HOST.libraryLessonOverlayDragEnd)HOST.libraryLessonOverlayDragEnd();}catch(err){}
+});
 (function init(){
   var mine=DATA.students.filter(function(s){return s.type!=="sub";});
   var subs=DATA.students.filter(function(s){return s.type==="sub";});
-  var opts=function(list,suffix){return list.map(function(s){
-    return '<option value="'+esc(s.id)+'"'+(s.id===DATA.selectedId?" selected":"")+">"+esc(s.label)+suffix+"</option>";
+  var opts=function(list){return list.map(function(s){
+    return '<option value="'+esc(s.id)+'">'+esc(s.label)+"</option>";
   }).join("");};
-  $("student").innerHTML=(mine.length?'<optgroup label="My Students">'+opts(mine,"")+"</optgroup>":"")
-    +(subs.length?'<optgroup label="Substitute Students">'+opts(subs," · Substitute")+"</optgroup>":"")
-    ||'<option value="">No students assigned yet</option>';
+  $("student").innerHTML='<option value="" selected>Select student</option>'
+    +(mine.length?'<optgroup label="My Students">'+opts(mine)+"</optgroup>":"")
+    +(subs.length?'<optgroup label="Substitute Students">'+opts(subs)+"</optgroup>":"");
   loadStudent();
 })();
 <\/script></body></html>`;
@@ -21361,6 +21435,57 @@ try { localStorage.removeItem('qs-library-layout-v1'); } catch (e) {}
 // Lesson overlay over the Library (approved preview v3): the full
 // Edit Lesson form in an iframe over the right side, so the teacher
 // keeps teaching from the page underneath.
+let libraryLessonOverlayDrag = null;
+function libraryLessonOverlayApplyPos(overlay) {
+  try {
+    const pos = JSON.parse(localStorage.getItem('qs-lesson-clean-pos-library') || 'null');
+    if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') return;
+    const w = Math.min(620, innerWidth - 16, pos.w || 620);
+    const h = Math.min(innerHeight - 16, pos.h || Math.max(420, innerHeight - 72));
+    overlay.style.width = w + 'px';
+    overlay.style.height = h + 'px';
+    overlay.style.left = Math.max(4, Math.min(innerWidth - w - 4, pos.x)) + 'px';
+    overlay.style.top = Math.max(4, Math.min(innerHeight - h - 4, pos.y)) + 'px';
+    overlay.style.right = 'auto';
+    overlay.style.bottom = 'auto';
+    overlay.classList.add('positioned');
+  } catch (e) {}
+}
+function libraryLessonOverlayDragStart(screenX, screenY) {
+  const overlay = document.getElementById('library-lesson-overlay');
+  if (!overlay) return;
+  const r = overlay.getBoundingClientRect();
+  libraryLessonOverlayDrag = { sx: screenX, sy: screenY, x: r.left, y: r.top, w: r.width, h: r.height };
+  overlay.classList.add('positioned');
+  overlay.style.width = r.width + 'px';
+  overlay.style.height = r.height + 'px';
+  overlay.style.left = r.left + 'px';
+  overlay.style.top = r.top + 'px';
+  overlay.style.right = 'auto';
+  overlay.style.bottom = 'auto';
+}
+function libraryLessonOverlayDragMove(screenX, screenY) {
+  const overlay = document.getElementById('library-lesson-overlay');
+  if (!overlay || !libraryLessonOverlayDrag) return;
+  const d = libraryLessonOverlayDrag;
+  const x = Math.max(4, Math.min(innerWidth - d.w - 4, d.x + screenX - d.sx));
+  const y = Math.max(4, Math.min(innerHeight - Math.min(d.h, innerHeight - 8) - 4, d.y + screenY - d.sy));
+  overlay.style.left = x + 'px';
+  overlay.style.top = y + 'px';
+  d.cx = x; d.cy = y;
+}
+function libraryLessonOverlayDragEnd() {
+  if (!libraryLessonOverlayDrag) return;
+  const overlay = document.getElementById('library-lesson-overlay');
+  if (overlay) {
+    const r = overlay.getBoundingClientRect();
+    try { localStorage.setItem('qs-lesson-clean-pos-library', JSON.stringify({ x: r.left, y: r.top, w: r.width, h: r.height })); } catch (e) {}
+  }
+  libraryLessonOverlayDrag = null;
+}
+window.libraryLessonOverlayDragStart = libraryLessonOverlayDragStart;
+window.libraryLessonOverlayDragMove = libraryLessonOverlayDragMove;
+window.libraryLessonOverlayDragEnd = libraryLessonOverlayDragEnd;
 function libraryLessonOverlayClose() {
   const overlay = document.getElementById('library-lesson-overlay');
   const scrim = document.getElementById('library-lesson-scrim');
@@ -21385,6 +21510,7 @@ function libraryLessonOverlayOpen() {
   overlay.appendChild(frame);
   document.body.appendChild(scrim);
   document.body.appendChild(overlay);
+  libraryLessonOverlayApplyPos(overlay);
   requestAnimationFrame(() => { scrim.classList.add('open'); overlay.classList.add('open'); });
 }
 window.libraryLessonOverlayOpen = libraryLessonOverlayOpen;
@@ -33977,10 +34103,76 @@ function openSabaqEditModal(studentId, lessonIndex) {
   syncLoggerCopyButton();
 }
 
+// Clean lesson card is movable by its header (Majid 2026-12-22);
+// the dropped place is remembered and clamped on screen.
+let lessonCleanDrag = null;
+function lessonCleanLoggerCard() {
+  return document.querySelector('#sabaq-logger-modal .lesson-clean-card');
+}
+function lessonCleanApplyLoggerPos() {
+  const card = lessonCleanLoggerCard();
+  if (!card) return;
+  try {
+    const pos = JSON.parse(localStorage.getItem('qs-lesson-clean-pos-logger') || 'null');
+    if (pos && typeof pos.dx === 'number' && typeof pos.dy === 'number') {
+      card.dataset.dx = pos.dx; card.dataset.dy = pos.dy;
+      card.style.transform = 'translate(' + pos.dx + 'px,' + pos.dy + 'px)';
+    }
+  } catch (e) {}
+}
+function lessonCleanClampLoggerPos() {
+  const card = lessonCleanLoggerCard();
+  if (!card || !document.getElementById('sabaq-logger-modal').classList.contains('active')) return;
+  const r = card.getBoundingClientRect();
+  let dx = Number(card.dataset.dx) || 0;
+  let dy = Number(card.dataset.dy) || 0;
+  if (r.left < 4) dx += 4 - r.left;
+  if (r.right > innerWidth - 4) dx -= r.right - (innerWidth - 4);
+  if (r.top < 4) dy += 4 - r.top;
+  else if (r.height < innerHeight - 8 && r.bottom > innerHeight - 4) dy -= r.bottom - (innerHeight - 4);
+  card.dataset.dx = dx; card.dataset.dy = dy;
+  card.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+}
+function lessonCleanDragStart(event) {
+  if (event.target.closest('button')) return;
+  const card = lessonCleanLoggerCard();
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  lessonCleanDrag = {
+    sx: event.clientX, sy: event.clientY, left: r.left, top: r.top, w: r.width, h: r.height,
+    dx: Number(card.dataset.dx) || 0, dy: Number(card.dataset.dy) || 0
+  };
+  event.preventDefault();
+}
+window.lessonCleanDragStart = lessonCleanDragStart;
+document.addEventListener('pointermove', event => {
+  if (!lessonCleanDrag) return;
+  const card = lessonCleanLoggerCard();
+  if (!card) return;
+  const d = lessonCleanDrag;
+  const wantLeft = Math.max(4, Math.min(innerWidth - d.w - 4, d.left + event.clientX - d.sx));
+  const maxTop = d.h < innerHeight - 8 ? innerHeight - d.h - 4 : 4;
+  const wantTop = Math.max(4, Math.min(maxTop, d.top + event.clientY - d.sy));
+  d.cdx = d.dx + (wantLeft - d.left);
+  d.cdy = d.dy + (wantTop - d.top);
+  card.dataset.dx = d.cdx; card.dataset.dy = d.cdy;
+  card.style.transform = 'translate(' + d.cdx + 'px,' + d.cdy + 'px)';
+});
+document.addEventListener('pointerup', () => {
+  if (!lessonCleanDrag) return;
+  try {
+    localStorage.setItem('qs-lesson-clean-pos-logger', JSON.stringify({
+      dx: Number(lessonCleanDrag.cdx != null ? lessonCleanDrag.cdx : lessonCleanDrag.dx),
+      dy: Number(lessonCleanDrag.cdy != null ? lessonCleanDrag.cdy : lessonCleanDrag.dy)
+    }));
+  } catch (e) {}
+  lessonCleanDrag = null;
+});
+
 /**
  * Sabaq Logger Modal
  */
-function openSabaqLoggerModal(preselectedStudentId = 'QA-1042') {
+function openSabaqLoggerModal(preselectedStudentId = null) {
   const modal = document.getElementById('sabaq-logger-modal');
   if (!modal) return;
   currentEditSabaqStudentId = null;
@@ -33992,17 +34184,14 @@ function openSabaqLoggerModal(preselectedStudentId = 'QA-1042') {
   if (select) {
     // Teachers log Sabaq only for their own students; admins see everyone.
     const visibleStudents = AppState.authRole === 'teacher' ? getTeacherStudents() : AppState.students;
-    select.innerHTML = visibleStudents.length
-      ? visibleStudents.map(s => `
-      <option value="${s.id}" ${s.id === preselectedStudentId ? 'selected' : ''}>
-        ${s.id} • ${s.firstName} (${s.country})
-      </option>
-    `).join('')
-      : '<option value="">No students assigned yet</option>';
+    const hasPreselected = preselectedStudentId && visibleStudents.some(s => s.id === preselectedStudentId);
+    select.innerHTML = '<option value=""' + (hasPreselected ? '' : ' selected') + '>Select student</option>'
+      + visibleStudents.map(s => `<option value="${s.id}" ${s.id === preselectedStudentId ? 'selected' : ''}>${escapeHtmlText(studentFullName(s))}</option>`).join('');
   }
   syncLoggerCopyButton();
 
   modal.classList.add('active');
+  lessonCleanApplyLoggerPos();
   resizeAllLoggerFields();
 }
 
@@ -34504,6 +34693,16 @@ function addLoggerSectionLine(idx) {
   else sec.lines.push({ label: '', value: '', isNew: false });
   renderLoggerSections();
 }
+function addLoggerSubHeading() {
+  if (!currentLoggerSections.length) currentLoggerSections.push(newEmptyLoggerSection());
+  addLoggerSectionLine(currentLoggerSections.length - 1);
+}
+function toggleLoggerLineNew(idx, lineIdx) {
+  const line = currentLoggerSections[idx] && currentLoggerSections[idx].lines[lineIdx];
+  if (!line) return;
+  line.isNew = !line.isNew;
+  renderLoggerSections();
+}
 function removeLoggerSectionLine(idx, lineIdx) {
   const sec = currentLoggerSections[idx];
   if (!sec) return;
@@ -34517,41 +34716,36 @@ function renderLoggerSections() {
   if (!body) return;
   const blocks = currentLoggerSections.map((sec, i) => {
     const linesHtml = sec.lines.map((line, j) => {
-      const newBox = `<label class="flex items-center gap-1 text-[11px] font-semibold text-[#7A8684] shrink-0 cursor-pointer ml-auto"><input type="checkbox" ${line.isNew ? 'checked' : ''} onchange="currentLoggerSections[${i}].lines[${j}].isNew = this.checked"> New</label>`;
-      const removeBtn = `<button type="button" onclick="removeLoggerSectionLine(${i}, ${j})" class="text-[11px] font-bold text-[#991B1B] hover:underline cursor-pointer shrink-0">Remove</button>`;
-      if (sec.kind === 'text') {
-        return `<div class="flex items-center gap-2 mt-2">
-          <textarea rows="1" data-logger-grow placeholder="What was taught" oninput="currentLoggerSections[${i}].lines[${j}].text = this.value; autoResizeLoggerValue(this)" class="flex-1 min-w-0 text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] resize-none overflow-hidden leading-[1.45]">${escapeHtmlText(line.text || '')}</textarea>
-          ${newBox}${removeBtn}
+      const tail = `<button type="button" onclick="toggleLoggerLineNew(${i}, ${j})" class="lesson-clean-new${line.isNew ? ' on' : ''}">New</button>`
+        + `<button type="button" onclick="removeLoggerSectionLine(${i}, ${j})" class="lesson-clean-linedel" aria-label="Remove line">×</button>`;
+      if (sec.kind === 'text' || sec.kind === 'items') {
+        const key = sec.kind === 'text' ? 'text' : 'item';
+        return `<div class="lesson-clean-row">
+          <textarea rows="1" data-logger-grow placeholder="${sec.kind === 'text' ? 'What was taught' : 'One item'}" oninput="currentLoggerSections[${i}].lines[${j}].${key} = this.value; autoResizeLoggerValue(this); syncLoggerOptionsPreview()" class="lesson-clean-val">${escapeHtmlText(line[key] || '')}</textarea>
+          ${tail}
         </div>`;
       }
-      if (sec.kind === 'items') {
-        return `<div class="flex items-center gap-2 mt-2">
-          <textarea rows="1" data-logger-grow placeholder="One item" oninput="currentLoggerSections[${i}].lines[${j}].item = this.value; autoResizeLoggerValue(this)" class="flex-1 min-w-0 text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] resize-none overflow-hidden leading-[1.45]">${escapeHtmlText(line.item || '')}</textarea>
-          ${newBox}${removeBtn}
-        </div>`;
-      }
-      return `<div class="logger-line-wrap flex flex-wrap items-center gap-2 mt-2 w-full min-w-0">
-        <div class="logger-one-row flex-1 min-w-0 w-full flex items-start gap-1 bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 focus-within:border-[#0E4D45]">
-          <textarea rows="1" data-logger-grow placeholder="Sub-heading" oninput="currentLoggerSections[${i}].lines[${j}].label = this.value; autoResizeLoggerValue(this)" class="logger-label-field text-xs bg-transparent border-0 outline-none p-0 resize-none overflow-hidden text-[#141F1E] font-medium leading-[1.45]">${escapeHtmlText(line.label || '')}</textarea>
-          <span class="text-xs text-[#141F1E] font-medium shrink-0">:</span>
-          <textarea rows="1" data-logger-value data-logger-grow placeholder="Value" oninput="currentLoggerSections[${i}].lines[${j}].value = this.value; autoResizeLoggerValue(this)" class="flex-1 min-w-0 text-xs bg-transparent border-0 outline-none p-0 resize-none overflow-hidden text-[#000000] font-semibold leading-[1.45]">${escapeHtmlText(line.value || '')}</textarea>
-        </div>
-        ${newBox}${removeBtn}
+      return `<div class="lesson-clean-row">
+        <textarea rows="1" data-logger-grow placeholder="Label" oninput="currentLoggerSections[${i}].lines[${j}].label = this.value; autoResizeLoggerValue(this); syncLoggerOptionsPreview()" class="lesson-clean-lab">${escapeHtmlText(line.label || '')}</textarea>
+        <span class="lesson-clean-colon">:</span>
+        <textarea rows="1" data-logger-value data-logger-grow placeholder="Value" oninput="currentLoggerSections[${i}].lines[${j}].value = this.value; autoResizeLoggerValue(this); syncLoggerOptionsPreview()" class="lesson-clean-val">${escapeHtmlText(line.value || '')}</textarea>
+        ${tail}
       </div>`;
     }).join('');
-    return `<div class="mt-3 rounded-[20px] bg-[#F9F8F5] p-3.5">
-      <div class="flex items-center justify-end gap-2">
-        <button type="button" onclick="removeLoggerSection(${i})" class="ml-auto text-[11px] font-bold text-[#991B1B] hover:underline cursor-pointer shrink-0">Remove</button>
-      </div>
-      <textarea id="logger-heading-${i}" rows="1" data-logger-grow placeholder="Heading" oninput="currentLoggerSections[${i}].heading = this.value; autoResizeLoggerValue(this)" style="font-size:14px" class="mt-1.5 w-full min-w-0 font-bold bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] outline-none focus:border-[#0E4D45] resize-none overflow-hidden leading-[1.4]">${escapeHtmlText(sec.heading)}</textarea>
-      <div class="mt-1">${linesHtml}</div>
-      <button type="button" onclick="addLoggerSectionLine(${i})" class="mt-2.5 text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">+ Add sub-heading</button>
+    return `<div class="lesson-clean-sec">
+      <button type="button" onclick="removeLoggerSection(${i})" class="lesson-clean-del" aria-label="Remove section">×</button>
+      <textarea id="logger-heading-${i}" rows="1" data-logger-grow placeholder="Heading" oninput="currentLoggerSections[${i}].heading = this.value; autoResizeLoggerValue(this); syncLoggerOptionsPreview()" class="lesson-clean-heading">${escapeHtmlText(sec.heading)}</textarea>
+      ${linesHtml}
     </div>`;
   }).join('');
-  body.innerHTML = `
-    ${blocks}
-    <button type="button" onclick="addLoggerCustomSection()" class="mt-3 text-[11px] font-bold text-[#0E4D45] hover:underline cursor-pointer">+ Add heading</button>`;
+  body.innerHTML = blocks
+    + `<div class="lesson-clean-addrow"><button type="button" onclick="addLoggerCustomSection()" class="lesson-clean-add">+ Heading</button>`
+    + `<button type="button" onclick="addLoggerSubHeading()" class="lesson-clean-add">+ Sub-heading</button>`
+    + `<span id="logger-copy-slot"></span></div>`;
+  requestAnimationFrame(lessonCleanClampLoggerPos);
+  const copyBtn = document.getElementById('logger-copy-last-btn');
+  const copySlot = document.getElementById('logger-copy-slot');
+  if (copyBtn && copySlot) copySlot.appendChild(copyBtn);
   resizeAllLoggerFields();
 }
 
@@ -34648,12 +34842,16 @@ function getLatestLessonForCopy(student) {
 // shown/hidden state never depends on stylesheet ordering.
 function syncLoggerCopyButton() {
   const btn = document.getElementById('logger-copy-last-btn');
-  if (!btn) return;
   const studentId = document.getElementById('logger-student-select')?.value;
   const student = (AppState.students || []).find(s => s.id === studentId);
+  const avatar = document.getElementById('logger-student-avatar');
+  if (avatar) avatar.textContent = student ? (studentFullName(student).trim().charAt(0).toUpperCase() || '?') : '?';
+  const saveBtn = document.getElementById('logger-save-btn');
+  if (saveBtn) saveBtn.disabled = !student;
+  if (!btn) return;
   const show = !!getLatestLessonForCopy(student) && !currentEditSabaqStudentId;
   btn.classList.toggle('hidden', !show);
-  btn.classList.toggle('inline-flex', show);
+  btn.classList.toggle('lesson-clean-copy', show);
   syncLoggerOptionsPreview();
 }
 // Pre-fill the new-lesson form from the latest lesson. The date/day

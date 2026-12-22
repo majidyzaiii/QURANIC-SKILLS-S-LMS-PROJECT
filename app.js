@@ -14747,6 +14747,97 @@ function bellNoticesForRole() {
     .map(n => ({ notice: n, unread: !read.has(String(n.id)) }))
     .sort((a, b) => String(b.notice.date || '').localeCompare(String(a.notice.date || '')));
 }
+
+// Outside-the-app notifications (Majid 2026-12-23): the installed
+// app icon carries the unread count as a badge, and a new bell item
+// arriving while the app is in the background also appears as a
+// phone notification card, like WhatsApp. The user turns this on
+// once from the bell; permission is per device.
+let OutsideNotificationSeenKeys = null;
+function syncAppIconBadge(count) {
+  const n = Math.max(0, Number(count) || 0);
+  window.__qsAppBadgeCount = n;
+  try {
+    if (n > 0 && navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {});
+    else if (n === 0 && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+  } catch (e) {}
+}
+window.syncAppIconBadge = syncAppIconBadge;
+function phoneNotificationsSupported() {
+  return typeof Notification !== 'undefined' && 'serviceWorker' in navigator;
+}
+function renderPhoneNotificationRow() {
+  const row = document.getElementById('notification-permission-row');
+  if (!row) return;
+  if (!phoneNotificationsSupported()) { row.style.display = 'none'; row.innerHTML = ''; return; }
+  row.style.display = '';
+  const bell = '<span class="nt-perm-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg></span>';
+  if (Notification.permission === 'granted') {
+    row.innerHTML = bell + '<span class="nt-perm-text">Phone notifications on</span><span class="nt-perm-on">On</span>';
+  } else if (Notification.permission === 'denied') {
+    row.innerHTML = bell + '<span class="nt-perm-text">Phone notifications are blocked in browser settings</span>';
+  } else {
+    row.innerHTML = bell + '<span class="nt-perm-text">Get notifications outside the app</span>'
+      + '<button type="button" class="nt-btn nt-btn-primary" onclick="enablePhoneNotifications(event)">Turn on</button>';
+  }
+}
+window.renderPhoneNotificationRow = renderPhoneNotificationRow;
+async function showOutsideNotification(title, body, tag) {
+  if (!phoneNotificationsSupported() || Notification.permission !== 'granted') return false;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification(title || 'Quranic Skills', {
+      body: body || '',
+      icon: 'assets/logo-icon.png',
+      badge: 'assets/logo-icon.png',
+      tag: tag || 'qs-notification',
+      renotify: true,
+      vibrate: [80],
+      data: { url: './' }
+    });
+    return true;
+  } catch (e) { return false; }
+}
+window.showOutsideNotification = showOutsideNotification;
+async function enablePhoneNotifications(event) {
+  if (event) event.stopPropagation();
+  if (!phoneNotificationsSupported()) {
+    showToastNotification('Phone notifications are not supported on this device.', 'error');
+    return;
+  }
+  let permission = Notification.permission;
+  try { permission = await Notification.requestPermission(); } catch (e) {}
+  renderPhoneNotificationRow();
+  if (permission === 'granted') {
+    await showOutsideNotification('Quranic Skills', 'Phone notifications are on. New notifications will appear here.', 'qs-notifications-on');
+    showToastNotification('✓ Phone notifications on');
+  } else if (permission === 'denied') {
+    showToastNotification('Notifications are blocked. Allow them in browser settings.', 'error');
+  }
+}
+window.enablePhoneNotifications = enablePhoneNotifications;
+// items: [{key, title, body}] currently unread in the bell. The
+// first call only records what is already there (no cards for old
+// items); later, a genuinely new item shows a phone card when the
+// app is not in front of the user. The icon badge always follows
+// the unread count, in every portal.
+function syncOutsideNotifications(items, unreadCount) {
+  syncAppIconBadge(unreadCount);
+  renderPhoneNotificationRow();
+  const list = Array.isArray(items) ? items : [];
+  if (OutsideNotificationSeenKeys === null) {
+    OutsideNotificationSeenKeys = new Set(list.map(x => String(x.key)));
+    return;
+  }
+  const fresh = list.filter(x => !OutsideNotificationSeenKeys.has(String(x.key)));
+  list.forEach(x => OutsideNotificationSeenKeys.add(String(x.key)));
+  if (!fresh.length) return;
+  const appInFront = !document.hidden && document.hasFocus();
+  if (appInFront) return;
+  fresh.slice(0, 3).forEach(x => showOutsideNotification(x.title, x.body, 'qs-' + String(x.key)));
+}
+window.syncOutsideNotifications = syncOutsideNotifications;
+
 function markNoticeAsRead(event, noticeId) {
   if (event) event.stopPropagation();
   const ids = bellReadNoticeIds();
@@ -14852,6 +14943,11 @@ function renderNotificationsDropdownContent() {
         ? 'nt-count nt-count-new'
         : 'nt-count';
     }
+    syncOutsideNotifications(items.filter(x => x.unread).map(x => ({
+      key: 'notice-' + x.notice.id,
+      title: x.notice.title || 'Academy notice',
+      body: x.notice.content || x.notice.desc || x.notice.body || ''
+    })), unreadCount);
     if (!items.length) {
       container.innerHTML = `<div class="nt-empty"><p>No notifications yet</p></div>`;
       fitNotificationsDropdownToWholeItems();
@@ -14889,6 +14985,16 @@ function renderNotificationsDropdownContent() {
       ? 'nt-count nt-count-new'
       : 'nt-count';
   }
+  syncOutsideNotifications(
+    loginItems.map(e => ({
+      key: 'login-' + e.id,
+      title: isPendingLoginNotification(e) ? 'Device approval needed' : 'New device login blocked',
+      body: (e.name || 'A teacher') + ' tried to sign in from an unapproved device.'
+    })).concat(bellItems.map(n => ({
+      key: 'system-' + n.id,
+      title: n.title || 'Quranic Skills',
+      body: n.desc || ''
+    }))), unreadCount);
 
   // Latest 20 in the bell: pending device approvals first, then
   // unread system notifications from the last 7 days. Read items

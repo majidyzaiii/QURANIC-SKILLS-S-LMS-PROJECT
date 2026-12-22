@@ -2913,3 +2913,40 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
  .academy-dev-row{gap:8px}
  .academy-dev-remove{font-size:12.5px}
 }
+
+/* Lesson More options professional clean (preview v2, 2026-12-22):
+   three white cards on the cream section, ticked colour swatches,
+   segmented weight pills, live sample, manual remarks and note. */
+#sabaq-logger-modal .logger-opt-body{padding-top:14px}
+#sabaq-logger-modal .logger-opt-sec{background:#fff;border:1px solid #E8E6DF;border-radius:16px;padding:16px 18px;margin-bottom:12px}
+#sabaq-logger-modal .logger-opt-sec:last-child{margin-bottom:0}
+#sabaq-logger-modal .logger-opt-sec h5{margin:0 0 14px;font-size:11px;letter-spacing:.12em;color:#7A8A85;font-weight:800}
+#sabaq-logger-modal .logger-opt-grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+#sabaq-logger-modal .logger-opt-lbl{display:block;font-size:13px;font-weight:700;color:#40534E;margin-bottom:9px}
+#sabaq-logger-modal .logger-opt-swatches{display:flex;gap:10px}
+#sabaq-logger-modal .logger-opt-sw{width:34px;height:34px;min-height:34px;border-radius:50%;border:1px solid rgba(0,0,0,.12);cursor:pointer;position:relative;padding:0;flex:none}
+#sabaq-logger-modal .logger-opt-sw.sel::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:15px;font-weight:800}
+#sabaq-logger-modal .logger-opt-sw.light.sel::after{color:#0E4D45}
+#sabaq-logger-modal .logger-opt-wrow{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:12px;margin-bottom:10px}
+#sabaq-logger-modal .logger-opt-wrow:last-child{margin-bottom:0}
+#sabaq-logger-modal .logger-opt-wrow .logger-opt-lbl{margin:0}
+#sabaq-logger-modal .logger-opt-seg{display:flex;background:#F1F4F2;border-radius:999px;padding:3px;gap:2px}
+#sabaq-logger-modal .logger-opt-seg button{flex:1;border:0;background:transparent;border-radius:999px;padding:7px 2px;min-height:0;height:auto;font-size:12.5px;color:#40534E;cursor:pointer;white-space:nowrap}
+#sabaq-logger-modal .logger-opt-seg button.sel{background:#0E4D45;color:#fff;font-weight:700}
+#sabaq-logger-modal .logger-opt-preview{border:1px solid #E8E6DF;border-radius:12px;padding:13px 16px;margin-top:14px;transition:background .15s}
+#sabaq-logger-modal .logger-opt-pv-t{font-size:17px;color:#0E4D45}
+#sabaq-logger-modal .logger-opt-pv-h{font-size:12px;letter-spacing:.08em;margin-top:8px;color:#0E4D45}
+#sabaq-logger-modal .logger-opt-pv-s{font-size:13.5px;margin-top:5px;color:#40534E}
+#sabaq-logger-modal .logger-opt-pv-s b{color:#17302B}
+#sabaq-logger-modal .logger-opt-input,#sabaq-logger-modal .logger-opt-textarea{width:100%;border:1px solid #D8E2DD;border-radius:12px;padding:11px 13px;font-size:14px;color:#17302B;background:#fff;outline:none;font-family:inherit}
+#sabaq-logger-modal .logger-opt-input:focus,#sabaq-logger-modal .logger-opt-textarea:focus{border-color:#0E4D45;box-shadow:0 0 0 3px rgba(14,77,69,.12)}
+#sabaq-logger-modal .logger-opt-textarea{resize:vertical;min-height:64px;line-height:1.45}
+#sabaq-logger-modal .logger-opt-input::placeholder,#sabaq-logger-modal .logger-opt-textarea::placeholder{color:#9DB0A9}
+#sabaq-logger-modal .logger-opt-note-lbl{margin-top:16px}
+#sabaq-logger-modal .logger-opt-note-lbl span{color:#9DB0A9;font-weight:500}
+@media(max-width:520px){
+  #sabaq-logger-modal .logger-opt-grid2{grid-template-columns:1fr;gap:14px}
+  #sabaq-logger-modal .logger-opt-wrow{grid-template-columns:1fr;gap:6px}
+  #sabaq-logger-modal .logger-opt-seg button{font-size:10.5px;letter-spacing:-.2px;padding:7px 0}
+  #sabaq-logger-modal .logger-opt-sec{padding:14px}
+}

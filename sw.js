@@ -6,14 +6,19 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v17-20261223-nav-narrow';
+const CACHE = 'qs-pwa-v18-20261223-lms-fast';
 const SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './assets/icon.svg',
   './assets/icon-maskable.svg',
-  './assets/logo.png'
+  './assets/logo.png',
+  './app.js?v=20261223-lms-fast',
+  './styles.css?v=20261223-lms-fast',
+  './firebase-app-compat.js',
+  './firebase-auth-compat.js',
+  './firebase-firestore-compat.js'
 ];
 
 self.addEventListener('install', event => {
@@ -45,23 +50,33 @@ self.addEventListener('fetch', event => {
   // never stored: Quran/Mushaf/emoji JSON and the PDF parts.
   if (/\.(json)$/.test(url.pathname) || /\.b64\.part\d+$/.test(url.pathname)) return;
 
-  const versioned = url.searchParams.has('v') && /\.(js|css)$/.test(url.pathname);
+  const isStatic = /\.(js|css)$/.test(url.pathname);
   event.respondWith((async () => {
-    // Versioned files (app.js?v=..., styles.css?v=...) never change under
-    // the same URL, so serve the cached copy at once: repeat opens are
-    // instant and a slow network cannot show an error page.
-    if (versioned) {
+    // Static code files are served from cache at once and refreshed in
+    // the background (2026-12-23 speed fix). Versioned files
+    // (app.js?v=...) never change under the same URL; the unversioned
+    // Firebase scripts used to wait for the network on every open even
+    // though a cached copy existed, which delayed the whole boot on a
+    // slow connection. The background fetch keeps the cache current.
+    if (isStatic) {
       const hit = await caches.match(req);
-      if (hit) return hit;
+      if (hit) {
+        fetch(req).then(fresh => {
+          if (fresh && fresh.ok) {
+            caches.open(CACHE).then(cache => cache.put(req, fresh)).catch(() => {});
+          }
+        }).catch(() => {});
+        return hit;
+      }
     }
     try {
       let fresh;
       if (req.mode === 'navigate') {
-        // Slow network: show the saved shell after 3.5s instead of the
+        // Slow network: show the saved shell after 2s instead of the
         // browser error page; the fresh copy still updates the cache.
         fresh = await Promise.race([
           fetch(req),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), 3500))
+          new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), 2000))
         ]);
       } else {
         fresh = await fetch(req);

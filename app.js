@@ -14803,7 +14803,9 @@ function renderPhoneNotificationRow() {
   if (state === 'on') {
     pill = '<span class="nt-perm-status nt-perm-status-on">On</span>';
     sub = 'New notifications appear outside the app';
-    button = '<button type="button" class="nt-btn" onclick="togglePhoneNotifications(event)"' + (busy ? ' disabled' : '') + '>Turn off</button>';
+    // Solid button, same weight as Turn on (Majid 2026-12-23): the
+    // way to switch off must be unmissable next to the On pill.
+    button = '<button type="button" class="nt-btn nt-btn-primary" onclick="togglePhoneNotifications(event)"' + (busy ? ' disabled' : '') + '>Turn off</button>';
   } else if (state === 'blocked') {
     pill = '<span class="nt-perm-status nt-perm-status-blocked">Blocked</span>';
     sub = 'Allow notifications in browser settings';

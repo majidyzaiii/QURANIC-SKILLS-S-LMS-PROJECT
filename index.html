@@ -74,7 +74,7 @@
   <link href="https://fonts.cdnfonts.com/css/jameel-noori-nastaleeq" rel="stylesheet" media="print" onload="this.media='all'">
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=20261222-lesson-title">
+  <link rel="stylesheet" href="styles.css?v=20261222-lesson-attendance-remove">
 
   <!-- Inline Sparkline Attendance Trend Styles -->
   <style>
@@ -467,18 +467,6 @@
           <select id="logger-student-select" onchange="syncLoggerCopyButton()" class="w-full text-xs bg-[#FFFFFF] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45]">
             <!-- Injected by app.js -->
           </select>
-        </div>
-        </div>
-        <div class="modal-section">
-          <h4 class="modal-section-title">Attendance</h4>
-        <!-- 1-Click Attendance Pills -->
-        <div>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" onclick="selectAttendancePill(this)" data-status="Present" class="attendance-pill pill-choice">Present</button>
-            <button type="button" onclick="selectAttendancePill(this)" data-status="Late" class="attendance-pill pill-choice">Late</button>
-            <button type="button" onclick="selectAttendancePill(this)" data-status="Absent" class="attendance-pill pill-choice">Absent</button>
-            <button type="button" onclick="selectAttendancePill(this)" data-status="Excused" class="attendance-pill pill-choice">Excused</button>
-          </div>
         </div>
         </div>
         <div class="modal-section">
@@ -3718,14 +3706,6 @@
     </button>
   </nav>
 
-  <!-- Helper Scripts for Pills -->
-  <script>
-    function selectAttendancePill(btn) {
-      document.querySelectorAll('.attendance-pill').forEach(el => el.classList.remove('selected'));
-      btn.classList.add('selected');
-    }
-  </script>
-
   <!-- Tailwind CSS CDN (v3): moved out of <head> 2026-12-21 so a slow CDN
        cannot block the first paint (boot skeleton) for seconds. It still
        loads before app.js below, and the portal stays behind the boot
@@ -3766,7 +3746,7 @@
   <script src="chart.min.js"></script>
 
   <!-- Application Logic -->
-  <script src="app.js?v=20261222-lesson-title"></script>
+  <script src="app.js?v=20261222-lesson-attendance-remove"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

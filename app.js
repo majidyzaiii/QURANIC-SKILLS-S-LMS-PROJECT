@@ -3666,7 +3666,7 @@ function bootPortalAfterAuth() {
     AuthState.awaitingRoleData = true;
     if (AppState.activeNav === 'library') renderApp();
     else renderRoleLoadingState();
-    RoleGateTimer = setTimeout(function () { handleRoleGateTimeout(); }, 8000);
+    RoleGateTimer = setTimeout(function () { handleRoleGateTimeout(); }, 4000);
   } else {
     AuthState.awaitingRoleData = false;
     renderApp();
@@ -3679,7 +3679,7 @@ function bootPortalAfterAuth() {
     loadCurrencySettings().catch(function () {}).finally(function () {
       currencySettingsLoaded = true;
       currencySettingsLoading = false;
-      renderApp();
+      scheduleRenderApp();
     });
   }
   // Load the academy settings (local cache, then Firestore
@@ -3691,7 +3691,7 @@ function bootPortalAfterAuth() {
     loadAcademySettings().catch(function () {}).finally(function () {
       academySettingsLoaded = true;
       academySettingsLoading = false;
-      renderApp();
+      scheduleRenderApp();
     });
   }
   updateRolePillUI();
@@ -3701,17 +3701,21 @@ function bootPortalAfterAuth() {
   // cloud copy again when it arrives.
   repairTeacherCountries();
   setupFirestoreRealtimeListeners();
-  if (typeof runStaffCleanup20261219 === 'function') {
-    runStaffCleanup20261219().catch((e) => console.warn('[StaffCleanup] Background cleanup failed:', e && e.message));
-  }
-  if (typeof checkAndSeedInitialAcademyData === 'function') {
-    checkAndSeedInitialAcademyData()
-      .catch((e) => console.warn('[Seed] Background seed check failed:', e && e.message))
-      .finally(() => {
-        reconcileStudentsWithPaymentLedger();
-        renderApp();
-      });
-  }
+  // Background housekeeping reads wait until the portal is on screen;
+  // they used to compete with the first snapshots on a slow connection.
+  setTimeout(function () {
+    if (typeof runStaffCleanup20261219 === 'function') {
+      runStaffCleanup20261219().catch((e) => console.warn('[StaffCleanup] Background cleanup failed:', e && e.message));
+    }
+    if (typeof checkAndSeedInitialAcademyData === 'function') {
+      checkAndSeedInitialAcademyData()
+        .catch((e) => console.warn('[Seed] Background seed check failed:', e && e.message))
+        .finally(() => {
+          reconcileStudentsWithPaymentLedger();
+          scheduleRenderApp();
+        });
+    }
+  }, 5000);
 }
 
 
@@ -4742,6 +4746,7 @@ function setupFirestoreRealtimeListeners() {
       AppState.attendanceLogs = liveLogs;
       RoleDataDelivered.attendance = true;
       saveCache('lms_attendance_logs', liveLogs);
+      if (AppState.activeNav === 'dashboard') scheduleRenderApp();
       if (typeof updateAttendanceVsPassChartSmoothly === 'function') {
         updateAttendanceVsPassChartSmoothly();
       }
@@ -15348,13 +15353,17 @@ let RoleDataDelivered = { teachers: false, managers: false, students: false, led
 // another portal's data (Majid 2026-12-10: while loading on a slow net,
 // show the skeleton, never another portal's data).
 let RoleDataConfirmed = { teachers: false, managers: false, students: false, ledger: false, attendance: false };
+// Speed (2026-12-23): the first render waits only for the identity
+// collections (teachers, managers, students) that decide the portal and
+// its headline counts. The payment ledger and 90 days of attendance are
+// the slowest snapshots and no longer hold the whole LMS on the
+// skeleton: their listeners re-render the dashboard when they arrive,
+// a beat after first paint.
 function isRoleDataKnown() {
-  return RoleDataConfirmed.teachers && RoleDataConfirmed.managers && RoleDataConfirmed.students &&
-    RoleDataConfirmed.ledger && RoleDataConfirmed.attendance;
+  return RoleDataConfirmed.teachers && RoleDataConfirmed.managers && RoleDataConfirmed.students;
 }
 function isRoleDataSettled() {
-  return RoleDataSettled.teachers && RoleDataSettled.managers && RoleDataSettled.students &&
-    RoleDataSettled.ledger && RoleDataSettled.attendance;
+  return RoleDataSettled.teachers && RoleDataSettled.managers && RoleDataSettled.students;
 }
 function markRoleDataSettled(which) {
   RoleDataSettled[which] = true;
@@ -15404,7 +15413,7 @@ async function handleRoleGateTimeout() {
     try {
       await Promise.race([
         fetchRoleDataOnce(),
-        new Promise(function (resolve) { setTimeout(resolve, 10000); })
+        new Promise(function (resolve) { setTimeout(resolve, 6000); })
       ]);
     } catch (e) {}
   }
@@ -15434,7 +15443,7 @@ async function fetchRoleDataOnce() {
       apply: function (liveList) { AppState.attendanceLogs = liveList; } }
   ];
   let deliveredAny = false;
-  for (const c of cols) {
+  await Promise.all(cols.map(async function (c) {
     try {
       const snap = await (c.query ? c.query() : db.collection(c.key)).get();
       RoleDataConfirmed[c.state] = true;
@@ -15457,7 +15466,7 @@ async function fetchRoleDataOnce() {
       console.warn('[Firestore] One-time role fetch failed for ' + c.key + ':', e && e.code, e && e.message);
       markRoleDataSettled(c.state);
     }
-  }
+  }));
   if (deliveredAny && (!AuthState.awaitingRoleData || isRoleDataKnown())) renderApp();
   return deliveredAny;
 }
@@ -22048,7 +22057,28 @@ function loadLibraryDataOnce() {
 window.loadLibraryDataOnce = loadLibraryDataOnce;
 window.libraryDataReady = libraryDataReady;
 
+// Library-only fonts (Digital Khatt stylesheet alone is ~700 KB) load
+// the first time the Library opens, not on every LMS open. The salary
+// slip carries its own Barlow link, so Barlow is not loaded here either.
+let _libraryFontsLoaded = false;
+function ensureLibraryFonts() {
+  if (_libraryFontsLoaded || typeof document === 'undefined') return;
+  _libraryFontsLoaded = true;
+  [
+    'digital-khatt.css',
+    'https://fonts.googleapis.com/css2?family=Scheherazade+New:wght@400;700&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap',
+    'https://fonts.cdnfonts.com/css/jameel-noori-nastaleeq'
+  ].forEach(function (href) {
+    if (document.querySelector('link[href="' + href + '"]')) return;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.appendChild(link);
+  });
+}
+window.ensureLibraryFonts = ensureLibraryFonts;
 function renderQuranLibraryView() {
+  ensureLibraryFonts();
   try { localStorage.removeItem('qs-library-layout-v1'); } catch (e) {}
   if (document.body) {
     delete document.body.dataset.libraryAlign;
@@ -24371,6 +24401,20 @@ function renderAttendanceVsPassCardMarkup() {
   `;
 }
 
+let _chartJsPromise = null;
+function ensureChartJs() {
+  if (typeof Chart !== 'undefined') return Promise.resolve();
+  if (_chartJsPromise) return _chartJsPromise;
+  _chartJsPromise = new Promise(function (resolve, reject) {
+    const script = document.createElement('script');
+    script.src = 'chart.min.js';
+    script.onload = function () { resolve(); };
+    script.onerror = function () { _chartJsPromise = null; reject(new Error('chart load failed')); };
+    document.head.appendChild(script);
+  });
+  return _chartJsPromise;
+}
+window.ensureChartJs = ensureChartJs;
 function initAttendanceVsPassChart() {
   const currentTimeframe = AppState.attendanceTimeframe || 'month';
   const canvas = document.getElementById('attendance-vs-pass-canvas');
@@ -24389,7 +24433,11 @@ function initAttendanceVsPassChart() {
   }
 
   if (typeof Chart === 'undefined') {
-    console.warn('Chart.js engine not yet initialized.');
+    // Chart.js (210 KB) is not part of the first load any more; fetch it
+    // only when a chart is actually on screen, then draw.
+    ensureChartJs().then(function () {
+      if (document.getElementById('attendance-vs-pass-canvas')) initAttendanceVsPassChart();
+    }).catch(function () {});
     return;
   }
 

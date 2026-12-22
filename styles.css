@@ -2759,8 +2759,9 @@ body:not(.library-full) .modal-content .modal-btn-danger-outline{border-radius:9
 /* Activity Log clean (2026-12-22): small same-size pills, clean cards. */
 #full-activity-log-modal .al-filterbar{display:flex;flex-direction:column;gap:10px;padding:12px 16px;background:#fff;border-bottom:1px solid #F1EFEA}
 @media(min-width:640px){#full-activity-log-modal .al-filterbar{flex-direction:row;align-items:center;justify-content:space-between}}
-#full-activity-log-modal .al-tabs{display:flex;align-items:center;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
-#full-activity-log-modal .al-tabs::-webkit-scrollbar{display:none}
+/* Filter pills wrap onto the next line instead of scrolling sideways,
+   so no pill (Notices) is ever cut off at the modal edge. */
+#full-activity-log-modal .al-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1 1 auto;min-width:0}
 #full-activity-log-modal .al-pill{background:#F1EFEA;color:#5B6B67;border:1px solid transparent;cursor:pointer}
 #full-activity-log-modal .al-pill span{opacity:.75;font-weight:800}
 #full-activity-log-modal .al-pill-on{background:linear-gradient(135deg,#0E4D45,#14534B);color:#fff}

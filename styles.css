@@ -1430,6 +1430,12 @@ body.role-loading > nav#mobile-bottom-nav { display: none !important; }
    the first paint before this file arrives. */
 body.role-loading #hero-greeting-row,
 body.role-loading #top-user-text { display: none !important; }
+/* The desktop nav row stays hidden while loading too: before the
+   confirmed role's links are written, its empty pill (6px padding,
+   999px radius) renders as a small stray circle between the row's
+   border lines (2026-12-22). */
+body.role-loading #header-nav-row { display: none !important; }
+#header-nav-links:empty { display: none !important; }
 #auth-screen-root { min-height: 100vh; position: relative; }
 
 /* ==========================================================================

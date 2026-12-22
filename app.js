@@ -9189,8 +9189,9 @@ function openTeacherProgressModal(studentId) {
   body.innerHTML = `
     <div class="flex items-center gap-3">
       <div class="w-11 h-11 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center font-bold text-sm shrink-0">${disp.initials || 'S'}</div>
-      <div class="min-w-0">
-        <h3 class="text-[17px] font-bold text-[#141F1E] truncate">${disp.displayName}</h3>
+      <div class="min-w-0 flex-1">
+        <p class="text-[13px] font-bold text-[#0E4D45] whitespace-nowrap">${student.id}</p>
+        <h3 class="text-[17px] font-bold text-[#141F1E] break-words">${student.firstName || ''}${student.country ? ` (${student.country})` : ''}</h3>
         <p class="text-[13px] text-[#334E4B]">${student.course || ''} • ${monthLabel}</p>
       </div>
     </div>
@@ -17649,7 +17650,7 @@ function libraryPenFabZoom() {
 }
 function libraryPenFabPos() {
   try {
-    const p = JSON.parse(localStorage.getItem('qs-editor-fab-pos') || 'null');
+    const p = JSON.parse(localStorage.getItem('qs-editor-fab-pos-v2') || 'null');
     if (p && typeof p.x === 'number' && typeof p.y === 'number') return p;
   } catch (e) {}
   return null;
@@ -17663,7 +17664,7 @@ function libraryPenFabStyle() {
     const y = Math.max(4, Math.min(innerHeight * pz - 52, p.y));
     return 'left:' + (v.x + x / z) + 'px;top:' + (v.y + y / z) + 'px;bottom:auto;transform-origin:top left;' + scale;
   }
-  return 'left:' + (v.x + 16 / z) + 'px;bottom:' + (innerHeight - (v.y + v.h) + 40 / z) + 'px;transform-origin:bottom left;' + scale;
+  return 'left:' + (v.x + 16 / z) + 'px;bottom:' + (innerHeight - (v.y + v.h) + 104 / z) + 'px;transform-origin:bottom left;' + scale;
 }
 function libraryPenFabSync() {
   const b = document.getElementById('library-pen-fab');
@@ -17679,7 +17680,7 @@ function libraryPenFabSync() {
   } else {
     b.style.left = (v.x + 16 / z) + 'px';
     b.style.top = 'auto';
-    b.style.bottom = (innerHeight - (v.y + v.h) + 40 / z) + 'px';
+    b.style.bottom = (innerHeight - (v.y + v.h) + 104 / z) + 'px';
     b.style.transformOrigin = 'bottom left';
   }
 }
@@ -17744,7 +17745,7 @@ document.addEventListener('pointermove', e => {
 document.addEventListener('pointerup', () => {
   if (!libraryPenFabDrag) return;
   if (libraryPenFabDrag.moved) {
-    try { localStorage.setItem('qs-editor-fab-pos', JSON.stringify({ x: libraryPenFabDrag.x, y: libraryPenFabDrag.y })); } catch (e) {}
+    try { localStorage.setItem('qs-editor-fab-pos-v2', JSON.stringify({ x: libraryPenFabDrag.x, y: libraryPenFabDrag.y })); } catch (e) {}
     libraryPenFabSuppressUntil = Date.now() + 350;
   }
   libraryPenFabDrag = null;
@@ -20872,36 +20873,58 @@ function libraryLessonSyncDot() {
 let libraryLessonBtnDrag = null, libraryLessonBtnSuppressUntil = 0;
 function libraryLessonBtnPos() {
   try {
-    const p = JSON.parse(localStorage.getItem('qs-library-lesson-btn-pos') || 'null');
+    const p = JSON.parse(localStorage.getItem('qs-library-lesson-btn-pos-v2') || 'null');
     if (p && typeof p.x === 'number' && typeof p.y === 'number') return p;
   } catch (e) {}
   return null;
 }
 function libraryLessonBtnDown(e) {
   const b = e.currentTarget, r = b.getBoundingClientRect();
-  libraryLessonBtnDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, x: r.left, y: r.top, moved: false, el: b };
+  // Smooth touch drag (Majid 2026-12-22): capture the pointer and
+  // follow it from the first pixel — no threshold jump, no press
+  // scale while dragging, and the bottom-anchored default switches
+  // to left/top at the exact same place.
+  libraryLessonBtnDrag = { sx: e.clientX, sy: e.clientY, startX: r.left, startY: r.top, x: r.left, y: r.top, moved: false, el: b, raf: 0, cx: e.clientX, cy: e.clientY };
+  b.classList.add('dragging');
+  b.style.left = r.left + 'px';
+  b.style.top = r.top + 'px';
+  b.style.right = 'auto';
+  b.style.bottom = 'auto';
+  try { b.setPointerCapture(e.pointerId); } catch (err) {}
 }
 window.libraryLessonBtnDown = libraryLessonBtnDown;
 document.addEventListener('pointermove', e => {
-  if (!libraryLessonBtnDrag) return;
-  if (Math.abs(e.clientX - libraryLessonBtnDrag.sx) + Math.abs(e.clientY - libraryLessonBtnDrag.sy) > 6) libraryLessonBtnDrag.moved = true;
-  if (!libraryLessonBtnDrag.moved) return;
-  const b = libraryLessonBtnDrag.el;
-  libraryLessonBtnDrag.x = Math.max(4, Math.min(innerWidth - 52, e.clientX - libraryLessonBtnDrag.dx));
-  libraryLessonBtnDrag.y = Math.max(4, Math.min(innerHeight - 52, e.clientY - libraryLessonBtnDrag.dy));
-  b.style.left = libraryLessonBtnDrag.x + 'px';
-  b.style.top = libraryLessonBtnDrag.y + 'px';
-  b.style.right = 'auto';
-  b.style.bottom = 'auto';
+  const d = libraryLessonBtnDrag;
+  if (!d) return;
+  d.cx = e.clientX; d.cy = e.clientY;
+  if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 6) d.moved = true;
+  if (d.raf) return;
+  d.raf = requestAnimationFrame(() => {
+    d.raf = 0;
+    if (libraryLessonBtnDrag !== d) return;
+    d.x = Math.max(4, Math.min(innerWidth - 52, d.startX + (d.cx - d.sx)));
+    d.y = Math.max(4, Math.min(innerHeight - 52, d.startY + (d.cy - d.sy)));
+    d.el.style.left = d.x + 'px';
+    d.el.style.top = d.y + 'px';
+  });
 });
-document.addEventListener('pointerup', () => {
-  if (!libraryLessonBtnDrag) return;
-  if (libraryLessonBtnDrag.moved) {
-    try { localStorage.setItem('qs-library-lesson-btn-pos', JSON.stringify({ x: libraryLessonBtnDrag.x, y: libraryLessonBtnDrag.y })); } catch (e) {}
+function libraryLessonBtnUp() {
+  const d = libraryLessonBtnDrag;
+  if (!d) return;
+  if (d.raf) cancelAnimationFrame(d.raf);
+  d.x = Math.max(4, Math.min(innerWidth - 52, d.startX + (d.cx - d.sx)));
+  d.y = Math.max(4, Math.min(innerHeight - 52, d.startY + (d.cy - d.sy)));
+  d.el.style.left = d.x + 'px';
+  d.el.style.top = d.y + 'px';
+  d.el.classList.remove('dragging');
+  if (d.moved) {
+    try { localStorage.setItem('qs-library-lesson-btn-pos-v2', JSON.stringify({ x: d.x, y: d.y })); } catch (e) {}
     libraryLessonBtnSuppressUntil = Date.now() + 350;
   }
   libraryLessonBtnDrag = null;
-});
+}
+document.addEventListener('pointerup', libraryLessonBtnUp);
+document.addEventListener('pointercancel', libraryLessonBtnUp);
 function libraryLessonBtnClick() {
   if (Date.now() < libraryLessonBtnSuppressUntil) return;
   openLibraryLessonWindow();
@@ -21213,7 +21236,30 @@ body{background:#fff;color:#17302b;min-height:100vh;display:flex;flex-direction:
 .p-body{padding:4px 22px 18px;overflow-y:auto;flex:1;min-height:0}
 .student{display:flex;align-items:center;gap:12px;background:#f9f8f5;border:1px solid #e8e6df;border-radius:16px;padding:10px 14px;margin-bottom:14px}
 .avatar{width:40px;height:40px;border-radius:50%;background:#0e4d45;color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px;flex:none}
-.student select{flex:1;min-width:0;border:0;background:transparent;font-size:15px;font-weight:700;color:#17302b;outline:none;cursor:pointer;font-family:inherit}
+.student select{display:none}
+.student-btn{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:transparent;font-size:15px;font-weight:700;color:#17302b;cursor:pointer;font-family:inherit;text-align:left;padding:2px 0}
+.student-btn .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.student-btn .nm.ph{color:#9db0a9;font-weight:600}
+.student-btn .chev{width:26px;height:26px;border-radius:50%;background:#fff;border:1px solid #e8e6df;display:grid;place-items:center;color:#0e4d45;flex:none;transition:transform .18s}
+.student-btn .chev svg{width:13px;height:13px}
+.student-btn.open .chev{transform:rotate(180deg)}
+.student-list{position:fixed;background:#fff;border:1px solid #e8e6df;border-radius:20px;box-shadow:0 22px 48px rgba(18,42,37,.22);padding:8px;z-index:50;display:none;box-sizing:border-box}
+.student-list.open{display:block}
+.student-search{display:flex;align-items:center;gap:9px;background:#f9f8f5;border:1px solid #e8e6df;border-radius:14px;padding:0 13px;height:42px;margin-bottom:6px}
+.student-search svg{width:16px;height:16px;color:#9db0a9;flex:none}
+.student-search input{flex:1;min-width:0;border:0;background:transparent;outline:none;font-size:14px;font-family:inherit;color:#17302b}
+.student-items{max-height:262px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#d8e2dd transparent}
+.student-group{font-size:11px;font-weight:800;color:#9db0a9;padding:8px 10px 3px;letter-spacing:.04em;text-transform:uppercase}
+.student-item{width:100%;display:flex;align-items:center;gap:11px;border:0;background:transparent;border-radius:14px;padding:8px 10px;cursor:pointer;font-family:inherit;text-align:left}
+.student-item:hover{background:#f4f7f5}
+.student-item .av{width:36px;height:36px;border-radius:50%;background:#0e4d45;color:#fff;display:grid;place-items:center;font-weight:800;font-size:14px;flex:none}
+.student-item .av.soft{background:#e7efec;color:#0e4d45}
+.student-item .nm{flex:1;min-width:0;font-size:14.5px;font-weight:700;color:#17302b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.student-item .tick{width:22px;height:22px;border-radius:50%;background:#0e4d45;color:#fff;display:none;place-items:center;flex:none}
+.student-item .tick svg{width:12px;height:12px}
+.student-item.sel{background:#eef5f2}
+.student-item.sel .tick{display:grid}
+.student-empty{padding:14px 10px;font-size:13px;color:#7a8a85;text-align:center}
 .no-student .dim{opacity:.45;pointer-events:none}
 .err{display:none;background:#FDECEA;border:1px solid #F3C2BE;border-radius:13px;padding:9px 13px;font-size:13px;color:#8A1F16;font-weight:700;margin-bottom:12px}
 .err.on{display:block}
@@ -21267,13 +21313,14 @@ textarea.note{height:74px;resize:none}
 .cancel{font-weight:700;color:#40534e;background:none;border:0;font-size:14px;cursor:pointer;font-family:inherit}
 .save{background:#0e4d45;color:#fff;border:0;border-radius:999px;padding:12px 26px;font-weight:800;font-size:14.5px;cursor:pointer;font-family:inherit}
 .save:active{transform:scale(.98)}.save:disabled{opacity:.45;cursor:default}
-@media(max-width:520px){.p-head{padding:15px 16px 12px}.p-body{padding:2px 14px 14px}.p-foot{padding:12px 16px}.row .lab{width:92px;font-size:13px}.row textarea{font-size:13.5px}.sec{padding:12px 13px 10px}.opt-grid2{grid-template-columns:1fr}.wrow{grid-template-columns:78px 1fr}.seg button{font-size:11px}}
+@media(max-width:520px){.p-head{padding:15px 16px 12px}.p-body{padding:2px 12px 14px}.p-foot{padding:12px 16px}.row{display:grid;grid-template-columns:1fr auto auto;grid-template-areas:"lab new x" "val val val";column-gap:8px;row-gap:1px;padding:8px 0}.row-nolab{grid-template-areas:"val new x"}.row .lab{grid-area:lab;width:auto;min-width:0;font-size:12.5px}.row .colon{display:none}.row .val{grid-area:val;width:100%;font-size:14px;line-height:1.55}.newpill{grid-area:new;margin-top:0}.linedel{grid-area:x}.sec{padding:12px 14px 10px}.opt-grid2{grid-template-columns:1fr}.wrow{grid-template-columns:78px 1fr}.seg button{font-size:11px}}
 </style></head><body>
 <div class="p-head" id="dragHead"><div><h2><span id="pTitle">Log Lesson</span><span class="dot" id="draftDot" title="Unsaved draft"></span></h2>
 <div class="sub" id="pSub"></div></div>
 <button class="x" id="closeBtn" aria-label="Close">×</button></div>
 <div class="p-body" id="formBody">
-<div class="student"><span class="avatar" id="studentAvatar">?</span><select id="student" aria-label="Student"></select></div>
+<div class="student"><span class="avatar" id="studentAvatar">?</span><select id="student" aria-label="Student"></select><button type="button" class="student-btn" id="studentBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Select student"><span class="nm ph" id="studentBtnName">Select student</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button></div>
+<div class="student-list" id="studentList" role="listbox"><div class="student-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" id="studentSearch" placeholder="Search student…" aria-label="Search student"></div><div class="student-items" id="studentItems"></div></div>
 <div class="dim">
 <div class="err" id="errBox"></div>
 <div id="sections"></div>
@@ -21321,7 +21368,7 @@ function renderSections(){
         +'<button type="button" class="linedel" data-action="remove-line" data-i="'+i+'" data-j="'+j+'" aria-label="Remove line">×</button>';
       if(sec.kind==="text"||sec.kind==="items"){
         var key=sec.kind==="text"?"text":"item";
-        return '<div class="row"><textarea rows="1" data-grow class="val" data-field="'+key+'" data-i="'+i+'" data-j="'+j+'" placeholder="'+(sec.kind==="text"?"What was taught":"One item")+'">'+esc(line[key]||"")+'</textarea>'+tail+'</div>';
+        return '<div class="row row-nolab"><textarea rows="1" data-grow class="val" data-field="'+key+'" data-i="'+i+'" data-j="'+j+'" placeholder="'+(sec.kind==="text"?"What was taught":"One item")+'">'+esc(line[key]||"")+'</textarea>'+tail+'</div>';
       }
       return '<div class="row">'
         +'<textarea rows="1" data-grow class="lab" data-field="label" data-i="'+i+'" data-j="'+j+'" placeholder="Label">'+esc(line.label||"")+'</textarea>'
@@ -21384,8 +21431,75 @@ function markDraft(){
   refreshDraft();
   try{if(HOST&&HOST.libraryLessonSetDraft)HOST.libraryLessonSetDraft(st.id,clone(cur));}catch(e){}
 }
+function syncStudentBtn(){
+  var st=entry(),nm=$("studentBtnName");
+  nm.textContent=st?st.label:"Select student";
+  nm.classList.toggle("ph",!st);
+}
+function closeStudentList(){
+  $("studentList").classList.remove("open");
+  $("studentBtn").classList.remove("open");
+  $("studentBtn").setAttribute("aria-expanded","false");
+}
+function renderStudentItems(filter){
+  var html="",shown=0,idx=0;
+  [["My Students",DATA.students.filter(function(s){return s.type!=="sub";})],
+   ["Substitute Students",DATA.students.filter(function(s){return s.type==="sub";})]].forEach(function(g){
+    var inner=g[1].filter(function(s){return !filter||s.label.toLowerCase().indexOf(filter)!==-1;}).map(function(s){
+      shown++;
+      var sel=$("student").value===s.id;
+      return '<button type="button" class="student-item'+(sel?" sel":"")+'" data-student="'+esc(s.id)+'" role="option" aria-selected="'+sel+'">'
+        +'<span class="av'+(idx++%2===1?" soft":"")+'">'+esc((s.label||"?").trim().charAt(0).toUpperCase())+'</span>'
+        +'<span class="nm">'+esc(s.label)+'</span>'
+        +'<span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></button>';
+    }).join("");
+    if(inner)html+='<div class="student-group">'+g[0]+"</div>"+inner;
+  });
+  $("studentItems").innerHTML=html||'<div class="student-empty">No match</div>';
+  [].forEach.call($("studentItems").querySelectorAll("[data-student]"),function(b){
+    b.onclick=function(e){
+      e.stopPropagation();
+      $("student").value=b.getAttribute("data-student");
+      closeStudentList();
+      loadStudent();
+    };
+  });
+}
+function positionStudentList(){
+  var list=$("studentList"),r=$("studentBtn").closest(".student").getBoundingClientRect();
+  var vw=window.innerWidth,vh=window.innerHeight,margin=8;
+  var width=Math.min(r.width,vw-margin*2);
+  list.style.width=width+"px";
+  list.style.left=Math.min(Math.max(margin,r.left),vw-margin-width)+"px";
+  var below=vh-r.bottom-margin-8,above=r.top-margin-8;
+  var flip=below<240&&above>below;
+  $("studentItems").style.maxHeight=Math.min(262,Math.max(120,(flip?above:below)-64))+"px";
+  list.style.visibility="hidden";list.classList.add("open");
+  var lh=list.offsetHeight;
+  list.style.top=(flip?Math.max(margin,r.top-8-lh):Math.min(r.bottom+8,vh-margin-lh))+"px";
+  list.style.visibility="";
+}
+$("studentBtn").onclick=function(e){
+  e.stopPropagation();
+  if($("studentList").classList.contains("open")){closeStudentList();return;}
+  $("studentSearch").value="";
+  renderStudentItems("");
+  $("studentBtn").classList.add("open");
+  $("studentBtn").setAttribute("aria-expanded","true");
+  positionStudentList();
+  if(window.innerWidth>640)$("studentSearch").focus();
+};
+$("studentList").addEventListener("click",function(e){e.stopPropagation();});
+$("studentSearch").addEventListener("input",function(){
+  renderStudentItems(this.value.trim().toLowerCase());
+  positionStudentList();
+});
+document.addEventListener("click",closeStudentList);
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeStudentList();});
+window.addEventListener("resize",function(){if($("studentList").classList.contains("open"))positionStudentList();});
 function loadStudent(){
   var st=entry();
+  syncStudentBtn();
   $("errBox").classList.remove("on");
   if(!st){
     cur=blankFields();
@@ -34939,7 +35053,7 @@ function renderLoggerSections() {
         + `<button type="button" onclick="removeLoggerSectionLine(${i}, ${j})" class="lesson-clean-linedel" aria-label="Remove line">×</button>`;
       if (sec.kind === 'text' || sec.kind === 'items') {
         const key = sec.kind === 'text' ? 'text' : 'item';
-        return `<div class="lesson-clean-row">
+        return `<div class="lesson-clean-row lesson-clean-row-nolab">
           <textarea rows="1" data-logger-grow placeholder="${sec.kind === 'text' ? 'What was taught' : 'One item'}" oninput="currentLoggerSections[${i}].lines[${j}].${key} = this.value; autoResizeLoggerValue(this); syncLoggerOptionsPreview()" class="lesson-clean-val">${escapeHtmlText(line[key] || '')}</textarea>
           ${tail}
         </div>`;
@@ -36699,7 +36813,10 @@ document.addEventListener('click', e => {
     'adv-plan': { ph: 'Select plan' },
     'notice-audience-select': { ph: 'Select audience' },
     'add-class-student': { ph: 'Select student', people: true, search: 'Search student…' },
-    'add-class-teacher': { ph: 'Select teacher', people: true, search: 'Search teacher…' }
+    'add-class-teacher': { ph: 'Select teacher', people: true, search: 'Search teacher…' },
+    'logger-student-select': { ph: 'Select student', people: true, search: 'Search student…', bare: true },
+    'currency-add-select': { ph: 'Select currency', search: 'Search currency…' },
+    'leave-substitute': { ph: 'Select teacher', people: true, search: 'Search teacher…' }
   };
   function configFor(sel) {
     if (!sel || sel.tagName !== 'SELECT') return null;
@@ -36710,7 +36827,17 @@ document.addEventListener('click', e => {
     if ((sel.getAttribute('onchange') || '').indexOf('setPreviewTeacher') !== -1) {
       return { ph: 'Select teacher', people: true, search: 'Search teacher…', compact: true };
     }
-    return null;
+    // Every remaining dropdown gets the same rounded list card
+    // (Majid 2026-12-22); its saved value stays selected.
+    if (sel.classList.contains('hidden') || sel.style.display === 'none') return null;
+    var hint = ((sel.id || '') + ' ' + (sel.getAttribute('aria-label') || '') + ' ' + (sel.getAttribute('onchange') || '')).toLowerCase();
+    var people = /teacher|student/.test(hint);
+    var first = sel.options && sel.options[0];
+    var ph = (first && first.value === '' && first.textContent.trim()) || sel.getAttribute('aria-label') || 'Select';
+    return {
+      ph: ph, people: people, plain: true,
+      search: people ? 'Search…' : (/timezone|country|currency/.test(hint) ? 'Search…' : null)
+    };
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function initialOf(name) {
@@ -36813,15 +36940,15 @@ document.addEventListener('click', e => {
     st.btn.disabled = !!sel.disabled;
     st.wrap.classList.toggle('qs-dd-error', sel.classList.contains('field-error'));
     if (!hasValue) {
-      st.btn.innerHTML = (cfg.people ? '<span class="qs-dd-avatar q">?</span>' : '')
+      st.btn.innerHTML = (cfg.people && !cfg.plain && !cfg.bare ? '<span class="qs-dd-avatar q">?</span>' : '')
         + '<span class="qs-dd-txt"><span class="qs-dd-name ph">' + esc(cfg.ph) + '</span></span>'
         + '<span class="qs-dd-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>';
       return;
     }
     var parts = splitLabel(opt);
-    st.btn.innerHTML = (cfg.people ? '<span class="qs-dd-avatar">' + esc(initialOf(parts.name)) + '</span>' : '')
+    st.btn.innerHTML = (cfg.people && !cfg.plain && !cfg.bare ? '<span class="qs-dd-avatar">' + esc(initialOf(parts.name)) + '</span>' : '')
       + '<span class="qs-dd-txt"><span class="qs-dd-name">' + esc(parts.name) + '</span>'
-      + (parts.sub && !cfg.compact ? '<span class="qs-dd-sub">' + esc(parts.sub) + '</span>' : '') + '</span>'
+      + (parts.sub && !cfg.compact && !cfg.plain && !cfg.bare ? '<span class="qs-dd-sub">' + esc(parts.sub) + '</span>' : '') + '</span>'
       + '<span class="qs-dd-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>';
   }
   function enhance(sel) {
@@ -36829,7 +36956,10 @@ document.addEventListener('click', e => {
     if (!cfg || sel.dataset.qsDd === '1' || !sel.parentNode) return;
     sel.dataset.qsDd = '1';
     var wrap = document.createElement('span');
-    wrap.className = 'qs-dd-wrap' + (cfg.compact ? ' qs-dd-compact' : '');
+    wrap.className = 'qs-dd-wrap' + (cfg.compact ? ' qs-dd-compact' : '')
+      + (cfg.bare ? ' qs-dd-bare' : '')
+      + (cfg.plain && sel.classList.contains('flex-1') ? ' qs-dd-flex' : '')
+      + (cfg.plain && !sel.classList.contains('w-full') && !sel.classList.contains('flex-1') ? ' qs-dd-inline' : '');
     sel.parentNode.insertBefore(wrap, sel);
     wrap.appendChild(sel);
     sel.classList.add('qs-dd-native');
@@ -36837,7 +36967,8 @@ document.addEventListener('click', e => {
     sel.tabIndex = -1;
     var btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'qs-dd';
+    btn.className = 'qs-dd' + (cfg.bare ? ' qs-dd-bare-btn' : '')
+      + (cfg.plain ? ' qs-dd-plain ' + sel.className.replace(/\bhidden\b/g, '') : '');
     btn.setAttribute('aria-haspopup', 'listbox');
     btn.setAttribute('aria-expanded', 'false');
     btn.setAttribute('aria-label', cfg.ph);

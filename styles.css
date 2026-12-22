@@ -2954,11 +2954,12 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 /* Library Lesson button (Majid 2026-12-22): round like the editor
    pen, professional book icon only, no text, movable by drag;
    amber dot = unsaved draft. */
-.library-lesson-btn{position:fixed;left:16px;bottom:104px;z-index:202;width:48px;height:48px;background:#0E4D45;color:#fff;border:none;border-radius:50%;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-family:inherit;touch-action:none;padding:0}
+.library-lesson-btn{position:fixed;left:16px;bottom:40px;z-index:202;width:48px;height:48px;background:#0E4D45;color:#fff;border:none;border-radius:50%;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-family:inherit;touch-action:none;padding:0}
 .library-lesson-btn svg{width:24px;height:24px;flex:none}
 .library-lesson-btn:active{transform:scale(.97)}
+.library-lesson-btn.dragging{transition:none!important;transform:none!important;will-change:left,top;cursor:grabbing}
 .library-lesson-dot{position:absolute;top:1px;right:1px;width:11px;height:11px;border-radius:50%;background:#F2B33D;border:2px solid #fff;flex:none}
-@media(max-width:640px){.library-lesson-btn{left:12px;bottom:104px}}
+@media(max-width:640px){.library-lesson-btn{left:12px;bottom:40px}}
 
 /* Library Lesson overlay (Majid 2026-12-22): the full Edit Lesson
    form over the right side of the one Library screen; bottom sheet
@@ -3046,10 +3047,18 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 .library-lesson-overlay.resizing{transition:none}
 .library-lesson-overlay.resizing iframe{pointer-events:none}
 @media(max-width:520px){
- .lesson-clean-head{padding:15px 16px 12px}.lesson-clean-body{padding:2px 14px 14px}.lesson-clean-foot{padding:12px 16px}
- #logger-sections-body .lesson-clean-lab{width:92px;font-size:13px}
- #logger-sections-body .lesson-clean-row textarea{font-size:13.5px}
- .lesson-clean-sec{padding:12px 13px 10px}
+ .lesson-clean-head{padding:15px 16px 12px}.lesson-clean-body{padding:2px 12px 14px}.lesson-clean-foot{padding:12px 16px}
+ /* Mobile lesson rows (Majid 2026-12-22, preview v1 exact): label on
+    its own small line with New and remove, value full width below so
+    each dua and the current lesson stay on one line. */
+ .lesson-clean-row{display:grid;grid-template-columns:1fr auto auto;grid-template-areas:"lab new x" "val val val";column-gap:8px;row-gap:1px;padding:8px 0}
+ .lesson-clean-row-nolab{grid-template-areas:"val new x"}
+ #logger-sections-body .lesson-clean-lab{grid-area:lab;width:auto;min-width:0;font-size:12.5px}
+ .lesson-clean-colon{display:none}
+ #logger-sections-body .lesson-clean-val{grid-area:val;width:100%;font-size:14px;line-height:1.55}
+ .lesson-clean-new{grid-area:new;margin-top:0}
+ .lesson-clean-linedel{grid-area:x}
+ .lesson-clean-sec{padding:12px 14px 10px}
 }
 
 /* Rounded custom dropdowns (Majid 2026-12-22, preview v1 exact):
@@ -3098,3 +3107,14 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 .qs-dd-item.sel .qs-dd-tick{display:grid}
 .qs-dd-empty{padding:14px 10px;font-size:13px;color:#7a8a85;text-align:center}
 @media(max-width:640px){.qs-dd-wrap.qs-dd-compact{max-width:62vw}.qs-dd-name{font-size:14.5px}}
+/* Every remaining dropdown (Majid 2026-12-22): same rounded list
+   card; the button keeps the select's own size and colours. */
+.qs-dd-wrap.qs-dd-inline{display:inline-block;width:auto;max-width:100%;vertical-align:middle}
+.qs-dd-wrap.qs-dd-flex{flex:1;min-width:0;width:auto}
+.qs-dd.qs-dd-plain{min-height:0;height:auto;gap:8px}
+.qs-dd.qs-dd-plain .qs-dd-name{font-size:inherit;font-weight:inherit;color:inherit}
+.qs-dd.qs-dd-plain .qs-dd-chev{width:18px;height:18px;border:0;background:transparent}
+.qs-dd.qs-dd-plain .qs-dd-chev svg{width:12px;height:12px}
+.qs-dd-wrap.qs-dd-bare{flex:1;min-width:0;width:auto}
+.qs-dd.qs-dd-bare-btn{background:transparent;border:0;min-height:0;padding:2px 0;font-size:15px;font-weight:700;color:#17302b}
+.qs-dd.qs-dd-bare-btn .qs-dd-chev{width:26px;height:26px}

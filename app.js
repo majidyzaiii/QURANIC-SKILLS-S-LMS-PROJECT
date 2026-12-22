@@ -20207,7 +20207,7 @@ function libraryHadithSourceUr(src) {
 }
 function librarySearchBar(view, value) {
   const ur = LibraryState.lang === 'ur';
-  return '<input type="text" value="' + libraryEscape(value) + '" oninput="libraryCardSearch(\'' + view + '\', this.value)" placeholder="' + (ur ? 'تلاش' : 'Search') + '" aria-label="' + (ur ? 'تلاش' : 'Search') + '" ' + (ur ? 'dir="rtl" ' : '') + 'class="library-card-search flex-1 min-w-0 px-2 sm:px-4 py-2 border border-[#E8E6DF] rounded-xl text-[13px] sm:text-[15px] bg-white outline-none focus:border-[#0E4D45]">';
+  return '<input type="text" value="' + libraryEscape(value) + '" oninput="libraryCardSearch(\'' + view + '\', this.value)" placeholder="' + (ur ? 'تلاش' : 'Search') + '" aria-label="' + (ur ? 'تلاش' : 'Search') + '" ' + (ur ? 'dir="rtl" ' : '') + 'class="library-card-search flex-1 min-w-0 px-1 sm:px-4 py-2 border border-[#E8E6DF] rounded-xl text-[11.5px] sm:text-[15px] bg-white outline-none focus:border-[#0E4D45]">';
 }
 
 function librarySetReciter(v) { LibraryState.reciter = v; }
@@ -20439,7 +20439,7 @@ function renderQuranLibraryViewInner() {
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[78px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[92px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -20497,7 +20497,7 @@ function renderQuranLibraryViewInner() {
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[78px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[92px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -20554,7 +20554,7 @@ function renderQuranLibraryViewInner() {
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[78px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[92px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -20613,7 +20613,7 @@ function renderQuranLibraryViewInner() {
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[78px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[92px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -20707,7 +20707,7 @@ function renderQuranLibraryViewInner() {
             </select>
           </label>
           <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${lang === 'ur' ? 'فونٹ' : 'Font'}</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[78px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[92px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
               <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
               <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
               <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
@@ -37134,6 +37134,7 @@ document.addEventListener('click', e => {
     var width = Math.min(Math.max(r.width, st.cfg.compact ? 240 : (st.cfg.people ? 300 : 260)), vw - margin * 2);
     var left = Math.min(Math.max(margin, r.left), vw - margin - width);
     st.list.style.width = width + 'px';
+    st.list.style.minWidth = width + 'px';
     st.list.style.left = left + 'px';
     var items = st.list.querySelector('.qs-dd-items');
     var searchH = st.list.querySelector('.qs-dd-search') ? 48 : 0;

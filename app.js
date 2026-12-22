@@ -33226,10 +33226,9 @@ function resetLoggerForm() {
   // to MashaAllah Good (handleSaveSabaq), so the counts are unchanged.
   const noteInput = document.getElementById('logger-note-input');
   if (noteInput) noteInput.value = '';
+  const remarksInput = document.getElementById('logger-remarks-input');
+  if (remarksInput) remarksInput.value = '';
   document.querySelectorAll('.attendance-pill').forEach((el) => {
-    el.classList.remove('selected');
-  });
-  document.querySelectorAll('.remark-tag-pill').forEach((el) => {
     el.classList.remove('selected');
   });
   setLoggerRating(0);
@@ -33267,10 +33266,8 @@ function openSabaqEditModal(studentId, lessonIndex) {
   document.querySelectorAll('.attendance-pill').forEach((el) => {
     el.classList.toggle('selected', el.dataset.status === (last.status || 'Present'));
   });
-  const tags = last.tags || [];
-  document.querySelectorAll('.remark-tag-pill').forEach((el) => {
-    el.classList.toggle('selected', tags.includes(el.textContent.trim()));
-  });
+  const remarksInput = document.getElementById('logger-remarks-input');
+  if (remarksInput) remarksInput.value = (last.tags || []).join(', ');
   setLoggerRating(last.rating || 5);
   currentLoggerSections = savedLessonToLoggerSections(last);
   ensureLoggerSection();
@@ -33689,9 +33686,10 @@ function handleSaveSabaq() {
   const statusEl = document.querySelector('.attendance-pill.selected');
   const attendanceStatus = statusEl ? statusEl.dataset.status : 'Present';
 
-  // Get selected tags
-  const selectedTagEls = document.querySelectorAll('.remark-tag-pill.selected');
-  const tags = Array.from(selectedTagEls).map(el => el.textContent.trim());
+  // Quick Remarks are written manually (2026-12-22): comma or new
+  // line separates remarks; they save in the existing tags list.
+  const tags = String(document.getElementById('logger-remarks-input')?.value || '')
+    .split(/[,\n]+/).map(s => s.trim()).filter(Boolean);
 
   if (student) {
     const nowIso = new Date().toISOString();
@@ -33710,8 +33708,8 @@ function handleSaveSabaq() {
         surah: prev.surah || '', 
         status: attendanceStatus,
         rating: currentLoggerRating || 5,
-        tags: tags.length ? tags : (prev.tags && prev.tags.length ? prev.tags : ['MashaAllah Good']),
-        teacherNote: note || prev.teacherNote || ''
+        tags,
+        teacherNote: note
       };
       if (prev.loggedAt) updated.loggedAt = prev.loggedAt;
       const editSections = collectLoggerSections();
@@ -33958,6 +33956,7 @@ function syncLoggerCopyButton() {
   const show = !!getLatestLessonForCopy(student) && !currentEditSabaqStudentId;
   btn.classList.toggle('hidden', !show);
   btn.classList.toggle('inline-flex', show);
+  syncLoggerOptionsPreview();
 }
 // Pre-fill the new-lesson form from the latest lesson. The date/day
 // stay today in the teacher's own time (setLoggerDateLabel with no
@@ -33975,10 +33974,8 @@ function copyLastLesson() {
   document.querySelectorAll('.attendance-pill').forEach((el) => {
     el.classList.toggle('selected', el.dataset.status === (last.status || 'Present'));
   });
-  const tags = last.tags || [];
-  document.querySelectorAll('.remark-tag-pill').forEach((el) => {
-    el.classList.toggle('selected', tags.includes(el.textContent.trim()));
-  });
+  const remarksInput = document.getElementById('logger-remarks-input');
+  if (remarksInput) remarksInput.value = (last.tags || []).join(', ');
   setLoggerRating(last.rating || 5);
   currentLoggerSections = savedLessonToLoggerSections(last);
   ensureLoggerSection();
@@ -34004,11 +34001,47 @@ function selectLoggerBgColor(color) {
 // selected swatch gets a teal ring, the rest get none.
 function syncLoggerColourSwatches() {
   document.querySelectorAll('[data-logger-heading-color]').forEach(el => {
-    el.style.boxShadow = el.dataset.loggerHeadingColor === currentLoggerHeadingColor ? '0 0 0 2px #FFFFFF, 0 0 0 4px #0E4D45' : '';
+    const sel = el.dataset.loggerHeadingColor === currentLoggerHeadingColor;
+    el.classList.toggle('sel', sel);
+    el.style.boxShadow = sel ? '0 0 0 2px #FFFFFF, 0 0 0 4px #0E4D45' : '';
   });
   document.querySelectorAll('[data-logger-bg-color]').forEach(el => {
-    el.style.boxShadow = el.dataset.loggerBgColor === currentLoggerBgColor ? '0 0 0 2px #FFFFFF, 0 0 0 4px #0E4D45' : '';
+    const sel = el.dataset.loggerBgColor === currentLoggerBgColor;
+    el.classList.toggle('sel', sel);
+    el.style.boxShadow = sel ? '0 0 0 2px #FFFFFF, 0 0 0 4px #0E4D45' : '';
   });
+  syncLoggerOptionsPreview();
+}
+// Live sample inside More options (preview v2, 2026-12-22): heading
+// colour, lesson background and the three weights show on a small
+// sample lesson as they are picked.
+function syncLoggerOptionsPreview() {
+  const pv = document.getElementById('logger-options-preview');
+  if (!pv) return;
+  const studentId = document.getElementById('logger-student-select')?.value;
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  const title = document.getElementById('logger-options-preview-title');
+  const heading = document.getElementById('logger-options-preview-heading');
+  const sub = document.getElementById('logger-options-preview-sub');
+  const value = document.getElementById('logger-options-preview-value');
+  const sec = (currentLoggerSections || []).find(s => (s.heading || '').trim());
+  const line = sec ? (sec.lines || []).find(l => (l.label || l.value || l.text || l.item || '').trim()) : null;
+  if (title) {
+    title.textContent = student ? `${student.firstName || ''} ${student.lastName || ''}`.trim() + ' — Lesson' : 'Lesson';
+    title.style.color = currentLoggerHeadingColor;
+    title.style.fontWeight = currentLoggerTitleWeight;
+  }
+  if (heading) {
+    heading.textContent = sec ? sec.heading.trim().toUpperCase() : 'QAIDAH NOORANIA';
+    heading.style.color = currentLoggerHeadingColor;
+    heading.style.fontWeight = currentLoggerHeadingWeight;
+  }
+  if (sub) {
+    sub.textContent = line && line.label ? line.label.trim() : 'Current Lesson';
+    sub.style.fontWeight = currentLoggerSubheadingWeight;
+  }
+  if (value) value.textContent = line ? String(line.value || line.text || line.item || '').trim() || 'Page 16, Lesson 09' : 'Page 16, Lesson 09';
+  pv.style.background = currentLoggerBgColor;
 }
 function selectLoggerWeight(level, weight) {
   if (level === 'title') currentLoggerTitleWeight = weight;
@@ -34022,7 +34055,9 @@ function syncLoggerWeightPills() {
     const w = Number(el.dataset.loggerWeight);
     const current = level === 'title' ? currentLoggerTitleWeight : (level === 'heading' ? currentLoggerHeadingWeight : currentLoggerSubheadingWeight);
     el.classList.toggle('selected', w === current);
+    el.classList.toggle('sel', w === current);
   });
+  syncLoggerOptionsPreview();
 }
 
 /**

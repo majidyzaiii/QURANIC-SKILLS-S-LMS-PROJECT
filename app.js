@@ -20710,8 +20710,389 @@ function renderQuranLibraryViewInner() {
     </div>
   </div>`;
 }
+// ---------- Library Lesson window (preview v4, 2026-12-22) ----------
+// While teaching from any Library folder the teacher updates the
+// lesson in a SEPARATE small window: only the Library window is
+// shared on Zoom, so the student sees the Mushaf (or Qaida, Duas,
+// ...) and never the edit window. Selecting a student opens that
+// student's latest lesson for editing; today's substitute students
+// are listed too. Unsaved changes stay as a per-student draft
+// (localStorage) until Save — closing and reopening continues
+// exactly where the teacher left, and the student sees nothing
+// until Save.
+const LIBRARY_LESSON_DRAFT_KEY = 'qs-library-lesson-drafts-v1';
+let libraryLessonWindowRef = null;
+
+function libraryLessonCanUse() {
+  if (LibraryState.shareMode) return false;
+  return ['teacher', 'manager', 'admin'].includes(AppState.authRole);
+}
+function libraryLessonTeacher() {
+  return (typeof getCurrentTeacher === 'function') ? getCurrentTeacher() : null;
+}
+function libraryLessonDrafts() {
+  try {
+    const all = JSON.parse(localStorage.getItem(LIBRARY_LESSON_DRAFT_KEY) || '{}');
+    return (all && typeof all === 'object') ? all : {};
+  } catch (e) { return {}; }
+}
+function libraryLessonTeacherDrafts() {
+  const teacher = libraryLessonTeacher();
+  const all = libraryLessonDrafts();
+  return (teacher && all[teacher.id] && typeof all[teacher.id] === 'object') ? all[teacher.id] : {};
+}
+function libraryLessonHasDraft() {
+  return Object.keys(libraryLessonTeacherDrafts()).length > 0;
+}
+function libraryLessonSyncDot() {
+  const dot = document.getElementById('library-lesson-draft-dot');
+  if (dot) dot.style.display = libraryLessonHasDraft() ? 'block' : 'none';
+}
+function libraryLessonButtonHtml() {
+  if (!libraryLessonCanUse()) return '';
+  return '<button type="button" id="library-lesson-btn" class="library-lesson-btn" onclick="openLibraryLessonWindow()" aria-label="Lesson">'
+    + '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>'
+    + '<span>Lesson</span><span id="library-lesson-draft-dot" class="library-lesson-dot" title="Unsaved draft" style="display:'
+    + (libraryLessonHasDraft() ? 'block' : 'none') + '"></span></button>';
+}
+// Heading/current for a NEW lesson, from the Library view open now.
+// An existing latest lesson always wins over this (never overwritten).
+function libraryLessonContext() {
+  const v = LibraryState.view;
+  if (v === 'mushaf') return { heading: 'Mushaf (16 Lines)', current: 'Page ' + LibraryState.mushafPage };
+  if (v === 'qaida') return { heading: 'Qaidah Noorania', current: 'Page ' + LibraryState.qaidaPage };
+  if (v === 'surah') return { heading: 'The Noble Quran', current: LibraryState.surah ? 'Surah ' + LibraryState.surah : '' };
+  if (v === 'juz') return { heading: 'The Noble Quran', current: LibraryState.juz ? 'Juz ' + LibraryState.juz : '' };
+  if (v === 'list') return { heading: 'The Noble Quran', current: '' };
+  if (v === 'tafsir' || v === 'tafsir-list' || v === 'tafsir-choose') {
+    return { heading: 'Tafsir', current: LibraryState.tafsirSurah ? 'Surah ' + LibraryState.tafsirSurah : '' };
+  }
+  if (v === 'kalimas') return { heading: "Kalima's Lesson", current: 'The Six Kalimas' };
+  if (v === 'hadith') return { heading: 'Forty Hadith', current: '' };
+  if (v === 'duas') return { heading: "Dua's Lesson", current: 'Daily Duas' };
+  if (v === 'wudu') return { heading: 'Method of Wudu', current: LibraryState.wuduTab === 'women' ? 'Women' : 'Men' };
+  if (v === 'salah') return { heading: 'Method of Salah', current: LibraryState.salahTab === 'women' ? 'Women' : 'Men' };
+  return { heading: 'Library', current: '' };
+}
+const LIBRARY_LESSON_GENERIC = ['date', 'lesson date', 'day', 'attendance', 'status', 'rating', 'remarks', 'remark', 'note', 'teacher note', 'quick remarks'];
+function libraryLessonRealSectionIndex(sections) {
+  return (sections || []).findIndex(sec => {
+    const h = String((sec && sec.heading) || '').trim().toLowerCase().replace(/[:.]+$/, '');
+    return h && !LIBRARY_LESSON_GENERIC.includes(h);
+  });
+}
+// The editable fields of a saved lesson: its first real heading plus
+// the Current/Previous lines of that section. Every other section
+// (Duas, Kalimas, ...) is preserved untouched on save.
+function libraryLessonFieldsOf(lesson) {
+  const sections = (lesson && Array.isArray(lesson.sections)) ? lesson.sections : [];
+  const idx = libraryLessonRealSectionIndex(sections);
+  const sec = idx >= 0 ? sections[idx] : null;
+  const lines = (sec && Array.isArray(sec.lines)) ? sec.lines : [];
+  const byLabel = (re) => {
+    const line = lines.find(l => re.test(String((l && l.label) || '')));
+    return line ? String(line.value || '') : '';
+  };
+  const firstValue = lines.map(l => String((l && (l.value || l.text || l.item)) || '')).find(Boolean) || '';
+  return {
+    heading: sec ? String(sec.heading || '') : lessonDisplayTitle(lesson),
+    current: byLabel(/current/i) || firstValue,
+    previous: byLabel(/previous/i),
+    remarks: ((lesson && lesson.tags) || []).join(', '),
+    stars: Number(lesson && lesson.rating) || 0
+  };
+}
+function libraryLessonStudentEntry(student, type, meta, context, drafts) {
+  const list = getStudentLessonList(student);
+  const latest = list.length ? list[0] : (student.lastSabaq || null);
+  const baseline = latest ? libraryLessonFieldsOf(latest)
+    : { heading: context.heading, current: context.current, previous: '', remarks: '', stars: 0 };
+  let dateLabel = '';
+  if (latest) {
+    const parts = lessonViewerDateParts(latest, 'Asia/Karachi');
+    dateLabel = parts.weekday && parts.long ? parts.weekday + ', ' + parts.long : (latest.date || '');
+  }
+  return {
+    id: student.id,
+    name: studentFullName(student),
+    type,
+    meta: meta || '',
+    latest: latest ? { dateLabel } : null,
+    baseline,
+    draft: drafts[student.id] || null
+  };
+}
+function libraryLessonWindowData() {
+  const teacher = libraryLessonTeacher();
+  const context = libraryLessonContext();
+  const drafts = libraryLessonTeacherDrafts();
+  const todayIso = getPktTodayIso();
+  const substituteClasses = teacher ? getTeacherClassesForDate(teacher, todayIso).filter(c => c.slot && c.slot.substitutedFrom) : [];
+  const substituteIds = new Set(substituteClasses.map(c => c.student.id));
+  const myStudents = (teacher ? getTeacherStudents(teacher) : []).filter(s => !substituteIds.has(s.id));
+  const seenSub = new Set();
+  const substitutes = [];
+  substituteClasses.forEach(c => {
+    if (seenSub.has(c.student.id)) return;
+    seenSub.add(c.student.id);
+    substitutes.push(libraryLessonStudentEntry(c.student, 'sub', 'Covering for ' + c.slot.substitutedFrom + ' · Today', context, drafts));
+  });
+  const mine = myStudents.map(s => libraryLessonStudentEntry(s, 'mine', '', context, drafts));
+  const students = mine.concat(substitutes);
+  const draftStudent = students.find(s => s.draft);
+  return {
+    todayLabel: getTodayDateLabelPKT(),
+    context,
+    students,
+    selectedId: draftStudent ? draftStudent.id : (students.length ? students[0].id : '')
+  };
+}
+// Drafts are kept per teacher + student in localStorage, so closing
+// the window (or refreshing the Library) never loses unsaved work.
+// A draft equal to the saved lesson is no draft at all.
+function libraryLessonSetDraft(studentId, fields) {
+  const teacher = libraryLessonTeacher();
+  if (!teacher || !studentId || !fields) return;
+  const data = libraryLessonWindowData();
+  const entry = data.students.find(s => s.id === studentId);
+  const clean = {
+    heading: String(fields.heading || ''), current: String(fields.current || ''),
+    previous: String(fields.previous || ''), remarks: String(fields.remarks || ''),
+    stars: Number(fields.stars) || 0
+  };
+  const all = libraryLessonDrafts();
+  if (!all[teacher.id] || typeof all[teacher.id] !== 'object') all[teacher.id] = {};
+  if (entry && JSON.stringify(clean) === JSON.stringify(entry.baseline)) delete all[teacher.id][studentId];
+  else all[teacher.id][studentId] = clean;
+  if (!Object.keys(all[teacher.id]).length) delete all[teacher.id];
+  try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
+  libraryLessonSyncDot();
+}
+function libraryLessonClearDraft(studentId) {
+  const teacher = libraryLessonTeacher();
+  if (!teacher) return;
+  const all = libraryLessonDrafts();
+  if (all[teacher.id]) {
+    delete all[teacher.id][studentId];
+    if (!Object.keys(all[teacher.id]).length) delete all[teacher.id];
+    try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
+  }
+  libraryLessonSyncDot();
+}
+// Save from the separate window: the student's latest lesson becomes
+// today's updated lesson (preview v3/v4), with every other report
+// section preserved. A student with no lesson gets a new one.
+// Attendance already marked on the schedule card is kept; with no
+// mark, a lesson saved in class counts as Present, as in the logger.
+function libraryLessonSaveFromWindow(studentId, fields) {
+  const teacher = libraryLessonTeacher();
+  const student = (AppState.students || []).find(s => s.id === studentId);
+  if (!teacher || !student || !fields) return { ok: false, error: 'Student not found.' };
+  const allowed = libraryLessonWindowData().students.some(s => s.id === studentId);
+  if (!allowed) return { ok: false, error: 'This student is not assigned to you.' };
+  const heading = String(fields.heading || '').trim();
+  const current = String(fields.current || '').trim();
+  const previous = String(fields.previous || '').trim();
+  if (!heading || !current) return { ok: false, error: 'Heading and Current Lesson are required.' };
+  const list = getStudentLessonList(student);
+  const latest = list.length ? list[0] : (student.lastSabaq || null);
+  const sections = latest && Array.isArray(latest.sections)
+    ? JSON.parse(JSON.stringify(latest.sections)) : [];
+  let idx = libraryLessonRealSectionIndex(sections);
+  if (idx < 0) { sections.push({ heading, lines: [] }); idx = sections.length - 1; }
+  const sec = sections[idx];
+  sec.heading = heading;
+  if (!Array.isArray(sec.lines)) sec.lines = [];
+  const setLine = (label, value) => {
+    const at = sec.lines.findIndex(l => new RegExp('^' + label + '( lesson)?$', 'i').test(String((l && l.label) || '').trim()));
+    if (!value) { if (at >= 0) sec.lines.splice(at, 1); return; }
+    if (at >= 0) sec.lines[at] = { ...sec.lines[at], label: label + ' Lesson', value };
+    else sec.lines.push({ label: label + ' Lesson', value });
+  };
+  setLine('Current', current);
+  setLine('Previous', previous);
+  // Current first, Previous second, the rest of the section as saved.
+  const rank = (l) => /^current/i.test(String((l && l.label) || '')) ? 0 : (/^previous/i.test(String((l && l.label) || '')) ? 1 : 2);
+  sec.lines = sec.lines.map((l, i) => [rank(l), i, l]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+  const todayIso = getPktTodayIso();
+  const marked = getAttendanceLogFor(student.id, todayIso)
+    || getAttendanceLogFor(student.id, new Date().toISOString().split('T')[0]);
+  const status = (marked && marked.status)
+    || (latest && latest.date === todayIso && latest.status ? latest.status : 'Present');
+  const tags = String(fields.remarks || '').split(/[,\n]+/).map(s => s.trim()).filter(Boolean);
+  const entry = {
+    date: todayIso,
+    loggedAt: new Date().toISOString(),
+    type: (latest && latest.type) || 'Daily Sabaq',
+    surah: latest && latest.surah && latest.surah === heading ? latest.surah : '',
+    status,
+    rating: Number(fields.stars) || (latest && latest.rating) || 5,
+    tags,
+    teacherNote: (latest && latest.teacherNote) || '',
+    sections
+  };
+  if (latest && latest.reportStyle) entry.reportStyle = latest.reportStyle;
+  if (!student.sabaqHistory) student.sabaqHistory = [];
+  if (latest) {
+    const at = student.sabaqHistory.findIndex(h => isSameSabaqLesson(h, sabaqLessonKey(latest)));
+    if (at >= 0) student.sabaqHistory[at] = entry;
+    else student.sabaqHistory.push(entry);
+  } else {
+    student.sabaqHistory.push(entry);
+  }
+  student.lastSabaq = entry;
+  saveToStorage('lms_students', AppState.students);
+  dbSaveStudent(student);
+  if (!marked && typeof dbSaveAttendanceLog === 'function') {
+    dbSaveAttendanceLog({
+      id: 'LOG-' + Date.now(), studentId: student.id,
+      studentName: studentFullName(student), date: todayIso, status,
+      passed: (status === 'Present' || status === 'Late') && entry.rating >= 3,
+      rating: entry.rating, surah: '', timestamp: Date.now()
+    });
+  }
+  libraryLessonClearDraft(student.id);
+  showToastNotification('✓ Lesson saved for ' + studentFullName(student) + '.');
+  return { ok: true, name: studentFullName(student) };
+}
+window.libraryLessonSetDraft = libraryLessonSetDraft;
+window.libraryLessonSaveFromWindow = libraryLessonSaveFromWindow;
+
+function libraryLessonWindowHtml(data) {
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<title>Edit Lesson — Quranic Skills LMS</title><style>'
+    + '*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif}'
+    + 'body{background:#fff;color:#1c2b28;min-height:100vh;display:flex;flex-direction:column}'
+    + '.titlebar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#F2F0E9;border-bottom:1px solid #E4E1D4;flex:none}'
+    + '.dots{display:flex;gap:6px;flex:none}.dots i{width:11px;height:11px;border-radius:50%;display:block}'
+    + '.dots i:nth-child(1){background:#E06C5F}.dots i:nth-child(2){background:#E8B33D}.dots i:nth-child(3){background:#4CAF7D}'
+    + '.wtitle{font-size:13px;font-weight:700;color:#41534d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}'
+    + '.share-pill{flex:none;display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:800;white-space:nowrap;background:#FBF0DC;color:#8A5A12}'
+    + '.share-pill .sdot{width:7px;height:7px;border-radius:50%;background:currentColor}'
+    + '.p-head{display:flex;align-items:flex-start;justify-content:space-between;padding:14px 18px 10px;border-bottom:1px solid #EFEDE5;flex:none}'
+    + '.p-head h2{font-size:18px;font-weight:800}.p-head .sub{font-size:12.5px;color:#6b7a74;margin-top:2px}'
+    + '.x{width:32px;height:32px;border:none;border-radius:50%;background:#F2F0E9;font-size:15px;color:#41534d;cursor:pointer;flex:none}'
+    + '.p-body{padding:14px 18px;overflow-y:auto;flex:1;min-height:0}'
+    + 'label.f{display:block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6b7a74;margin:13px 0 6px}'
+    + 'label.f:first-child{margin-top:0}'
+    + 'select,input[type=text],textarea{width:100%;border:1.5px solid #E0DDD2;border-radius:13px;padding:11px 13px;font-size:15px;background:#FDFCFA;color:#1c2b28;outline:none;font-family:inherit}'
+    + 'select:focus,input:focus,textarea:focus{border-color:#0E4D45}textarea{resize:none;height:58px}'
+    + '.status{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:#EFF5F1;border-radius:13px;padding:10px 13px;font-size:13.5px;color:#0E4D45;font-weight:600}'
+    + '.status .top{display:flex;align-items:center;gap:8px}.status .dot{width:8px;height:8px;border-radius:50%;background:#1d9d6c;flex:none}'
+    + '.status .date{font-size:12.5px;color:#5b6b66;font-weight:600;padding-left:16px}'
+    + '.meta{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:#6b7a74;flex-wrap:wrap}'
+    + '.pill{display:inline-flex;align-items:center;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:800;white-space:nowrap}'
+    + '.pill.mine{background:#EFF5F1;color:#0E4D45}.pill.sub{background:#FBF0DC;color:#8A5A12}'
+    + '.draft{display:none;align-items:center;gap:8px;background:#FBF0DC;border:1px solid #EFD9AC;border-radius:13px;padding:9px 13px;font-size:13px;color:#7A4E0E;font-weight:700;margin-top:11px}'
+    + '.draft.on{display:flex}.draft .ddot{width:8px;height:8px;border-radius:50%;background:#D98E1B;flex:none}'
+    + '.stars{display:flex;gap:4px}.stars button{border:none;background:none;font-size:26px;color:#d9d4c4;cursor:pointer;padding:2px}'
+    + '.stars button.on{color:#E8A33D}'
+    + '.p-foot{padding:12px 18px 8px;border-top:1px solid #EFEDE5;display:flex;gap:10px;flex:none}'
+    + '.cancel{flex:0 0 auto;border:none;background:none;font-size:15px;font-weight:700;color:#5b6b66;padding:12px 8px;cursor:pointer}'
+    + '.save{flex:1;border:none;border-radius:999px;background:#0E4D45;color:#fff;font-size:15.5px;font-weight:800;padding:13px;cursor:pointer}'
+    + '.save:active{transform:scale(.98)}.save:disabled{opacity:.6}'
+    + '.foot-hint{padding:0 18px 13px;font-size:12px;color:#8a978f;text-align:center;flex:none}'
+    + '.err{display:none;background:#FDECEA;border:1px solid #F3C2BE;border-radius:13px;padding:9px 13px;font-size:13px;color:#8A1F16;font-weight:700;margin-top:11px}'
+    + '.err.on{display:block}'
+    + '@media(max-width:480px){.p-head{padding:10px 16px 8px}.p-body{padding:10px 16px}label.f{margin:9px 0 5px}select,input[type=text]{padding:9px 12px}.wtitle{font-size:12px}}'
+    + '</style></head><body>'
+    + '<div class="titlebar"><span class="dots"><i></i><i></i><i></i></span>'
+    + '<span class="wtitle">Edit Lesson — Quranic Skills LMS</span>'
+    + '<span class="share-pill"><span class="sdot"></span>Not shared · Only you</span></div>'
+    + '<div class="p-head"><div><h2 id="pTitle">Edit Lesson</h2>'
+    + '<div class="sub" id="pSub"></div></div>'
+    + '<button class="x" id="closeBtn" aria-label="Close">✕</button></div>'
+    + '<div class="p-body">'
+    + '<label class="f" for="student">Student</label><select id="student"></select>'
+    + '<div class="meta"><span class="pill mine" id="typePill">My student</span><span id="metaText"></span></div>'
+    + '<label class="f">Latest Lesson</label>'
+    + '<div class="status"><span class="top"><span class="dot"></span><span id="statusText"></span></span><span class="date" id="statusDate"></span></div>'
+    + '<div class="draft" id="draftBox"><span class="ddot"></span><span>Unsaved draft — kept here until you save.</span></div>'
+    + '<div class="err" id="errBox"></div>'
+    + '<label class="f" for="heading">Heading</label><input type="text" id="heading">'
+    + '<label class="f" for="current">Current Lesson</label><input type="text" id="current">'
+    + '<label class="f" for="previous">Previous Lesson</label><input type="text" id="previous">'
+    + '<label class="f">Stars</label><div class="stars" id="stars">'
+    + '<button type="button">★</button><button type="button">★</button><button type="button">★</button><button type="button">★</button><button type="button">★</button></div>'
+    + '<label class="f" for="remarks">Remarks</label>'
+    + '<textarea id="remarks" placeholder="Write remarks… e.g. MashaAllah Good"></textarea>'
+    + '</div>'
+    + '<div class="p-foot"><button class="cancel" id="cancelBtn">Close</button>'
+    + '<button class="save" id="saveBtn">Save Changes</button></div>'
+    + '<div class="foot-hint">Closing keeps your draft — reopen to continue where you left.</div>'
+    + '<script>var DATA=' + json + ';'
+    + 'var $=function(id){return document.getElementById(id);};'
+    + 'var curStars=0;'
+    + 'function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");}'
+    + 'function entry(){return DATA.students.find(function(s){return s.id===$("student").value;})||DATA.students[0];}'
+    + 'function setStars(n){curStars=n;[].forEach.call($("stars").children,function(b,i){b.classList.toggle("on",i<n);});}'
+    + 'function readFields(){return{heading:$("heading").value,current:$("current").value,previous:$("previous").value,remarks:$("remarks").value,stars:curStars};}'
+    + 'function writeFields(d){$("heading").value=d.heading||"";$("current").value=d.current||"";$("previous").value=d.previous||"";$("remarks").value=d.remarks||"";setStars(Number(d.stars)||0);}'
+    + 'function refreshDraft(){var st=entry();$("draftBox").classList.toggle("on",!!(st&&st.draft));}'
+    + 'function loadStudent(){var st=entry();if(!st)return;'
+    + '$("typePill").textContent=st.type==="sub"?"Substitute student":"My student";'
+    + '$("typePill").className="pill "+(st.type==="sub"?"sub":"mine");'
+    + '$("metaText").textContent=st.meta||"";'
+    + '$("pTitle").textContent=st.latest?"Edit Lesson":"Log Lesson";'
+    + 'document.title=(st.latest?"Edit Lesson":"Log Lesson")+" — Quranic Skills LMS";'
+    + '$("saveBtn").textContent=st.latest?"Save Changes":"Save Lesson";'
+    + '$("statusText").textContent=st.latest?"Latest lesson opened for editing":"No lesson yet — new lesson";'
+    + '$("statusDate").textContent=st.latest?st.latest.dateLabel:"";'
+    + '$("statusDate").style.display=st.latest?"":"none";'
+    + '$("errBox").classList.remove("on");'
+    + 'writeFields(st.draft||st.baseline);refreshDraft();}'
+    + 'function markDraft(){var st=entry();if(!st)return;var f=readFields();'
+    + 'st.draft=JSON.stringify(f)===JSON.stringify(st.baseline)?null:f;refreshDraft();'
+    + 'try{if(window.opener&&window.opener.libraryLessonSetDraft)window.opener.libraryLessonSetDraft(st.id,f);}catch(e){}}'
+    + '["heading","current","previous","remarks"].forEach(function(id){$(id).addEventListener("input",markDraft);});'
+    + '$("stars").onclick=function(e){if(e.target.tagName==="BUTTON"){setStars([].indexOf.call($("stars").children,e.target)+1);markDraft();}};'
+    + '$("student").onchange=loadStudent;'
+    + 'var closeWin=function(){window.close();};'
+    + '$("closeBtn").onclick=closeWin;$("cancelBtn").onclick=closeWin;'
+    + '$("saveBtn").onclick=function(){var st=entry();if(!st)return;var f=readFields();'
+    + 'if(!f.heading.trim()||!f.current.trim()){$("errBox").textContent="Heading and Current Lesson are required.";$("errBox").classList.add("on");return;}'
+    + '$("saveBtn").disabled=true;var res=null;'
+    + 'try{res=window.opener&&window.opener.libraryLessonSaveFromWindow?window.opener.libraryLessonSaveFromWindow(st.id,f):null;}catch(e){res=null;}'
+    + 'if(res&&res.ok){st.draft=null;refreshDraft();$("saveBtn").textContent="Saved ✓";setTimeout(closeWin,450);}'
+    + 'else{$("saveBtn").disabled=false;$("errBox").textContent=(res&&res.error)||"Could not save. Keep the Library window open and try again.";$("errBox").classList.add("on");}};'
+    + '(function init(){'
+    + '$("pSub").textContent=DATA.todayLabel+" · Works in every Library folder";'
+    + 'var mine=DATA.students.filter(function(s){return s.type!=="sub";});'
+    + 'var subs=DATA.students.filter(function(s){return s.type==="sub";});'
+    + 'var opts=function(list,suffix){return list.map(function(s){return "<option value=\\""+esc(s.id)+"\\" "+(s.id===DATA.selectedId?"selected":"")+">"+esc(s.name)+suffix+"</option>";}).join("");};'
+    + '$("student").innerHTML=(mine.length?"<optgroup label=\\"My Students\\">"+opts(mine,"")+"</optgroup>":"")'
+    + '+(subs.length?"<optgroup label=\\"Substitute Students\\">"+opts(subs," · Substitute")+"</optgroup>":"")'
+    + '||"<option value=\\"\\">No students assigned yet</option>";'
+    + 'loadStudent();})();'
+    + '<\/script></body></html>';
+}
+function openLibraryLessonWindow() {
+  if (!libraryLessonCanUse()) return;
+  if (libraryLessonWindowRef && !libraryLessonWindowRef.closed) {
+    libraryLessonWindowRef.focus();
+    return;
+  }
+  const w = Math.min(430, Math.max(320, window.screen.availWidth || 430));
+  const h = Math.min(780, Math.max(520, window.screen.availHeight || 780));
+  const left = Math.max(0, (window.screen.availWidth || w) - w - 24);
+  const win = window.open('', 'qs-library-lesson',
+    'width=' + w + ',height=' + h + ',left=' + left + ',top=40,resizable=yes,scrollbars=yes');
+  if (!win) {
+    showToastNotification('Allow pop-ups for this site so the Edit Lesson window can open separately.', 'error');
+    return;
+  }
+  libraryLessonWindowRef = win;
+  win.document.open();
+  win.document.write(libraryLessonWindowHtml(libraryLessonWindowData()));
+  win.document.close();
+  win.focus();
+}
+window.openLibraryLessonWindow = openLibraryLessonWindow;
+
 function renderQuranLibraryView() {
-  return renderQuranLibraryViewInner() + librarySidePanel();
+  return renderQuranLibraryViewInner() + librarySidePanel() + libraryLessonButtonHtml();
 }
 window.renderQuranLibraryView = renderQuranLibraryView;
 window.LibraryState = LibraryState;

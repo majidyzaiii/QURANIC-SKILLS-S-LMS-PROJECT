@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v16-20261223-notification';
+const CACHE = 'qs-pwa-v17-20261223-notification-open';
 const SHELL = [
   './',
   './index.html',
@@ -98,7 +98,7 @@ self.addEventListener('push', event => {
     tag: data.tag || 'qs-notification',
     renotify: true,
     vibrate: [80],
-    data: { url: data.url || './' }
+    data: { url: data.url || './', openTarget: data.openTarget || null }
   };
   event.waitUntil((async () => {
     try {
@@ -111,12 +111,22 @@ self.addEventListener('push', event => {
 });
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const target = (event.notification.data && event.notification.data.url) || './';
+  const data = event.notification.data || {};
+  const target = data.url || './';
   event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of all) {
-      if ('focus' in client) { try { await client.focus(); return; } catch (e) {} }
+      if ('focus' in client) {
+        try {
+          await client.focus();
+          // Already-open app: go straight to that notification's
+          // place without reloading.
+          client.postMessage({ type: 'qs-notification-open', openTarget: data.openTarget || null });
+          return;
+        } catch (e) {}
+      }
     }
+    // App was closed: open it with the destination in the address.
     if (self.clients.openWindow) await self.clients.openWindow(target);
   })());
 });

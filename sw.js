@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v18-20261223-lms-fast';
+const CACHE = 'qs-pwa-v19-20261223-logo-nav';
 const SHELL = [
   './',
   './index.html',
@@ -14,8 +14,8 @@ const SHELL = [
   './assets/icon.svg',
   './assets/icon-maskable.svg',
   './assets/logo.png',
-  './app.js?v=20261223-lms-fast',
-  './styles.css?v=20261223-lms-fast',
+  './app.js?v=20261223-logo-nav',
+  './styles.css?v=20261223-logo-nav',
   './firebase-app-compat.js',
   './firebase-auth-compat.js',
   './firebase-firestore-compat.js'
@@ -108,8 +108,8 @@ self.addEventListener('push', event => {
   const title = data.title || 'Quranic Skills';
   const options = {
     body: data.body || '',
-    icon: 'assets/logo-icon.png',
-    badge: 'assets/logo-icon.png',
+    icon: 'assets/icon.svg',
+    badge: 'assets/icon.svg',
     tag: data.tag || 'qs-notification',
     renotify: true,
     vibrate: [80],

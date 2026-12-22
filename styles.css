@@ -3168,43 +3168,31 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 .qs-dd-list .qs-dd-item .qs-dd-name,
 .qs-dd-list .qs-dd-item .qs-dd-sub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;line-height:1.3}
 
-/* Narrow PC window nav (Majid 2026-12-23): when the PC browser window
-   is made mobile-width, the layout already switches to its narrow form
-   at 1100px, but the bottom nav only appeared below 769px, so a narrow
-   PC window had no bottom nav bar at all. Up to 1100px the floating
-   bottom pill is the navigation (same pill, same plus) and the header
-   nav row steps aside so the two never show together; above 1100px the
-   header nav returns and the bottom pill hides as before. The
-   auth-locked, role-loading, modal-open, unmatched, library-full and
-   empty-pill rules are all more specific, so loading and modals still
-   hide the pill exactly as they did on the phone. */
-@media (max-width: 1100px) {
+/* Nav at every size (Majid 2026-12-23): the header nav row was
+   hidden up to 1100px and the bottom pill was meant to replace it,
+   but on his PC shrinking the window left no nav bar at all. Now one
+   nav is guaranteed at every width: the floating bottom pill up to
+   768px, and the header nav row from 769px up at every PC window
+   size, full screen or shrunk. Header links scroll sideways if the
+   window is too narrow for all of them, so they never vanish. */
+@media (min-width: 769px) {
+  #header-nav-row { display: flex !important; }
+  #header-nav-links { overflow-x: auto !important; max-width: 100% !important; }
+  body.role-loading #header-nav-row,
+  #header-nav-row:has(> #header-nav-links:empty) { display: none !important; }
+}
+@media (max-width: 768px) {
   #header-nav-row { display: none !important; }
   #mobile-bottom-nav {
-    position: fixed !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    z-index: 9999 !important;
-    width: 100% !important;
-    height: auto !important;
-    max-width: 100vw !important;
-    box-sizing: border-box !important;
     display: flex !important;
     visibility: visible !important;
     opacity: 1 !important;
-    align-items: flex-end !important;
-    justify-content: center !important;
-    gap: 10px !important;
-    background: transparent !important;
-    border: 0 !important;
-    box-shadow: none !important;
-    padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px)) !important;
-    margin: 0 !important;
-    overflow: visible !important;
-    pointer-events: none !important;
+    width: 100% !important;
+    height: auto !important;
   }
-  #mobile-bottom-nav > * { pointer-events: auto !important; }
-  body.modal-open #mobile-bottom-nav { display: none !important; }
+  body.modal-open #mobile-bottom-nav,
+  body.role-loading > nav#mobile-bottom-nav,
+  body.auth-locked > nav#mobile-bottom-nav,
+  #mobile-bottom-nav:has(> .mobile-bottom-pill:empty) { display: none !important; }
   main { padding-bottom: 96px !important; }
 }

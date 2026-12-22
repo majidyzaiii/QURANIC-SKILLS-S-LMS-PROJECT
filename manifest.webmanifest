@@ -14,12 +14,6 @@
       "purpose": "any"
     },
     {
-      "src": "assets/logo-icon.png",
-      "sizes": "200x200",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
       "src": "assets/icon-maskable.svg",
       "sizes": "any",
       "type": "image/svg+xml",

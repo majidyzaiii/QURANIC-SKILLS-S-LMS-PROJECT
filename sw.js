@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v14-20261222-library-pan-thin';
+const CACHE = 'qs-pwa-v15-20261222-lms-speed';
 const SHELL = [
   './',
   './index.html',
@@ -45,9 +45,27 @@ self.addEventListener('fetch', event => {
   // never stored: Quran/Mushaf/emoji JSON and the PDF parts.
   if (/\.(json)$/.test(url.pathname) || /\.b64\.part\d+$/.test(url.pathname)) return;
 
+  const versioned = url.searchParams.has('v') && /\.(js|css)$/.test(url.pathname);
   event.respondWith((async () => {
+    // Versioned files (app.js?v=..., styles.css?v=...) never change under
+    // the same URL, so serve the cached copy at once: repeat opens are
+    // instant and a slow network cannot show an error page.
+    if (versioned) {
+      const hit = await caches.match(req);
+      if (hit) return hit;
+    }
     try {
-      const fresh = await fetch(req);
+      let fresh;
+      if (req.mode === 'navigate') {
+        // Slow network: show the saved shell after 3.5s instead of the
+        // browser error page; the fresh copy still updates the cache.
+        fresh = await Promise.race([
+          fetch(req),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), 3500))
+        ]);
+      } else {
+        fresh = await fetch(req);
+      }
       if (fresh && fresh.ok) {
         const copy = fresh.clone();
         caches.open(CACHE).then(cache => cache.put(req, copy)).catch(() => {});

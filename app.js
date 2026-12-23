@@ -18088,8 +18088,13 @@ function libraryMagnifierCloneLayer(src) {
 }
 function libraryMagnifierKey() {
   const st = typeof LibraryState !== 'undefined' ? LibraryState : {};
+  // The reader's own scroll position is part of the key: scrolling
+  // within one Qaida/Mushaf page (page number unchanged) must still
+  // rebuild the lens clone at the new place, not keep the old one.
+  const area = document.getElementById('mushaf-page-area');
   return [st.view, st.mushafPage, st.qaidaPage, st.surah, st.juz, innerWidth, innerHeight,
     Math.round(window.scrollX || 0), Math.round(window.scrollY || 0),
+    area ? Math.round(area.scrollTop) : 0, area ? Math.round(area.scrollLeft) : 0,
     libraryUndoStack.length, libraryRedoStack.length, libraryLaserStrokes.length].join('|');
 }
 function libraryMagnifierBuild() {
@@ -18110,15 +18115,27 @@ function libraryMagnifierBuild() {
     els.inner.style.width = innerWidth + 'px';
     els.inner.style.height = innerHeight + 'px';
     layers.forEach(l => els.inner.appendChild(l.clone));
-    // Scroll positions only stick once the clone is in the document:
-    // the Mushaf/Qaida page area and any inner scroller must show the
-    // same place the reader is actually looking at.
-    layers.forEach(l => l.pairs.forEach(pair => {
+    // Scroll positions only stick once the clone is in the document
+    // AND laid out: the lens is display:none until it is placed, and
+    // setting scrollTop inside a display:none subtree is silently
+    // dropped - that left the clone at scroll 0, so on Qaida page
+    // 5-6 the lens zoomed page 1 (Majid 2026-12-24). Show the lens
+    // (Place runs in the same task, before any paint), force layout,
+    // then restore: the Mushaf/Qaida page area and any inner
+    // scroller must show the same place the reader is looking at.
+    els.lens.style.display = 'block';
+    void els.inner.offsetHeight;
+    const restoreScroll = () => layers.forEach(l => l.pairs.forEach(pair => {
       const o = pair[0], c = pair[1];
-      if (!c.isConnected) return;
-      if (o.scrollTop) c.scrollTop = o.scrollTop;
-      if (o.scrollLeft) c.scrollLeft = o.scrollLeft;
+      if (!c.isConnected || !o.isConnected) return;
+      if (o.scrollTop && c.scrollTop !== o.scrollTop) c.scrollTop = o.scrollTop;
+      if (o.scrollLeft && c.scrollLeft !== o.scrollLeft) c.scrollLeft = o.scrollLeft;
     }));
+    restoreScroll();
+    // Clone page images can still be loading and grow the clone's
+    // scroll height after this task; re-apply once on the next frame
+    // so a clamped scroll position settles on the reader's page.
+    requestAnimationFrame(() => { if (libraryMagnifierActive()) restoreScroll(); });
     libraryMagnifierCloneKey = libraryMagnifierKey();
   } finally {
     libraryMagnifierBuilding = false;

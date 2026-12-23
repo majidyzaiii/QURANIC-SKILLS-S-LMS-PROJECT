@@ -17099,7 +17099,7 @@ const LibraryState = {
   surah: null,
   tab: 'all', // 'all' | 'juz-amma' | 'short'
   query: '',
-  reciter: 'ar.husary',
+  reciter: 'ar.raadalkurdi', // Raad Al-Kurdi is the default reciter (owner request 2026-12-24)
   repeat: 3,
   lang: 'en', // 'en' | 'ur' — one translation at a time
   langChosen: false, // front shows "Select language" until picked; English is the inside default
@@ -20842,10 +20842,51 @@ window.libraryStopAudio = libraryStopAudio;
 
 const LIBRARY_KURDI_RECITER = 'ar.raadalkurdi';
 let libraryKurdiServer = null;
+let libraryKurdiMoshafId = null;
+const libraryKurdiTimings = {};
+function libraryKurdiSyncHighlight(audio, surahNumber, timings, startIdx, endIdx) {
+  if (!audio || libraryAudio !== audio || LibraryState.surah !== surahNumber) return;
+  const ms = audio.currentTime * 1000;
+  let idx = null;
+  if (timings && timings.length) {
+    for (const t of timings) {
+      if (t[0] >= 1 && ms >= t[1] && ms < t[2]) { idx = t[0] - 1; break; }
+      if (t[0] >= 1 && ms >= t[1]) idx = t[0] - 1;
+    }
+  } else if (audio.duration && isFinite(audio.duration)) {
+    // Fallback when ayah timings cannot be loaded: estimate each ayah's
+    // share of the file from its word count so the highlight still moves.
+    const surah = LibraryState.data.surahs[surahNumber - 1];
+    const weights = surah.ayahs.map(a => Math.max(1, String(a[0] || '').split(' ').length));
+    const total = weights.reduce((x, y) => x + y, 0);
+    let acc = 0;
+    for (let i = 0; i < weights.length; i++) {
+      acc += weights[i] / total;
+      if (audio.currentTime / audio.duration <= acc) { idx = i; break; }
+    }
+    if (idx === null) idx = weights.length - 1;
+  }
+  if (idx === null || idx < startIdx) return;
+  if (idx > endIdx) { libraryStopAudio(); return; }
+  const key = surahNumber + ':' + (idx + 1);
+  if (LibraryState.playingKey !== key) {
+    LibraryState.playingKey = key;
+    renderApp();
+    const card = document.getElementById('library-ayah-' + idx);
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
 function libraryPlayKurdiSurah() {
-  // Raad Muhammad Abdul Rahman Al-Kurdi has no per-ayah audio source, so
-  // his recitation plays as one full-surah file (mp3quran catalogue).
+  // Raad Muhammad Abdul Rahman Al-Kurdi plays as one full-surah file
+  // (mp3quran catalogue). Ayah timings for the same recording drive the
+  // highlight, so each ayah lights up as it is recited.
   const surahNumber = LibraryState.surah;
+  const surah = LibraryState.data && LibraryState.data.surahs[surahNumber - 1];
+  let startIdx = LibraryState.rangeFrom ? LibraryState.rangeFrom - 1 : 0;
+  if (LibraryState.playingKey && LibraryState.playingKey.split(':')[0] === String(surahNumber)) {
+    startIdx = Math.max(startIdx, Number(LibraryState.playingKey.split(':')[1]) - 1 || 0);
+  }
+  const endIdx = LibraryState.rangeTo ? LibraryState.rangeTo - 1 : (surah ? surah.ayahs.length - 1 : 0);
   const play = server => {
     if (!server || LibraryState.surah !== surahNumber) {
       LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return;
@@ -20853,12 +20894,43 @@ function libraryPlayKurdiSurah() {
     libraryStopAudio(true);
     const audio = new Audio(server + String(surahNumber).padStart(3, '0') + '.mp3');
     libraryAudio = audio;
+    LibraryState.playingKey = surahNumber + ':' + (startIdx + 1);
+    let timings = libraryKurdiTimings[surahNumber] || null;
+    let seeked = startIdx === 0;
+    const maybeSeek = () => {
+      if (seeked || !timings || libraryAudio !== audio) return;
+      const t = timings.find(x => x[0] === startIdx + 1);
+      if (t) { try { audio.currentTime = t[1] / 1000; } catch (e) {} }
+      seeked = true;
+    };
+    audio.onloadedmetadata = maybeSeek;
+    audio.ontimeupdate = () => libraryKurdiSyncHighlight(audio, surahNumber, timings, startIdx, endIdx);
     audio.onended = () => { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); };
     audio.onerror = () => { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); };
     LibraryState.playing = true;
     LibraryState.paused = false;
     audio.play().catch(() => {});
     renderApp();
+    const card = document.getElementById('library-ayah-' + startIdx);
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!timings && libraryKurdiMoshafId) {
+      fetch('https://www.mp3quran.net/api/v3/ayat_timing?surah=' + surahNumber + '&read=' + libraryKurdiMoshafId)
+        .then(r => { if (!r.ok) throw new Error('timings load failed'); return r.json(); })
+        .then(data => {
+          const rows = Array.isArray(data) ? data : (data.data || data.ayat_timing || data.timings || []);
+          const parsed = rows.map(t => Array.isArray(t)
+            ? [Number(t[0]), Number(t[1]), Number(t[2])]
+            : [Number(t.ayah), Number(t.start_time), Number(t.end_time)])
+            .filter(t => t[0] >= 0 && isFinite(t[1]) && isFinite(t[2]));
+          if (parsed.length) {
+            timings = parsed;
+            libraryKurdiTimings[surahNumber] = parsed;
+            maybeSeek();
+            libraryKurdiSyncHighlight(audio, surahNumber, timings, startIdx, endIdx);
+          }
+        })
+        .catch(() => {});
+    }
   };
   if (libraryKurdiServer) { play(libraryKurdiServer); return; }
   fetch('https://www.mp3quran.net/api/v3/reciters?language=eng')
@@ -20867,6 +20939,7 @@ function libraryPlayKurdiSurah() {
       const reciter = (data.reciters || []).find(r => /kurdi/i.test(r.name || ''));
       const moshaf = reciter && (reciter.moshaf || [])[0];
       libraryKurdiServer = moshaf && moshaf.server ? moshaf.server : null;
+      libraryKurdiMoshafId = moshaf && moshaf.id ? moshaf.id : null;
       play(libraryKurdiServer);
     })
     .catch(() => play(null));
@@ -21522,7 +21595,7 @@ function renderQuranLibraryViewInner() {
       </div>
       <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-settings-sheet label{display:block;font-size:12px;color:#5C6B66;margin:10px 0 4px}.library-settings-sheet select{width:100%;height:40px;padding:0 10px;border:1px solid #E8E6DF;border-radius:8px;background:#fff;color:#141F1E;font-size:13px;cursor:pointer}</style>
       <div class="library-player fixed -translate-x-1/2 bottom-4 z-50 flex items-end gap-2.5" style="left:calc(50% - clamp(22px,6vw,30px))">
-        ${LibraryState.playerSettingsOpen ? `<div class="library-settings-sheet absolute bottom-[72px] left-0 w-[300px] max-w-[calc(100vw-24px)] max-h-[65vh] overflow-y-auto bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">${LibraryState.lang === 'ur' ? 'ترتیبات' : 'Settings'}</b><label>${LibraryState.lang === 'ur' ? 'قاری' : 'Reciter'}</label><select onchange="librarySetReciter(this.value)"><option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option><option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option><option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option><option value="ar.raadalkurdi" ${LibraryState.reciter === 'ar.raadalkurdi' ? 'selected' : ''}>Raad Al-Kurdi</option><option value="ar.mahermuaiqly" ${LibraryState.reciter === 'ar.mahermuaiqly' ? 'selected' : ''}>Maher Al-Muaiqly</option></select><label>${LibraryState.lang === 'ur' ? 'تکرار' : 'Repeat'}</label><select onchange="librarySetRepeat(this.value)">${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}</select><label>${LibraryState.lang === 'ur' ? 'ترجمہ' : 'Translation'}</label><select onchange="librarySetLang(this.value)"><option value="en" ${LibraryState.lang === 'en' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'انگریزی' : 'English'}</option><option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'اردو' : 'Urdu'}</option></select><label>${LibraryState.lang === 'ur' ? 'فونٹ' : 'Font'}</label><select onchange="librarySetFont(this.value)"><option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option><option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option><option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option></select><label>${LibraryState.lang === 'ur' ? 'تجوید' : 'Tajweed'}</label><select onchange="librarySetTajweed(this.value)"><option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option><option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On</option></select><label>${LibraryState.lang === 'ur' ? 'آیات کی حد' : 'Ayah range'}</label><div class="flex items-center gap-2 text-[12.5px] text-[#5C6B66]"><input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeFrom || ''}" placeholder="1" title="From ayah" onchange="librarySetRange('from', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]">to<input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeTo || ''}" placeholder="${surah.ayahs.length}" title="To ayah" onchange="librarySetRange('to', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]"></div></div>` : ''}
+        ${LibraryState.playerSettingsOpen ? `<div class="library-settings-sheet absolute bottom-[72px] left-0 w-[300px] max-w-[calc(100vw-24px)] max-h-[65vh] overflow-y-auto bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">${LibraryState.lang === 'ur' ? 'ترتیبات' : 'Settings'}</b><label>${LibraryState.lang === 'ur' ? 'قاری' : 'Reciter'}</label><select onchange="librarySetReciter(this.value)"><option value="ar.raadalkurdi" ${LibraryState.reciter === 'ar.raadalkurdi' ? 'selected' : ''}>Raad Al-Kurdi</option><option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option><option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option><option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option><option value="ar.mahermuaiqly" ${LibraryState.reciter === 'ar.mahermuaiqly' ? 'selected' : ''}>Maher Al-Muaiqly</option></select><label>${LibraryState.lang === 'ur' ? 'تکرار' : 'Repeat'}</label><select onchange="librarySetRepeat(this.value)">${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}</select><label>${LibraryState.lang === 'ur' ? 'ترجمہ' : 'Translation'}</label><select onchange="librarySetLang(this.value)"><option value="en" ${LibraryState.lang === 'en' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'انگریزی' : 'English'}</option><option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'اردو' : 'Urdu'}</option></select><label>${LibraryState.lang === 'ur' ? 'فونٹ' : 'Font'}</label><select onchange="librarySetFont(this.value)"><option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option><option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option><option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option></select><label>${LibraryState.lang === 'ur' ? 'تجوید' : 'Tajweed'}</label><select onchange="librarySetTajweed(this.value)"><option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option><option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On</option></select><label>${LibraryState.lang === 'ur' ? 'آیات کی حد' : 'Ayah range'}</label><div class="flex items-center gap-2 text-[12.5px] text-[#5C6B66]"><input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeFrom || ''}" placeholder="1" title="From ayah" onchange="librarySetRange('from', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]">to<input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeTo || ''}" placeholder="${surah.ayahs.length}" title="To ayah" onchange="librarySetRange('to', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]"></div></div>` : ''}
         <div class="audit-noble-pill w-[270px] max-w-[calc(100vw-150px)] h-14 shrink-0 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)] px-2.5 flex flex-nowrap items-center gap-2">
           ${LibraryState.playing
             ? `<button type="button" onclick="libraryTogglePause()" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-[13px] font-bold cursor-pointer flex items-center justify-center" title="${LibraryState.paused ? 'Resume' : 'Pause'}">${LibraryState.paused ? '▶' : '❚❚'}</button>`

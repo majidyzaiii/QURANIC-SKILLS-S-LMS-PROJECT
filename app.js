@@ -17144,7 +17144,6 @@ const LibraryState = {
   playing: false,
   paused: false,
   playingKey: null, // 'surah:ayah' currently being recited, highlighted in sync
-  marks: {},
   openTranslation: {},
   data: null,
   loading: false,
@@ -17156,9 +17155,7 @@ let libraryPlayQueue = null;
 const LIBRARY_ICONS = {
   book: '<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#0E4D45" stroke-width="1.6"><path d="M12 5c-2-1.5-4.5-2-8-2v16c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V3c-3.5 0-6 .5-8 2z"/><path d="M12 5v16"/></svg>',
   listen: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 4.5v15l13-7.5z" stroke-linejoin="round"/></svg>',
-  globe: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>',
-  wrong: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg>',
-  correct: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4.5 12.5l5 5L19.5 7" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  globe: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>'
 };
 
 
@@ -20355,7 +20352,6 @@ function libraryOpenSurah(n) {
   LibraryState.surah = Math.min(114, Math.max(1, Number(n) || 1));
   try { localStorage.setItem('qs-library-noble-surah', String(LibraryState.surah)); } catch (e) {}
   LibraryState.view = 'surah';
-  LibraryState.marks = {};
   LibraryState.openTranslation = {};
   LibraryState.hideWords = false;
   renderApp();
@@ -20726,12 +20722,6 @@ function libraryToggleTranslation(i) {
   renderApp();
 }
 window.libraryToggleTranslation = libraryToggleTranslation;
-
-function libraryMark(i, kind) {
-  LibraryState.marks[i] = LibraryState.marks[i] === kind ? null : kind;
-  renderApp();
-}
-window.libraryMark = libraryMark;
 
 function libraryStopAudio(keepKey) {
   libraryPlayQueue = null;
@@ -21325,7 +21315,6 @@ function renderQuranLibraryViewInner() {
 
   // Surah view
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
-  const correctCount = Object.values(LibraryState.marks).filter(v => v === 'c').length;
   const fullMode = LibraryState.nobleMode === 'full';
   // Only build the reading mode being shown: Al-Baqarah has 286 ayahs,
   // so building cards and the flowing page together would waste time
@@ -21338,9 +21327,6 @@ function renderQuranLibraryViewInner() {
     const trHtml = !showTr ? '' : (LibraryState.lang === 'ur'
       ? `<div dir="rtl" class="text-center text-[17px] leading-[2.2] text-[#37473F] px-2 pb-4" style="font-family:'Noto Nastaliq Urdu',serif">${libraryEscape(a[2])}</div>`
       : `<div class="text-center text-sm text-[#5C6B66] px-2 pb-4">${libraryEscape(a[1])}</div>`);
-    const markCls = kind => LibraryState.marks[i] === kind
-      ? (kind === 'c' ? 'text-[#0E4D45] bg-[#E6F2EE]' : 'text-[#B3261E] bg-[#FBEAEA]')
-      : 'text-[#5C6B66]';
     const actionBtn = (onclick, icon, label, extraCls) => `
       <button type="button" onclick="${onclick}" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${extraCls || 'text-[#8A948F]'}">${icon}<span>${label}</span></button>`;
     return `
@@ -21352,8 +21338,6 @@ function renderQuranLibraryViewInner() {
       <div class="flex flex-wrap gap-x-5 gap-y-1 mt-2">
         ${actionBtn(`libraryListen(${i})`, LIBRARY_ICONS.listen, LibraryState.lang === 'ur' ? 'سنیں' : 'Listen')}
         ${actionBtn(`libraryToggleTranslation(${i})`, LIBRARY_ICONS.globe, LibraryState.lang === 'ur' ? 'ترجمہ' : 'Translation', showTr ? 'text-[#0E4D45] bg-[#E6F2EE]' : '')}
-        ${actionBtn(`libraryMark(${i},'w')`, LIBRARY_ICONS.wrong, LibraryState.lang === 'ur' ? 'غلط' : 'Wrong', markCls('w'))}
-        ${actionBtn(`libraryMark(${i},'c')`, LIBRARY_ICONS.correct, LibraryState.lang === 'ur' ? 'درست' : 'Correct', markCls('c'))}
       </div>
       </div>
     </div>`;
@@ -21403,7 +21387,7 @@ function renderQuranLibraryViewInner() {
           ${LibraryState.playing
             ? `<button type="button" onclick="libraryTogglePause()" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-[13px] font-bold cursor-pointer flex items-center justify-center" title="${LibraryState.paused ? 'Resume' : 'Pause'}">${LibraryState.paused ? '▶' : '❚❚'}</button>`
             : `<button type="button" onclick="libraryPlayAll()" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-[15px] font-bold cursor-pointer flex items-center justify-center" title="Play">▶</button>`}
-          <div class="leading-tight min-w-0 flex-1"><b class="block text-[12.5px] whitespace-nowrap overflow-hidden text-ellipsis">${libraryEscape(surah.en)}</b><span class="text-white/70 text-[10.5px]">${surah.ayahs.length} ayahs · Correct ${correctCount}/${surah.ayahs.length}</span></div>
+          <div class="leading-tight min-w-0 flex-1"><b class="block text-[12.5px] whitespace-nowrap overflow-hidden text-ellipsis">${libraryEscape(surah.en)}</b><span class="text-white/70 text-[10.5px]">${surah.ayahs.length} ayahs</span></div>
           ${LibraryState.playing ? `<button type="button" onclick="libraryStopAudio()" class="w-9 h-9 shrink-0 rounded-full border border-white/35 text-white text-[10px] font-bold cursor-pointer flex items-center justify-center" title="Stop">■</button>` : ''}
           ${libraryPenButton()}
         </div>

@@ -17090,6 +17090,10 @@ function handleKpiCardClick(type) {
 // Fateh Muhammad Jalandhry Urdu), fetched once when the folder opens.
 // Audio: per-ayah recitation from the Islamic Network CDN.
 // ==========================================
+// The Noble Quran folder is temporarily removed (2026-12-24): no folder
+// card, and every entry point (open, list, surah, juz, share link) lands
+// on Library home. Flip this back to true to restore the folder.
+const LIBRARY_NOBLE_ENABLED = false;
 const LibraryState = {
   view: 'home', // 'home' | 'list' | 'surah'
   surah: null,
@@ -17206,6 +17210,7 @@ function librarySetTajweed(v) {
 }
 window.librarySetTajweed = librarySetTajweed;
 function libraryOpenJuz(n) {
+  if (!LIBRARY_NOBLE_ENABLED) { LibraryState.view = 'home'; renderApp(); window.scrollTo({ top: 0 }); return; }
   LibraryState.juz = n;
   LibraryState.view = 'juz';
   renderApp();
@@ -17816,7 +17821,7 @@ function libraryTogglePlayerSettings() {
 window.libraryTogglePlayerSettings = libraryTogglePlayerSettings;
 function libraryShareLink() {
   const base = location.origin + location.pathname;
-  if (LibraryState.view === 'surah') return base + '?share=quran&surah=' + LibraryState.surah;
+  if (LIBRARY_NOBLE_ENABLED && LibraryState.view === 'surah') return base + '?share=quran&surah=' + LibraryState.surah;
   if (LibraryState.view === 'mushaf') return base + '?share=mushaf&page=' + LibraryState.mushafPage;
   if (LibraryState.view === 'qaida') return base + '?share=qaida&page=' + LibraryState.qaidaPage;
   return base + '?share=library';
@@ -19982,7 +19987,7 @@ function initLibraryShareMode() {
   const style = document.createElement('style');
   style.textContent = 'body.library-share-mode header, body.library-share-mode #mobile-bottom-nav, body.library-share-mode #auth-screen-root { display: none !important; } body.library-share-mode { background: #F9F8F5; }';
   document.head.appendChild(style);
-  if (share === 'quran' && params.get('surah')) {
+  if (LIBRARY_NOBLE_ENABLED && share === 'quran' && params.get('surah')) {
     LibraryState.view = 'surah';
     LibraryState.surah = Math.min(114, Math.max(1, Number(params.get('surah')) || 1));
   } else if (share === 'mushaf') {
@@ -19997,7 +20002,7 @@ function initLibraryShareMode() {
   } else {
     LibraryState.view = 'home';
   }
-  loadQuranData();
+  if (LIBRARY_NOBLE_ENABLED) loadQuranData();
   renderApp();
   return true;
 }
@@ -20295,10 +20300,10 @@ function librarySmallNoonHtml(text) {
 }
 
 function libraryViewNeedsQuranData() {
-  return ['list', 'surah', 'juz'].includes(LibraryState.view);
+  return LIBRARY_NOBLE_ENABLED && ['list', 'surah', 'juz'].includes(LibraryState.view);
 }
 function loadQuranData() {
-  if (LibraryState.data || LibraryState.loading) return;
+  if (!LIBRARY_NOBLE_ENABLED || LibraryState.data || LibraryState.loading) return;
   LibraryState.loading = true;
   LibraryState.loadError = false;
   const fetchPart = n => {
@@ -20314,6 +20319,7 @@ function loadQuranData() {
 }
 
 function libraryOpenFolder() {
+  if (!LIBRARY_NOBLE_ENABLED) { LibraryState.view = 'home'; renderApp(); window.scrollTo({ top: 0 }); return; }
   if (Date.now() - (window.__libraryNavAt || 0) < 700) return;
   loadQuranData();
   const savedSurah = libraryResumeSurah();
@@ -20340,13 +20346,14 @@ window.libraryShowHome = libraryShowHome;
 
 function libraryShowList() {
   libraryStopAudio();
-  LibraryState.view = 'list';
+  LibraryState.view = LIBRARY_NOBLE_ENABLED ? 'list' : 'home';
   renderApp();
   window.scrollTo({ top: 0 });
 }
 window.libraryShowList = libraryShowList;
 
 function libraryOpenSurah(n) {
+  if (!LIBRARY_NOBLE_ENABLED) { LibraryState.view = 'home'; renderApp(); window.scrollTo({ top: 0 }); return; }
   if (typeof libraryEditorBeforePage === 'function') libraryEditorBeforePage();
   libraryStopAudio();
   LibraryState.surah = Math.min(114, Math.max(1, Number(n) || 1));
@@ -20836,13 +20843,8 @@ function renderQuranLibraryViewInner() {
     <div class="p-4 sm:p-6">
       <div class="max-w-5xl mx-auto">
         <button type="button" onclick="setNavTab('dashboard')" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center mb-3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div class="library-hero"><h1>${ur ? 'لائبریری' : 'Library'}</h1><span class="library-hero-pill">${ur ? '۸ فولڈر' : '8 folders'}</span></div>
+        <div class="library-hero"><h1>${ur ? 'لائبریری' : 'Library'}</h1><span class="library-hero-pill">${ur ? '۷ فولڈر' : '7 folders'}</span></div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-5">
-          <button type="button" onclick="libraryOpenFolder()" class="library-folder-card">
-            <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">القرآن الكريم</div>
-            <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'قرآن کریم' : 'The Noble Quran'}</div>
-            <div class="library-count-pill">${ur ? '۱۱۴ سورتیں' : '114 SURAHS'}</div>
-          </button>
           <button type="button" onclick="libraryOpenMushaf()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">المصحف</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'مصحف (۱۶ سطریں)' : 'Mushaf (16 Lines)'}</div>
@@ -22446,6 +22448,7 @@ function ensureLibraryFonts() {
 }
 window.ensureLibraryFonts = ensureLibraryFonts;
 function renderQuranLibraryView() {
+  if (!LIBRARY_NOBLE_ENABLED && ['list', 'surah', 'juz'].includes(LibraryState.view)) LibraryState.view = 'home';
   ensureLibraryFonts();
   try { localStorage.removeItem('qs-library-layout-v1'); } catch (e) {}
   if (document.body) {

@@ -17180,7 +17180,10 @@ const LIBRARY_TAJWEED_COLORS = {
 };
 function libraryTajweedHtml(markup) {
   return libraryEscape(markup).replace(/\[([a-z])(?::\d+)?\[([^\]]*)\]/g, (m, rule, letters) =>
-    '<span style="color:' + (LIBRARY_TAJWEED_COLORS[rule] || '#1C2B27') + '">' + letters + '</span>');
+    '<span style="color:' + (LIBRARY_TAJWEED_COLORS[rule] || '#1C2B27') + '">' + letters + '</span>')
+    // A rule span can cross a word boundary, so a single-word fragment may
+    // hold only half of it; never leave the raw markers on screen.
+    .replace(/\[[a-z](?::\d+)?\[/g, '').replace(/\]/g, '');
 }
 function libraryAyahHtml(a) {
   if (LibraryState.font === 'C') {
@@ -20219,7 +20222,33 @@ function libraryToggleWordMark(key, event) {
 }
 window.libraryToggleWordMark = libraryToggleWordMark;
 function libraryWordSpans(html, ayahIndex) {
-  return html.split(' ').map((w, wi) => {
+  // Split on word spaces only, never on spaces inside a tag. A plain
+  // split(' ') tore the tajweed colour spans apart (<span | style=...)
+  // and the style text showed on screen. A colour span may also cross
+  // a word boundary, so close it at the break and reopen it after.
+  const chunks = [];
+  let cur = '', open = [], inTag = false, tag = '';
+  for (const ch of String(html)) {
+    if (inTag) {
+      cur += ch; tag += ch;
+      if (ch === '>') {
+        inTag = false;
+        if (/^<span[\s>]/.test(tag)) open.push(tag);
+        else if (tag === '</span>') open.pop();
+        tag = '';
+      }
+      continue;
+    }
+    if (ch === '<') { inTag = true; tag = '<'; cur += ch; continue; }
+    if (ch === ' ') {
+      chunks.push(cur + open.map(() => '</span>').join(''));
+      cur = open.join('');
+      continue;
+    }
+    cur += ch;
+  }
+  chunks.push(cur);
+  return chunks.filter(w => w.replace(/<[^>]*>/g, '')).map((w, wi) => {
     const key = LibraryState.surah + ':' + (ayahIndex + 1) + ':' + wi;
     const marked = LibraryState.wordMarks[key];
     return '<span data-library-word="' + key + '" onpointerdown="libraryWordPointerDown(\'' + key + '\', event)" onpointerenter="libraryWordPointerEnter(\'' + key + '\', event)" onpointerup="libraryWordPointerUp(\'' + key + '\', event)" title="Drag to highlight words" class="cursor-pointer rounded px-0.5 select-none">' + w + '</span>';
@@ -20719,6 +20748,23 @@ function librarySetNobleTranslation(value) {
 window.librarySetNobleTranslation = librarySetNobleTranslation;
 function libraryArabicNumber(n) {
   return String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+}
+
+// Red ornamental ayah medallion, matching the reference: pointed
+// crown with a filled diamond, scroll curls top and bottom, and the
+// Arabic-Indic ayah number in the middle.
+function libraryAyahMarkerHtml(n) {
+  const num = libraryArabicNumber(n);
+  const w = num.length >= 3 ? 50 : (num.length === 2 ? 42 : 38);
+  return '<span class="library-full-marker" style="width:' + w + 'px" aria-label="Ayah ' + n + '">'
+    + '<svg viewBox="0 0 40 48" preserveAspectRatio="none" aria-hidden="true">'
+    + '<path d="M20 1.5 L23.5 6.5 C31 9.5 37 16 37 24 C37 32.5 31 39 23.5 42 L20 46.5 L16.5 42 C9 39 3 32.5 3 24 C3 16 9 9.5 16.5 6.5 Z" fill="none" stroke="#D64541" stroke-width="1.6"/>'
+    + '<ellipse cx="20" cy="24" rx="14.6" ry="15.6" fill="none" stroke="#D64541" stroke-width="1.1"/>'
+    + '<polygon points="20,3.6 23.2,8 20,12.4 16.8,8" fill="#D64541"/>'
+    + '<path d="M6.5 18.5 C9 11.5 16.5 9.8 18.8 14.6 C20 17.2 16.6 19 15 16.6 M33.5 18.5 C31 11.5 23.5 9.8 21.2 14.6 C20 17.2 23.4 19 25 16.6" fill="none" stroke="#D64541" stroke-width="1.5" stroke-linecap="round"/>'
+    + '<path d="M6.5 30 C9.5 37.5 16.5 39.2 18.8 34.4 C20 31.8 16.6 30 15 32.4 M33.5 30 C30.5 37.5 23.5 39.2 21.2 34.4 C20 31.8 23.4 30 25 32.4" fill="none" stroke="#D64541" stroke-width="1.5" stroke-linecap="round"/>'
+    + '<polygon points="20,40.5 22,43 20,45.5 18,43" fill="none" stroke="#D64541" stroke-width="1.1"/>'
+    + '</svg><span>' + num + '</span></span>';
 }
 
 function libraryToggleTranslation(i) {
@@ -21426,7 +21472,7 @@ function renderQuranLibraryViewInner() {
       ${i === 0 ? libraryNobleHeaderHtml(surah) : ''}
       <div><span class="inline-block bg-[#E6F2EE] text-[#0E4D45] text-xs font-bold px-3.5 py-1 rounded-full">Ayah ${i + 1}</span></div>
       <div>
-      <div dir="rtl" onclick="libraryPlayFrom(${i})" title="Tap to recite from here" class="library-noble-ayah-text text-center text-[#1B2A31] cursor-pointer" style="font-family:${libraryFontFamily()}">${words} <span class="library-full-marker">${libraryArabicNumber(i + 1)}</span></div>
+      <div dir="rtl" onclick="libraryPlayFrom(${i})" title="Tap to recite from here" class="library-noble-ayah-text text-center text-[#1B2A31] cursor-pointer" style="font-family:${libraryFontFamily()}">${words} ${libraryAyahMarkerHtml(i + 1)}</div>
       ${trHtml}
       ${tafsirHtml}
       <div class="flex flex-wrap gap-x-5 gap-y-1 mt-2">
@@ -21445,7 +21491,7 @@ function renderQuranLibraryViewInner() {
         const playing = LibraryState.playing && LibraryState.playingKey === surah.n + ':' + (i + 1);
         const inRange = !playing && LibraryState.rangeFrom && LibraryState.rangeTo && (i + 1) >= LibraryState.rangeFrom && (i + 1) <= LibraryState.rangeTo;
         const words = libraryAyahHtml(a);
-        return '<span id="library-ayah-' + i + '" data-full-ayah="' + (i + 1) + '" onclick="libraryPlayFrom(' + i + ')" title="Tap to recite from here" class="library-full-ayah' + (playing ? ' playing' : '') + (inRange ? ' in-range' : '') + '">' + words + '<span class="library-full-marker">' + libraryArabicNumber(i + 1) + '</span></span> ';
+        return '<span id="library-ayah-' + i + '" data-full-ayah="' + (i + 1) + '" onclick="libraryPlayFrom(' + i + ')" title="Tap to recite from here" class="library-full-ayah' + (playing ? ' playing' : '') + (inRange ? ' in-range' : '') + '">' + words + libraryAyahMarkerHtml(i + 1) + '</span> ';
       }).join('')}</div>
       ${fullTranslation === 'off' ? '' : `<div class="library-full-trans"><h3>${fullTranslation === 'ur' ? 'ترجمہ' : 'Translation'}</h3>${surah.ayahs.map((a, i) => {
         const playing = LibraryState.playing && LibraryState.playingKey === surah.n + ':' + (i + 1);
@@ -21493,7 +21539,7 @@ function renderQuranLibraryViewInner() {
       .library-full-ayah{border-radius:8px;padding:2px 1px;transition:background .3s;cursor:pointer}
       .library-full-ayah.playing{background:#FBE9B7}
       .library-full-ayah.in-range{background:#FFF8E1}
-      .library-full-marker{display:inline-flex;align-items:center;justify-content:center;width:30px;height:34px;margin:0 5px;border:1.4px solid #C0392B;color:#C0392B;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;font-size:15px;line-height:1;vertical-align:middle;background:radial-gradient(circle at 50% 58%,#fff 0 46%,#F9E3E0 47% 60%,transparent 61%);font-family:'Scheherazade New',serif}
+      .library-full-marker{position:relative;display:inline-flex;align-items:center;justify-content:center;height:46px;margin:0 4px;color:#D64541;font-size:18px;font-weight:700;line-height:1;vertical-align:middle;font-family:'Scheherazade New',serif}.library-full-marker svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.library-full-marker>span{position:relative;padding-top:2px}
       .library-full-trans{margin-top:22px;border-top:1px solid #E8E6DF;padding-top:14px}
       .library-full-trans h3{margin:0 0 10px;color:#0E4D45;font-size:15px}
       .library-full-tline{display:flex;gap:10px;padding:7px 8px;border-radius:8px;font-size:15px;line-height:1.55;color:#37473F;transition:background .3s}
@@ -21501,7 +21547,7 @@ function renderQuranLibraryViewInner() {
       .library-full-tnum{flex:0 0 28px;height:28px;border-radius:50%;background:#E6F2EF;color:#0E4D45;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px}
       .library-full-tline.ur{direction:rtl;text-align:right;font-size:19px;line-height:2;font-family:'Noto Nastaliq Urdu',serif}
       .library-full-tline.ur .library-full-tnum{order:2}
-      @media(max-width:640px){.library-noble-bismillah{width:62%;margin-top:18px}.library-noble-ayah-text{font-size:27px}.library-full-surah-flow{font-size:27px;line-height:2.05}.library-full-marker{width:26px;height:30px;font-size:13px}}
+      @media(max-width:640px){.library-noble-bismillah{width:62%;margin-top:18px}.library-noble-ayah-text{font-size:27px}.library-full-surah-flow{font-size:27px;line-height:2.05}.library-full-marker{height:40px;font-size:16px}}
     </style>
       <div class="pb-28 library-noble-page">
           ${fullMode ? fullSurahHtml : '<div>' + ayahCards + '</div>'}

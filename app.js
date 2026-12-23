@@ -17103,7 +17103,6 @@ const LibraryState = {
   repeat: 3,
   lang: 'en', // 'en' | 'ur' — one translation at a time
   langChosen: false, // front shows "Select language" until picked; English is the inside default
-  hideWords: false,
   font: 'A', // 'A' app font (Scheherazade New) | 'C' mushaf font (IndoPak Nastaleeq)
   fontChosen: false, // front shows "Select font" until picked; App font is the inside default
   tajweed: false,
@@ -20365,7 +20364,6 @@ function libraryOpenSurah(n) {
   LibraryState.view = 'surah';
   LibraryState.openTranslation = {};
   LibraryState.openTafsir = {};
-  LibraryState.hideWords = false;
   renderApp();
   if (typeof libraryEditorAfterPage === 'function') libraryEditorAfterPage();
   window.scrollTo({ top: 0 });
@@ -20722,12 +20720,6 @@ window.librarySetNobleTranslation = librarySetNobleTranslation;
 function libraryArabicNumber(n) {
   return String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 }
-
-function libraryToggleHideWords() {
-  LibraryState.hideWords = !LibraryState.hideWords;
-  renderApp();
-}
-window.libraryToggleHideWords = libraryToggleHideWords;
 
 function libraryToggleTranslation(i) {
   LibraryState.openTranslation[i] = !LibraryState.openTranslation[i];
@@ -21415,9 +21407,7 @@ function renderQuranLibraryViewInner() {
   // so building cards and the flowing page together would waste time
   // and memory on every audio highlight render.
   const ayahCards = fullMode ? '' : surah.ayahs.map((a, i) => {
-    const words = LibraryState.hideWords
-      ? libraryAyahHtml(a).split(' ').map(w => `<span class="blur-[7px] select-none">${w}</span>`).join(' ')
-      : libraryWordSpans(libraryAyahHtml(a), i);
+    const words = libraryWordSpans(libraryAyahHtml(a), i);
     const showTr = !!LibraryState.openTranslation[i];
     const trHtml = !showTr ? '' : (LibraryState.lang === 'ur'
       ? `<div dir="rtl" class="text-center text-[17px] leading-[2.2] text-[#37473F] px-2 pb-4" style="font-family:'Noto Nastaliq Urdu',serif">${libraryEscape(a[2])}</div>`
@@ -21454,9 +21444,7 @@ function renderQuranLibraryViewInner() {
       <div class="library-full-surah-flow" style="font-family:${libraryFontFamily()}">${surah.ayahs.map((a, i) => {
         const playing = LibraryState.playing && LibraryState.playingKey === surah.n + ':' + (i + 1);
         const inRange = !playing && LibraryState.rangeFrom && LibraryState.rangeTo && (i + 1) >= LibraryState.rangeFrom && (i + 1) <= LibraryState.rangeTo;
-        const words = LibraryState.hideWords
-          ? libraryAyahHtml(a).split(' ').map(w => '<span class="blur-[7px] select-none">' + w + '</span>').join(' ')
-          : libraryAyahHtml(a);
+        const words = libraryAyahHtml(a);
         return '<span id="library-ayah-' + i + '" data-full-ayah="' + (i + 1) + '" onclick="libraryPlayFrom(' + i + ')" title="Tap to recite from here" class="library-full-ayah' + (playing ? ' playing' : '') + (inRange ? ' in-range' : '') + '">' + words + '<span class="library-full-marker">' + libraryArabicNumber(i + 1) + '</span></span> ';
       }).join('')}</div>
       ${fullTranslation === 'off' ? '' : `<div class="library-full-trans"><h3>${fullTranslation === 'ur' ? 'ترجمہ' : 'Translation'}</h3>${surah.ayahs.map((a, i) => {
@@ -21488,7 +21476,7 @@ function renderQuranLibraryViewInner() {
       </div>
       <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-settings-sheet label{display:block;font-size:12px;color:#5C6B66;margin:10px 0 4px}.library-settings-sheet select{width:100%;height:40px;padding:0 10px;border:1px solid #E8E6DF;border-radius:8px;background:#fff;color:#141F1E;font-size:13px;cursor:pointer}</style>
       <div class="library-player fixed -translate-x-1/2 bottom-4 z-50 flex items-end gap-2.5" style="left:calc(50% - clamp(22px,6vw,30px))">
-        ${LibraryState.playerSettingsOpen ? `<div class="library-settings-sheet absolute bottom-[72px] left-0 w-[300px] max-w-[calc(100vw-24px)] max-h-[65vh] overflow-y-auto bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">${LibraryState.lang === 'ur' ? 'ترتیبات' : 'Settings'}</b><label>${LibraryState.lang === 'ur' ? 'قاری' : 'Reciter'}</label><select onchange="librarySetReciter(this.value)"><option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option><option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option><option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option><option value="ar.raadalkurdi" ${LibraryState.reciter === 'ar.raadalkurdi' ? 'selected' : ''}>Raad Al-Kurdi</option><option value="ar.mahermuaiqly" ${LibraryState.reciter === 'ar.mahermuaiqly' ? 'selected' : ''}>Maher Al-Muaiqly</option></select><label>${LibraryState.lang === 'ur' ? 'تکرار' : 'Repeat'}</label><select onchange="librarySetRepeat(this.value)">${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}</select><label>${LibraryState.lang === 'ur' ? 'ترجمہ' : 'Translation'}</label><select onchange="librarySetLang(this.value)"><option value="en" ${LibraryState.lang === 'en' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'انگریزی' : 'English'}</option><option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'اردو' : 'Urdu'}</option></select><label>${LibraryState.lang === 'ur' ? 'فونٹ' : 'Font'}</label><select onchange="librarySetFont(this.value)"><option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option><option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option><option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option></select><label>${LibraryState.lang === 'ur' ? 'تجوید' : 'Tajweed'}</label><select onchange="librarySetTajweed(this.value)"><option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option><option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On</option></select><label>${LibraryState.lang === 'ur' ? 'آیات کی حد' : 'Ayah range'}</label><div class="flex items-center gap-2 text-[12.5px] text-[#5C6B66]"><input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeFrom || ''}" placeholder="1" title="From ayah" onchange="librarySetRange('from', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]">to<input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeTo || ''}" placeholder="${surah.ayahs.length}" title="To ayah" onchange="librarySetRange('to', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]"></div><button type="button" onclick="libraryToggleHideWords()" class="w-full h-10 mt-3 rounded-lg border text-[13px] font-semibold cursor-pointer ${LibraryState.hideWords ? 'bg-[#0E4D45] border-[#0E4D45] text-white' : 'border-[#0E4D45] text-[#0E4D45] bg-white'}">${LibraryState.lang === 'ur' ? (LibraryState.hideWords ? 'الفاظ دکھائیں' : 'الفاظ چھپائیں') : (LibraryState.hideWords ? 'Show words' : 'Hide words')}</button></div>` : ''}
+        ${LibraryState.playerSettingsOpen ? `<div class="library-settings-sheet absolute bottom-[72px] left-0 w-[300px] max-w-[calc(100vw-24px)] max-h-[65vh] overflow-y-auto bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">${LibraryState.lang === 'ur' ? 'ترتیبات' : 'Settings'}</b><label>${LibraryState.lang === 'ur' ? 'قاری' : 'Reciter'}</label><select onchange="librarySetReciter(this.value)"><option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option><option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option><option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option><option value="ar.raadalkurdi" ${LibraryState.reciter === 'ar.raadalkurdi' ? 'selected' : ''}>Raad Al-Kurdi</option><option value="ar.mahermuaiqly" ${LibraryState.reciter === 'ar.mahermuaiqly' ? 'selected' : ''}>Maher Al-Muaiqly</option></select><label>${LibraryState.lang === 'ur' ? 'تکرار' : 'Repeat'}</label><select onchange="librarySetRepeat(this.value)">${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}</select><label>${LibraryState.lang === 'ur' ? 'ترجمہ' : 'Translation'}</label><select onchange="librarySetLang(this.value)"><option value="en" ${LibraryState.lang === 'en' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'انگریزی' : 'English'}</option><option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'اردو' : 'Urdu'}</option></select><label>${LibraryState.lang === 'ur' ? 'فونٹ' : 'Font'}</label><select onchange="librarySetFont(this.value)"><option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option><option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option><option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option></select><label>${LibraryState.lang === 'ur' ? 'تجوید' : 'Tajweed'}</label><select onchange="librarySetTajweed(this.value)"><option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option><option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On</option></select><label>${LibraryState.lang === 'ur' ? 'آیات کی حد' : 'Ayah range'}</label><div class="flex items-center gap-2 text-[12.5px] text-[#5C6B66]"><input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeFrom || ''}" placeholder="1" title="From ayah" onchange="librarySetRange('from', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]">to<input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeTo || ''}" placeholder="${surah.ayahs.length}" title="To ayah" onchange="librarySetRange('to', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]"></div></div>` : ''}
         <div class="audit-noble-pill w-[270px] max-w-[calc(100vw-150px)] h-14 shrink-0 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)] px-2.5 flex flex-nowrap items-center gap-2">
           ${LibraryState.playing
             ? `<button type="button" onclick="libraryTogglePause()" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-[13px] font-bold cursor-pointer flex items-center justify-center" title="${LibraryState.paused ? 'Resume' : 'Pause'}">${LibraryState.paused ? '▶' : '❚❚'}</button>`

@@ -17865,6 +17865,14 @@ let libraryUndoStack = [], libraryRedoStack = [];
 const LIBRARY_LASER_COLORS = [['Red', '#D70F1E'], ['Blue', '#005AC8'], ['Black', '#000000'], ['Green', '#339951'], ['Purple', '#5300F9'], ['Grey', '#6E7680']];
 let libraryLaserColor = '#D70F1E';
 let libraryLaserStrokes = [], libraryLaserDrawing = null, libraryLaserRaf = null;
+// Magnifier (Majid 2026-12-24, preview v1 approved): a round lens that
+// follows the arrow on PC and sits above the finger on touch, zooming
+// the actual Library page and editor marks underneath. It saves
+// nothing and never enters undo history. Zoom levels are the preview
+// set 2x / 3x / 4x, default 2x.
+let libraryMagnifierZoom = 2, libraryMagnifierPoint = null, libraryMagnifierTouch = false;
+let libraryMagnifierCloneKey = null, libraryMagnifierRefreshTimer = null, libraryMagnifierBuilding = false;
+let libraryMagnifierListenersOn = false;
 
 let libraryEditorCurrentKey = null;
 let libraryEditorLoadPending = null;
@@ -17965,12 +17973,217 @@ function libraryLaserLoop() {
   if (libraryLaserStrokes.length) libraryLaserRaf = requestAnimationFrame(libraryLaserLoop);
 }
 function libraryLaserKick() { if (!libraryLaserRaf) libraryLaserRaf = requestAnimationFrame(libraryLaserLoop); }
+function libraryMagnifierActive() { return libraryPenOn && libraryEditorTool === 'magnifier'; }
+function libraryMagnifierEls() {
+  return {
+    lens: document.getElementById('library-editor-magnifier'),
+    inner: document.getElementById('library-editor-magnifier-inner'),
+    badge: document.getElementById('library-editor-magnifier-badge'),
+    arrow: document.getElementById('library-editor-magnifier-arrow'),
+    dot: document.getElementById('library-editor-magnifier-dot'),
+    fly: document.getElementById('library-editor-magnifier-flyout')
+  };
+}
+function libraryMagnifierEnsure() {
+  let els = libraryMagnifierEls();
+  if (!els.lens) {
+    const lens = document.createElement('div');
+    lens.id = 'library-editor-magnifier';
+    lens.setAttribute('aria-hidden', 'true');
+    lens.style.cssText = 'position:fixed;z-index:202;border-radius:50%;border:calc(3px/var(--bz,1)) solid #0E4D45;background:#F9F8F5;overflow:hidden;pointer-events:none;box-shadow:0 calc(14px/var(--bz,1)) calc(38px/var(--bz,1)) rgba(14,77,69,.28),inset 0 0 0 calc(2px/var(--bz,1)) #fff;display:none;box-sizing:border-box';
+    lens.innerHTML = '<div id="library-editor-magnifier-inner" style="position:absolute;left:0;top:0;transform-origin:0 0;background:#F9F8F5;pointer-events:none"></div>'
+      + '<div style="position:absolute;inset:0;border-radius:50%;pointer-events:none;background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.34),rgba(255,255,255,0) 46%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 calc(-14px/var(--bz,1)) calc(28px/var(--bz,1)) rgba(14,77,69,.10)"></div>'
+      + '<div id="library-editor-magnifier-badge" style="position:absolute;left:50%;bottom:calc(12px/var(--bz,1));transform:translateX(-50%);background:#0E4D45;color:#fff;font-size:calc(12px/var(--bz,1));font-weight:700;border-radius:999px;padding:calc(3px/var(--bz,1)) calc(10px/var(--bz,1));letter-spacing:.3px;line-height:1.35">2\u00D7</div>';
+    document.body.appendChild(lens);
+    const arrow = document.createElement('div');
+    arrow.id = 'library-editor-magnifier-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.style.cssText = 'position:fixed;z-index:202;pointer-events:none;display:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))';
+    arrow.innerHTML = '<svg viewBox="0 0 24 24" style="display:block;width:calc(26px/var(--bz,1));height:calc(26px/var(--bz,1))"><path d="M4 2l16 10-7.5 1.5L9 21z" fill="#fff" stroke="#111" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+    document.body.appendChild(arrow);
+    const dot = document.createElement('div');
+    dot.id = 'library-editor-magnifier-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    dot.style.cssText = 'position:fixed;z-index:202;width:calc(14px/var(--bz,1));height:calc(14px/var(--bz,1));border-radius:50%;border:calc(2.5px/var(--bz,1)) solid #0E4D45;background:rgba(255,255,255,.55);transform:translate(-50%,-50%);pointer-events:none;display:none;box-sizing:border-box';
+    document.body.appendChild(dot);
+    els = libraryMagnifierEls();
+  }
+  if (!els.fly) {
+    const fly = document.createElement('div');
+    fly.id = 'library-editor-magnifier-flyout';
+    fly.style.cssText = 'position:fixed;left:calc(56px/var(--bz,1));top:52%;z-index:203;background:#fff;border:1px solid #E3E1DA;border-radius:calc(16px/var(--bz,1));padding:calc(10px/var(--bz,1));box-shadow:0 8px 28px rgba(0,0,0,.16);display:none;box-sizing:border-box';
+    document.body.appendChild(fly);
+    els = libraryMagnifierEls();
+  }
+  const size = innerWidth <= 480 ? 176 : 230;
+  els.lens.style.width = 'calc(' + size + 'px/var(--bz,1))';
+  els.lens.style.height = 'calc(' + size + 'px/var(--bz,1))';
+  [els.lens, els.arrow, els.dot, els.fly].forEach(el => libraryBarsZoomVar(el));
+  if (!libraryMagnifierListenersOn) {
+    libraryMagnifierListenersOn = true;
+    document.addEventListener('pointermove', e => {
+      if (!libraryMagnifierActive()) return;
+      if (libraryEditorOverChrome(e.clientX, e.clientY)) return;
+      libraryMagnifierSetPoint(e.clientX, e.clientY, e.pointerType !== 'mouse');
+    });
+    document.addEventListener('scroll', e => {
+      if (!libraryMagnifierActive() || libraryMagnifierBuilding) return;
+      if (e.target && e.target.closest && e.target.closest('#library-editor-magnifier')) return;
+      libraryMagnifierScheduleRefresh();
+    }, true);
+    window.addEventListener('resize', () => { if (libraryMagnifierActive()) libraryMagnifierScheduleRefresh(); });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { if (libraryMagnifierActive()) libraryMagnifierScheduleRefresh(); });
+  }
+  return els;
+}
+function libraryMagnifierHide() {
+  const els = libraryMagnifierEls();
+  if (els.lens) els.lens.style.display = 'none';
+  if (els.arrow) els.arrow.style.display = 'none';
+  if (els.dot) els.dot.style.display = 'none';
+}
+function libraryMagnifierCloneLayer(src) {
+  if (!src) return null;
+  const rect = src.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const clone = src.cloneNode(true);
+  const orig = [src].concat(Array.from(src.querySelectorAll('*')));
+  const copy = [clone].concat(Array.from(clone.querySelectorAll('*')));
+  const pairs = [];
+  const removeSel = 'script,iframe,video,#library-pen-bar,#library-editor-pen-flyout,#library-editor-shape-flyout,#library-editor-emoji-flyout,#library-editor-laser-flyout,#library-editor-magnifier-flyout,#library-editor-magnifier,#library-editor-magnifier-arrow,#library-editor-magnifier-dot,#library-pen-fab,#library-lesson-btn,#library-editor-spotlight,#library-editor-textbox,.library-player,[data-editor-drag]';
+  orig.forEach((o, i) => {
+    const c = copy[i]; if (!c) return;
+    pairs.push([o, c]);
+    if (o !== src && o.matches && o.matches(removeSel)) c.dataset.magRemove = '1';
+    Array.from(c.attributes || []).forEach(a => {
+      if (a.name === 'id' || a.name.indexOf('on') === 0) c.removeAttribute(a.name);
+    });
+    c.removeAttribute('tabindex');
+    if (c.tagName === 'A') c.removeAttribute('href');
+    if (o.tagName === 'CANVAS') {
+      try { c.width = o.width; c.height = o.height; c.getContext('2d').drawImage(o, 0, 0); } catch (e) {}
+    }
+    if (o.tagName === 'IMG') {
+      c.removeAttribute('srcset'); c.removeAttribute('data-src'); c.removeAttribute('data-fallback');
+      c.removeAttribute('data-hi'); c.removeAttribute('data-hi-fallback'); c.loading = 'eager';
+      if (o.currentSrc) c.src = o.currentSrc; else c.removeAttribute('src');
+    }
+    if ('value' in o && 'value' in c) { try { c.value = o.value; } catch (e) {} }
+    if ('checked' in o && 'checked' in c) c.checked = o.checked;
+  });
+  clone.querySelectorAll('[data-mag-remove]').forEach(el => el.remove());
+  clone.setAttribute('aria-hidden', 'true');
+  clone.style.position = 'absolute';
+  clone.style.left = rect.left + 'px';
+  clone.style.top = rect.top + 'px';
+  clone.style.right = 'auto';
+  clone.style.bottom = 'auto';
+  clone.style.width = rect.width + 'px';
+  clone.style.height = rect.height + 'px';
+  clone.style.margin = '0';
+  clone.style.transform = 'none';
+  clone.style.pointerEvents = 'none';
+  clone.style.boxSizing = 'border-box';
+  return { clone: clone, pairs: pairs };
+}
+function libraryMagnifierKey() {
+  const st = typeof LibraryState !== 'undefined' ? LibraryState : {};
+  return [st.view, st.mushafPage, st.qaidaPage, st.surah, st.juz, innerWidth, innerHeight,
+    Math.round(window.scrollX || 0), Math.round(window.scrollY || 0),
+    libraryUndoStack.length, libraryRedoStack.length, libraryLaserStrokes.length].join('|');
+}
+function libraryMagnifierBuild() {
+  const els = libraryMagnifierEnsure();
+  if (!els.inner || libraryMagnifierBuilding) return;
+  libraryMagnifierBuilding = true;
+  try {
+    const main = document.querySelector('body > main');
+    const sources = [document.querySelector('body > header'), main, document.getElementById('library-side-panel')];
+    const pen = document.getElementById('library-pen-canvas');
+    if (pen && !(main && main.contains(pen))) sources.push(pen);
+    const laser = libraryLaserCanvas();
+    if (laser && !(main && main.contains(laser))) sources.push(laser);
+    const placed = document.getElementById('library-editor-emoji-placed');
+    if (placed && !(main && main.contains(placed))) sources.push(placed);
+    const layers = sources.map(libraryMagnifierCloneLayer).filter(Boolean);
+    els.inner.innerHTML = '';
+    els.inner.style.width = innerWidth + 'px';
+    els.inner.style.height = innerHeight + 'px';
+    layers.forEach(l => els.inner.appendChild(l.clone));
+    // Scroll positions only stick once the clone is in the document:
+    // the Mushaf/Qaida page area and any inner scroller must show the
+    // same place the reader is actually looking at.
+    layers.forEach(l => l.pairs.forEach(pair => {
+      const o = pair[0], c = pair[1];
+      if (!c.isConnected) return;
+      if (o.scrollTop) c.scrollTop = o.scrollTop;
+      if (o.scrollLeft) c.scrollLeft = o.scrollLeft;
+    }));
+    libraryMagnifierCloneKey = libraryMagnifierKey();
+  } finally {
+    libraryMagnifierBuilding = false;
+  }
+}
+function libraryMagnifierScheduleRefresh() {
+  if (libraryMagnifierRefreshTimer) clearTimeout(libraryMagnifierRefreshTimer);
+  libraryMagnifierRefreshTimer = setTimeout(() => {
+    libraryMagnifierRefreshTimer = null;
+    if (!libraryMagnifierActive()) return;
+    libraryMagnifierBuild();
+    libraryMagnifierPlace();
+  }, 140);
+}
+function libraryMagnifierPlace() {
+  if (!libraryMagnifierActive()) { libraryMagnifierHide(); return; }
+  const els = libraryMagnifierEnsure();
+  if (!libraryMagnifierPoint) {
+    libraryMagnifierPoint = { x: innerWidth * 0.55, y: innerHeight * 0.45 };
+    libraryMagnifierTouch = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
+  }
+  const pt = libraryMagnifierPoint;
+  els.lens.style.display = 'block';
+  const lensR = els.lens.offsetWidth / 2;
+  const v = libraryVisualRect();
+  let cx = pt.x;
+  let cy = libraryMagnifierTouch ? pt.y - lensR - 34 / libraryPenFabZoom() : pt.y;
+  cx = Math.max(v.x + lensR + 4, Math.min(v.x + v.w - lensR - 4, cx));
+  cy = Math.max(v.y + lensR + 4, Math.min(v.y + v.h - lensR - 4, cy));
+  els.lens.style.left = (cx - lensR) + 'px';
+  els.lens.style.top = (cy - lensR) + 'px';
+  els.inner.style.transform = 'translate(' + (lensR - pt.x * libraryMagnifierZoom) + 'px,' + (lensR - pt.y * libraryMagnifierZoom) + 'px) scale(' + libraryMagnifierZoom + ')';
+  if (els.badge) els.badge.textContent = libraryMagnifierZoom + '\u00D7';
+  const overChrome = libraryEditorOverChrome(pt.x, pt.y);
+  els.arrow.style.left = (pt.x - 3 / libraryPenFabZoom()) + 'px';
+  els.arrow.style.top = (pt.y - 2 / libraryPenFabZoom()) + 'px';
+  els.arrow.style.display = (!libraryMagnifierTouch && !overChrome) ? 'block' : 'none';
+  els.dot.style.left = pt.x + 'px';
+  els.dot.style.top = pt.y + 'px';
+  els.dot.style.display = (libraryMagnifierTouch && !overChrome) ? 'block' : 'none';
+}
+function libraryMagnifierSetPoint(x, y, touch) {
+  libraryMagnifierPoint = { x: x, y: y };
+  libraryMagnifierTouch = !!touch;
+  libraryMagnifierPlace();
+}
+function libraryMagnifierSync() {
+  if (!libraryMagnifierActive()) { libraryMagnifierHide(); return; }
+  libraryMagnifierEnsure();
+  if (libraryMagnifierCloneKey !== libraryMagnifierKey()) libraryMagnifierBuild();
+  libraryMagnifierPlace();
+}
+function libraryMagnifierSet(z) {
+  libraryMagnifierZoom = [2, 3, 4].includes(Number(z)) ? Number(z) : 2;
+  libraryEditorRender();
+  libraryMagnifierPlace();
+}
+window.libraryMagnifierSet = libraryMagnifierSet;
 function libraryEditorLoad() {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
   const key = libraryEditorKey();
   if (libraryEditorCurrentKey && libraryEditorCurrentKey !== key) { libraryEmojiCommit(); libraryEditorSave(); }
   libraryEditorCurrentKey = key;
   libraryLaserClear();
+  libraryMagnifierCloneKey = null;
   const ctx = c.getContext('2d');
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, c.width, c.height);
@@ -17997,6 +18210,7 @@ function libraryEditorLoad() {
       ctx.drawImage(keep, 0, 0);
       libraryEditorLoadPending = null;
       libraryEditorSave();
+      if (libraryMagnifierActive()) libraryMagnifierScheduleRefresh();
     };
     img.onerror = () => { if (libraryEditorLoadPending === key) libraryEditorLoadPending = null; };
     img.src = saved;
@@ -18007,6 +18221,8 @@ function libraryEditorLoad() {
 }
 function libraryEditorBeforePage() { libraryEmojiCommit(); if (document.getElementById('library-pen-canvas')) libraryEditorSave(); }
 function libraryEditorAfterPage() {
+  libraryMagnifierCloneKey = null;
+  if (libraryMagnifierActive()) libraryMagnifierScheduleRefresh();
   let saved = null;
   try { saved = localStorage.getItem(libraryEditorKey()); } catch (e) {}
   if (!document.getElementById('library-pen-canvas') && !libraryEditorCanvasEl) {
@@ -18030,7 +18246,7 @@ function libraryEditorSnapshot() {
 function libraryEditorRestore(url) {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
   const ctx = c.getContext('2d'); const img = new Image();
-  img.onload = () => { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0); libraryEditorSave(); };
+  img.onload = () => { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0); libraryEditorSave(); if (libraryMagnifierActive()) libraryMagnifierScheduleRefresh(); };
   img.src = url;
 }
 function libraryEditorUndo() {
@@ -18099,7 +18315,7 @@ function libraryEmojiPickerOverlay(f, v, z) {
 function libraryEditorPlaceFlyouts() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
   if (!bar) return;
-  const flyouts = ['library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout'].map(id => document.getElementById(id)).filter(Boolean);
+  const flyouts = ['library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout', 'library-editor-magnifier-flyout'].map(id => document.getElementById(id)).filter(Boolean);
   const v = libraryVisualRect(), z = libraryPenFabZoom(), pz = libraryPageZoom();
   const offR = innerWidth - (v.x + v.w), offB = innerHeight - (v.y + v.h);
   if (bar.dataset.mode === 'slot') {
@@ -18135,6 +18351,7 @@ function libraryEditorPlaceBar() {
     if (spot0) spot0.style.display = 'none';
     const laser0 = libraryLaserCanvas();
     if (laser0) laser0.style.display = 'none';
+    libraryMagnifierHide();
     return;
   }
   // Every navigation/render path that re-homes the bar must also
@@ -18172,7 +18389,7 @@ function libraryEditorPlaceBar() {
   if (bar.dataset.mode !== 'default') {
     bar.dataset.mode = 'default';
     bar.style.cssText = 'position:fixed;left:calc(10px/var(--bz,1));top:50%;transform:translateY(-50%);z-index:203;max-height:calc(100dvh - 24px/var(--bz,1));overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:calc(12px/var(--bz,1));box-shadow:0 6px 20px rgba(14,77,69,.14);display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:calc(1px/var(--bz,1));padding:calc(4px/var(--bz,1)) calc(3px/var(--bz,1));touch-action:none';
-    ['library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout'].forEach(id => {
+    ['library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout', 'library-editor-magnifier-flyout'].forEach(id => {
       const f = document.getElementById(id); if (!f) return;
       f.style.right = 'auto'; f.style.bottom = 'auto';
     });
@@ -18184,6 +18401,8 @@ function libraryEditorPlaceBar() {
     if (emojiFly) emojiFly.style.top = '10%';
     const laserFly0 = document.getElementById('library-editor-laser-flyout');
     if (laserFly0) laserFly0.style.top = '42%';
+    const magFly0 = document.getElementById('library-editor-magnifier-flyout');
+    if (magFly0) magFly0.style.top = '52%';
   }
   libraryBarsZoomVar(bar);
   libraryEditorApplyPos();
@@ -18209,14 +18428,14 @@ function libraryEditorApplyPos() {
   bar.style.maxHeight = Math.max(80, v.h - 24 / z) + 'px';
   if (p.top != null) { bar.style.top = (v.y + Math.max(8, Math.min(innerHeight * pz - 80, p.top)) / z) + 'px'; bar.style.transform = 'none'; }
   else { bar.style.top = (v.y + v.h / 2) + 'px'; bar.style.transform = 'translateY(-50%)'; }
-  ['library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout'].forEach((id, i) => {
+  ['library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout', 'library-editor-magnifier-flyout'].forEach((id, i) => {
     const f = document.getElementById(id); if (!f) return;
     libraryBarsZoomVar(f);
     if (libraryEmojiPickerOverlay(f, v, z)) return;
     f.style.left = p.side === 'left' ? (v.x + 54 / z) + 'px' : 'auto';
     f.style.right = p.side === 'right' ? (offR + 54 / z) + 'px' : 'auto';
     f.style.bottom = 'auto';
-    f.style.top = (v.y + v.h * [0.12, 0.24, 0.10, 0.42][i]) + 'px';
+    f.style.top = (v.y + v.h * [0.12, 0.24, 0.10, 0.42, 0.52][i]) + 'px';
   });
 }
 function libraryEditorResetBarPos() {
@@ -18425,7 +18644,7 @@ function libraryEditorOverChrome(x, y) {
   // by the canvas, so move events keep targeting the canvas even over
   // the toolbar; the stroke must break there by coordinates, not by
   // event target (Majid 2026-12-17).
-  const ids = ['mushaf-side-bar', 'library-side-panel', 'library-pen-fab', 'library-lesson-btn', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout', 'library-editor-textbox'];
+  const ids = ['mushaf-side-bar', 'library-side-panel', 'library-pen-fab', 'library-lesson-btn', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout', 'library-editor-magnifier-flyout', 'library-editor-textbox'];
   const pill = document.querySelector('.library-player');
   if (pill) { const r = pill.getBoundingClientRect(); if (r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true; }
   for (const id of ids) {
@@ -18517,13 +18736,14 @@ function libraryEditorCursorCss() {
   }
   if (libraryEditorTool === 'text') return 'text';
   if (libraryEditorTool === 'emoji') return 'pointer';
-  if (libraryEditorTool === 'spotlight') return 'none';
+  if (libraryEditorTool === 'spotlight' || libraryEditorTool === 'magnifier') return 'none';
   return 'crosshair';
 }
 function libraryEditorApplyCursor(c) { if (c) c.style.cursor = libraryEditorCursorCss(); }
 function libraryEditorRender() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar'); if (!bar) return;
   libraryEditorBarEl = bar;
+  libraryMagnifierEnsure();
   const toolBtn = (tool, label, inner) => '<button type="button" onclick="libraryEditorSetTool(\'' + tool + '\')" title="' + label + '" aria-label="' + label + '" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (libraryEditorTool === tool ? '#0E4D45' : 'transparent') + ';color:' + (libraryEditorTool === tool ? '#fff' : '#55625C') + '">' + inner + '</button>';
   bar.innerHTML = '<div data-editor-drag="1" title="Drag to move. Double-tap to reset" style="width:calc(32px/var(--bz,1));height:calc(26px/var(--bz,1));margin-bottom:calc(3px/var(--bz,1));display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;color:#9AA5A0"><svg width="18" height="12" style="width:calc(18px/var(--bz,1));height:calc(12px/var(--bz,1))" viewBox="0 0 16 10" fill="currentColor"><circle cx="4" cy="2.5" r="1.4"/><circle cx="8" cy="2.5" r="1.4"/><circle cx="12" cy="2.5" r="1.4"/><circle cx="4" cy="7.5" r="1.4"/><circle cx="8" cy="7.5" r="1.4"/><circle cx="12" cy="7.5" r="1.4"/></svg></div>'
     + toolBtn('pen', 'Pen', libraryFluentIcon('pen'))
@@ -18535,6 +18755,7 @@ function libraryEditorRender() {
     + toolBtn('emoji', 'Emojis', libraryFluentIcon('emoji'))
     + toolBtn('spotlight', 'Spotlight', libraryFluentIcon('spotlight'))
     + toolBtn('laser', 'Laser', '<svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3.5-6 6-6 8.5-1.5C13.5 20 16 20 18 16"/><circle cx="20.6" cy="13.4" r="1.5" fill="currentColor" stroke="none"/><path d="M20.6 8.6v1.6M17.2 10.2l1.1 1.1M23.2 10.2l-1.1 1.1" stroke-width="1.5"/></svg>')
+    + toolBtn('magnifier', 'Magnifier', '<svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3L21 21"/><path d="M10.5 7.8v5.4M7.8 10.5h5.4" stroke-width="1.6"/></svg>')
     + '<div style="width:calc(22px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(4px/var(--bz,1)) 0"></div>'
     + '<button type="button" onclick="libraryEditorUndo()" title="Undo" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#55625C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M9 7L5 11l4 4M5 11h9a5 5 0 015 5v1', 20) + '</button>'
     + '<button type="button" onclick="libraryEditorRedo()" title="Redo" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#55625C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M15 7l4 4-4 4M19 11h-9a5 5 0 00-5 5v1', 20) + '</button>'
@@ -18649,6 +18870,25 @@ function libraryEditorRender() {
         }).join('')
       + '</div>';
   }
+  const magFly = document.getElementById('library-editor-magnifier-flyout');
+  if (magFly) {
+    magFly.style.display = (libraryPenOn && libraryEditorPanel === 'magnifier') ? 'flex' : 'none';
+    // Preview v1 exact: white rounded card, 2x / 3x / 4x buttons in a
+    // column, selected zoom solid teal. No heading or extra text.
+    const small = innerWidth <= 480;
+    magFly.style.flexDirection = 'column';
+    magFly.style.gap = 'calc(6px/var(--bz,1))';
+    magFly.style.background = '#fff';
+    magFly.style.border = '1px solid #E3E1DA';
+    magFly.style.borderRadius = 'calc(' + (small ? 14 : 16) + 'px/var(--bz,1))';
+    magFly.style.padding = 'calc(' + (small ? 8 : 10) + 'px/var(--bz,1))';
+    magFly.style.boxShadow = '0 8px 28px rgba(0,0,0,.16)';
+    magFly.style.boxSizing = 'border-box';
+    magFly.innerHTML = [2, 3, 4].map(z => {
+      const on = libraryMagnifierZoom === z;
+      return '<button type="button" onclick="libraryMagnifierSet(' + z + ')" title="Zoom ' + z + 'x" aria-label="Zoom ' + z + 'x" data-zoom="' + z + '" style="width:calc(' + (small ? 46 : 52) + 'px/var(--bz,1));height:calc(' + (small ? 36 : 40) + 'px/var(--bz,1));border:1px solid ' + (on ? '#0E4D45' : '#E8E6DF') + ';border-radius:calc(10px/var(--bz,1));background:' + (on ? '#0E4D45' : '#fff') + ';color:' + (on ? '#fff' : '#33524C') + ';font-family:inherit;font-size:calc(' + (small ? 14 : 15) + 'px/var(--bz,1));font-weight:700;cursor:pointer;padding:0">' + z + '\u00D7</button>';
+    }).join('');
+  }
   libraryEditorRenderEmoji();
   const c = document.getElementById('library-pen-canvas');
   if (c) { c.style.pointerEvents = (libraryPenOn && libraryEditorTool !== 'pointer') ? '' : 'none'; libraryEditorApplyCursor(c); }
@@ -18656,10 +18896,11 @@ function libraryEditorRender() {
   if (spot) spot.style.display = (libraryPenOn && libraryEditorTool === 'spotlight') ? 'block' : 'none';
   libraryEditorPlaceCanvas();
   libraryEditorPlaceBar();
+  libraryMagnifierSync();
 }
 function libraryEditorSetTool(t) { if (t !== 'text') libraryEditorCommitText();
   if (t !== 'emoji') libraryEmojiCommit();
-  if ((t === 'pen' || t === 'highlighter' || t === 'shape' || t === 'emoji' || t === 'laser') && libraryEditorTool === t) {
+  if ((t === 'pen' || t === 'highlighter' || t === 'shape' || t === 'emoji' || t === 'laser' || t === 'magnifier') && libraryEditorTool === t) {
     libraryEditorPanel = libraryEditorPanel === t ? null : t;
     if (t === 'emoji' && libraryEditorPanel === 'emoji') libraryEmojiView = 'small';
   } else if (t !== 'pointer' && libraryEditorTool === t) {
@@ -18667,10 +18908,11 @@ function libraryEditorSetTool(t) { if (t !== 'text') libraryEditorCommitText();
     libraryEditorPanel = null;
   } else {
     libraryEditorTool = t;
-    libraryEditorPanel = (t === 'pen' || t === 'highlighter' || t === 'shape' || t === 'emoji' || t === 'laser') ? t : null;
+    libraryEditorPanel = (t === 'pen' || t === 'highlighter' || t === 'shape' || t === 'emoji' || t === 'laser' || t === 'magnifier') ? t : null;
     if (t === 'emoji') libraryEmojiView = 'small';
   }
   libraryPenErase = libraryEditorTool === 'eraser';
+  if (libraryEditorTool === 'magnifier') libraryMagnifierCloneKey = null;
   libraryEditorRender();
 }
 window.libraryEditorSetTool = libraryEditorSetTool;
@@ -19536,8 +19778,9 @@ function libraryEditorCommitText() {
 }
 function libraryTogglePen() {
   libraryPenOn = !libraryPenOn;
-  if (!libraryPenOn) { libraryPenDrawing = false; libraryLaserClear(); libraryEditorCommitText(); libraryEmojiCommit(); const fxEl = document.getElementById('library-editor-effect'); if (fxEl) fxEl.remove(); }
+  if (!libraryPenOn) { libraryPenDrawing = false; libraryLaserClear(); libraryMagnifierHide(); libraryEditorCommitText(); libraryEmojiCommit(); const fxEl = document.getElementById('library-editor-effect'); if (fxEl) fxEl.remove(); }
   libraryEditorPanel = null;
+  if (libraryPenOn && libraryEditorTool === 'magnifier') libraryMagnifierCloneKey = null;
   let c = document.getElementById('library-pen-canvas');
   let bar = libraryEditorBarEl || document.getElementById('library-pen-bar');
   if (libraryPenOn && !c) {
@@ -19554,7 +19797,7 @@ function libraryTogglePen() {
       if (!libraryPenOn) { libraryPenDrawing = false; last = null; start = null; return; }
       if (libraryEditorOverChrome(e.clientX, e.clientY)) { libraryPenDrawing = false; last = null; start = null; return; }
       try { c.releasePointerCapture(e.pointerId); } catch (err) {}
-      if (libraryEditorPanel) { libraryEditorPanel = null; libraryEditorRender(); }
+      if (libraryEditorPanel && libraryEditorTool !== 'magnifier') { libraryEditorPanel = null; libraryEditorRender(); }
       if (libraryEditorTool === 'pointer' || libraryEditorTool === 'spotlight') return;
       if (libraryEditorTool === 'text') {
         e.preventDefault();
@@ -19581,6 +19824,11 @@ function libraryTogglePen() {
         libraryLaserDrawing = { color: libraryLaserColor, born: Date.now(), pts: [[e.clientX, e.clientY]] };
         libraryLaserStrokes.push(libraryLaserDrawing);
         libraryLaserKick();
+        return;
+      }
+      if (libraryEditorTool === 'magnifier') {
+        e.preventDefault();
+        libraryMagnifierSetPoint(e.clientX, e.clientY, e.pointerType !== 'mouse');
         return;
       }
       libraryEditorSnapshot();
@@ -19644,8 +19892,8 @@ function libraryTogglePen() {
     ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => { if (libraryLaserDrawing) { libraryLaserDrawing.born = Date.now(); libraryLaserDrawing = null; libraryLaserKick(); } if (libraryPenDrawing) libraryEditorSave(); libraryPenDrawing = false; last = null; start = null; hlPoints = null; hlBefore = null; }));
     c.addEventListener('wheel', e => { const a = document.getElementById('mushaf-page-area'); if (a) { a.scrollTop += e.deltaY; a.scrollLeft += e.deltaX; } else { window.scrollBy(e.deltaX, e.deltaY); } }, { passive: true });
     document.addEventListener('pointerdown', e => {
-      if (!libraryPenOn || !libraryEditorPanel) return;
-      if (e.target.closest && e.target.closest('#library-pen-bar, #library-editor-pen-flyout, #library-editor-shape-flyout, #library-editor-emoji-flyout, #library-editor-laser-flyout, #library-editor-emoji-placed, button[title="Pen"]')) return;
+      if (!libraryPenOn || !libraryEditorPanel || libraryEditorTool === 'magnifier') return;
+      if (e.target.closest && e.target.closest('#library-pen-bar, #library-editor-pen-flyout, #library-editor-shape-flyout, #library-editor-emoji-flyout, #library-editor-laser-flyout, #library-editor-magnifier-flyout, #library-editor-emoji-placed, button[title="Pen"]')) return;
       libraryEditorPanel = null;
       libraryEditorRender();
     }, true);
@@ -19726,7 +19974,7 @@ window.libraryEditorSetOpacity = libraryEditorSetOpacity;
 window.libraryEditorClosePanel = libraryEditorClosePanel;
 function libraryPenSize(d) { libraryPenWidth = Math.max(1, Math.min(16, libraryPenWidth + d)); }
 window.libraryPenSize = libraryPenSize;
-function libraryPenClear() { libraryLaserClear(); libraryEmojiDiscard(); libraryEditorSnapshot(); const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); try { localStorage.removeItem(libraryEditorCurrentKey || libraryEditorKey()); } catch (e) {} }
+function libraryPenClear() { libraryLaserClear(); libraryMagnifierCloneKey = null; if (libraryMagnifierActive()) libraryMagnifierScheduleRefresh(); libraryEmojiDiscard(); libraryEditorSnapshot(); const c = document.getElementById('library-pen-canvas'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); try { localStorage.removeItem(libraryEditorCurrentKey || libraryEditorKey()); } catch (e) {} }
 window.libraryPenClear = libraryPenClear;
 function libraryPenButton(mushaf) {
   return '<button type="button"' + (mushaf ? ' id="library-pen-fab"' : '') + ' onclick="' + (mushaf ? 'libraryPenFabClick()' : 'libraryTogglePen()') + '"' + (mushaf ? ' onpointerdown="libraryPenFabDown(event)"' : '') + ' title="Pen" aria-label="Pen" class="' + (mushaf ? 'rounded-full cursor-pointer flex items-center justify-center' : 'library-share-btn w-10 h-10 rounded-full border cursor-pointer flex items-center justify-center') + '"' + (mushaf ? ' style="position:fixed;' + libraryPenFabStyle() + ';width:48px;height:48px;border:none;background:#0E4D45;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:202;touch-action:none"' : '')  + '>' + libraryFluentIcon('pen', 24) + '</button>';

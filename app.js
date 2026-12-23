@@ -21299,7 +21299,7 @@ function renderQuranLibraryViewInner() {
           </button>
           <button type="button" onclick="libraryOpenMushaf()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">القرآن الكريم</div>
-            <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'القرآن الکریم' : 'Al-Quran ul Kareem (The Noble Quran)'}</div>
+            <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'القرآن الکریم' : 'Al-Quran ul Kareem'}</div>
             <div class="library-count-pill">${ur ? '۱۶ سطریں · ۵۴۹ صفحات' : '16 LINES · 549 PAGES'}</div>
           </button>
           <button type="button" onclick="libraryOpenQaida()" class="library-folder-card">
@@ -21678,7 +21678,7 @@ function renderQuranLibraryViewInner() {
     const coverHtml = `
         <div class="flex flex-col items-center justify-center text-center px-6" style="height:100%;width:100%;background:linear-gradient(180deg,#F9F8F5,#fff)">
           <img src="${LIBRARY_LOGO_SRC}" alt="Quranic Skills" style="width:min(78vw,340px)" class="object-contain">
-          <div class="mt-6 text-[#0E4D45] font-bold" style="font-family:Georgia,serif;font-size:22px">Al-Quran ul Kareem (The Noble Quran)</div>
+          <div class="mt-6 text-[#0E4D45] font-bold" style="font-family:Georgia,serif;font-size:22px">Al-Quran ul Kareem</div>
           <div class="mt-1 text-sm text-[#7A8684]">16 Lines Mushaf</div>
           <div class="mt-10 flex flex-col items-center gap-2 text-[15px] font-semibold text-[#141F1E]">
             <span class="flex items-center gap-2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0E4D45" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>www.quranicskills.com</span>
@@ -21686,7 +21686,7 @@ function renderQuranLibraryViewInner() {
           </div>
         </div>`;
       const headerFor = (pageNum) => {
-        if (pageNum === 1) return '<b>Al-Quran ul Kareem (The Noble Quran)</b> &nbsp;·&nbsp; Page 1';
+        if (pageNum === 1) return '<b>Al-Quran ul Kareem</b> &nbsp;·&nbsp; Page 1';
         let juzNum = 1; JUZ_START.forEach((p, i) => { if (pageNum >= p) juzNum = i + 1; });
         let surahNum = 1; SURAH_RUNS.forEach(([p, n]) => { if (pageNum >= p) surahNum = n; });
         return '<b>Juz ' + juzNum + '<span class="hidden sm:inline"> · ' + JUZ_NAMES[juzNum - 1] + '</span></b> · Surah ' + SURAH_NAMES[surahNum - 1] + ' · Page ' + pageNum;
@@ -21698,7 +21698,7 @@ function renderQuranLibraryViewInner() {
         // Heights are the rendered page heights at width 720, so every
         // page keeps its true shape - posters and the certificate too.
         const QAIDA_H = [1002,720,717,1000,994,1000,995,1001,1003,998,1001,1000,994,1001,1000,1001,994,1001,1000,1000,1002,1003,998,1002,1000,1001,999,1001,484,745,720];
-        const qaidaCover = coverHtml.replace('Al-Quran ul Kareem (The Noble Quran)', 'Al Qaidah Noorania').replace('16 Lines Mushaf', 'Qaida Noorania')
+        const qaidaCover = coverHtml.replace('Al-Quran ul Kareem', 'Al Qaidah Noorania').replace('16 Lines Mushaf', 'Qaida Noorania')
           .replace('text-[15px]', 'text-[13px] sm:text-[15px]')
           .replaceAll('width="18" height="18"', 'width="15" height="15" class="sm:w-[18px] sm:h-[18px]"');
         for (let n = 1; n <= 31; n++) {
@@ -21721,7 +21721,7 @@ function renderQuranLibraryViewInner() {
     <div class="bg-white flex flex-col" style="position:fixed;inset:0;height:100dvh;width:100vw;z-index:30">
       <div class="relative flex items-center px-2" style="flex:none;z-index:60;background:#fff;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px;min-height:36px">
         <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="absolute left-2 w-8 h-8 rounded-[9px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none;z-index:2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div id="mushaf-header-text" class="w-full text-center text-[13px] sm:text-[14px] leading-tight text-[#333] truncate" style="padding-left:44px;padding-right:44px"><b>${isQaida ? 'Qaida Noorania' : 'Al-Quran ul Kareem (The Noble Quran)'}</b></div>
+        <div id="mushaf-header-text" class="w-full text-center text-[13px] sm:text-[14px] leading-tight text-[#333] truncate" style="padding-left:44px;padding-right:44px"><b>${isQaida ? 'Qaida Noorania' : 'Al-Quran ul Kareem'}</b></div>
         <div id="mushaf-top-scroll" class="mushaf-top-scroll" role="slider" aria-label="Move page left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="${Math.round(libraryMushafPanRatio() * 100)}" tabindex="0" onpointerdown="libraryMushafPanStart(event)" onpointermove="libraryMushafPanMove(event)" onpointerup="libraryMushafPanEnd()" onpointercancel="libraryMushafPanEnd()" onkeydown="libraryMushafPanKey(event)"><div id="mushaf-top-scroll-thumb" class="mushaf-top-scroll-thumb"></div></div>
       </div>
       <div class="flex" style="flex:1;min-height:0">
@@ -22003,7 +22003,7 @@ function libraryLessonButtonHtml() {
 // recognise an old untouched prefill draft and clear it.
 function libraryLessonContext() {
   const v = LibraryState.view;
-  if (v === 'mushaf') return { heading: 'Al-Quran ul Kareem (The Noble Quran)', current: 'Page ' + LibraryState.mushafPage };
+  if (v === 'mushaf') return { heading: 'Al-Quran ul Kareem', current: 'Page ' + LibraryState.mushafPage };
   if (v === 'qaida') return { heading: 'Qaidah Noorania', current: 'Page ' + LibraryState.qaidaPage };
   if (v === 'surah') return { heading: 'Quran with Translation and Tafsir', current: LibraryState.surah ? 'Surah ' + LibraryState.surah : '' };
   if (v === 'juz') return { heading: 'Quran with Translation and Tafsir', current: LibraryState.juz ? 'Juz ' + LibraryState.juz : '' };

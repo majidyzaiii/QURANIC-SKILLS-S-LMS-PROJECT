@@ -3037,11 +3037,10 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 #logger-sections-body .lesson-clean-lab{width:118px;flex:none;color:#7a8a85!important;font-weight:600;overflow-wrap:anywhere}
 .lesson-clean-colon{color:#b3c0bb;flex:none;padding-top:2px}
 #logger-sections-body .lesson-clean-val{flex:1;min-width:0;width:100%;font-weight:600;color:#17302b!important;overflow-wrap:anywhere}
-.lesson-clean-new{flex:none;border:1px solid #d8e2dd;background:#fff;color:#7a8a85;border-radius:999px;padding:3px 10px;min-height:0;height:auto;font-size:11px;font-weight:700;cursor:pointer;margin-top:1px;font-family:inherit}
-.lesson-clean-new.on{background:#0e4d45;border-color:#0e4d45;color:#fff}
 .lesson-clean-linedel{flex:none;width:24px;height:24px;min-height:24px;border:0;border-radius:50%;background:transparent;color:#b3c0bb;font-size:14px;cursor:pointer;padding:0}
 .lesson-clean-linedel:hover{background:#f1f4f2;color:#40534e}
 .lesson-clean-addrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:2px 0 14px}
+.lesson-clean-secadd{margin-top:8px}
 .lesson-clean-add,#logger-copy-last-btn.lesson-clean-copy{border:1px dashed #c9d6d0;background:#fff;color:#0e4d45;border-radius:999px;padding:7px 14px;min-height:0;height:auto;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center}
 #logger-copy-last-btn.hidden{display:none!important}
 .lesson-clean-stars-wrap{padding:2px 2px 14px}
@@ -3074,14 +3073,13 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 @media(max-width:520px){
  .lesson-clean-head{padding:15px 16px 12px}.lesson-clean-body{padding:2px 12px 14px}.lesson-clean-foot{padding:12px 16px}
  /* Mobile lesson rows (Majid 2026-12-22, preview v1 exact): label on
-    its own small line with New and remove, value full width below so
+    its own small line with remove, value full width below so
     each dua and the current lesson stay on one line. */
- .lesson-clean-row{display:grid;grid-template-columns:1fr auto auto;grid-template-areas:"lab new x" "val val val";column-gap:8px;row-gap:1px;padding:8px 0}
- .lesson-clean-row-nolab{grid-template-areas:"val new x"}
+ .lesson-clean-row{display:grid;grid-template-columns:1fr auto;grid-template-areas:"lab x" "val val";column-gap:8px;row-gap:1px;padding:8px 0}
+ .lesson-clean-row-nolab{grid-template-areas:"val x"}
  #logger-sections-body .lesson-clean-lab{grid-area:lab;width:auto;min-width:0;font-size:12.5px}
  .lesson-clean-colon{display:none}
  #logger-sections-body .lesson-clean-val{grid-area:val;width:100%;font-size:14px;line-height:1.55}
- .lesson-clean-new{grid-area:new;margin-top:0}
  .lesson-clean-linedel{grid-area:x}
  .lesson-clean-sec{padding:12px 14px 10px}
 }
@@ -3096,6 +3094,10 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 .qs-dd{width:100%;display:flex;align-items:center;gap:11px;background:#f9f8f5;border:1.5px solid #e8e6df;border-radius:16px;padding:9px 12px 9px 14px;cursor:pointer;font-family:inherit;text-align:left;transition:border-color .15s,box-shadow .15s;min-height:54px}
 .qs-dd-compact .qs-dd{min-height:40px;border-radius:999px;padding:5px 8px 5px 12px;gap:8px;background:#fff}
 .qs-dd-avatar{width:34px;height:34px;border-radius:50%;background:#eef3f1;color:#0e4d45;display:grid;place-items:center;font-weight:800;font-size:14px;flex:none}
+.qs-dd-avatar{position:relative;overflow:hidden}
+.qs-dd-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.qs-dd-wrap.qs-dd-preview.qs-dd-compact{max-width:calc(100vw - 118px)}
+.qs-dd-preview .qs-dd-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 .qs-dd-avatar.q{background:#fff;border:1.5px dashed #c9d6d0;color:#b3c0bb}
 .qs-dd-compact .qs-dd-avatar{width:28px;height:28px;font-size:12px}
 .qs-dd-txt{flex:1;min-width:0}

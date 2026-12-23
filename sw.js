@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v25-20261223-device-name';
+const CACHE = 'qs-pwa-v29-20261223-lesson-heading2';
 const SHELL = [
   './',
   './index.html',
@@ -14,9 +14,9 @@ const SHELL = [
   './assets/icon.svg',
   './assets/icon-maskable.svg',
   './assets/logo.png',
-  './app.js?v=20261223-device-name',
-  './styles.css?v=20261223-device-name',
-  './tailwind-static.css?v=20261223-device-name',
+  './app.js?v=20261223-lesson-heading2',
+  './styles.css?v=20261223-lesson-heading2',
+  './tailwind-static.css?v=20261223-lesson-heading2',
   './firebase-app-compat.js',
   './firebase-auth-compat.js',
   './firebase-firestore-compat.js'
@@ -99,7 +99,9 @@ self.addEventListener('fetch', event => {
   })());
 });
 
-// Phone notification cards: a server push (when a sender is added)
+// Phone notification cards: the server push sender
+// (push-worker.js, Majid 2026-12-23) delivers these even when the
+// app is fully closed;
 // shows the same card the app shows for a new bell item, and sets
 // the installed app icon badge. Tapping a card opens the app.
 self.addEventListener('push', event => {
@@ -118,9 +120,13 @@ self.addEventListener('push', event => {
   };
   event.waitUntil((async () => {
     try {
-      const n = Number(data.badgeCount);
-      if (!isNaN(n) && n > 0 && self.navigator && self.navigator.setAppBadge) await self.navigator.setAppBadge(n);
-      else if (n === 0 && self.navigator && self.navigator.clearAppBadge) await self.navigator.clearAppBadge();
+      // Only touch the icon badge when the sender supplied a count;
+      // a push without one must not clear the unread badge.
+      if (data.badgeCount != null) {
+        const n = Number(data.badgeCount);
+        if (!isNaN(n) && n > 0 && self.navigator && self.navigator.setAppBadge) await self.navigator.setAppBadge(n);
+        else if (n === 0 && self.navigator && self.navigator.clearAppBadge) await self.navigator.clearAppBadge();
+      }
     } catch (e) {}
     await self.registration.showNotification(title, options);
   })());

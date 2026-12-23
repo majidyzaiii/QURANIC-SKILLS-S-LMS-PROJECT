@@ -1,0 +1,20 @@
+{
+  // Quranic Skills LMS on Cloudflare Workers.
+  // push-worker.js serves the static LMS files (ASSETS) and answers
+  // POST /api/push-send, the server sender that delivers phone
+  // notification cards even when the app is fully closed.
+  "name": "quranic-skills-s-lms-project",
+  "main": "push-worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "VAPID_PUBLIC_KEY": "BPRTdmCKBAlt2-LUOopEXrjEL1PjGEsRD5BTiBSOe83My3UNmMDObDm_mM_lV5Sum2U4EiEVYYkIL8bWi7ISWwU",
+    "VAPID_SUBJECT": "mailto:admin@quranicskills.com"
+  }
+  // VAPID_PRIVATE_KEY is a SECRET: set it in the Cloudflare dashboard
+  // (Worker -> Settings -> Variables and Secrets -> Add -> Secret).
+  // Never commit it to this repo. See SERVER-PUSH-SETUP.md.
+}

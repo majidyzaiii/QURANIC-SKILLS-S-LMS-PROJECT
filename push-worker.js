@@ -1,0 +1,276 @@
+// Quranic Skills LMS — server push sender (Cloudflare Worker).
+//
+// Why this exists (Majid, 2026-12-23): phone notification cards made
+// by the app itself only appear while the app/browser is alive in the
+// background. For a card to arrive when the app is fully closed, like
+// WhatsApp, a server must send a Web Push message to the device. This
+// worker is that server. It also serves the static LMS files through
+// the ASSETS binding, so the site keeps working exactly as before.
+//
+// Flow: a signed-in LMS device that creates a notification (new
+// notice, system item, device-approval request) POSTs /api/push-send
+// with its Firebase ID token. The worker verifies the token, reads
+// the pushSubscriptions collection from Firestore with that same
+// token (Firestore rules already allow signed-in reads), keeps only
+// the subscriptions whose role matches the audience, and sends each
+// an encrypted Web Push message signed with the VAPID key.
+//
+// Secrets (Cloudflare dashboard -> Worker -> Settings -> Variables):
+//   VAPID_PRIVATE_KEY  (secret) base64url P-256 private key
+//   VAPID_PUBLIC_KEY   (text)   base64url uncompressed public key
+//   VAPID_SUBJECT      (text)   e.g. mailto:admin@quranicskills.com
+// The public key must match QS_VAPID_PUBLIC_KEY in app.js.
+
+const FIREBASE_PROJECT = 'quranic-skills-lms';
+const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+
+function b64urlToBytes(s) {
+  s = String(s || '').replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function bytesToB64url(bytes) {
+  let bin = '';
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function concatBytes(parts) {
+  let len = 0;
+  parts.forEach(p => { len += p.length; });
+  const out = new Uint8Array(len);
+  let off = 0;
+  parts.forEach(p => { out.set(p, off); off += p.length; });
+  return out;
+}
+
+// ---- Firebase ID token verification (RS256 against Google JWKS) ----
+let jwksCache = { at: 0, keys: null };
+async function verifyFirebaseToken(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return null;
+  let header, payload;
+  try {
+    header = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[0])));
+    payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[1])));
+  } catch (e) { return null; }
+  const now = Math.floor(Date.now() / 1000);
+  if (payload.aud !== FIREBASE_PROJECT) return null;
+  if (payload.iss !== 'https://securetoken.google.com/' + FIREBASE_PROJECT) return null;
+  if (!payload.exp || payload.exp < now || !payload.sub) return null;
+  if (!jwksCache.keys || Date.now() - jwksCache.at > 3600e3) {
+    const res = await fetch(JWKS_URL);
+    if (!res.ok) return null;
+    const data = await res.json();
+    jwksCache = { at: Date.now(), keys: data.keys || [] };
+  }
+  const jwk = jwksCache.keys.find(k => k.kid === header.kid);
+  if (!jwk) return null;
+  const key = await crypto.subtle.importKey('jwk', jwk,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key,
+    b64urlToBytes(parts[2]), new TextEncoder().encode(parts[0] + '.' + parts[1]));
+  return ok ? payload : null;
+}
+
+// ---- Audience matching: same rules as the bell in app.js ----
+// 'admin'           -> admin devices only (system items, device approval)
+// notice audience   -> parent / teacher+manager / student by course
+function subscriptionMatchesAudience(sub, audience) {
+  const role = String((sub && sub.role) || '');
+  if (!role || sub.enabled === false) return false;
+  if (audience === 'admin') return role === 'admin';
+  if (audience === 'manager') return role === 'manager';
+  if (String(audience).indexOf('person:') === 0) {
+    return String(sub.identity || '') === String(audience).slice(7);
+  }
+  const aud = String(audience || 'All Students & Parents');
+  if (role === 'parent') return /parents/i.test(aud);
+  if (role === 'teacher' || role === 'manager') return /teachers|faculty/i.test(aud);
+  if (role === 'student') {
+    if (/all students/i.test(aud)) return true;
+    const course = String(sub.course || '');
+    if (/qiraat/i.test(aud)) return /qiraat/i.test(course);
+    if (/hifz/i.test(aud)) return /hifz/i.test(course);
+    return false;
+  }
+  return false;
+}
+
+// ---- VAPID signing (ES256 JWT) ----
+async function vapidAuthorization(env, endpoint) {
+  const origin = new URL(endpoint).origin;
+  const header = bytesToB64url(new TextEncoder().encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const claims = bytesToB64url(new TextEncoder().encode(JSON.stringify({
+    aud: origin,
+    exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+    sub: env.VAPID_SUBJECT || 'mailto:admin@quranicskills.com'
+  })));
+  const unsigned = header + '.' + claims;
+  const pub = b64urlToBytes(env.VAPID_PUBLIC_KEY);
+  const key = await crypto.subtle.importKey('jwk', {
+    kty: 'EC', crv: 'P-256',
+    x: bytesToB64url(pub.slice(1, 33)),
+    y: bytesToB64url(pub.slice(33, 65)),
+    d: env.VAPID_PRIVATE_KEY
+  }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key,
+    new TextEncoder().encode(unsigned));
+  return 'vapid t=' + unsigned + '.' + bytesToB64url(new Uint8Array(sig))
+    + ', k=' + env.VAPID_PUBLIC_KEY;
+}
+
+// ---- Web Push payload encryption (RFC 8291, aes128gcm) ----
+async function encryptPayload(subscription, plaintext) {
+  const uaPublic = b64urlToBytes(subscription.keys.p256dh);
+  const authSecret = b64urlToBytes(subscription.keys.auth);
+  const asKeys = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPublic = new Uint8Array(await crypto.subtle.exportKey('raw', asKeys.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', uaPublic,
+    { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits(
+    { name: 'ECDH', public: uaKey }, asKeys.privateKey, 256));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+
+  async function hkdf(saltBytes, ikm, info, length) {
+    const key = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits(
+      { name: 'HKDF', hash: 'SHA-256', salt: saltBytes, info }, key, length * 8));
+  }
+  const keyInfo = concatBytes([
+    new TextEncoder().encode('WebPush: info\0'), uaPublic, asPublic]);
+  const ikm = await hkdf(authSecret, shared, keyInfo, 32);
+  const cek = await hkdf(salt, ikm, new TextEncoder().encode('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hkdf(salt, ikm, new TextEncoder().encode('Content-Encoding: nonce\0'), 12);
+  const aesKey = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  // Single record: plaintext + 0x02 last-record delimiter.
+  const record = concatBytes([new TextEncoder().encode(plaintext), new Uint8Array([2])]);
+  const cipher = new Uint8Array(await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: nonce }, aesKey, record));
+  // aes128gcm header: salt(16) + record size(4) + key id length(1) + key id
+  const header = new Uint8Array(21 + asPublic.length);
+  header.set(salt, 0);
+  new DataView(header.buffer).setUint32(16, 4096);
+  header[20] = asPublic.length;
+  header.set(asPublic, 21);
+  return concatBytes([header, cipher]);
+}
+
+async function sendOnePush(env, sub, payloadText) {
+  const body = await encryptPayload(sub, payloadText);
+  const res = await fetch(sub.endpoint, {
+    method: 'POST',
+    headers: {
+      'TTL': '86400',
+      'Urgency': 'high',
+      'Content-Encoding': 'aes128gcm',
+      'Content-Type': 'application/octet-stream',
+      'Authorization': await vapidAuthorization(env, sub.endpoint)
+    },
+    body
+  });
+  return res.status;
+}
+
+// Firestore REST value -> plain JS (only the shapes we store).
+function fsValue(v) {
+  if (!v || typeof v !== 'object') return null;
+  if ('stringValue' in v) return v.stringValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return v.doubleValue;
+  if ('mapValue' in v) {
+    const out = {};
+    const fields = (v.mapValue && v.mapValue.fields) || {};
+    Object.keys(fields).forEach(k => { out[k] = fsValue(fields[k]); });
+    return out;
+  }
+  if ('arrayValue' in v) return ((v.arrayValue && v.arrayValue.values) || []).map(fsValue);
+  return null;
+}
+
+async function listSubscriptions(idToken) {
+  const subs = [];
+  let pageToken = '';
+  for (let page = 0; page < 10; page++) {
+    const url = 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT
+      + '/databases/(default)/documents/pushSubscriptions?pageSize=300'
+      + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+    const res = await fetch(url, { headers: { Authorization: 'Bearer ' + idToken } });
+    if (!res.ok) break;
+    const data = await res.json();
+    (data.documents || []).forEach(doc => {
+      const out = { _doc: doc.name };
+      Object.keys(doc.fields || {}).forEach(k => { out[k] = fsValue(doc.fields[k]); });
+      if (out.endpoint && out.keys && out.keys.p256dh && out.keys.auth) subs.push(out);
+    });
+    pageToken = data.nextPageToken || '';
+    if (!pageToken) break;
+  }
+  return subs;
+}
+
+async function deleteSubscription(idToken, docName) {
+  try {
+    await fetch('https://firestore.googleapis.com/v1/' + docName, {
+      method: 'DELETE', headers: { Authorization: 'Bearer ' + idToken }
+    });
+  } catch (e) {}
+}
+
+async function handlePushSend(request, env) {
+  if (!env.VAPID_PRIVATE_KEY || !env.VAPID_PUBLIC_KEY) {
+    return Response.json({ ok: false, error: 'push not configured' }, { status: 503 });
+  }
+  const auth = request.headers.get('Authorization') || '';
+  const idToken = auth.replace(/^Bearer\s+/i, '');
+  const caller = await verifyFirebaseToken(idToken);
+  if (!caller) return Response.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+  let body;
+  try { body = await request.json(); } catch (e) { body = {}; }
+  const audience = String(body.audience || 'admin');
+  const payloadText = JSON.stringify({
+    title: String(body.title || 'Quranic Skills').slice(0, 120),
+    body: String(body.body || '').slice(0, 300),
+    tag: String(body.tag || 'qs-notification').slice(0, 80),
+    url: String(body.url || './').slice(0, 200),
+    openTarget: body.openTarget || null,
+    badgeCount: (body.badgeCount == null ? null : Number(body.badgeCount) || 0)
+  });
+  const subs = await listSubscriptions(idToken);
+  const targets = subs.filter(s =>
+    subscriptionMatchesAudience(s, audience)
+    && s.endpoint !== body.excludeEndpoint);
+  let sent = 0, gone = 0, failed = 0;
+  await Promise.all(targets.map(async sub => {
+    try {
+      const status = await sendOnePush(env, sub, payloadText);
+      if (status >= 200 && status < 300) sent++;
+      else if (status === 404 || status === 410) { gone++; await deleteSubscription(idToken, sub._doc); }
+      else failed++;
+    } catch (e) { failed++; }
+  }));
+  return Response.json({ ok: true, targets: targets.length, sent, gone, failed });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/push-send' && request.method === 'POST') {
+      return handlePushSend(request, env);
+    }
+    if (url.pathname === '/api/push-health') {
+      return Response.json({ ok: true, configured: !!(env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY) });
+    }
+    // Everything else is the LMS itself (static files).
+    if (env.ASSETS) return env.ASSETS.fetch(request);
+    return new Response('Not found', { status: 404 });
+  }
+};
+
+// Exported for the local harness only; not reachable over HTTP.
+export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url };

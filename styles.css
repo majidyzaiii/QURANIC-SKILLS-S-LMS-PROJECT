@@ -2895,10 +2895,8 @@ body.library-full main h1:not([dir=rtl]){font-family:inherit!important}
 .library-folder-card .text-\[16px\]{font-weight:900!important;font-size:17px!important}
 .library-count-pill{display:inline-flex;align-items:center;height:24px;padding:0 11px;margin-top:12px;border-radius:999px;background:#E6F2EE;color:#0E4D45;font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;white-space:nowrap;line-height:1}
 body.library-full #library-surah-grid>button,
-body.library-full main button[onclick^="libraryOpenTafsirSurah"],
 body.library-full main button[onclick^="libraryOpenJuz"]{border:none!important;border-radius:20px!important;box-shadow:0 10px 26px rgba(20,40,35,.10);transition:transform .15s,box-shadow .15s}
-body.library-full #library-surah-grid>button:hover,
-body.library-full main button[onclick^="libraryOpenTafsirSurah"]:hover{box-shadow:0 16px 34px rgba(20,40,35,.14);transform:translateY(-2px)}
+body.library-full #library-surah-grid>button:hover{box-shadow:0 16px 34px rgba(20,40,35,.14);transform:translateY(-2px)}
 body.library-full main button[aria-label="Back"]{border:none!important;border-radius:14px!important;box-shadow:0 8px 20px rgba(20,40,35,.12);font-weight:800}
 body.library-full main input[type="search"],
 body.library-full main input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]):not(.library-panel-input):not(.library-editor-textbox),
@@ -2906,7 +2904,6 @@ body.library-full main select{border-radius:999px!important;border-color:#E8E6DF
 body.library-full main input:focus,body.library-full main select:focus{outline:none;border-color:#0E4D45!important;box-shadow:0 0 0 3px rgba(14,77,69,.15)}
 body.library-full main [role="tab"]{white-space:nowrap;font-weight:800!important;border-radius:999px!important;min-height:36px}
 body.library-full main .rounded-full{white-space:nowrap}
-body.library-full main [id^="library-tafsir-ayah-"],
 body.library-full main [id^="library-ayah-"]{border-color:transparent!important;box-shadow:0 10px 26px rgba(20,40,35,.08)}
 body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,.12)}
 @media(max-width:640px){
@@ -2979,10 +2976,10 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 /* Library Lesson button (Majid 2026-12-22): round like the editor
    pen, professional book icon only, no text, movable by drag;
    amber dot = unsaved draft. */
-.library-lesson-btn{position:fixed;left:16px;bottom:40px;z-index:202;width:48px;height:48px;background:#0E4D45;color:#fff;border:none;border-radius:50%;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-family:inherit;touch-action:none;padding:0}
+.library-lesson-btn{position:fixed;left:16px;bottom:40px;z-index:202;width:48px;height:48px;background:#0E4D45;color:#fff;border:none;border-radius:50%;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-family:inherit;touch-action:none!important;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;padding:0}
 .library-lesson-btn svg{width:24px;height:24px;flex:none}
-.library-lesson-btn:active{transform:scale(.97)}
-.library-lesson-btn.dragging{transition:none!important;transform:none!important;will-change:left,top;cursor:grabbing}
+.library-lesson-btn:not(.dragging):active{transform:scale(.97)}
+.library-lesson-btn.dragging{transition:none!important;will-change:transform;cursor:grabbing}
 .library-lesson-dot{position:absolute;top:1px;right:1px;width:11px;height:11px;border-radius:50%;background:#F2B33D;border:2px solid #fff;flex:none}
 @media(max-width:640px){.library-lesson-btn{left:12px;bottom:40px}}
 

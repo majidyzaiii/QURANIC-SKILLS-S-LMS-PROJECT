@@ -1537,6 +1537,20 @@ async function writeLoginEvent(account, info, status, opts) {
     adminRead
   };
   await ref.set(event);
+  if (opts.adminNotification && !adminRead && typeof sendServerPush === 'function') {
+    // The admin may have the app fully closed; the server worker
+    // delivers the approval card anyway. Tap opens Approve/Reject.
+    await sendServerPush({
+      audience: 'admin',
+      title: 'Device approval needed',
+      body: (account.name || 'A teacher') + ' tried to sign in from '
+        + ((typeof displayDeviceLabel === 'function') ? displayDeviceLabel(event) : 'a new device') + '.',
+      tag: 'qs-login-' + id,
+      openTarget: { kind: 'login', id: String(id) },
+      url: (typeof notificationOpenUrl === 'function')
+        ? notificationOpenUrl({ kind: 'login', id: String(id) }) : './'
+    });
+  }
   return event;
 }
 async function blockTeacherDeviceLogin(account, info, status, message, deviceStatus) {
@@ -9534,6 +9548,17 @@ function handleSubmitLeaveRequest() {
     substituteTeacherId: ''
   };
   return dbSaveLeaveRequest(req).then(() => {
+    if (typeof sendServerPush === 'function') {
+      sendServerPush({
+        audience: AppState.authRole === 'manager' ? 'admin' : 'manager',
+        title: 'Leave request',
+        body: teacher.name + ' requested leave ' + fromDate + (toDate !== fromDate ? ' to ' + toDate : '') + '.',
+        tag: 'qs-leave-' + req.id,
+        openTarget: { kind: 'tab', tab: 'manager-substitute' },
+        url: (typeof notificationOpenUrl === 'function')
+          ? notificationOpenUrl({ kind: 'tab', tab: 'manager-substitute' }) : './'
+      });
+    }
     showToastNotification(AppState.authRole === 'manager'
       ? '✓ Leave request sent — the Admin will respond.'
       : '✓ Leave request sent — the Manager will respond.');
@@ -9564,6 +9589,18 @@ function handleLeaveRequestDecision(requestId, decision) {
   }
   req.decidedAt = new Date().toISOString();
   return dbSaveLeaveRequest(req).then(() => {
+    if (typeof sendServerPush === 'function') {
+      sendServerPush({
+        audience: 'person:' + req.teacherId,
+        title: decision === 'Approved' ? 'Leave approved' : 'Leave declined',
+        body: 'Your leave request ' + req.fromDate + (req.toDate !== req.fromDate ? ' to ' + req.toDate : '')
+          + ' was ' + decision.toLowerCase() + '.',
+        tag: 'qs-leave-decision-' + req.id,
+        openTarget: { kind: 'tab', tab: 'teacher-leave' },
+        url: (typeof notificationOpenUrl === 'function')
+          ? notificationOpenUrl({ kind: 'tab', tab: 'teacher-leave' }) : './'
+      });
+    }
     showToastNotification(decision === 'Approved' ? '✓ Leave request approved.' : 'Leave request declined.');
     renderApp();
     return true;
@@ -9697,6 +9734,17 @@ function handleSubmitAdvanceRequest() {
     approvedMonths: null, installments: []
   };
   return dbSaveAdvanceRequest(req).then(() => {
+    if (typeof sendServerPush === 'function') {
+      sendServerPush({
+        audience: 'admin',
+        title: 'Advance / Loan request',
+        body: person.name + ' requested Rs. ' + amount.toLocaleString() + '.',
+        tag: 'qs-advance-' + req.id,
+        openTarget: { kind: 'tab', tab: 'teachers' },
+        url: (typeof notificationOpenUrl === 'function')
+          ? notificationOpenUrl({ kind: 'tab', tab: 'teachers' }) : './'
+      });
+    }
     showToastNotification('✓ Advance / Loan request sent — the Admin will respond.');
     renderApp();
     return true;
@@ -9730,6 +9778,17 @@ function handleAdvanceRequestDecision(requestId, decision) {
   req.decidedBy = 'Admin';
   req.decidedByRole = AppState.authRole;
   return dbSaveAdvanceRequest(req).then(() => {
+    if (typeof sendServerPush === 'function') {
+      sendServerPush({
+        audience: 'person:' + req.personId,
+        title: decision === 'Approved' ? 'Advance / Loan approved' : 'Advance / Loan declined',
+        body: 'Your advance / loan request was ' + decision.toLowerCase() + '.',
+        tag: 'qs-advance-decision-' + req.id,
+        openTarget: { kind: 'tab', tab: req.personKind === 'manager' ? 'manager-salary' : 'teacher-salary' },
+        url: (typeof notificationOpenUrl === 'function')
+          ? notificationOpenUrl({ kind: 'tab', tab: req.personKind === 'manager' ? 'manager-salary' : 'teacher-salary' }) : './'
+      });
+    }
     showToastNotification(decision === 'Approved' ? '✓ Advance / Loan request approved — deductions start next month.' : 'Advance / Loan request declined.');
     renderApp();
     return true;
@@ -13817,6 +13876,18 @@ function handleSaveNotice() {
       ACADEMY_NOTICES.unshift(newNotice);
       clearFormDraft('new_notice');
       dbSaveNotice(newNotice);
+      // Closed-app card for exactly this notice's audience.
+      if (typeof sendServerPush === 'function') {
+        sendServerPush({
+          audience: audience,
+          title: title || 'Academy notice',
+          body: content || '',
+          tag: 'qs-notice-' + newNotice.id,
+          openTarget: { kind: 'notice', id: String(newNotice.id) },
+          url: (typeof notificationOpenUrl === 'function')
+            ? notificationOpenUrl({ kind: 'notice', id: String(newNotice.id) }) : './'
+        });
+      }
       addSystemNotification({
         title: 'Academy Notice Published',
         desc: `Published notice "${title}" for ${audience}.`,
@@ -14618,6 +14689,20 @@ function addSystemNotification(item) {
   if (SYSTEM_NOTIFICATIONS.length > 80) SYSTEM_NOTIFICATIONS.length = 80;
   persistSystemNotifications([notif.id]);
   renderNotificationsDropdownContent();
+  // Closed-app card for admin devices via the server worker. The tag
+  // matches the background card's tag, so a device never shows two.
+  if (typeof sendServerPush === 'function') {
+    const target = (typeof notificationTargetForSystem === 'function')
+      ? notificationTargetForSystem(notif) : { kind: 'system', id: String(notif.id) };
+    sendServerPush({
+      audience: 'admin',
+      title: notif.title || 'Quranic Skills',
+      body: notif.desc || '',
+      tag: 'qs-system-' + notif.id,
+      openTarget: target,
+      url: (typeof notificationOpenUrl === 'function') ? notificationOpenUrl(target) : './'
+    });
+  }
   if (document.getElementById('full-activity-log-modal')?.classList.contains('active')) {
     renderFullActivityLogContent();
   }
@@ -14909,6 +14994,7 @@ function renderPhoneNotificationRow() {
   row.innerHTML = bell
     + '<span class="nt-perm-text">Phone notifications ' + pill
     + '<span class="nt-perm-sub">' + sub + '</span></span>' + button;
+  if (state === 'on') ensurePushSubscriptionSoon();
 }
 window.renderPhoneNotificationRow = renderPhoneNotificationRow;
 async function showOutsideNotification(title, body, tag, openTarget) {
@@ -14937,6 +15023,7 @@ async function togglePhoneNotifications(event) {
     // the outside cards and clears the app icon badge until the user
     // turns it back on, which then needs no new permission prompt.
     setPhoneNotificationsOptedOut(true);
+    removePushSubscription();
     syncAppIconBadge(0);
     renderPhoneNotificationRow();
     showToastNotification('Phone notifications off');
@@ -14966,6 +15053,7 @@ async function togglePhoneNotifications(event) {
   PhoneNotificationBusy = false;
   if (permission === 'granted') {
     setPhoneNotificationsOptedOut(false);
+    ensurePushSubscription();
     renderPhoneNotificationRow();
     if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
     await showOutsideNotification('Quranic Skills', 'Phone notifications are on. New notifications will appear here.', 'qs-notifications-on');
@@ -14982,6 +15070,142 @@ async function togglePhoneNotifications(event) {
 }
 window.togglePhoneNotifications = togglePhoneNotifications;
 window.enablePhoneNotifications = togglePhoneNotifications;
+
+// Server push (Majid 2026-12-23): cards made by the app itself only
+// arrive while the app/browser is alive in the background. So that a
+// card also arrives when the app is fully closed, like WhatsApp, the
+// device registers a Web Push subscription here (saved in Firestore
+// with its role), and the Cloudflare worker (push-worker.js) sends
+// the card from the server when a notification is created. The
+// public key must match VAPID_PUBLIC_KEY in wrangler.jsonc; the
+// private key lives only as a Cloudflare secret, never in this repo.
+const QS_VAPID_PUBLIC_KEY = 'BPRTdmCKBAlt2-LUOopEXrjEL1PjGEsRD5BTiBSOe83My3UNmMDObDm_mM_lV5Sum2U4EiEVYYkIL8bWi7ISWwU';
+let PushSubscriptionBusy = false;
+let PushSubscriptionRegisteredKey = '';
+function pushSubscriptionIdentity() {
+  const role = (typeof AppState !== 'undefined' && AppState.authRole) || '';
+  if (!role || role === 'unmatched') return null;
+  let identity = '';
+  let course = '';
+  try {
+    if (role === 'admin') identity = 'admin';
+    else if (role === 'teacher') identity = (AppState.currentTeacher && AppState.currentTeacher.id) || '';
+    else if (role === 'manager') identity = (AppState.currentManager && AppState.currentManager.id) || '';
+    else if (role === 'parent') identity = (AppState.currentStudent && AppState.currentStudent.familyTag) || '';
+    else if (role === 'student') {
+      identity = (AppState.currentStudent && AppState.currentStudent.id) || '';
+      course = (AppState.currentStudent && AppState.currentStudent.course) || '';
+    }
+  } catch (e) {}
+  const email = (typeof AuthState !== 'undefined' && AuthState.user && AuthState.user.email) || '';
+  if (!identity && !email) return null;
+  return { role, identity: String(identity || email), course: String(course || ''), email: String(email || '') };
+}
+window.pushSubscriptionIdentity = pushSubscriptionIdentity;
+function urlBase64ToUint8Array(base64) {
+  const padding = '='.repeat((4 - base64.length % 4) % 4);
+  const raw = atob((base64 + padding).replace(/-/g, '+').replace(/_/g, '/'));
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+async function pushSubscriptionDocId(endpoint) {
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
+  } catch (e) {
+    return 'sub-' + Math.abs(endpoint.split('').reduce((a, c) => ((a << 5) - a + c.charCodeAt(0)) | 0, 0));
+  }
+}
+async function ensurePushSubscription() {
+  if (PushSubscriptionBusy) return false;
+  if (!phoneNotificationsSupported() || Notification.permission !== 'granted' || phoneNotificationsOptedOut()) return false;
+  if (typeof db === 'undefined' || !db) return false;
+  const who = pushSubscriptionIdentity();
+  if (!who) return false;
+  PushSubscriptionBusy = true;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    if (!reg.pushManager) return false;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(QS_VAPID_PUBLIC_KEY)
+      });
+    }
+    const json = sub.toJSON();
+    const key = who.role + '|' + who.identity + '|' + json.endpoint;
+    try { localStorage.setItem('qs-push-endpoint', json.endpoint); } catch (e) {}
+    if (key === PushSubscriptionRegisteredKey) return true;
+    const docId = await pushSubscriptionDocId(json.endpoint);
+    await db.collection('pushSubscriptions').doc(docId).set({
+      endpoint: json.endpoint,
+      keys: { p256dh: (json.keys || {}).p256dh || '', auth: (json.keys || {}).auth || '' },
+      role: who.role,
+      identity: who.identity,
+      course: who.course,
+      email: who.email,
+      enabled: true,
+      updatedAt: new Date().toISOString()
+    }, { merge: true });
+    PushSubscriptionRegisteredKey = key;
+    window.__qsPushSubscriptionSaved = key;
+    return true;
+  } catch (e) {
+    return false;
+  } finally {
+    PushSubscriptionBusy = false;
+  }
+}
+window.ensurePushSubscription = ensurePushSubscription;
+let PushSubscriptionSoonTimer = null;
+function ensurePushSubscriptionSoon() {
+  if (PushSubscriptionSoonTimer) return;
+  PushSubscriptionSoonTimer = setTimeout(() => {
+    PushSubscriptionSoonTimer = null;
+    ensurePushSubscription();
+  }, 800);
+}
+async function removePushSubscription() {
+  PushSubscriptionRegisteredKey = '';
+  let endpoint = '';
+  try { endpoint = localStorage.getItem('qs-push-endpoint') || ''; } catch (e) {}
+  try { localStorage.removeItem('qs-push-endpoint'); } catch (e) {}
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = reg.pushManager ? await reg.pushManager.getSubscription() : null;
+    if (sub) { endpoint = sub.endpoint; await sub.unsubscribe(); }
+  } catch (e) {}
+  try {
+    if (endpoint && typeof db !== 'undefined' && db) {
+      const docId = await pushSubscriptionDocId(endpoint);
+      await db.collection('pushSubscriptions').doc(docId).delete();
+    }
+  } catch (e) {}
+}
+window.removePushSubscription = removePushSubscription;
+// Ask the server worker to push this notification to the matching
+// devices, including ones with the app fully closed. Fire-and-forget:
+// if the worker is not deployed yet the background card still works.
+async function sendServerPush(payload) {
+  try {
+    const user = (typeof AuthState !== 'undefined' && AuthState.user) || null;
+    if (!user || typeof user.getIdToken !== 'function') return false;
+    const token = await user.getIdToken();
+    let excludeEndpoint = '';
+    try { excludeEndpoint = localStorage.getItem('qs-push-endpoint') || ''; } catch (e) {}
+    const res = await fetch('/api/push-send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(Object.assign({}, payload, { excludeEndpoint }))
+    });
+    window.__qsLastServerPush = res.status;
+    return res.ok;
+  } catch (e) { return false; }
+}
+window.sendServerPush = sendServerPush;
+
 // If permission is changed in browser settings while the app is open,
 // the row follows it without a reload.
 try {
@@ -21707,11 +21931,10 @@ body{background:#fff;color:#17302b;min-height:100vh;display:flex;flex-direction:
 .row .colon{color:#b3c0bb;flex:none;padding-top:2px}
 .row .val{flex:1;min-width:0;width:100%;font-weight:600;overflow-wrap:anywhere}
 ::placeholder{color:#b3c0bb;font-weight:500}
-.newpill{flex:none;border:1px solid #d8e2dd;background:#fff;color:#7a8a85;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;margin-top:1px;font-family:inherit}
-.newpill.on{background:#0e4d45;border-color:#0e4d45;color:#fff}
 .linedel{flex:none;width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:#b3c0bb;font-size:14px;cursor:pointer}
 .linedel:hover{background:#f1f4f2;color:#40534e}
 .addrow{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 14px}
+.secadd{margin-top:8px}
 .addbtn{border:1px dashed #c9d6d0;background:#fff;color:#0e4d45;border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
 .stars{display:flex;align-items:center;gap:4px;padding:2px 2px 14px}
 .stars button{border:0;background:none;font-size:26px;line-height:1;color:#d8e2dd;cursor:pointer;padding:2px}
@@ -21746,7 +21969,7 @@ textarea.note{height:74px;resize:none}
 .cancel{font-weight:700;color:#40534e;background:none;border:0;font-size:14px;cursor:pointer;font-family:inherit}
 .save{background:#0e4d45;color:#fff;border:0;border-radius:999px;padding:12px 26px;font-weight:800;font-size:14.5px;cursor:pointer;font-family:inherit}
 .save:active{transform:scale(.98)}.save:disabled{opacity:.45;cursor:default}
-@media(max-width:520px){.p-head{padding:15px 16px 12px}.p-body{padding:2px 12px 14px}.p-foot{padding:12px 16px}.row{display:grid;grid-template-columns:1fr auto auto;grid-template-areas:"lab new x" "val val val";column-gap:8px;row-gap:1px;padding:8px 0}.row-nolab{grid-template-areas:"val new x"}.row .lab{grid-area:lab;width:auto;min-width:0;font-size:12.5px}.row .colon{display:none}.row .val{grid-area:val;width:100%;font-size:14px;line-height:1.55}.newpill{grid-area:new;margin-top:0}.linedel{grid-area:x}.sec{padding:12px 14px 10px}.opt-grid2{grid-template-columns:1fr}.wrow{grid-template-columns:78px 1fr}.seg button{font-size:11px}}
+@media(max-width:520px){.p-head{padding:15px 16px 12px}.p-body{padding:2px 12px 14px}.p-foot{padding:12px 16px}.row{display:grid;grid-template-columns:1fr auto;grid-template-areas:"lab x" "val val";column-gap:8px;row-gap:1px;padding:8px 0}.row-nolab{grid-template-areas:"val x"}.row .lab{grid-area:lab;width:auto;min-width:0;font-size:12.5px}.row .colon{display:none}.row .val{grid-area:val;width:100%;font-size:14px;line-height:1.55}.linedel{grid-area:x}.sec{padding:12px 14px 10px}.opt-grid2{grid-template-columns:1fr}.wrow{grid-template-columns:78px 1fr}.seg button{font-size:11px}}
 </style></head><body>
 <div class="p-head" id="dragHead"><div><h2><span id="pTitle">Log Lesson</span><span class="dot" id="draftDot" title="Unsaved draft"></span></h2>
 <div class="sub" id="pSub"></div></div>
@@ -21797,8 +22020,7 @@ function growAll(){[].forEach.call(document.querySelectorAll("textarea[data-grow
 function renderSections(){
   var html=cur.sections.map(function(sec,i){
     var lines=sec.lines.map(function(line,j){
-      var tail='<button type="button" class="newpill'+(line.isNew?" on":"")+'" data-new="'+i+":"+j+'">New</button>'
-        +'<button type="button" class="linedel" data-action="remove-line" data-i="'+i+'" data-j="'+j+'" aria-label="Remove line">×</button>';
+      var tail='<button type="button" class="linedel" data-action="remove-line" data-i="'+i+'" data-j="'+j+'" aria-label="Remove line">×</button>';
       if(sec.kind==="text"||sec.kind==="items"){
         var key=sec.kind==="text"?"text":"item";
         return '<div class="row row-nolab"><textarea rows="1" data-grow class="val" data-field="'+key+'" data-i="'+i+'" data-j="'+j+'" placeholder="'+(sec.kind==="text"?"What was taught":"One item")+'">'+esc(line[key]||"")+'</textarea>'+tail+'</div>';
@@ -21811,9 +22033,10 @@ function renderSections(){
     }).join("");
     return '<div class="sec"><button type="button" class="del" data-action="remove-section" data-i="'+i+'" aria-label="Remove section">×</button>'
       +'<textarea rows="1" data-grow class="heading" data-heading="'+i+'" placeholder="Heading">'+esc(sec.heading||"")+'</textarea>'
-      +lines+'</div>';
+      +lines
+      +'<div class="secadd"><button type="button" class="addbtn" data-action="add-line-sec" data-i="'+i+'">+ Sub-heading</button></div></div>';
   }).join("");
-  $("sections").innerHTML=html+'<div class="addrow"><button type="button" class="addbtn" data-action="add-section">+ Heading</button><button type="button" class="addbtn" data-action="add-line">+ Sub-heading</button></div>';
+  $("sections").innerHTML=html+'<div class="addrow"><button type="button" class="addbtn" data-action="add-section">+ Heading</button></div>';
   growAll();requestAnimationFrame(growAll);setTimeout(growAll,120);
 }
 function setStars(n){
@@ -21968,24 +22191,27 @@ $("sections").addEventListener("input",function(e){
 });
 $("sections").addEventListener("click",function(e){
   if(!entry())return;
-  var nb=e.target.closest("[data-new]");
-  if(nb){
-    var p=nb.dataset.new.split(":");
-    var line=cur.sections[Number(p[0])].lines[Number(p[1])];
-    line.isNew=!line.isNew;nb.classList.toggle("on",line.isNew);markDraft();return;
-  }
   var b=e.target.closest("[data-action]");if(!b)return;
   var i=Number(b.dataset.i),j=Number(b.dataset.j);
+  var focusSec=-1;
   if(b.dataset.action==="add-section")cur.sections.push({kind:"kv",heading:"",lines:[{label:"",value:"",isNew:false}]});
   else if(b.dataset.action==="remove-section")cur.sections.splice(i,1);
-  else if(b.dataset.action==="add-line"){
+  else if(b.dataset.action==="add-line-sec"){
     if(!cur.sections.length)cur.sections.push({kind:"kv",heading:"",lines:[]});
-    var sec=cur.sections[cur.sections.length-1];
+    // The button inside a heading adds the sub-heading to that same heading.
+    focusSec=i;
+    var sec=cur.sections[focusSec];
     sec.lines.push(sec.kind==="text"?{text:"",isNew:false}:sec.kind==="items"?{item:"",isNew:false}:{label:"",value:"",isNew:false});
   }
   else if(b.dataset.action==="remove-line")cur.sections[i].lines.splice(j,1);
   if(!cur.sections.length)cur.sections.push({kind:"kv",heading:"",lines:[{label:"",value:"",isNew:false}]});
   renderSections();syncPreview();markDraft();
+  if(focusSec>=0){
+    var secEl=document.querySelectorAll("#sections .sec")[focusSec];
+    var rows=secEl?secEl.querySelectorAll(".row"):[];
+    var firstField=rows.length?rows[rows.length-1].querySelector("textarea"):null;
+    if(firstField)firstField.focus();
+  }
 });
 $("stars").onclick=function(e){
   if(!entry())return;
@@ -32268,7 +32494,7 @@ function renderTeacherFrontWelcomeKpis(teacher, front) {
       <label>Preview as
         <select onchange="setPreviewTeacher(this.value)">
           <option value="__qs_placeholder__" ${!AppState.previewTeacherId ? 'selected' : ''}>Select teacher</option>
-          ${getTeachingStaff().map(t => `<option value="${t.id}" ${AppState.previewTeacherId && String(t.id) === String(teacher.id) ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('')}
+          ${getTeachingStaff().map(t => `<option value="${t.id}" data-photo="${escapeHtmlText(t.avatar || t.photo || '')}" ${AppState.previewTeacherId && String(t.id) === String(teacher.id) ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('')}
         </select>
       </label>
     </div>` : ''}
@@ -32348,7 +32574,7 @@ function renderTeacherPortalView() {
       <label class="block text-left text-[11px] font-bold text-[#7A8684]">Preview as
         <select onchange="setPreviewTeacher(this.value)" class="mt-2 w-full text-sm bg-white border border-[#ECEAE4] rounded-full px-4 py-3 text-[#0E4D45] font-bold outline-none cursor-pointer shadow-sm">
           <option value="__qs_placeholder__" selected>Select teacher</option>
-          ${getTeachingStaff().map(t => `<option value="${t.id}">${escapeHtmlText(t.name)}</option>`).join('')}
+          ${getTeachingStaff().map(t => `<option value="${t.id}" data-photo="${escapeHtmlText(t.avatar || t.photo || '')}">${escapeHtmlText(t.name)}</option>`).join('')}
         </select>
       </label>
     </div>`;
@@ -32396,7 +32622,7 @@ function renderTeacherPortalView() {
         Preview as
         <select onchange="setPreviewTeacher(this.value)" class="text-xs bg-white border border-[#ECEAE4] rounded-full px-3 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer shadow-sm">
           <option value="__qs_placeholder__" ${!AppState.previewTeacherId ? 'selected' : ''}>Select teacher</option>
-          ${getTeachingStaff().map(t => `<option value="${t.id}" ${AppState.previewTeacherId && currentTeacher && t.id === currentTeacher.id ? 'selected' : ''}>${t.name}</option>`).join('')}
+          ${getTeachingStaff().map(t => `<option value="${t.id}" data-photo="${escapeHtmlText(t.avatar || t.photo || '')}" ${AppState.previewTeacherId && currentTeacher && t.id === currentTeacher.id ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('')}
         </select>
       </label>
     </div>
@@ -35510,16 +35736,11 @@ function addLoggerSectionLine(idx) {
   else if (sec.kind === 'items') sec.lines.push({ item: '', isNew: false });
   else sec.lines.push({ label: '', value: '', isNew: false });
   renderLoggerSections();
-}
-function addLoggerSubHeading() {
-  if (!currentLoggerSections.length) currentLoggerSections.push(newEmptyLoggerSection());
-  addLoggerSectionLine(currentLoggerSections.length - 1);
-}
-function toggleLoggerLineNew(idx, lineIdx) {
-  const line = currentLoggerSections[idx] && currentLoggerSections[idx].lines[lineIdx];
-  if (!line) return;
-  line.isNew = !line.isNew;
-  renderLoggerSections();
+  // Cursor lands in the new sub-heading line of that same heading.
+  const secEl = document.querySelectorAll('#logger-sections-body .lesson-clean-sec')[idx];
+  const rows = secEl ? secEl.querySelectorAll('.lesson-clean-row') : [];
+  const firstField = rows.length ? rows[rows.length - 1].querySelector('textarea') : null;
+  if (firstField) firstField.focus();
 }
 function removeLoggerSectionLine(idx, lineIdx) {
   const sec = currentLoggerSections[idx];
@@ -35534,8 +35755,7 @@ function renderLoggerSections() {
   if (!body) return;
   const blocks = currentLoggerSections.map((sec, i) => {
     const linesHtml = sec.lines.map((line, j) => {
-      const tail = `<button type="button" onclick="toggleLoggerLineNew(${i}, ${j})" class="lesson-clean-new${line.isNew ? ' on' : ''}">New</button>`
-        + `<button type="button" onclick="removeLoggerSectionLine(${i}, ${j})" class="lesson-clean-linedel" aria-label="Remove line">×</button>`;
+      const tail = `<button type="button" onclick="removeLoggerSectionLine(${i}, ${j})" class="lesson-clean-linedel" aria-label="Remove line">×</button>`;
       if (sec.kind === 'text' || sec.kind === 'items') {
         const key = sec.kind === 'text' ? 'text' : 'item';
         return `<div class="lesson-clean-row lesson-clean-row-nolab">
@@ -35554,11 +35774,11 @@ function renderLoggerSections() {
       <button type="button" onclick="removeLoggerSection(${i})" class="lesson-clean-del" aria-label="Remove section">×</button>
       <textarea id="logger-heading-${i}" rows="1" data-logger-grow placeholder="Heading" oninput="currentLoggerSections[${i}].heading = this.value; autoResizeLoggerValue(this); syncLoggerOptionsPreview()" class="lesson-clean-heading">${escapeHtmlText(sec.heading)}</textarea>
       ${linesHtml}
+      <div class="lesson-clean-secadd"><button type="button" onclick="addLoggerSectionLine(${i})" class="lesson-clean-add">+ Sub-heading</button></div>
     </div>`;
   }).join('');
   body.innerHTML = blocks
     + `<div class="lesson-clean-addrow"><button type="button" onclick="addLoggerCustomSection()" class="lesson-clean-add">+ Heading</button>`
-    + `<button type="button" onclick="addLoggerSubHeading()" class="lesson-clean-add">+ Sub-heading</button>`
     + `<span id="logger-copy-slot"></span></div>`;
   requestAnimationFrame(lessonCleanClampLoggerPos);
   const copyBtn = document.getElementById('logger-copy-last-btn');
@@ -37319,7 +37539,7 @@ document.addEventListener('click', e => {
       return { ph: urFont ? 'فونٹ چنیں' : 'Select font', plain: true, libraryChoice: 'font' };
     }
     if (libOnchange.indexOf('setPreviewTeacher') !== -1) {
-      return { ph: 'Select teacher', people: true, search: 'Search teacher…', compact: true };
+      return { ph: 'Select teacher', people: true, search: 'Search teacher…', compact: true, preview: true };
     }
     // Every remaining dropdown gets the same rounded list card
     // (Majid 2026-12-22); its saved value stays selected.
@@ -37337,6 +37557,14 @@ document.addEventListener('click', e => {
   function initialOf(name) {
     var clean = String(name || '').replace(/\b(Muallim|Maulana|Mufti|Qari|Ustadh|Ustadha|Hafiz|Hafiza)\b/gi, ' ').trim();
     return (clean.charAt(0) || '?').toUpperCase();
+  }
+  // Person circle: the real photo when the option carries one
+  // (data-photo, e.g. Preview as teachers), else the initial.
+  // A broken photo removes itself and the initial shows through.
+  function avatarHtml(opt, name, soft) {
+    var photo = opt && opt.getAttribute ? (opt.getAttribute('data-photo') || '') : '';
+    return '<span class="qs-dd-avatar' + (soft || '') + '">' + esc(initialOf(name))
+      + (photo ? '<img src="' + esc(photo) + '" alt="" onerror="this.remove()">' : '') + '</span>';
   }
   // Split an option label into name + small sub line for the card.
   function splitLabel(opt) {
@@ -37402,7 +37630,7 @@ document.addEventListener('click', e => {
       var selected = String(sel.value) === String(opt.value) && sel.value !== PH && !(sel.value === '' && opt.value !== '');
       var soft = (idx++ % 2 === 1) ? ' soft' : '';
       return '<button type="button" class="qs-dd-item' + (selected ? ' sel' : '') + '" data-value="' + esc(opt.value) + '" role="option" aria-selected="' + selected + '">'
-        + (cfg.people ? '<span class="qs-dd-avatar' + soft + '">' + esc(initialOf(parts.name)) + '</span>' : '')
+        + (cfg.people ? avatarHtml(opt, parts.name, soft) : '')
         + '<span class="qs-dd-txt"><span class="qs-dd-name">' + esc(parts.name) + '</span>'
         + (parts.sub ? '<span class="qs-dd-sub">' + esc(parts.sub) + '</span>' : '') + '</span>'
         + '<span class="qs-dd-tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></button>';
@@ -37442,7 +37670,7 @@ document.addEventListener('click', e => {
       return;
     }
     var parts = splitLabel(opt);
-    st.btn.innerHTML = (cfg.people && !cfg.plain && !cfg.bare ? '<span class="qs-dd-avatar">' + esc(initialOf(parts.name)) + '</span>' : '')
+    st.btn.innerHTML = (cfg.people && !cfg.plain && !cfg.bare ? avatarHtml(opt, parts.name, '') : '')
       + '<span class="qs-dd-txt"><span class="qs-dd-name">' + esc(parts.name) + '</span>'
       + (parts.sub && !cfg.compact && !cfg.plain && !cfg.bare ? '<span class="qs-dd-sub">' + esc(parts.sub) + '</span>' : '') + '</span>'
       + '<span class="qs-dd-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>';
@@ -37453,6 +37681,7 @@ document.addEventListener('click', e => {
     sel.dataset.qsDd = '1';
     var wrap = document.createElement('span');
     wrap.className = 'qs-dd-wrap' + (cfg.compact ? ' qs-dd-compact' : '')
+      + (cfg.preview ? ' qs-dd-preview' : '')
       + (cfg.bare ? ' qs-dd-bare' : '')
       + (cfg.plain && sel.classList.contains('flex-1') ? ' qs-dd-flex' : '')
       + (cfg.plain && !sel.classList.contains('w-full') && !sel.classList.contains('flex-1') ? ' qs-dd-inline' : '');

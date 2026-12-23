@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v40-20261224-tajweed';
+const CACHE = 'qs-pwa-v41-20261224-marker-number';
 const SHELL = [
   './',
   './index.html',
@@ -14,9 +14,9 @@ const SHELL = [
   './assets/icon.svg',
   './assets/icon-maskable.svg',
   './assets/logo.png',
-  './app.js?v=20261224-tajweed',
-  './styles.css?v=20261224-tajweed',
-  './tailwind-static.css?v=20261224-tajweed',
+  './app.js?v=20261224-marker-number',
+  './styles.css?v=20261224-marker-number',
+  './tailwind-static.css?v=20261224-marker-number',
   './firebase-app-compat.js',
   './firebase-auth-compat.js',
   './firebase-firestore-compat.js'

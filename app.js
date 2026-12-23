@@ -20755,8 +20755,8 @@ function libraryArabicNumber(n) {
 // Arabic-Indic ayah number in the middle.
 function libraryAyahMarkerHtml(n) {
   const num = libraryArabicNumber(n);
-  const w = num.length >= 3 ? 60 : (num.length === 2 ? 50 : 44);
-  return '<span class="library-full-marker" style="width:' + w + 'px" aria-label="Ayah ' + n + '">'
+  const w = num.length >= 3 ? 2.4 : (num.length === 2 ? 2 : 1.76);
+  return '<span class="library-full-marker" style="width:' + w + 'em" aria-label="Ayah ' + n + '">'
     + '<svg viewBox="0 0 40 48" preserveAspectRatio="none" aria-hidden="true">'
     + '<path d="M20 1.5 L23.5 6.5 C31 9.5 37 16 37 24 C37 32.5 31 39 23.5 42 L20 46.5 L16.5 42 C9 39 3 32.5 3 24 C3 16 9 9.5 16.5 6.5 Z" fill="none" stroke="#D64541" stroke-width="1.6"/>'
     + '<ellipse cx="20" cy="24" rx="14.6" ry="15.6" fill="#FFFFFF" stroke="#D64541" stroke-width="1.1"/>'
@@ -21548,7 +21548,7 @@ function renderQuranLibraryViewInner() {
       <div dir="rtl" onclick="libraryPlayFrom(${i})" title="Tap to recite from here" class="library-noble-ayah-text text-center text-[#1B2A31] cursor-pointer" style="font-family:${libraryFontFamily()}">${words} ${libraryAyahMarkerHtml(i + 1)}</div>
       ${trHtml}
       ${tafsirHtml}
-      <div class="flex flex-wrap gap-x-5 gap-y-1 mt-2">
+      <div class="library-noble-actions flex flex-wrap gap-x-5 gap-y-1 mt-2">
         ${actionBtn(`libraryListen(${i})`, LIBRARY_ICONS.listen, LibraryState.lang === 'ur' ? 'سنیں' : 'Listen')}
         ${actionBtn(`libraryToggleTranslation(${i})`, LIBRARY_ICONS.globe, LibraryState.lang === 'ur' ? 'ترجمہ' : 'Translation', showTr ? 'text-[#0E4D45] bg-[#E6F2EE]' : '')}
         ${actionBtn(`libraryToggleTafsir(${i})`, LIBRARY_ICONS.globe, LibraryState.lang === 'ur' ? 'تفسیر' : 'Tafsir', showTafsir ? 'text-[#0E4D45] bg-[#E6F2EE]' : '')}
@@ -21573,8 +21573,8 @@ function renderQuranLibraryViewInner() {
     </div>`;
 
   return `
-  <div class="p-4 sm:p-6 bg-white min-h-screen">
-    <div class="max-w-3xl mx-auto">
+  <div class="p-1 sm:p-6 bg-white min-h-screen">
+    <div class="mx-auto" style="max-width:660px">
       <button type="button" onclick="libraryShowList()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       ${`<div class="text-center mt-4 mb-2" style="display:none">
         <div class="text-[11px] font-bold tracking-[0.14em] text-[#B7791F]">SURAH ${surah.n}</div>
@@ -21607,12 +21607,12 @@ function renderQuranLibraryViewInner() {
         <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" aria-label="Settings" class="w-14 h-14 shrink-0 rounded-full bg-[#0E4D45] text-white text-2xl font-bold cursor-pointer flex items-center justify-center shadow-[0_8px_24px_rgba(14,77,69,0.35)]">+</button>
       </div>
       <style>
-      .library-noble-page{background:#F9F8F5;border-radius:24px;padding:14px}.library-noble-head{margin:6px 0 18px}.library-noble-band{position:relative;width:100%}.library-noble-band>img{width:100%;display:block}.library-noble-cartouche{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:52%;height:80%;background:#E7F2E4;border:1.5px solid #7FA98A;display:flex;align-items:center;justify-content:center;clip-path:polygon(4% 0,96% 0,100% 50%,96% 100%,4% 100%,0 50%)}.library-noble-cartouche span{font-family:'Scheherazade New',serif;font-size:clamp(15px,4.2vw,25px);font-weight:700;color:#12241A;white-space:nowrap;line-height:1.3}.library-noble-bismillah{display:block;margin:26px auto 6px;width:min(46%,330px)}.library-noble-ayah{background:#fff;border:1px solid #E8E6DF;border-radius:20px;box-shadow:0 4px 18px rgba(14,77,69,.06);padding:18px 18px 14px;margin-bottom:14px;transition:background .3s,border-color .3s}.library-noble-ayah:last-child{margin-bottom:0}.library-noble-ayah.playing{background:#FFFBEB;border-color:#E9D9A6}.library-noble-ayah.in-range{background:#FFF8E1}.library-noble-full-card{background:#fff;border:1px solid #E8E6DF;border-radius:20px;box-shadow:0 4px 18px rgba(14,77,69,.06);padding:18px}.library-noble-ayah-text{font-size:32px;line-height:2}.library-noble-tafsir{background:#F7FAF7;border:1px solid #E8E6DF;border-radius:14px;padding:14px 16px;margin:8px 0 4px;font-size:14.5px;line-height:1.75;color:#37473F}.library-noble-tafsir h3{margin:0 0 8px;color:#0E4D45;font-size:14px}.library-noble-tafsir p{margin:0 0 10px}
-      .library-full-surah-flow{direction:rtl;text-align:justify;text-justify:inter-word;font-size:29px;line-height:2.15;color:#1C2B27}
+      .library-noble-scale{container-type:inline-size}.library-noble-page{background:#F9F8F5;border-radius:24px;padding:14px}.library-noble-head{margin:6px 0 18px}.library-noble-band{position:relative;width:100%}.library-noble-band>img{width:100%;display:block}.library-noble-cartouche{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:52%;height:80%;background:#E7F2E4;border:1.5px solid #7FA98A;display:flex;align-items:center;justify-content:center;clip-path:polygon(4% 0,96% 0,100% 50%,96% 100%,4% 100%,0 50%)}.library-noble-cartouche span{font-family:'Scheherazade New',serif;font-size:min(22px,3.85cqw);font-weight:700;color:#12241A;white-space:nowrap;line-height:1.3}.library-noble-bismillah{display:block;margin:26px auto 6px;width:min(46%,330px)}.library-noble-ayah{background:#fff;border:1px solid #E8E6DF;border-radius:20px;box-shadow:0 4px 18px rgba(14,77,69,.06);padding:18px 18px 14px;margin-bottom:14px;transition:background .3s,border-color .3s}.library-noble-ayah:last-child{margin-bottom:0}.library-noble-ayah.playing{background:#FFFBEB;border-color:#E9D9A6}.library-noble-ayah.in-range{background:#FFF8E1}.library-noble-full-card{background:#fff;border:1px solid #E8E6DF;border-radius:20px;box-shadow:0 4px 18px rgba(14,77,69,.06);padding:18px}.library-noble-ayah-text{font-size:min(36px,5.5cqw);line-height:2}.library-noble-ayah-text [data-library-word]{padding-left:.0625em;padding-right:.0625em}.library-noble-tafsir{background:#F7FAF7;border:1px solid #E8E6DF;border-radius:14px;padding:14px 16px;margin:8px 0 4px;font-size:14.5px;line-height:1.75;color:#37473F}.library-noble-tafsir h3{margin:0 0 8px;color:#0E4D45;font-size:14px}.library-noble-tafsir p{margin:0 0 10px}
+      .library-full-surah-flow{direction:rtl;text-align:justify;text-justify:inter-word;font-size:min(32px,4.7cqw);line-height:2.15;color:#1C2B27}
       .library-full-ayah{border-radius:8px;padding:2px 1px;transition:background .3s;cursor:pointer}
       .library-full-ayah.playing{background:#FBE9B7}
       .library-full-ayah.in-range{background:#FFF8E1}
-      .library-full-marker{position:relative;display:inline-flex;align-items:center;justify-content:center;height:54px;margin:0 4px;color:#C62828;font-size:25px;font-weight:700;line-height:1;vertical-align:middle;font-family:'Scheherazade New',serif}.library-full-marker svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.library-full-marker>span{position:relative;z-index:1;padding-top:3px;letter-spacing:1px;text-shadow:0 0 3px #fff,0 0 3px #fff}
+      .library-full-marker{position:relative;display:inline-flex;align-items:center;justify-content:center;height:min(60px,10.5cqw);margin:0 min(4px,.62cqw);color:#C62828;font-size:min(28px,4.9cqw);font-weight:700;line-height:1;vertical-align:middle;font-family:'Scheherazade New',serif}.library-full-marker svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.library-full-marker>span{position:relative;z-index:1;padding-top:3px;letter-spacing:1px;text-shadow:0 0 3px #fff,0 0 3px #fff}
       .library-full-trans{margin-top:22px;border-top:1px solid #E8E6DF;padding-top:14px}
       .library-full-trans h3{margin:0 0 10px;color:#0E4D45;font-size:15px}
       .library-full-tline{display:flex;gap:10px;padding:7px 8px;border-radius:8px;font-size:15px;line-height:1.55;color:#37473F;transition:background .3s}
@@ -21620,11 +21620,11 @@ function renderQuranLibraryViewInner() {
       .library-full-tnum{flex:0 0 28px;height:28px;border-radius:50%;background:#E6F2EF;color:#0E4D45;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px}
       .library-full-tline.ur{direction:rtl;text-align:right;font-size:19px;line-height:2;font-family:'Noto Nastaliq Urdu',serif}
       .library-full-tline.ur .library-full-tnum{order:2}
-      @media(max-width:640px){.library-noble-page{padding:10px;border-radius:20px}.library-noble-ayah{padding:14px 12px 12px;border-radius:18px;margin-bottom:12px}.library-noble-full-card{padding:14px 12px;border-radius:18px}.library-noble-bismillah{width:62%;margin-top:18px}.library-noble-ayah-text{font-size:27px}.library-full-surah-flow{font-size:27px;line-height:2.05}.library-full-marker{height:48px;font-size:23px}}
+      @media(max-width:640px){.library-noble-page{padding:6px;border-radius:20px}.library-noble-ayah{padding:12px 8px;border-radius:18px;margin-bottom:12px}.library-noble-full-card{padding:12px 8px;border-radius:18px}.library-noble-bismillah{width:46%;margin-top:14px}.library-noble-actions{flex-wrap:nowrap;gap:14px}.library-noble-actions button{white-space:nowrap}}
     </style>
-      <div class="pb-28 library-noble-page">
+      <div class="library-noble-scale"><div class="pb-28 library-noble-page">
           ${fullMode ? fullSurahHtml : '<div>' + ayahCards + '</div>'}
-      </div>
+      </div></div>
       ${credit}
     </div>
   </div>`;

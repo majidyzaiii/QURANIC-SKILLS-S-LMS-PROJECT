@@ -14598,11 +14598,23 @@ function pruneOldSystemNotifications() {
   if (changed.length) persistSystemNotifications(changed);
   return changed.length;
 }
+function systemReadNotificationIds() {
+  try { const v = JSON.parse(localStorage.getItem('qs-system-read-ids') || '[]'); return Array.isArray(v) ? v.map(String) : []; }
+  catch (e) { return []; }
+}
+function rememberSystemReadNotificationIds(ids) {
+  try {
+    const merged = Array.from(new Set(systemReadNotificationIds().concat((ids || []).map(String)))).slice(-300);
+    localStorage.setItem('qs-system-read-ids', JSON.stringify(merged));
+  } catch (e) {}
+}
+window.rememberSystemReadNotificationIds = rememberSystemReadNotificationIds;
 function bellSystemNotifications() {
   pruneOldSystemNotifications();
   const cutoff = Date.now() - NOTIFICATION_BELL_RETENTION_MS;
+  const readIds = new Set(systemReadNotificationIds());
   return (Array.isArray(SYSTEM_NOTIFICATIONS) ? SYSTEM_NOTIFICATIONS : [])
-    .filter(n => n && n.unread !== false && notificationTimestamp(n) >= cutoff)
+    .filter(n => n && n.unread !== false && !readIds.has(String(n.id)) && notificationTimestamp(n) >= cutoff)
     .sort((a, b) => notificationTimestamp(b) - notificationTimestamp(a));
 }
 window.bellSystemNotifications = bellSystemNotifications;
@@ -14626,10 +14638,12 @@ function startSystemNotificationsListener() {
         cloud.forEach(c => {
           cloudIds[String(c.id)] = true;
           const local = localById[String(c.id)];
-          // Read on any device wins over a stale unread copy.
-          if (local && local.unread === false && c.unread !== false) {
+          // Read on any device wins over a stale unread copy. The
+          // remembered read ids win too, even if the local cache was
+          // cleared and the cloud copy never received the mark.
+          if (((local && local.unread === false) || systemReadNotificationIds().includes(String(c.id))) && c.unread !== false) {
             c.unread = false;
-            c.readAt = local.readAt || c.readAt || new Date().toISOString();
+            c.readAt = (local && local.readAt) || c.readAt || new Date().toISOString();
             toPersist.push(c.id);
           }
           merged.push(c);
@@ -14888,19 +14902,69 @@ function bellNoticeReadKey() {
   const role = bellViewedRole();
   let who = '';
   try {
-    if (role === 'student' || role === 'parent') who = (AppState.currentStudent && (AppState.currentStudent.familyTag || AppState.currentStudent.id)) || '';
+    if (role === 'student' || role === 'parent') who = (AppState.currentStudent && (AppState.currentStudent.familyTag || AppState.currentStudent.id)) || AppState.previewStudentId || '';
     else if (role === 'teacher') who = (AppState.currentTeacher && AppState.currentTeacher.id) || AppState.previewTeacherId || '';
     else if (role === 'manager') who = (AppState.currentManager && AppState.currentManager.id) || AppState.previewManagerId || '';
   } catch (e) {}
-  if (!who && typeof AuthState !== 'undefined' && AuthState.user) who = AuthState.user.email || '';
+  const email = (typeof AuthState !== 'undefined' && AuthState.user && AuthState.user.email) || '';
+  // Admin previewing another portal is still the admin (Majid
+  // 2026-12-23): a notice marked read in Parent preview kept coming
+  // back unread in Student preview and on the other device, because
+  // the read mark was filed under the viewed role on that device
+  // only. The admin's read marks now follow the admin account.
+  if (AppState.authRole === 'admin') return 'qs-notices-read-admin-' + String(email || 'admin').toLowerCase();
+  if (!who) who = email;
   return 'qs-notices-read-' + role + '-' + String(who || 'guest').toLowerCase();
 }
 function bellReadNoticeIds() {
-  try { const v = JSON.parse(localStorage.getItem(bellNoticeReadKey()) || '[]'); return Array.isArray(v) ? v.map(String) : []; }
-  catch (e) { return []; }
+  const out = new Set();
+  try {
+    const email = String((typeof AuthState !== 'undefined' && AuthState.user && AuthState.user.email) || '').toLowerCase();
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || k.indexOf('qs-notices-read-') !== 0) continue;
+      // Recover marks filed under older role/identity keys: the
+      // admin's marks from every preview, anyone else's only their
+      // own account's keys, so a shared device never mixes people.
+      if (AppState.authRole !== 'admin' && !(email && k.toLowerCase().indexOf(email) !== -1) && k !== bellNoticeReadKey()) continue;
+      try { const v = JSON.parse(localStorage.getItem(k) || '[]'); if (Array.isArray(v)) v.forEach(x => out.add(String(x))); } catch (e) {}
+    }
+  } catch (e) {}
+  return Array.from(out);
+}
+let BellNoticeReadCloudKey = '';
+function bellNoticeReadCloudDocId() {
+  return bellNoticeReadKey().replace(/[^a-z0-9@._-]+/gi, '_');
+}
+function bellSyncReadNoticeIdsFromCloud() {
+  const docId = bellNoticeReadCloudDocId();
+  if (!docId || BellNoticeReadCloudKey === docId) return;
+  if (typeof db === 'undefined' || !db) return;
+  BellNoticeReadCloudKey = docId;
+  try {
+    db.collection('notice_reads').doc(docId).get().then(snap => {
+      const data = (snap && snap.exists && snap.data()) || {};
+      const cloudIds = Array.isArray(data.ids) ? data.ids.map(String) : [];
+      const before = bellReadNoticeIds();
+      const merged = Array.from(new Set(before.concat(cloudIds)));
+      try { localStorage.setItem(bellNoticeReadKey(), JSON.stringify(merged)); } catch (e) {}
+      if (merged.length !== before.length && typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
+      if (merged.length !== cloudIds.length) bellSaveReadNoticeIdsToCloud(merged);
+    }).catch(() => { BellNoticeReadCloudKey = ''; });
+  } catch (e) { BellNoticeReadCloudKey = ''; }
+}
+function bellSaveReadNoticeIdsToCloud(ids) {
+  if (typeof db === 'undefined' || !db) return;
+  try {
+    db.collection('notice_reads').doc(bellNoticeReadCloudDocId())
+      .set({ ids: Array.from(new Set((ids || []).map(String))), updatedAt: new Date().toISOString() }, { merge: true })
+      .catch(() => {});
+  } catch (e) {}
 }
 function bellSaveReadNoticeIds(ids) {
-  try { localStorage.setItem(bellNoticeReadKey(), JSON.stringify(Array.from(new Set(ids.map(String))))); } catch (e) {}
+  const merged = Array.from(new Set(bellReadNoticeIds().concat((ids || []).map(String))));
+  try { localStorage.setItem(bellNoticeReadKey(), JSON.stringify(merged)); } catch (e) {}
+  bellSaveReadNoticeIdsToCloud(merged);
 }
 function noticeVisibleForBellRole(notice, role) {
   const audience = String((notice && notice.audience) || 'All Students & Parents');
@@ -14916,6 +14980,7 @@ function noticeVisibleForBellRole(notice, role) {
   return false;
 }
 function bellNoticesForRole() {
+  bellSyncReadNoticeIdsFromCloud();
   const role = bellViewedRole();
   const read = new Set(bellReadNoticeIds());
   return (typeof ACADEMY_NOTICES !== 'undefined' && Array.isArray(ACADEMY_NOTICES) ? ACADEMY_NOTICES : [])
@@ -15387,6 +15452,7 @@ async function markNotificationAsRead(event, notificationId) {
   if (!target) return;
   target.unread = false;
   target.readAt = new Date().toISOString();
+  if (typeof rememberSystemReadNotificationIds === 'function') rememberSystemReadNotificationIds([target.id]);
   renderNotificationsDropdownContent();
   await persistSystemNotifications([target.id]);
   renderNotificationsDropdownContent();
@@ -15412,6 +15478,7 @@ async function markAllNotificationsAsRead(event) {
   // Save locally at once and to Firestore, so read state survives
   // reload and follows the admin to other devices. Pending device
   // approvals are NOT cleared: they stay until approve/reject.
+  if (typeof rememberSystemReadNotificationIds === 'function') rememberSystemReadNotificationIds(changedIds);
   renderNotificationsDropdownContent();
   const cloudOk = await persistSystemNotifications(changedIds);
   if (typeof markLoginEventsRead === 'function') {

@@ -17114,12 +17114,6 @@ const LibraryState = {
   panelBlurred: {}, // per library view, side panel eye hide/show
   mushafData: null,
   mushafSize: 42,
-  tafsirId: 168,
-  tafsirSurah: null,
-  tafsirData: null,
-  tafsirInfo: null,
-  tafsirLoading: false,
-  tafsirInfoOpen: false,
   shareMode: false,
   playerSettingsOpen: false,
   nobleMode: (() => { try { return localStorage.getItem('qs-library-noble-mode') === 'full' ? 'full' : 'ayahs'; } catch (e) { return 'ayahs'; } })(), // 'ayahs' cards | 'full' flowing surah
@@ -17808,93 +17802,6 @@ function libraryPlayPageFrom(key) {
 window.libraryPlayPageFrom = libraryPlayPageFrom;
 
 
-const LIBRARY_TAFSIRS = [
-  { id: 168, name: "Ma'arif al-Qur'an (English)", lang: 'en' },
-  { id: 169, name: 'Tafsir Ibn Kathir (English, Abridged)', lang: 'en' },
-  { id: 160, name: 'Tafsir Ibn Kathir (Urdu)', lang: 'ur' },
-  { id: 159, name: 'Bayan ul Quran (Urdu)', lang: 'ur' }
-];
-function libraryOpenTafsir() {
-  if (Date.now() - (window.__libraryNavAt || 0) < 700) return;
-  LibraryState.view = 'tafsir-choose';
-  loadQuranData();
-  renderApp();
-  window.scrollTo({ top: 0 });
-}
-window.libraryOpenTafsir = libraryOpenTafsir;
-function libraryLoadTafsir() {
-  const n = LibraryState.tafsirSurah;
-  const req = (LibraryState.tafsirReq = (LibraryState.tafsirReq || 0) + 1);
-  LibraryState.tafsirLoading = true;
-  LibraryState.tafsirData = null;
-  LibraryState.tafsirInfo = null;
-  renderApp();
-  Promise.all([
-    fetch('https://api.quran.com/api/v4/tafsirs/' + LibraryState.tafsirId + '/by_chapter/' + n).then(r => { if (!r.ok) throw new Error('tafsir load failed'); return r.json(); }),
-    fetch('https://api.quran.com/api/v4/chapters/' + n + '/info?language=' + ((LIBRARY_TAFSIRS.find(t => t.id === LibraryState.tafsirId) || {}).lang === 'ur' ? 'ur' : 'en')).then(r => r.ok ? r.json() : null).catch(() => null)
-  ]).then(([tafsir, info]) => {
-    if (req !== LibraryState.tafsirReq) return;
-    LibraryState.tafsirData = tafsir.tafsirs || [];
-    LibraryState.tafsirInfo = info && info.chapter_info ? info.chapter_info : null;
-    LibraryState.tafsirLoading = false;
-    renderApp();
-  }).catch(() => {
-    if (req !== LibraryState.tafsirReq) return;
-    LibraryState.tafsirLoading = false;
-    LibraryState.tafsirData = [];
-    renderApp();
-  });
-}
-function libraryOpenTafsirSurah(n) {
-  LibraryState.tafsirSurah = n;
-  LibraryState.view = 'tafsir';
-  libraryLoadTafsir();
-  window.scrollTo({ top: 0 });
-}
-window.libraryOpenTafsirSurah = libraryOpenTafsirSurah;
-function libraryToggleTafsirInfo() {
-  LibraryState.tafsirInfoOpen = !LibraryState.tafsirInfoOpen;
-  renderApp();
-}
-window.libraryToggleTafsirInfo = libraryToggleTafsirInfo;
-function libraryJumpToTafsirAyah(value) {
-  const n = Number(value);
-  const surah = LibraryState.data.surahs[LibraryState.tafsirSurah - 1];
-  if (!n || n < 1 || n > surah.ayahs.length) return;
-  const card = document.getElementById('library-tafsir-ayah-' + (n - 1));
-  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-window.libraryJumpToTafsirAyah = libraryJumpToTafsirAyah;
-function libraryChooseTafsir(id) {
-  LibraryState.tafsirId = Number(id);
-  LibraryState.view = 'tafsir-list';
-  renderApp();
-  window.scrollTo({ top: 0 });
-}
-window.libraryChooseTafsir = libraryChooseTafsir;
-function libraryShowTafsirList() {
-  LibraryState.view = 'tafsir-list';
-  renderApp();
-  window.scrollTo({ top: 0 });
-}
-window.libraryShowTafsirList = libraryShowTafsirList;
-function libraryShowTafsirChoose() {
-  LibraryState.view = 'tafsir-choose';
-  renderApp();
-  window.scrollTo({ top: 0 });
-}
-window.libraryShowTafsirChoose = libraryShowTafsirChoose;
-function librarySetTafsir(id) {
-  LibraryState.tafsirId = Number(id);
-  libraryLoadTafsir();
-}
-window.librarySetTafsir = librarySetTafsir;
-function libraryTafsirHtml(html) {
-  // Tafsir text comes as simple HTML from Quran.com; keep paragraphs, drop scripts/styles.
-  return String(html || '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
-}
-
-
 function libraryJumpToAyah(value) {
   const n = Number(value);
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
@@ -17915,7 +17822,6 @@ function libraryShareLink() {
   if (LibraryState.view === 'surah') return base + '?share=quran&surah=' + LibraryState.surah;
   if (LibraryState.view === 'mushaf') return base + '?share=mushaf&page=' + LibraryState.mushafPage;
   if (LibraryState.view === 'qaida') return base + '?share=qaida&page=' + LibraryState.qaidaPage;
-  if (LibraryState.view === 'tafsir') return base + '?share=tafsir&surah=' + LibraryState.tafsirSurah + '&tafsir=' + LibraryState.tafsirId;
   return base + '?share=library';
 }
 function libraryShare() {
@@ -17963,7 +17869,6 @@ function libraryEditorKey() {
   if (LibraryState.view === 'mushaf') return 'qs-editor-mushaf-' + LibraryState.mushafPage;
   if (LibraryState.view === 'qaida') return 'qs-editor-qaida-' + LibraryState.qaidaPage;
   if (LibraryState.view === 'surah' && LibraryState.surah) return 'qs-editor-surah-' + LibraryState.surah;
-  if (LibraryState.view === 'tafsir') return 'qs-editor-tafsir-' + LibraryState.tafsirId + '-' + (LibraryState.tafsirSurah || 0);
   if (LibraryState.view === 'juz' && LibraryState.juz) return 'qs-editor-juz-' + LibraryState.juz;
   return 'qs-editor-' + LibraryState.view;
 }
@@ -19836,7 +19741,7 @@ function libraryPenButton(mushaf) {
 // while held, an eye that blurs the cards, and zoom in/out for the cards.
 // The panel, pen and editor keep their fixed size under zoom.
 function libraryPanelLabel() {
-  const labels = { duas: 'dua', kalimas: 'kalima', hadith: 'hadith', wudu: 'step', salah: 'step', list: 'surah', 'tafsir-choose': 'tafsir', 'tafsir-list': 'surah', tafsir: 'ayah', surah: 'ayah', juz: 'surah' };
+  const labels = { duas: 'dua', kalimas: 'kalima', hadith: 'hadith', wudu: 'step', salah: 'step', list: 'surah', surah: 'ayah', juz: 'surah' };
   return labels[LibraryState.view] || 'card';
 }
 function libraryPanelItems() {
@@ -19844,9 +19749,6 @@ function libraryPanelItems() {
   if (!main) return [];
   const selectors = {
     list: '#library-surah-grid > button',
-    'tafsir-choose': 'button[onclick^="libraryChooseTafsir"]',
-    'tafsir-list': 'button[onclick^="libraryOpenTafsirSurah"]',
-    tafsir: '[id^="library-tafsir-ayah-"]',
     surah: '[id^="library-ayah-"]',
     juz: 'button[onclick^="libraryOpenSurah"]'
   };
@@ -20037,11 +19939,10 @@ function libraryPanelTotalHint() {
   if (view === 'hadith') return LIBRARY_HADITH.length;
   if (view === 'wudu') return (LibraryState.wuduTab === 'women' ? LIBRARY_WUDU_WOMEN : LIBRARY_WUDU_MEN).length;
   if (view === 'salah') return (LibraryState.salahTab === 'women' ? LIBRARY_SALAH_WOMEN : LIBRARY_SALAH_MEN).length;
-  if (view === 'tafsir-choose') return LIBRARY_TAFSIRS.length;
-  if (view === 'list' || view === 'tafsir-list') return 114;
+  if (view === 'list') return 114;
   if (view === 'juz') return Object.keys(LIBRARY_JUZ[LibraryState.juz - 1] || {}).length;
-  if ((view === 'surah' || view === 'tafsir') && LibraryState.data) {
-    const surah = LibraryState.data.surahs[(view === 'surah' ? LibraryState.surah : LibraryState.tafsirSurah) - 1];
+  if (view === 'surah' && LibraryState.data) {
+    const surah = LibraryState.data.surahs[LibraryState.surah - 1];
     if (surah) return surah.ayahs.length;
   }
   return '';
@@ -20096,15 +19997,6 @@ function initLibraryShareMode() {
   } else if (share === 'qaida') {
     LibraryState.view = 'qaida';
     LibraryState.qaidaPage = Math.min(31, Math.max(1, Number(params.get('page')) || 1));
-  } else if (share === 'tafsir' && params.get('surah')) {
-    LibraryState.view = 'tafsir';
-    LibraryState.tafsirSurah = Math.min(114, Math.max(1, Number(params.get('surah')) || 1));
-    if (params.get('tafsir')) LibraryState.tafsirId = Number(params.get('tafsir'));
-    loadQuranData();
-    // tafsir loads once Quran data is ready; poll briefly
-    const wait = setInterval(() => {
-      if (LibraryState.data) { clearInterval(wait); libraryLoadTafsir(); }
-    }, 300);
   } else {
     LibraryState.view = 'home';
   }
@@ -20406,7 +20298,7 @@ function librarySmallNoonHtml(text) {
 }
 
 function libraryViewNeedsQuranData() {
-  return ['list', 'surah', 'juz', 'tafsir-list', 'tafsir'].includes(LibraryState.view);
+  return ['list', 'surah', 'juz'].includes(LibraryState.view);
 }
 function loadQuranData() {
   if (LibraryState.data || LibraryState.loading) return;
@@ -20954,7 +20846,7 @@ function renderQuranLibraryViewInner() {
     <div class="p-4 sm:p-6">
       <div class="max-w-5xl mx-auto">
         <button type="button" onclick="setNavTab('dashboard')" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center mb-3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div class="library-hero"><h1>${ur ? 'لائبریری' : 'Library'}</h1><span class="library-hero-pill">${ur ? '۹ فولڈر' : '9 folders'}</span></div>
+        <div class="library-hero"><h1>${ur ? 'لائبریری' : 'Library'}</h1><span class="library-hero-pill">${ur ? '۸ فولڈر' : '8 folders'}</span></div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-5">
           <button type="button" onclick="libraryOpenFolder()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">القرآن الكريم</div>
@@ -20970,11 +20862,6 @@ function renderQuranLibraryViewInner() {
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">القاعدة النورانية</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'قاعدہ نورانیہ' : 'Qaida Noorania'}</div>
             <div class="library-count-pill">${ur ? '۳۱ صفحات' : '31 PAGES'}</div>
-          </button>
-          <button type="button" onclick="libraryOpenTafsir()" class="library-folder-card">
-            <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">التفسير</div>
-            <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'تفسیر' : 'Tafsir'}</div>
-            <div class="library-count-pill">${ur ? '۴ تفاسیر' : '4 TAFSIRS'}</div>
           </button>
           <button type="button" onclick="libraryOpenKalimas()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">الكلمات الست</div>
@@ -21239,14 +21126,13 @@ function renderQuranLibraryViewInner() {
 
   if (!LibraryState.data && libraryViewNeedsQuranData()) {
     loadQuranData();
-    const isTafsir = LibraryState.view === 'tafsir-list' || LibraryState.view === 'tafsir';
-    const backFn = isTafsir ? 'libraryShowTafsirChoose()' : 'libraryShowHome()';
+    const backFn = 'libraryShowHome()';
     return `
     <div class="p-4 sm:p-6">
       <div class="max-w-3xl mx-auto">
         <button type="button" onclick="${backFn}" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center mb-3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="text-center bg-white border border-[#E8E6DF] rounded-2xl px-6 py-14">
-          <h1 class="text-xl font-bold text-[#141F1E]">${LibraryState.lang === 'ur' ? (isTafsir ? 'تفسیر' : 'قرآن کریم') : (isTafsir ? 'Tafsir' : 'The Noble Quran')}</h1>
+          <h1 class="text-xl font-bold text-[#141F1E]">${LibraryState.lang === 'ur' ? 'قرآن کریم' : 'The Noble Quran'}</h1>
           ${LibraryState.loadError ? '<p class="text-sm text-[#7A8684] mt-3">The Quran could not be loaded. Check your internet connection and try again.</p><button type="button" onclick="LibraryState.loadError=false;loadQuranData();renderApp()" class="mt-5 px-5 py-2.5 rounded-full bg-[#0E4D45] text-white text-sm font-bold cursor-pointer">Try again</button>' : '<div class="max-w-md mx-auto mt-6 space-y-3" aria-hidden="true"><span class="sk" style="display:block;height:64px;border-radius:16px"></span><span class="sk" style="display:block;height:64px;border-radius:16px"></span><span class="sk" style="display:block;height:64px;border-radius:16px"></span></div><p class="text-sm text-[#7A8684] mt-4">Loading the Quran…</p>'}
         </div>
       </div>
@@ -21328,101 +21214,6 @@ function renderQuranLibraryViewInner() {
           </div>`).join('')}
           <div id="library-kalima-empty" style="${LIBRARY_KALIMAS.some(k => libraryCardMatches(LibraryState.kalimaQuery, k.n, [(['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name), k.arName])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">${lang === 'ur' ? 'کوئی نتیجہ نہیں ملا' : 'No results found'}</div>
         </div>
-      </div>
-    </div>`;
-  }
-
-  if (LibraryState.view === 'tafsir-choose') {
-    return `
-    <div class="p-4 sm:p-6">
-      <div class="max-w-3xl mx-auto">
-        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <h1 class="text-[28px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">${LibraryState.lang === 'ur' ? 'تفسیر' : 'Tafsir'}</h1>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
-          ${LIBRARY_TAFSIRS.map(t => `
-          <button type="button" onclick="libraryChooseTafsir(${t.id})" class="library-folder-card">
-            <div class="text-[16px] font-bold text-[#141F1E]">${t.name}</div>
-            <div class="library-count-pill">${t.lang === 'ur' ? 'URDU' : 'ENGLISH'}</div>
-          </button>`).join('')}
-        </div>
-      </div>
-    </div>`;
-  }
-
-  if (LibraryState.view === 'tafsir-list') {
-    return `
-    <div class="p-4 sm:p-6">
-      <div class="max-w-3xl mx-auto">
-        <button type="button" onclick="libraryShowTafsirChoose()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <h1 class="text-[24px] font-bold text-[#141F1E] mt-2" style="font-family:Georgia,serif">${(LIBRARY_TAFSIRS.find(t => t.id === LibraryState.tafsirId) || LIBRARY_TAFSIRS[0]).name}</h1>
-        <div class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mt-4">
-          ${LibraryState.data.surahs.slice().reverse().map(s => `
-          <button type="button" onclick="libraryOpenTafsirSurah(${s.n})" class="bg-white border border-[#E8E6DF] hover:border-[#0E4D45] rounded-2xl p-4 text-left cursor-pointer transition-colors">
-            <div class="text-[11px] text-[#8A948F]">Surah ${s.n}</div>
-            <div dir="rtl" class="text-right text-[22px] leading-relaxed text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${libraryEscape(s.ar.replace('سُورَةُ ', ''))}</div>
-            <div class="text-sm font-bold text-[#141F1E] mt-1">${libraryEscape(s.en)}</div>
-            <div class="text-xs text-[#8A948F]">${libraryEscape(s.meaning)} · ${s.ayahs.length} ayahs</div>
-          </button>`).join('')}
-        </div>
-        ${credit}
-      </div>
-    </div>`;
-  }
-
-  if (LibraryState.view === 'tafsir') {
-    const surah = LibraryState.data.surahs[LibraryState.tafsirSurah - 1];
-    const tafsirMeta = LIBRARY_TAFSIRS.find(t => t.id === LibraryState.tafsirId) || LIBRARY_TAFSIRS[0];
-    const byAyah = {};
-    (LibraryState.tafsirData || []).forEach(t => { byAyah[t.verse_key] = t.text; });
-    const infoHtml = LibraryState.tafsirInfo ? `
-      <div class="bg-[#E6F2EE] border border-[#0E4D45]/20 rounded-2xl mt-4 overflow-hidden">
-        <button type="button" onclick="libraryToggleTafsirInfo()" class="w-full flex items-center justify-between px-5 py-4 cursor-pointer">
-          <span class="text-sm font-bold text-[#0E4D45]">${tafsirMeta.lang === 'ur' ? 'اس سورت کے بارے میں' : 'About this surah'}</span>
-          <span class="text-[#0E4D45] font-bold">${LibraryState.tafsirInfoOpen ? '−' : '+'}</span>
-        </button>
-        ${LibraryState.tafsirInfoOpen ? `<div class="px-5 pb-5">
-          <div class="text-sm text-[#37473F] leading-relaxed ${tafsirMeta.lang === 'ur' ? 'text-right' : ''}" ${tafsirMeta.lang === 'ur' ? 'dir="rtl" style="font-family:\'Noto Nastaliq Urdu\',serif;line-height:2.3"' : ''}>${libraryTafsirHtml(LibraryState.tafsirInfo.text || LibraryState.tafsirInfo.short_text || '')}</div>
-          <div class="text-xs text-[#5C6B66] mt-3">${libraryEscape(surah.rev)} · ${surah.ayahs.length} ayahs</div>
-        </div>` : ''}
-      </div>` : '';
-    const body = LibraryState.tafsirLoading
-      ? '<div class="space-y-3 py-2" aria-hidden="true">' + [0,1,2].map(() => '<div class="bg-white border border-[#E8E6DF] rounded-[20px] p-5"><span class="sk" style="display:block;width:76px;height:22px;border-radius:999px"></span><span class="sk" style="display:block;width:72%;height:30px;margin:18px auto 0"></span><span class="sk" style="display:block;width:100%;height:14px;margin-top:18px"></span><span class="sk" style="display:block;width:88%;height:14px;margin-top:8px"></span></div>').join('') + '</div><p class="text-center text-sm text-[#7A8684] py-4">Loading tafsir…</p>'
-      : surah.ayahs.map((a, i) => `
-      <div id="library-tafsir-ayah-${i}" class="bg-white border border-[#E8E6DF] rounded-[20px] p-5">
-        <span class="inline-block bg-[#E6F2EE] text-[#0E4D45] text-xs font-bold px-3.5 py-1 rounded-full">Ayah ${i + 1}</span>
-        <div dir="rtl" class="text-center px-2 py-3 text-[28px] leading-[2.1] text-[#1C2B27]" style="font-family:${libraryFontFamily()}">${libraryAyahHtml(a)}</div>
-        <div class="text-sm text-[#5C6B66] text-center pb-3">${libraryEscape(a[1])}</div>
-        ${byAyah[surah.n + ':' + (i + 1)] ? `<div class="${tafsirMeta.lang === 'ur' ? 'text-right' : ''} text-[15px] leading-[1.9] text-[#37473F] border-t border-[#EEF0EC] pt-3" ${tafsirMeta.lang === 'ur' ? 'dir="rtl" style="font-family:\'Noto Nastaliq Urdu\',serif;line-height:2.3"' : ''}>${libraryTafsirHtml(byAyah[surah.n + ':' + (i + 1)])}</div>` : ''}
-      </div>`).join('');
-    return `
-    <div class="p-4 sm:p-6">
-      <div class="max-w-3xl mx-auto">
-        <button type="button" onclick="libraryShowTafsirList()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div class="text-center mt-3">
-          <div dir="rtl" class="text-[34px] leading-relaxed text-[#0E4D45]" style="font-family:${libraryFontFamily()}">${libraryEscape(surah.ar)}</div>
-          <div class="text-sm text-[#5C6B66]">${libraryEscape(surah.en)} · ${libraryEscape(surah.meaning)} · ${surah.ayahs.length} ayahs · ${libraryEscape(surah.rev)}</div>
-        </div>
-        <div class="bg-white border border-[#E8E6DF] rounded-2xl p-4 flex flex-wrap gap-4 items-end mt-4">
-          <label class="flex items-center gap-1.5 text-[12px] text-[#A3C2BE]">Tafsir
-            <select onchange="librarySetTafsir(this.value)" class="px-2 py-1.5 border border-white/30 rounded-md text-[13px] bg-[#14534B] text-white">
-              ${LIBRARY_TAFSIRS.map(t => `<option value="${t.id}" ${LibraryState.tafsirId === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}
-            </select>
-          </label>
-          <label class="flex items-center gap-1.5 text-[12px] text-[#A3C2BE]">Font
-            <select onchange="librarySetFont(this.value)" class="px-2 py-1.5 border border-white/30 rounded-md text-[13px] bg-[#14534B] text-white">
-              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option>
-              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option>
-              <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
-            </select>
-          </label>
-          <label class="flex items-center gap-1.5 text-[12px] text-[#A3C2BE]">Go to ayah
-            <input type="number" min="1" max="${surah.ayahs.length}" placeholder="1–${surah.ayahs.length}" onchange="libraryJumpToTafsirAyah(this.value)" class="w-[72px] px-2 py-1.5 border border-white/30 rounded-md text-[13px] bg-[#14534B] text-white placeholder:text-[#A3C2BE]">
-          </label>
-          
-        </div>
-        ${infoHtml}
-        <div class="flex flex-col gap-3.5 mt-4">${body}</div>
-
       </div>
     </div>`;
   }
@@ -21707,46 +21498,44 @@ function libraryLessonBtnPos() {
   return null;
 }
 function libraryLessonBtnDown(e) {
+  if (libraryLessonBtnDrag) return;
   const b = e.currentTarget, r = b.getBoundingClientRect();
-  // Smooth touch drag (Majid 2026-12-22): capture the pointer and
-  // follow it from the first pixel — no threshold jump, no press
-  // scale while dragging, and the bottom-anchored default switches
-  // to left/top at the exact same place.
-  libraryLessonBtnDrag = { sx: e.clientX, sy: e.clientY, startX: r.left, startY: r.top, x: r.left, y: r.top, moved: false, el: b, raf: 0, cx: e.clientX, cy: e.clientY };
+  // Smooth touch drag (Majid 2026-12-24): the button follows the
+  // finger through a compositor-only transform, updated in the same
+  // pointermove - no left/top layout work and no animation-frame
+  // wait, so it never trails behind the finger on mobile. The
+  // bottom-anchored default switches to left/top at the exact same
+  // place first, and the final place is committed on release.
+  libraryLessonBtnDrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, startX: r.left, startY: r.top, x: r.left, y: r.top, moved: false, el: b };
   b.classList.add('dragging');
   b.style.left = r.left + 'px';
   b.style.top = r.top + 'px';
   b.style.right = 'auto';
   b.style.bottom = 'auto';
+  b.style.transform = 'translate3d(0,0,0)';
   try { b.setPointerCapture(e.pointerId); } catch (err) {}
 }
 window.libraryLessonBtnDown = libraryLessonBtnDown;
 document.addEventListener('pointermove', e => {
   const d = libraryLessonBtnDrag;
-  if (!d) return;
-  d.cx = e.clientX; d.cy = e.clientY;
-  if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 6) d.moved = true;
-  if (d.raf) return;
-  d.raf = requestAnimationFrame(() => {
-    d.raf = 0;
-    if (libraryLessonBtnDrag !== d) return;
-    d.x = Math.max(4, Math.min(innerWidth - 52, d.startX + (d.cx - d.sx)));
-    d.y = Math.max(4, Math.min(innerHeight - 52, d.startY + (d.cy - d.sy)));
-    d.el.style.left = d.x + 'px';
-    d.el.style.top = d.y + 'px';
-  });
-});
-function libraryLessonBtnUp() {
+  if (!d || e.pointerId !== d.id) return;
+  // Latest coalesced point, so a fast finger is followed exactly.
+  const pts = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
+  const pt = pts.length ? pts[pts.length - 1] : e;
+  if (Math.abs(pt.clientX - d.sx) + Math.abs(pt.clientY - d.sy) > 6) d.moved = true;
+  d.x = Math.max(4, Math.min(innerWidth - 52, d.startX + (pt.clientX - d.sx)));
+  d.y = Math.max(4, Math.min(innerHeight - 52, d.startY + (pt.clientY - d.sy)));
+  d.el.style.transform = 'translate3d(' + (d.x - d.startX) + 'px,' + (d.y - d.startY) + 'px,0)';
+}, { passive: true });
+function libraryLessonBtnUp(e) {
   const d = libraryLessonBtnDrag;
-  if (!d) return;
-  if (d.raf) cancelAnimationFrame(d.raf);
-  d.x = Math.max(4, Math.min(innerWidth - 52, d.startX + (d.cx - d.sx)));
-  d.y = Math.max(4, Math.min(innerHeight - 52, d.startY + (d.cy - d.sy)));
+  if (!d || (e && e.pointerId !== undefined && e.pointerId !== d.id)) return;
   d.el.style.left = d.x + 'px';
   d.el.style.top = d.y + 'px';
+  d.el.style.transform = '';
   d.el.classList.remove('dragging');
   if (d.moved) {
-    try { localStorage.setItem('qs-library-lesson-btn-pos-v2', JSON.stringify({ x: d.x, y: d.y })); } catch (e) {}
+    try { localStorage.setItem('qs-library-lesson-btn-pos-v2', JSON.stringify({ x: d.x, y: d.y })); } catch (err) {}
     libraryLessonBtnSuppressUntil = Date.now() + 350;
   }
   libraryLessonBtnDrag = null;
@@ -21778,9 +21567,6 @@ function libraryLessonContext() {
   if (v === 'surah') return { heading: 'The Noble Quran', current: LibraryState.surah ? 'Surah ' + LibraryState.surah : '' };
   if (v === 'juz') return { heading: 'The Noble Quran', current: LibraryState.juz ? 'Juz ' + LibraryState.juz : '' };
   if (v === 'list') return { heading: 'The Noble Quran', current: '' };
-  if (v === 'tafsir' || v === 'tafsir-list' || v === 'tafsir-choose') {
-    return { heading: 'Tafsir', current: LibraryState.tafsirSurah ? 'Surah ' + LibraryState.tafsirSurah : '' };
-  }
   if (v === 'kalimas') return { heading: "Kalima's Lesson", current: 'The Six Kalimas' };
   if (v === 'hadith') return { heading: 'Forty Hadith', current: '' };
   if (v === 'duas') return { heading: "Dua's Lesson", current: 'Daily Duas' };
@@ -37533,8 +37319,6 @@ document.addEventListener('DOMContentLoaded', () => {
 function __lmsLibraryBackOne() {
   const v = LibraryState.view;
   if (v === 'surah' || v === 'juz') libraryShowList();
-  else if (v === 'tafsir') libraryShowTafsirList();
-  else if (v === 'tafsir-list') libraryShowTafsirChoose();
   else libraryShowHome();
 }
 function __lmsRearmBack() {

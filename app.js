@@ -17868,8 +17868,8 @@ let libraryLaserStrokes = [], libraryLaserDrawing = null, libraryLaserRaf = null
 // Magnifier (Majid 2026-12-24, preview v1 approved): a round lens that
 // follows the arrow on PC and sits above the finger on touch, zooming
 // the actual Library page and editor marks underneath. It saves
-// nothing and never enters undo history. Zoom levels are the preview
-// set 2x / 3x / 4x, default 2x.
+// nothing and never enters undo history. Zoom levels are
+// 1.5x / 2x / 3x / 4x, default 2x.
 let libraryMagnifierZoom = 2, libraryMagnifierPoint = null, libraryMagnifierTouch = false;
 let libraryMagnifierCloneKey = null, libraryMagnifierRefreshTimer = null, libraryMagnifierBuilding = false;
 let libraryMagnifierListenersOn = false;
@@ -18172,7 +18172,7 @@ function libraryMagnifierSync() {
   libraryMagnifierPlace();
 }
 function libraryMagnifierSet(z) {
-  libraryMagnifierZoom = [2, 3, 4].includes(Number(z)) ? Number(z) : 2;
+  libraryMagnifierZoom = [1.5, 2, 3, 4].includes(Number(z)) ? Number(z) : 2;
   libraryEditorRender();
   libraryMagnifierPlace();
 }
@@ -18873,8 +18873,8 @@ function libraryEditorRender() {
   const magFly = document.getElementById('library-editor-magnifier-flyout');
   if (magFly) {
     magFly.style.display = (libraryPenOn && libraryEditorPanel === 'magnifier') ? 'flex' : 'none';
-    // Preview v1 exact: white rounded card, 2x / 3x / 4x buttons in a
-    // column, selected zoom solid teal. No heading or extra text.
+    // Preview v1 exact: white rounded card, 1.5x / 2x / 3x / 4x
+    // buttons in a column, selected zoom solid teal. No heading.
     const small = innerWidth <= 480;
     magFly.style.flexDirection = 'column';
     magFly.style.gap = 'calc(6px/var(--bz,1))';
@@ -18884,7 +18884,7 @@ function libraryEditorRender() {
     magFly.style.padding = 'calc(' + (small ? 8 : 10) + 'px/var(--bz,1))';
     magFly.style.boxShadow = '0 8px 28px rgba(0,0,0,.16)';
     magFly.style.boxSizing = 'border-box';
-    magFly.innerHTML = [2, 3, 4].map(z => {
+    magFly.innerHTML = [1.5, 2, 3, 4].map(z => {
       const on = libraryMagnifierZoom === z;
       return '<button type="button" onclick="libraryMagnifierSet(' + z + ')" title="Zoom ' + z + 'x" aria-label="Zoom ' + z + 'x" data-zoom="' + z + '" style="width:calc(' + (small ? 46 : 52) + 'px/var(--bz,1));height:calc(' + (small ? 36 : 40) + 'px/var(--bz,1));border:1px solid ' + (on ? '#0E4D45' : '#E8E6DF') + ';border-radius:calc(10px/var(--bz,1));background:' + (on ? '#0E4D45' : '#fff') + ';color:' + (on ? '#fff' : '#33524C') + ';font-family:inherit;font-size:calc(' + (small ? 14 : 15) + 'px/var(--bz,1));font-weight:700;cursor:pointer;padding:0">' + z + '\u00D7</button>';
     }).join('');

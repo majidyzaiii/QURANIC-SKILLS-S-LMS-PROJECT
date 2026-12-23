@@ -20755,14 +20755,14 @@ function libraryArabicNumber(n) {
 // Arabic-Indic ayah number in the middle.
 function libraryAyahMarkerHtml(n) {
   const num = libraryArabicNumber(n);
-  const w = num.length >= 3 ? 50 : (num.length === 2 ? 42 : 38);
+  const w = num.length >= 3 ? 60 : (num.length === 2 ? 50 : 44);
   return '<span class="library-full-marker" style="width:' + w + 'px" aria-label="Ayah ' + n + '">'
     + '<svg viewBox="0 0 40 48" preserveAspectRatio="none" aria-hidden="true">'
     + '<path d="M20 1.5 L23.5 6.5 C31 9.5 37 16 37 24 C37 32.5 31 39 23.5 42 L20 46.5 L16.5 42 C9 39 3 32.5 3 24 C3 16 9 9.5 16.5 6.5 Z" fill="none" stroke="#D64541" stroke-width="1.6"/>'
-    + '<ellipse cx="20" cy="24" rx="14.6" ry="15.6" fill="none" stroke="#D64541" stroke-width="1.1"/>'
+    + '<ellipse cx="20" cy="24" rx="14.6" ry="15.6" fill="#FFFFFF" stroke="#D64541" stroke-width="1.1"/>'
     + '<polygon points="20,3.6 23.2,8 20,12.4 16.8,8" fill="#D64541"/>'
-    + '<path d="M6.5 18.5 C9 11.5 16.5 9.8 18.8 14.6 C20 17.2 16.6 19 15 16.6 M33.5 18.5 C31 11.5 23.5 9.8 21.2 14.6 C20 17.2 23.4 19 25 16.6" fill="none" stroke="#D64541" stroke-width="1.5" stroke-linecap="round"/>'
-    + '<path d="M6.5 30 C9.5 37.5 16.5 39.2 18.8 34.4 C20 31.8 16.6 30 15 32.4 M33.5 30 C30.5 37.5 23.5 39.2 21.2 34.4 C20 31.8 23.4 30 25 32.4" fill="none" stroke="#D64541" stroke-width="1.5" stroke-linecap="round"/>'
+    + '<path d="M5.8 17 C7.5 11.8 12 10 14.2 12.6 M34.2 17 C32.5 11.8 28 10 25.8 12.6" fill="none" stroke="#D64541" stroke-width="1.4" stroke-linecap="round"/>'
+    + '<path d="M5.8 31.5 C7.5 36.8 12 38.6 14.2 36 M34.2 31.5 C32.5 36.8 28 38.6 25.8 36" fill="none" stroke="#D64541" stroke-width="1.4" stroke-linecap="round"/>'
     + '<polygon points="20,40.5 22,43 20,45.5 18,43" fill="none" stroke="#D64541" stroke-width="1.1"/>'
     + '</svg><span>' + num + '</span></span>';
 }
@@ -21539,7 +21539,7 @@ function renderQuranLibraryViewInner() {
       .library-full-ayah{border-radius:8px;padding:2px 1px;transition:background .3s;cursor:pointer}
       .library-full-ayah.playing{background:#FBE9B7}
       .library-full-ayah.in-range{background:#FFF8E1}
-      .library-full-marker{position:relative;display:inline-flex;align-items:center;justify-content:center;height:46px;margin:0 4px;color:#D64541;font-size:18px;font-weight:700;line-height:1;vertical-align:middle;font-family:'Scheherazade New',serif}.library-full-marker svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.library-full-marker>span{position:relative;padding-top:2px}
+      .library-full-marker{position:relative;display:inline-flex;align-items:center;justify-content:center;height:54px;margin:0 4px;color:#C62828;font-size:25px;font-weight:700;line-height:1;vertical-align:middle;font-family:'Scheherazade New',serif}.library-full-marker svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.library-full-marker>span{position:relative;z-index:1;padding-top:3px;letter-spacing:1px;text-shadow:0 0 3px #fff,0 0 3px #fff}
       .library-full-trans{margin-top:22px;border-top:1px solid #E8E6DF;padding-top:14px}
       .library-full-trans h3{margin:0 0 10px;color:#0E4D45;font-size:15px}
       .library-full-tline{display:flex;gap:10px;padding:7px 8px;border-radius:8px;font-size:15px;line-height:1.55;color:#37473F;transition:background .3s}
@@ -21547,7 +21547,7 @@ function renderQuranLibraryViewInner() {
       .library-full-tnum{flex:0 0 28px;height:28px;border-radius:50%;background:#E6F2EF;color:#0E4D45;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px}
       .library-full-tline.ur{direction:rtl;text-align:right;font-size:19px;line-height:2;font-family:'Noto Nastaliq Urdu',serif}
       .library-full-tline.ur .library-full-tnum{order:2}
-      @media(max-width:640px){.library-noble-bismillah{width:62%;margin-top:18px}.library-noble-ayah-text{font-size:27px}.library-full-surah-flow{font-size:27px;line-height:2.05}.library-full-marker{height:40px;font-size:16px}}
+      @media(max-width:640px){.library-noble-bismillah{width:62%;margin-top:18px}.library-noble-ayah-text{font-size:27px}.library-full-surah-flow{font-size:27px;line-height:2.05}.library-full-marker{height:48px;font-size:23px}}
     </style>
       <div class="pb-28 library-noble-page">
           ${fullMode ? fullSurahHtml : '<div>' + ayahCards + '</div>'}

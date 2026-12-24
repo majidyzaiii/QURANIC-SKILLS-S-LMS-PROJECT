@@ -18164,6 +18164,8 @@ let libraryLaserStrokes = [], libraryLaserDrawing = null, libraryLaserRaf = null
 let libraryMagnifierZoom = 2, libraryMagnifierPoint = null, libraryMagnifierTouch = false;
 let libraryMagnifierCloneKey = null, libraryMagnifierRefreshTimer = null, libraryMagnifierBuilding = false;
 let libraryMagnifierListenersOn = false;
+let libraryMagnifierPointerId = null, libraryMagnifierRaf = null;
+let libraryMagnifierMetrics = null, libraryMagnifierChromeCache = null;
 
 let libraryEditorCurrentKey = null;
 let libraryEditorLoadPending = null;
@@ -18281,21 +18283,22 @@ function libraryMagnifierEnsure() {
     const lens = document.createElement('div');
     lens.id = 'library-editor-magnifier';
     lens.setAttribute('aria-hidden', 'true');
-    lens.style.cssText = 'position:fixed;z-index:202;border-radius:50%;border:calc(3px/var(--bz,1)) solid #0E4D45;background:#F9F8F5;overflow:hidden;pointer-events:none;box-shadow:0 calc(14px/var(--bz,1)) calc(38px/var(--bz,1)) rgba(14,77,69,.28),inset 0 0 0 calc(2px/var(--bz,1)) #fff;display:none;box-sizing:border-box';
+    lens.style.cssText = 'position:fixed;left:0;top:0;will-change:transform;z-index:202;border-radius:50%;border:calc(3px/var(--bz,1)) solid #0E4D45;background:#F9F8F5;overflow:hidden;pointer-events:none;box-shadow:0 calc(14px/var(--bz,1)) calc(38px/var(--bz,1)) rgba(14,77,69,.28),inset 0 0 0 calc(2px/var(--bz,1)) #fff;display:none;box-sizing:border-box';
     lens.innerHTML = '<div id="library-editor-magnifier-inner" style="position:absolute;left:0;top:0;transform-origin:0 0;background:#F9F8F5;pointer-events:none"></div>'
       + '<div style="position:absolute;inset:0;border-radius:50%;pointer-events:none;background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.34),rgba(255,255,255,0) 46%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 calc(-14px/var(--bz,1)) calc(28px/var(--bz,1)) rgba(14,77,69,.10)"></div>'
+      + '<div style="position:absolute;left:50%;top:50%;width:calc(18px/var(--bz,1));height:calc(18px/var(--bz,1));transform:translate(-50%,-50%);border:calc(2px/var(--bz,1)) solid rgba(14,77,69,.85);border-radius:50%;background:radial-gradient(circle,rgba(14,77,69,.9) 0 calc(2.5px/var(--bz,1)),transparent calc(3.5px/var(--bz,1)));pointer-events:none;box-sizing:border-box"></div>'
       + '<div id="library-editor-magnifier-badge" style="position:absolute;left:50%;bottom:calc(12px/var(--bz,1));transform:translateX(-50%);background:#0E4D45;color:#fff;font-size:calc(12px/var(--bz,1));font-weight:700;border-radius:999px;padding:calc(3px/var(--bz,1)) calc(10px/var(--bz,1));letter-spacing:.3px;line-height:1.35">2\u00D7</div>';
     document.body.appendChild(lens);
     const arrow = document.createElement('div');
     arrow.id = 'library-editor-magnifier-arrow';
     arrow.setAttribute('aria-hidden', 'true');
-    arrow.style.cssText = 'position:fixed;z-index:202;pointer-events:none;display:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))';
+    arrow.style.cssText = 'position:fixed;left:0;top:0;will-change:transform;z-index:202;pointer-events:none;display:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))';
     arrow.innerHTML = '<svg viewBox="0 0 24 24" style="display:block;width:calc(26px/var(--bz,1));height:calc(26px/var(--bz,1))"><path d="M4 2l16 10-7.5 1.5L9 21z" fill="#fff" stroke="#111" stroke-width="1.8" stroke-linejoin="round"/></svg>';
     document.body.appendChild(arrow);
     const dot = document.createElement('div');
     dot.id = 'library-editor-magnifier-dot';
     dot.setAttribute('aria-hidden', 'true');
-    dot.style.cssText = 'position:fixed;z-index:202;width:calc(14px/var(--bz,1));height:calc(14px/var(--bz,1));border-radius:50%;border:calc(2.5px/var(--bz,1)) solid #0E4D45;background:rgba(255,255,255,.55);transform:translate(-50%,-50%);pointer-events:none;display:none;box-sizing:border-box';
+    dot.style.cssText = 'position:fixed;left:0;top:0;will-change:transform;z-index:202;width:calc(46px/var(--bz,1));height:calc(46px/var(--bz,1));border-radius:50%;border:calc(2.5px/var(--bz,1)) solid #0E4D45;background:radial-gradient(circle,rgba(14,77,69,.95) 0 calc(3px/var(--bz,1)),rgba(255,255,255,.18) calc(4px/var(--bz,1)));box-shadow:0 0 0 calc(2px/var(--bz,1)) rgba(255,255,255,.75);pointer-events:none;display:none;box-sizing:border-box';
     document.body.appendChild(dot);
     els = libraryMagnifierEls();
   }
@@ -18307,16 +18310,36 @@ function libraryMagnifierEnsure() {
     els = libraryMagnifierEls();
   }
   const size = innerWidth <= 480 ? 176 : 230;
-  els.lens.style.width = 'calc(' + size + 'px/var(--bz,1))';
-  els.lens.style.height = 'calc(' + size + 'px/var(--bz,1))';
-  [els.lens, els.arrow, els.dot, els.fly].forEach(el => libraryBarsZoomVar(el));
+  const bzNow = libraryPenFabZoom();
+  const sizeKey = size + '|' + bzNow;
+  if (els.lens.dataset.magSizeKey !== sizeKey) {
+    els.lens.dataset.magSizeKey = sizeKey;
+    els.lens.style.width = 'calc(' + size + 'px/var(--bz,1))';
+    els.lens.style.height = 'calc(' + size + 'px/var(--bz,1))';
+    libraryMagnifierMetrics = null;
+  }
+  [els.lens, els.arrow, els.dot, els.fly].forEach(el => {
+    if (el && el.dataset.magBz !== String(bzNow)) { el.dataset.magBz = String(bzNow); libraryBarsZoomVar(el); }
+  });
   if (!libraryMagnifierListenersOn) {
     libraryMagnifierListenersOn = true;
-    document.addEventListener('pointermove', e => {
+    document.addEventListener('pointerdown', e => {
       if (!libraryMagnifierActive()) return;
-      if (libraryEditorOverChrome(e.clientX, e.clientY)) return;
+      if (libraryMagnifierOverChrome(e.clientX, e.clientY)) return;
+      libraryMagnifierPointerId = e.pointerId;
       libraryMagnifierSetPoint(e.clientX, e.clientY, e.pointerType !== 'mouse');
     });
+    document.addEventListener('pointermove', e => {
+      if (!libraryMagnifierActive()) return;
+      if (e.pointerType !== 'mouse' && libraryMagnifierPointerId !== null && e.pointerId !== libraryMagnifierPointerId) return;
+      const pts = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+      const pt = pts && pts.length ? pts[pts.length - 1] : e;
+      if (libraryMagnifierOverChrome(pt.clientX, pt.clientY)) return;
+      libraryMagnifierSetPoint(pt.clientX, pt.clientY, e.pointerType !== 'mouse');
+    });
+    ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, e => {
+      if (e.pointerId === libraryMagnifierPointerId) libraryMagnifierPointerId = null;
+    }));
     document.addEventListener('scroll', e => {
       if (!libraryMagnifierActive() || libraryMagnifierBuilding) return;
       if (e.target && e.target.closest && e.target.closest('#library-editor-magnifier')) return;
@@ -18326,6 +18349,29 @@ function libraryMagnifierEnsure() {
     if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { if (libraryMagnifierActive()) libraryMagnifierScheduleRefresh(); });
   }
   return els;
+}
+function libraryMagnifierOverChrome(x, y) {
+  // Cached editor-chrome rects: reading eleven getBoundingClientRect
+  // values on every touch move forced a reflow of the whole cloned
+  // page each time, which is what made the lens lag behind the
+  // finger on mobile. The cache refreshes twice a second and on
+  // every sync/refresh, so chrome that moves is picked up at once
+  // for any practical purpose.
+  const now = Date.now();
+  if (!libraryMagnifierChromeCache || now - libraryMagnifierChromeCache.at > 500) {
+    const rects = [];
+    const ids = ['mushaf-side-bar', 'library-side-panel', 'library-pen-fab', 'library-lesson-btn', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout', 'library-editor-magnifier-flyout', 'library-editor-textbox'];
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height && getComputedStyle(el).display !== 'none') rects.push(r);
+    });
+    const pill = document.querySelector('.library-player');
+    if (pill) { const r = pill.getBoundingClientRect(); if (r.width && r.height) rects.push(r); }
+    libraryMagnifierChromeCache = { at: now, rects: rects };
+  }
+  return libraryMagnifierChromeCache.rects.some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
 }
 function libraryMagnifierHide() {
   const els = libraryMagnifierEls();
@@ -18484,6 +18530,7 @@ function libraryMagnifierBuild() {
   }
 }
 function libraryMagnifierScheduleRefresh() {
+  libraryMagnifierChromeCache = null;
   if (libraryMagnifierRefreshTimer) clearTimeout(libraryMagnifierRefreshTimer);
   libraryMagnifierRefreshTimer = setTimeout(() => {
     libraryMagnifierRefreshTimer = null;
@@ -18505,37 +18552,59 @@ function libraryMagnifierPlace() {
   }
   const pt = libraryMagnifierPoint;
   els.lens.style.display = 'block';
-  const lensR = els.lens.offsetWidth / 2;
-  // The clone sits inside the lens border, so its origin is one
-  // border width in from the lens edge: without subtracting it the
-  // zoomed word sat a border width off the centre of the lens.
-  const lensBorder = (els.lens.offsetWidth - els.lens.clientWidth) / 2;
+  // Lens metrics are measured once per size/zoom, not on every move:
+  // offsetWidth after a style write reflows the cloned page and the
+  // lens falls behind the finger on the phone.
+  if (!libraryMagnifierMetrics) {
+    libraryMagnifierMetrics = {
+      lensR: els.lens.offsetWidth / 2,
+      // The clone sits inside the lens border, so its origin is one
+      // border width in from the lens edge: without subtracting it
+      // the zoomed word sat a border width off the lens centre.
+      lensBorder: (els.lens.offsetWidth - els.lens.clientWidth) / 2
+    };
+  }
+  const lensR = libraryMagnifierMetrics.lensR;
+  const lensBorder = libraryMagnifierMetrics.lensBorder;
   const bz = libraryPenFabZoom();
   const v = libraryVisualRect();
   let cx = pt.x;
-  let cy = libraryMagnifierTouch ? pt.y - lensR - 34 / bz : pt.y;
+  let cy = pt.y;
+  if (libraryMagnifierTouch) {
+    // Above the finger so the finger does not hide the lens; near
+    // the top of the screen there is no room above, so flip below
+    // the finger instead of clamping down over it.
+    cy = pt.y - lensR - 34 / bz;
+    if (cy < v.y + lensR + 4) cy = pt.y + lensR + 34 / bz;
+  }
   cx = Math.max(v.x + lensR + 4, Math.min(v.x + v.w - lensR - 4, cx));
   cy = Math.max(v.y + lensR + 4, Math.min(v.y + v.h - lensR - 4, cy));
-  els.lens.style.left = (cx - lensR) + 'px';
-  els.lens.style.top = (cy - lensR) + 'px';
+  els.lens.style.transform = 'translate3d(' + (cx - lensR) + 'px,' + (cy - lensR) + 'px,0)';
   els.inner.style.transform = 'translate(' + (lensR - lensBorder - pt.x * libraryMagnifierZoom) + 'px,' + (lensR - lensBorder - pt.y * libraryMagnifierZoom) + 'px) scale(' + libraryMagnifierZoom + ')';
   if (els.badge) els.badge.textContent = libraryMagnifierZoom + '\u00D7';
-  const overChrome = libraryEditorOverChrome(pt.x, pt.y);
+  const overChrome = libraryMagnifierOverChrome(pt.x, pt.y);
   // The arrow tip (4,2 in its 24-box, drawn 26px wide) sits exactly
   // on the point being zoomed.
-  els.arrow.style.left = (pt.x - 4.33 / bz) + 'px';
-  els.arrow.style.top = (pt.y - 2.17 / bz) + 'px';
+  els.arrow.style.transform = 'translate3d(' + (pt.x - 4.33 / bz) + 'px,' + (pt.y - 2.17 / bz) + 'px,0)';
   els.arrow.style.display = (!libraryMagnifierTouch && !overChrome) ? 'block' : 'none';
-  els.dot.style.left = pt.x + 'px';
-  els.dot.style.top = pt.y + 'px';
+  els.dot.style.transform = 'translate3d(' + pt.x + 'px,' + pt.y + 'px,0) translate(-50%,-50%)';
   els.dot.style.display = (libraryMagnifierTouch && !overChrome) ? 'block' : 'none';
 }
 function libraryMagnifierSetPoint(x, y, touch) {
   libraryMagnifierPoint = { x: x, y: y };
   libraryMagnifierTouch = !!touch;
-  libraryMagnifierPlace();
+  // One placement per frame with the latest finger position: touch
+  // moves can arrive faster than the phone can paint, and queueing
+  // a placement for each one left the lens zooming an old place.
+  if (!libraryMagnifierRaf) {
+    libraryMagnifierRaf = requestAnimationFrame(() => {
+      libraryMagnifierRaf = null;
+      libraryMagnifierPlace();
+    });
+  }
 }
 function libraryMagnifierSync() {
+  libraryMagnifierChromeCache = null;
   if (!libraryMagnifierActive()) { libraryMagnifierHide(); return; }
   libraryMagnifierEnsure();
   if (libraryMagnifierCloneKey !== libraryMagnifierKey()) libraryMagnifierBuild();

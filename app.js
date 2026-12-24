@@ -18567,18 +18567,15 @@ function libraryMagnifierPlace() {
   const lensR = libraryMagnifierMetrics.lensR;
   const lensBorder = libraryMagnifierMetrics.lensBorder;
   const bz = libraryPenFabZoom();
-  const v = libraryVisualRect();
-  let cx = pt.x;
-  let cy = pt.y;
-  if (libraryMagnifierTouch) {
-    // Above the finger so the finger does not hide the lens; near
-    // the top of the screen there is no room above, so flip below
-    // the finger instead of clamping down over it.
-    cy = pt.y - lensR - 34 / bz;
-    if (cy < v.y + lensR + 4) cy = pt.y + lensR + 34 / bz;
-  }
-  cx = Math.max(v.x + lensR + 4, Math.min(v.x + v.w - lensR - 4, cx));
-  cy = Math.max(v.y + lensR + 4, Math.min(v.y + v.h - lensR - 4, cy));
+  // The lens is centred exactly on the finger/arrow point, on
+  // mobile too (Majid 2026-12-25, Mushaf page 192 screenshot: the
+  // finger ring sat on the page header while the lens hung far
+  // below it, so it looked like a different place was magnified).
+  // No above/below offset and no edge clamp: near a screen edge
+  // the lens simply extends past it, so its centre - and the word
+  // at its centre - is always the exact place being touched.
+  const cx = pt.x;
+  const cy = pt.y;
   els.lens.style.transform = 'translate3d(' + (cx - lensR) + 'px,' + (cy - lensR) + 'px,0)';
   els.inner.style.transform = 'translate(' + (lensR - lensBorder - pt.x * libraryMagnifierZoom) + 'px,' + (lensR - lensBorder - pt.y * libraryMagnifierZoom) + 'px) scale(' + libraryMagnifierZoom + ')';
   if (els.badge) els.badge.textContent = libraryMagnifierZoom + '\u00D7';
@@ -18587,8 +18584,9 @@ function libraryMagnifierPlace() {
   // on the point being zoomed.
   els.arrow.style.transform = 'translate3d(' + (pt.x - 4.33 / bz) + 'px,' + (pt.y - 2.17 / bz) + 'px,0)';
   els.arrow.style.display = (!libraryMagnifierTouch && !overChrome) ? 'block' : 'none';
-  els.dot.style.transform = 'translate3d(' + pt.x + 'px,' + pt.y + 'px,0) translate(-50%,-50%)';
-  els.dot.style.display = (libraryMagnifierTouch && !overChrome) ? 'block' : 'none';
+  // No separate finger ring: the lens centre is the finger point,
+  // so a ring would only sit inside the lens over the zoomed word.
+  els.dot.style.display = 'none';
 }
 function libraryMagnifierSetPoint(x, y, touch) {
   libraryMagnifierPoint = { x: x, y: y };

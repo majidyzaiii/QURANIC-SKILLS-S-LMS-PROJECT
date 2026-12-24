@@ -22006,7 +22006,22 @@ function libraryLessonTeacherDrafts() {
   const all = libraryLessonDrafts();
   return (ownerId && all[ownerId] && typeof all[ownerId] === 'object') ? all[ownerId] : {};
 }
+let libraryLessonDraftsPrunedFor = null;
 function libraryLessonHasDraft() {
+  const drafts = libraryLessonTeacherDrafts();
+  if (!Object.keys(drafts).length) return false;
+  // A draft that already matches the saved lesson (saved through the
+  // Lesson Logger, or an old untouched prefill) is not unsaved work,
+  // but it used to keep the amber dot on the Lesson button forever
+  // because nothing removed it from storage (Majid 2026-12-24: lesson
+  // saved, yellow dot still there). Prune those once per owner after
+  // the students are loaded; real unsaved drafts stay.
+  const ownerId = libraryLessonDraftOwnerId();
+  if (ownerId && libraryLessonDraftsPrunedFor !== ownerId
+      && (AppState.students || []).length) {
+    libraryLessonDraftsPrunedFor = ownerId;
+    try { libraryLessonWindowData(); } catch (e) {}
+  }
   return Object.keys(libraryLessonTeacherDrafts()).length > 0;
 }
 function libraryLessonSyncDot() {
@@ -22185,6 +22200,20 @@ function libraryLessonNormalizeDraft(draft, baseline) {
   if (draft.stars != null) out.stars = Number(draft.stars) || 0;
   return out;
 }
+// Two field sets are the same lesson when they would save the same
+// thing: trimmed sections, remarks as a tag list, trimmed note. A
+// draft differing only by spacing or empty lines is already saved.
+function libraryLessonCanonicalFields(fields) {
+  if (!fields) return '';
+  const f = libraryLessonNormalizeDraft(fields, libraryLessonBlankFields()) || fields;
+  return JSON.stringify({
+    sections: libraryLessonCollectSections(f.sections),
+    stars: Number(f.stars) || 0,
+    remarks: String(f.remarks || '').split(/[,\n]+/).map(x => x.trim()).filter(Boolean).join(', '),
+    note: String(f.note || '').trim(),
+    style: { ...libraryLessonDefaultStyle(), ...(f.style || {}) }
+  });
+}
 function libraryLessonStudentEntry(student, type, meta, context, drafts) {
   const list = getStudentLessonList(student);
   const latest = list.length ? list[0] : (student.lastSabaq || null);
@@ -22196,7 +22225,7 @@ function libraryLessonStudentEntry(student, type, meta, context, drafts) {
   }
   const name = studentFullName(student);
   let draft = libraryLessonNormalizeDraft(drafts[student.id], baseline);
-  if (draft && JSON.stringify(draft) === JSON.stringify(baseline)) draft = null;
+  if (draft && libraryLessonCanonicalFields(draft) === libraryLessonCanonicalFields(baseline)) draft = null;
   if (draft && !latest) {
     // A draft left over from the old prefill, with nothing added by
     // the teacher, is not a draft at all - the form opens blank.
@@ -22247,6 +22276,7 @@ function libraryLessonWindowData() {
         .map(s => libraryLessonStudentEntry(s, 'mine', '', context, drafts))
     : [];
   const students = isAdmin ? all : mine.concat(substitutes);
+  libraryLessonPruneStaleDrafts(students);
   return {
     todayLabel: getTodayDateLabelPKT(),
     context,
@@ -22266,11 +22296,30 @@ function libraryLessonSetDraft(studentId, fields) {
   const clean = libraryLessonNormalizeDraft(fields, entry ? entry.baseline : libraryLessonFieldsOf(null, data.context));
   const all = libraryLessonDrafts();
   if (!all[ownerId] || typeof all[ownerId] !== 'object') all[ownerId] = {};
-  if (entry && JSON.stringify(clean) === JSON.stringify(entry.baseline)) delete all[ownerId][studentId];
+  if (entry && libraryLessonCanonicalFields(clean) === libraryLessonCanonicalFields(entry.baseline)) delete all[ownerId][studentId];
   else all[ownerId][studentId] = clean;
   if (!Object.keys(all[ownerId]).length) delete all[ownerId];
   try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
   libraryLessonSyncDot();
+}
+// Remove stored drafts that are no longer unsaved work: the entry
+// already treats them as no draft (matches the saved lesson, or an
+// old untouched prefill), so keeping them only lit the amber dot.
+function libraryLessonPruneStaleDrafts(entries) {
+  const ownerId = libraryLessonDraftOwnerId();
+  if (!ownerId || !entries || !entries.length) return;
+  const all = libraryLessonDrafts();
+  if (!all[ownerId] || typeof all[ownerId] !== 'object') return;
+  let changed = false;
+  entries.forEach(entry => {
+    if (entry && !entry.draft && all[ownerId][entry.id]) {
+      delete all[ownerId][entry.id];
+      changed = true;
+    }
+  });
+  if (!changed) return;
+  if (!Object.keys(all[ownerId]).length) delete all[ownerId];
+  try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
 }
 function libraryLessonClearDraft(studentId) {
   const ownerId = libraryLessonDraftOwnerId();
@@ -22368,6 +22417,7 @@ function libraryLessonSaveFromWindow(studentId, fields) {
   return { ok: true, name: studentFullName(student) };
 }
 window.libraryLessonSetDraft = libraryLessonSetDraft;
+window.libraryLessonClearDraft = libraryLessonClearDraft;
 window.libraryLessonSaveFromWindow = libraryLessonSaveFromWindow;
 
 function libraryLessonWindowHtml(data) {
@@ -22579,7 +22629,10 @@ function markDraft(){
   var st=entry();if(!st||!cur)return;
   st.draft=JSON.stringify(cur)===JSON.stringify(st.baseline)?null:clone(cur);
   refreshDraft();
-  try{if(HOST&&HOST.libraryLessonSetDraft)HOST.libraryLessonSetDraft(st.id,clone(cur));}catch(e){}
+  try{
+    if(!st.draft){if(HOST&&HOST.libraryLessonClearDraft)HOST.libraryLessonClearDraft(st.id);}
+    else if(HOST&&HOST.libraryLessonSetDraft)HOST.libraryLessonSetDraft(st.id,clone(cur));
+  }catch(e){}
 }
 function syncStudentBtn(){
   var st=entry(),nm=$("studentBtnName");
@@ -22733,7 +22786,7 @@ $("saveBtn").onclick=function(){
   if(!has){$("errBox").textContent="Add a heading and lesson detail.";$("errBox").classList.add("on");return;}
   $("saveBtn").disabled=true;var res=null;
   try{res=HOST&&HOST.libraryLessonSaveFromWindow?HOST.libraryLessonSaveFromWindow(st.id,clone(cur)):null;}catch(e){res=null;}
-  if(res&&res.ok){st.draft=null;refreshDraft();$("saveBtn").textContent="Saved ✓";setTimeout(closeWin,450);}
+  if(res&&res.ok){st.draft=null;st.baseline=clone(cur);refreshDraft();$("saveBtn").textContent="Saved ✓";setTimeout(closeWin,450);}
   else{$("saveBtn").disabled=false;$("errBox").textContent=(res&&res.error)||"Could not save. Keep the Library window open and try again.";$("errBox").classList.add("on");}
 };
 var dragging=false;
@@ -36155,6 +36208,10 @@ function handleSaveSabaq() {
       else student.sabaqHistory.push(updated);
       saveToStorage('lms_students', AppState.students);
       dbSaveStudent(student);
+      // The saved lesson supersedes any Library Lesson draft for this
+      // student, so the amber dot must not stay on after saving.
+      if (isSameSabaqLesson(student.lastSabaq, sabaqLessonKey(updated))
+          && typeof libraryLessonClearDraft === 'function') libraryLessonClearDraft(student.id);
       closeSabaqLoggerModal();
       renderApp();
       showToastNotification(`✓ Lesson updated for ${student?.firstName || 'Student'}.`);
@@ -36180,6 +36237,7 @@ function handleSaveSabaq() {
 
     saveToStorage('lms_students', AppState.students);
     dbSaveStudent(student);
+    if (typeof libraryLessonClearDraft === 'function') libraryLessonClearDraft(student.id);
 
     // Record live attendance log in Firestore
     const logDoc = {

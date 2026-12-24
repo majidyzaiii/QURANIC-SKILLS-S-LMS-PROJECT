@@ -18803,13 +18803,16 @@ function libraryEditorPlaceCanvas() {
   }
 }
 function libraryEditorCursorCss() {
-  // Same small pen cursor for pen, highlighter and shapes (Majid
-  // 2026-12-20): Signature-based, tip at the hotspot with the
-  // selected colour on the tip. Pointer keeps the normal cursor
-  // (canvas pointer-events are off) and text keeps the I-beam.
+  // Small pen cursor for pen, highlighter and laser (Majid
+  // 2026-12-20, laser added 2026-12-24): Signature-based, tip at
+  // the hotspot with the selected colour on the tip. Shapes get
+  // the plus (crosshair) cursor so the shape corner is exact
+  // (Majid 2026-12-24). Pointer keeps the normal cursor (canvas
+  // pointer-events are off) and text keeps the I-beam.
   const svgCursor = (svg, x, y) => 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") ' + x + ' ' + y + ', crosshair';
-  if (libraryEditorTool === 'pen' || libraryEditorTool === 'highlighter' || libraryEditorTool === 'shape') {
-    const raw = libraryEditorTool === 'highlighter' ? libraryHighlightColor : libraryPenColor;
+  if (libraryEditorTool === 'shape') return 'crosshair';
+  if (libraryEditorTool === 'pen' || libraryEditorTool === 'highlighter' || libraryEditorTool === 'laser') {
+    const raw = libraryEditorTool === 'highlighter' ? libraryHighlightColor : libraryEditorTool === 'laser' ? libraryLaserColor : libraryPenColor;
     const col = /^#[0-9a-fA-F]{3,8}$/.test(raw || '') ? raw : '#E11D48';
     return svgCursor('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="#222">' + LIBRARY_FLUENT_ICONS.pen + '</g><circle cx="3.4" cy="17.6" r="2.1" fill="' + col + '" stroke="#fff" stroke-width="1"/></svg>', 3, 18);
   }
@@ -19006,7 +19009,7 @@ function libraryEditorSetWeight(v) { libraryPenWidth = Math.max(1, Math.min(16, 
 window.libraryEditorSetWeight = libraryEditorSetWeight;
 function libraryEditorSetShape(s) { libraryEditorShape = s; libraryEditorPanel = null; libraryEditorRender(); }
 window.libraryEditorSetShape = libraryEditorSetShape;
-function libraryLaserSet(v) { libraryLaserColor = v; libraryEditorRender(); }
+function libraryLaserSet(v) { libraryLaserColor = v; libraryEditorApplyCursor(document.getElementById('library-pen-canvas')); libraryEditorRender(); }
 window.libraryLaserSet = libraryLaserSet;
 // Emojis tool (Majid 2026-12-20, picker preview v7): a separate tool
 // beside Shapes. Send with effect plays a short celebration over the

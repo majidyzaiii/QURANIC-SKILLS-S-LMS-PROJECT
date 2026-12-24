@@ -18252,6 +18252,9 @@ function libraryMagnifierSync() {
 }
 function libraryMagnifierSet(z) {
   libraryMagnifierZoom = [1.5, 2, 3, 4].includes(Number(z)) ? Number(z) : 2;
+  // Selecting a zoom closes the zoom popup (Majid 2026-12-24); the
+  // Magnifier tool and lens stay on at the chosen zoom.
+  libraryEditorPanel = null;
   libraryEditorRender();
   libraryMagnifierPlace();
 }

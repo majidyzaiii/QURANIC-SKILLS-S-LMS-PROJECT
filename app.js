@@ -18156,9 +18156,12 @@ let libraryUndoStack = [], libraryRedoStack = [];
 const LIBRARY_LASER_COLORS = [['Red', '#D70F1E'], ['Blue', '#005AC8'], ['Black', '#000000'], ['Green', '#339951'], ['Purple', '#5300F9'], ['Grey', '#6E7680']];
 let libraryLaserColor = '#D70F1E';
 let libraryLaserStrokes = [], libraryLaserDrawing = null, libraryLaserRaf = null;
-// Magnifier (Majid 2026-12-24, preview v1 approved): a round lens that
-// follows the arrow on PC and sits above the finger on touch, zooming
-// the actual Library page and editor marks underneath. It saves
+// Magnifier (Majid 2026-12-24, preview v1 approved; outer-circle
+// preview v3 approved 2026-12-25): a round lens that sits clear of
+// the finger/arrow point, zooming the actual Library page and
+// editor marks underneath. A small circle marks the exact place
+// being touched, outside the lens; inside the lens there is no dot
+// and no mouse arrow, only the zoomed place at its centre. It saves
 // nothing and never enters undo history. Zoom levels are
 // 1.5x / 2x / 3x / 4x, default 2x.
 let libraryMagnifierZoom = 2, libraryMagnifierPoint = null, libraryMagnifierTouch = false;
@@ -18272,7 +18275,6 @@ function libraryMagnifierEls() {
     lens: document.getElementById('library-editor-magnifier'),
     inner: document.getElementById('library-editor-magnifier-inner'),
     badge: document.getElementById('library-editor-magnifier-badge'),
-    arrow: document.getElementById('library-editor-magnifier-arrow'),
     dot: document.getElementById('library-editor-magnifier-dot'),
     fly: document.getElementById('library-editor-magnifier-flyout')
   };
@@ -18286,19 +18288,16 @@ function libraryMagnifierEnsure() {
     lens.style.cssText = 'position:fixed;left:0;top:0;will-change:transform;z-index:202;border-radius:50%;border:calc(3px/var(--bz,1)) solid #0E4D45;background:#F9F8F5;overflow:hidden;pointer-events:none;box-shadow:0 calc(14px/var(--bz,1)) calc(38px/var(--bz,1)) rgba(14,77,69,.28),inset 0 0 0 calc(2px/var(--bz,1)) #fff;display:none;box-sizing:border-box';
     lens.innerHTML = '<div id="library-editor-magnifier-inner" style="position:absolute;left:0;top:0;transform-origin:0 0;background:#F9F8F5;pointer-events:none"></div>'
       + '<div style="position:absolute;inset:0;border-radius:50%;pointer-events:none;background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.34),rgba(255,255,255,0) 46%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 calc(-14px/var(--bz,1)) calc(28px/var(--bz,1)) rgba(14,77,69,.10)"></div>'
-      + '<div style="position:absolute;left:50%;top:50%;width:calc(18px/var(--bz,1));height:calc(18px/var(--bz,1));transform:translate(-50%,-50%);border:calc(2px/var(--bz,1)) solid rgba(14,77,69,.85);border-radius:50%;background:radial-gradient(circle,rgba(14,77,69,.9) 0 calc(2.5px/var(--bz,1)),transparent calc(3.5px/var(--bz,1)));pointer-events:none;box-sizing:border-box"></div>'
       + '<div id="library-editor-magnifier-badge" style="position:absolute;left:50%;bottom:calc(12px/var(--bz,1));transform:translateX(-50%);background:#0E4D45;color:#fff;font-size:calc(12px/var(--bz,1));font-weight:700;border-radius:999px;padding:calc(3px/var(--bz,1)) calc(10px/var(--bz,1));letter-spacing:.3px;line-height:1.35">2\u00D7</div>';
     document.body.appendChild(lens);
-    const arrow = document.createElement('div');
-    arrow.id = 'library-editor-magnifier-arrow';
-    arrow.setAttribute('aria-hidden', 'true');
-    arrow.style.cssText = 'position:fixed;left:0;top:0;will-change:transform;z-index:202;pointer-events:none;display:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))';
-    arrow.innerHTML = '<svg viewBox="0 0 24 24" style="display:block;width:calc(26px/var(--bz,1));height:calc(26px/var(--bz,1))"><path d="M4 2l16 10-7.5 1.5L9 21z" fill="#fff" stroke="#111" stroke-width="1.8" stroke-linejoin="round"/></svg>';
-    document.body.appendChild(arrow);
+    // Small outer circle on the exact finger/arrow place, outside
+    // the lens (preview v3). No fake arrow is drawn: the editor
+    // canvas cursor is 'none' while the Magnifier is active, so the
+    // real PC arrow does not show inside the lens either.
     const dot = document.createElement('div');
     dot.id = 'library-editor-magnifier-dot';
     dot.setAttribute('aria-hidden', 'true');
-    dot.style.cssText = 'position:fixed;left:0;top:0;will-change:transform;z-index:202;width:calc(46px/var(--bz,1));height:calc(46px/var(--bz,1));border-radius:50%;border:calc(2.5px/var(--bz,1)) solid #0E4D45;background:radial-gradient(circle,rgba(14,77,69,.95) 0 calc(3px/var(--bz,1)),rgba(255,255,255,.18) calc(4px/var(--bz,1)));box-shadow:0 0 0 calc(2px/var(--bz,1)) rgba(255,255,255,.75);pointer-events:none;display:none;box-sizing:border-box';
+    dot.style.cssText = 'position:fixed;left:0;top:0;will-change:transform;z-index:202;width:calc(46px/var(--bz,1));height:calc(46px/var(--bz,1));border-radius:50%;border:calc(3px/var(--bz,1)) solid #0E4D45;background:radial-gradient(circle,#0E4D45 0 calc(4px/var(--bz,1)),transparent calc(4.5px/var(--bz,1)));box-shadow:0 calc(2px/var(--bz,1)) calc(10px/var(--bz,1)) rgba(14,77,69,.18);pointer-events:none;display:none;box-sizing:border-box';
     document.body.appendChild(dot);
     els = libraryMagnifierEls();
   }
@@ -18318,7 +18317,7 @@ function libraryMagnifierEnsure() {
     els.lens.style.height = 'calc(' + size + 'px/var(--bz,1))';
     libraryMagnifierMetrics = null;
   }
-  [els.lens, els.arrow, els.dot, els.fly].forEach(el => {
+  [els.lens, els.dot, els.fly].forEach(el => {
     if (el && el.dataset.magBz !== String(bzNow)) { el.dataset.magBz = String(bzNow); libraryBarsZoomVar(el); }
   });
   if (!libraryMagnifierListenersOn) {
@@ -18376,7 +18375,6 @@ function libraryMagnifierOverChrome(x, y) {
 function libraryMagnifierHide() {
   const els = libraryMagnifierEls();
   if (els.lens) els.lens.style.display = 'none';
-  if (els.arrow) els.arrow.style.display = 'none';
   if (els.dot) els.dot.style.display = 'none';
 }
 function libraryMagnifierCloneLayer(src) {
@@ -18567,26 +18565,22 @@ function libraryMagnifierPlace() {
   const lensR = libraryMagnifierMetrics.lensR;
   const lensBorder = libraryMagnifierMetrics.lensBorder;
   const bz = libraryPenFabZoom();
-  // The lens is centred exactly on the finger/arrow point, on
-  // mobile too (Majid 2026-12-25, Mushaf page 192 screenshot: the
-  // finger ring sat on the page header while the lens hung far
-  // below it, so it looked like a different place was magnified).
-  // No above/below offset and no edge clamp: near a screen edge
-  // the lens simply extends past it, so its centre - and the word
-  // at its centre - is always the exact place being touched.
+  // Preview v3 (Majid 2026-12-25): the small outer circle sits on
+  // the exact finger/arrow place and the lens stays clear of it,
+  // above the point (below it near the top edge), so the circle
+  // never falls inside the lens. The touched place is still zoomed
+  // at the exact centre of the lens, with no dot or arrow drawn
+  // over it inside. No horizontal clamp, as in the preview.
   const cx = pt.x;
-  const cy = pt.y;
+  const gap = 31 / bz; // outer circle radius 23 + clear space 8
+  let cy = pt.y - lensR - gap;
+  if (cy - lensR < 8) cy = pt.y + lensR + gap;
   els.lens.style.transform = 'translate3d(' + (cx - lensR) + 'px,' + (cy - lensR) + 'px,0)';
   els.inner.style.transform = 'translate(' + (lensR - lensBorder - pt.x * libraryMagnifierZoom) + 'px,' + (lensR - lensBorder - pt.y * libraryMagnifierZoom) + 'px) scale(' + libraryMagnifierZoom + ')';
   if (els.badge) els.badge.textContent = libraryMagnifierZoom + '\u00D7';
   const overChrome = libraryMagnifierOverChrome(pt.x, pt.y);
-  // The arrow tip (4,2 in its 24-box, drawn 26px wide) sits exactly
-  // on the point being zoomed.
-  els.arrow.style.transform = 'translate3d(' + (pt.x - 4.33 / bz) + 'px,' + (pt.y - 2.17 / bz) + 'px,0)';
-  els.arrow.style.display = (!libraryMagnifierTouch && !overChrome) ? 'block' : 'none';
-  // No separate finger ring: the lens centre is the finger point,
-  // so a ring would only sit inside the lens over the zoomed word.
-  els.dot.style.display = 'none';
+  els.dot.style.transform = 'translate3d(' + (pt.x - 23 / bz) + 'px,' + (pt.y - 23 / bz) + 'px,0)';
+  els.dot.style.display = overChrome ? 'none' : 'block';
 }
 function libraryMagnifierSetPoint(x, y, touch) {
   libraryMagnifierPoint = { x: x, y: y };

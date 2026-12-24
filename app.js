@@ -5590,6 +5590,57 @@ function getStudentEnrollmentMonth(student) {
 window.getStudentEnrollmentMonth = getStudentEnrollmentMonth;
 
 /**
+ * Joining month/year visibility (Majid 2026-12-24): a student or teacher
+ * who joined in December 2026 must not show when an earlier month or
+ * year is being viewed — they were not at the academy then. The joining
+ * month itself counts (joined 19 Dec, visible in December), and every
+ * later month counts. Records with no joining/enrolment date at all
+ * stay visible in every period: the date is unknown, and hiding them
+ * would make long-serving teachers with a blank Joining Date vanish
+ * from old months. Setting the date (Edit Teacher / enrolment date)
+ * is what makes a record period-bound.
+ */
+function recordJoinedYearMonth(record, fields) {
+  if (!record) return null;
+  for (const field of fields) {
+    const value = record[field];
+    if (value) {
+      const parsed = parseDateYearMonth(value);
+      if (parsed) return parsed;
+    }
+  }
+  return null;
+}
+function studentJoinedYearMonth(student) {
+  return recordJoinedYearMonth(student, ['enrollmentDate', 'joinDate', 'admissionDate', 'enrolledDate', 'createdAt']);
+}
+function teacherJoinedYearMonth(person) {
+  return recordJoinedYearMonth(person, ['joiningDate', 'joinDate', 'hireDate', 'dateJoined', 'enrollmentDate', 'createdAt']);
+}
+function joinedByPeriod(joined, monthIndex, year) {
+  if (!joined) return true;
+  const m = (typeof monthIndex === 'number' && !isNaN(monthIndex)) ? monthIndex : CURRENT_MONTH_INDEX;
+  const y = (typeof year === 'number' && !isNaN(year)) ? year : CURRENT_YEAR;
+  return joined.year < y || (joined.year === y && joined.month <= m);
+}
+function studentVisibleInPeriod(student, monthIndex, year) {
+  return joinedByPeriod(studentJoinedYearMonth(student), monthIndex, year);
+}
+function teacherVisibleInPeriod(person, monthIndex, year) {
+  return joinedByPeriod(teacherJoinedYearMonth(person), monthIndex, year);
+}
+function studentsVisibleInPeriod(list, monthIndex, year) {
+  return (list || []).filter(s => studentVisibleInPeriod(s, monthIndex, year));
+}
+function teachersVisibleInPeriod(list, monthIndex, year) {
+  return (list || []).filter(t => teacherVisibleInPeriod(t, monthIndex, year));
+}
+window.studentVisibleInPeriod = studentVisibleInPeriod;
+window.teacherVisibleInPeriod = teacherVisibleInPeriod;
+window.studentsVisibleInPeriod = studentsVisibleInPeriod;
+window.teachersVisibleInPeriod = teachersVisibleInPeriod;
+
+/**
  * Does a payment allocation belong to the given year (default: the viewed
  * year)? New allocations are stamped with the viewed year when recorded.
  * Legacy allocations without a year stamp take the year of the payment
@@ -12729,6 +12780,7 @@ async function handleSaveNewTeacher() {
     academyLoginEmail: email,
     meetingLink: meetingLink,
     joiningDate: joiningDate,
+    createdAt: new Date().toISOString().split('T')[0],
     teacherType: teacherType,
     avatar: avatar
   };
@@ -13409,6 +13461,8 @@ async function handleSaveNewManager() {
     whatsapp: phone,
     email: email,
     meetingLink: meetingLink,
+    joiningDate: new Date().toISOString().split('T')[0],
+    createdAt: new Date().toISOString().split('T')[0],
     avatar: getAvatarUrl(name)
   };
 
@@ -23329,8 +23383,8 @@ window.loadQuranData = loadQuranData;
 // ============================================================
 
 function renderPayrollSummaryWidgetMarkup(monthIndex, year) {
-  const teachers = AppState.teachers || [];
-  const managers = AppState.managers || [];
+  const teachers = teachersVisibleInPeriod(AppState.teachers || [], monthIndex, year);
+  const managers = teachersVisibleInPeriod(AppState.managers || [], monthIndex, year);
   const fullMonthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const monthName = (fullMonthNames[monthIndex] || '') + ' ' + year;
   if (teachers.length === 0 && managers.length === 0) {
@@ -23522,10 +23576,10 @@ function dashboardTeacherShortName(name) {
 }
 function renderDashboardTeacherChartsMarkup() {
   const esc = escapeHtmlText;
-  const teachers = (AppState.teachers || []).filter(t => t && t.id)
+  const teachers = teachersVisibleInPeriod(AppState.teachers || []).filter(t => t && t.id)
     .slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
   const teacherIds = new Set(teachers.map(t => String(t.id)));
-  const activeStudents = (AppState.students || []).filter(x => (x.academicStatus || 'Active') === 'Active');
+  const activeStudents = studentsVisibleInPeriod(AppState.students || []).filter(x => (x.academicStatus || 'Active') === 'Active');
   const assignedIds = new Set();
   const byTeacher = {};
   teachers.forEach(t => { byTeacher[String(t.id)] = 0; });
@@ -23584,8 +23638,10 @@ function renderDashboardTeacherChartsMarkup() {
 }
 
 function renderAdminDashboardView() {
-  // Aggregate dynamic KPI metrics
-  const totalStudents = AppState.students ? AppState.students.length : 0;
+  // Aggregate dynamic KPI metrics for the viewed period: students and
+  // staff who had not joined by then are not counted.
+  const periodStudents = studentsVisibleInPeriod(AppState.students || []);
+  const totalStudents = periodStudents.length;
   const activeMonthIndex = (typeof CURRENT_MONTH_INDEX !== 'undefined') ? CURRENT_MONTH_INDEX : 9;
   const activeYear = (typeof CURRENT_YEAR !== 'undefined') ? CURRENT_YEAR : 2026;
   const activeMonthName = MONTHS_LIST[activeMonthIndex] || 'Oct';
@@ -23619,7 +23675,7 @@ function renderAdminDashboardView() {
     dueExcludedCodes[code] = (dueExcludedCodes[code] || 0) + 1;
   };
 
-  AppState.students.forEach(s => {
+  periodStudents.forEach(s => {
     const m = (Array.isArray(s.months) && s.months[CURRENT_MONTH_INDEX]) || null;
     if (m) {
       if (m.status === 'paid') {
@@ -23691,17 +23747,19 @@ function renderAdminDashboardView() {
   const hasAttendanceLogs = attendanceMonthData && attendanceMonthData.hasData && attendanceMonthData.totalAttend > 0;
   const attendanceRateStr = hasAttendanceLogs ? `${attendanceMonthData.avgPassingRate}%` : 'No data';
 
-  const staffTeacherCount = (AppState.teachers || []).filter(t => t && t.id).length;
-  const staffManagerCount = (AppState.managers || []).filter(m => m && m.id).length;
-  const staffLinkedTeacherIds = new Set((AppState.managers || []).map(m => String((m && m.teacherRecordId) || '')).filter(Boolean));
-  const allStaffCount = staffTeacherCount + (AppState.managers || []).filter(m => m && m.id && !staffLinkedTeacherIds.has(String(m.id)) && !(AppState.teachers || []).some(t => String(t.id) === String(m.teacherRecordId || ''))).length;
+  const periodTeachers = teachersVisibleInPeriod(AppState.teachers || []);
+  const periodManagers = teachersVisibleInPeriod(AppState.managers || []);
+  const staffTeacherCount = periodTeachers.filter(t => t && t.id).length;
+  const staffManagerCount = periodManagers.filter(m => m && m.id).length;
+  const staffLinkedTeacherIds = new Set(periodManagers.map(m => String((m && m.teacherRecordId) || '')).filter(Boolean));
+  const allStaffCount = staffTeacherCount + periodManagers.filter(m => m && m.id && !staffLinkedTeacherIds.has(String(m.id)) && !periodTeachers.some(t => String(t.id) === String(m.teacherRecordId || ''))).length;
 
   // Bold dashboard welcome card data (preview v3): real counts only.
-  const boldActiveStudents = (AppState.students || []).filter(x => (x.academicStatus || 'Active') === 'Active');
-  const boldTeacherIds = new Set((AppState.teachers || []).filter(t => t && t.id).map(t => String(t.id)));
+  const boldActiveStudents = periodStudents.filter(x => (x.academicStatus || 'Active') === 'Active');
+  const boldTeacherIds = new Set(periodTeachers.filter(t => t && t.id).map(t => String(t.id)));
   const boldAssignedCount = boldActiveStudents.filter(st => Object.keys(getStudentTeacherShares(st)).some(id => boldTeacherIds.has(String(id)))).length;
   const boldFamilyCount = new Set(boldActiveStudents.map(st => String(st.familyTag || st.familyId || st.id))).size;
-  const boldManager = (AppState.managers || []).find(m => m && m.id) || null;
+  const boldManager = periodManagers.find(m => m && m.id) || null;
   const boldManagerName = boldManager ? String(boldManager.name || '').replace(/\b(Muallim|Maulana|Mufti|Qari|Ustadh)\b/gi, ' ').replace(/\s+/g, ' ').trim() : 'Not set';
   const boldAdminName = (typeof getAdminDisplayName === 'function' ? getAdminDisplayName() : '') || 'Admin';
   const boldAdminPhoto = (typeof getAdminPhotoUrl === 'function' ? getAdminPhotoUrl() : '') || '';
@@ -25058,7 +25116,7 @@ function getAtRiskStudents(customStudents) {
 }
 
 function renderAtRiskStudentsWidgetMarkup() {
-  const atRiskList = getAtRiskStudents();
+  const atRiskList = getAtRiskStudents(studentsVisibleInPeriod(AppState.students || []));
   const alertCount = atRiskList.length;
 
   return `
@@ -26521,8 +26579,11 @@ window.showMoreFeeLedger = showMoreFeeLedger;
 function renderAdminFeeMatrixView() {
   const isFamilyGrouped = Boolean(AppState.groupByFamily || AppState.selectedFilter === 'family');
 
+  // Joining-date rule: students who had not joined by the viewed
+  // month/year do not appear in that period's ledger at all.
+  const periodStudents = studentsVisibleInPeriod(AppState.students);
   // Filter students based on selection
-  let filtered = AppState.students.filter(student => {
+  let filtered = periodStudents.filter(student => {
     const feeStatus = getStudentFeeStatus(student);
     if (AppState.selectedFilter === 'paid' && feeStatus.code !== 'paid') return false;
     if (AppState.selectedFilter === 'partial' && feeStatus.code !== 'partial') return false;
@@ -26609,7 +26670,7 @@ function renderAdminFeeMatrixView() {
                 if (familyList.length === 0) {
                   return `
                     <div class="py-12 text-center text-[#7A8684]">
-                      No family records match the selected filter.
+                      ${periodStudents.length === 0 ? `No students had joined by ${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}.` : 'No family records match the selected filter.'}
                     </div>
                   `;
                 }
@@ -26636,7 +26697,7 @@ function renderAdminFeeMatrixView() {
               if (filtered.length === 0) {
                 return `
                   <div class="py-12 text-center text-[#7A8684]">
-                    No student records match the selected filter.
+                    ${periodStudents.length === 0 ? `No students had joined by ${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}.` : 'No student records match the selected filter.'}
                   </div>
                 `;
               }
@@ -26739,7 +26800,7 @@ function renderAdminFeeMatrixView() {
             <span class="text-xs font-semibold text-[#141F1E] block mb-1.5">Payment Status</span>
             <div class="flex gap-1.5">
               ${[
-                { id: 'all', label: `All (${AppState.students ? AppState.students.length : 0})` },
+                { id: 'all', label: `All (${studentsVisibleInPeriod(AppState.students || []).length})` },
                 { id: 'paid', label: 'Paid' },
                 { id: 'partial', label: 'Partial' },
                 { id: 'advance', label: 'Advance' },
@@ -26940,10 +27001,11 @@ function renderMobileFeeLedgerContent(filtered, isFamilyGrouped) {
   }
 
   if (filtered.length === 0) {
+    const noneJoinedYet = studentsVisibleInPeriod(AppState.students || []).length === 0;
     return `
       <div class="p-8 text-center bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4]">
-        <p class="text-xs font-bold text-[#141F1E]">No students match your filter</p>
-        <p class="text-[11px] text-[#7A8684] mt-1 mb-3">Try adjusting your search query or payment status filter.</p>
+        <p class="text-xs font-bold text-[#141F1E]">${noneJoinedYet ? `No students had joined by ${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}` : 'No students match your filter'}</p>
+        <p class="text-[11px] text-[#7A8684] mt-1 mb-3">${noneJoinedYet ? 'Students appear here from their joining month.' : 'Try adjusting your search query or payment status filter.'}</p>
         <button onclick="resetFeeFilters()" class="px-4 py-2 text-xs font-semibold rounded-xl bg-white border border-[#ECEAE4] text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors cursor-pointer">
           Clear All Filters
         </button>
@@ -27160,7 +27222,7 @@ function updateFeeFilterBottomSheetUI() {
 
   if (statusContainer) {
     const statuses = [
-      { id: 'all', label: `All (${AppState.students ? AppState.students.length : 0})` },
+      { id: 'all', label: `All (${studentsVisibleInPeriod(AppState.students || []).length})` },
       { id: 'paid', label: 'Paid' },
       { id: 'partial', label: 'Partial' },
       { id: 'advance', label: 'Advance' },
@@ -27495,7 +27557,9 @@ function renderDirectoryTeacherCell(student, views, selectedView, isOpen, isLowe
 }
 
 function getFilteredStudentsForDirectory() {
-  let list = AppState.students;
+  // Joining-date rule: the directory shows who had joined by the
+  // viewed month/year; later joiners appear from their joining month.
+  let list = studentsVisibleInPeriod(AppState.students);
 
   // Status Filter
   if (AppState.studentDirectoryStatusFilter && AppState.studentDirectoryStatusFilter !== 'all') {
@@ -27575,8 +27639,8 @@ function renderStudentDirectoryRows(students) {
             <div class="w-10 h-10 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center mb-2.5">
               <svg class="w-5 h-5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             </div>
-            <p class="font-semibold text-sm text-[#141F1E]">No students match your filter criteria</p>
-            <p class="text-xs text-[#7A8684] mt-1">Try resetting the status filter or clearing your search query.</p>
+            <p class="font-semibold text-sm text-[#141F1E]">${studentsVisibleInPeriod(AppState.students || []).length === 0 ? `No students had joined by ${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}` : 'No students match your filter criteria'}</p>
+            <p class="text-xs text-[#7A8684] mt-1">${studentsVisibleInPeriod(AppState.students || []).length === 0 ? 'Students appear here from their joining month.' : 'Try resetting the status filter or clearing your search query.'}</p>
             <button onclick="resetStudentDirectoryFilters()" class="mt-3 px-4 py-1.5 rounded-lg bg-[#0E4D45] text-white text-xs font-semibold hover:bg-[#14534B] transition-colors cursor-pointer">
               Reset All Filters
             </button>
@@ -28337,14 +28401,15 @@ function renderAdminStudentsDirectory() {
   // row-button tap, freezing the page. Show the first 50 and let
   // Show more reveal the rest; search and filters still see everyone.
   const directoryVisible = Math.min(filteredStudents.length, AppState.directoryVisibleCount || 50);
-  const totalStudents = AppState.students.length;
+  const periodStudents = studentsVisibleInPeriod(AppState.students);
+  const totalStudents = periodStudents.length;
 
-  // Status Filter Counts
+  // Status Filter Counts (viewed period only)
   const counts = {
     all: totalStudents,
-    active: AppState.students.filter(s => (s.academicStatus || 'Active') === 'Active').length,
-    onLeave: AppState.students.filter(s => s.academicStatus === 'On Leave').length,
-    inactive: AppState.students.filter(s => s.academicStatus === 'Inactive').length
+    active: periodStudents.filter(s => (s.academicStatus || 'Active') === 'Active').length,
+    onLeave: periodStudents.filter(s => s.academicStatus === 'On Leave').length,
+    inactive: periodStudents.filter(s => s.academicStatus === 'Inactive').length
   };
 
   const currentStatus = AppState.studentDirectoryStatusFilter || 'all';
@@ -28459,7 +28524,7 @@ function renderAdminStudentsDirectory() {
           class="w-full md:w-auto px-3 py-1.5 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] text-xs font-semibold text-[#141F1E] focus:outline-none focus:border-[#0E4D45] cursor-pointer"
         >
           <option value="all">All Faculty</option>
-          ${AppState.teachers.map(t => `
+          ${teachersVisibleInPeriod(AppState.teachers).map(t => `
             <option value="${t.name}" ${AppState.studentDirectoryTeacherFilter === t.name ? 'selected' : ''}>${t.name}</option>
           `).join('')}
         </select>
@@ -28850,8 +28915,12 @@ function getStudentUnitsForTeacher(student, teacher, record, monthKey) {
 // had a share with this teacher at any point in that month (so a
 // mid-month reassignment still pays both teachers their prorated part).
 function getTeacherPayrollStudents(teacher, monthKey) {
+  const key = /^\d{4}-\d{2}$/.test(String(monthKey || '')) ? String(monthKey) : getPayrollMonthKey();
+  const year = Number(key.slice(0, 4)), monthIndex = Number(key.slice(5, 7)) - 1;
   return (AppState.students || []).filter(s =>
     (s.academicStatus || 'Active') === 'Active' &&
+    // Joining-date rule: no units before the student's joining month.
+    studentVisibleInPeriod(s, monthIndex, year) &&
     getStudentBaseUnitsForTeacher(s, teacher, monthKey) > 0
   );
 }
@@ -31699,7 +31768,9 @@ function renderAdminTeacherPayrollView() {
   }
   const monthLabel = `${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
   const monthKey = getPayrollMonthKey();
-  const teachers = AppState.teachers || [];
+  // Joining-date rule: a teacher appears in payroll from their joining
+  // month; earlier months show neither the row nor its salary totals.
+  const teachers = teachersVisibleInPeriod(AppState.teachers || []);
 
   // KPI totals for the displayed month (Paid months use their recorded
   // snapshot; Pending months use the live formula).
@@ -31732,7 +31803,7 @@ function renderAdminTeacherPayrollView() {
 
   const emptyStateHtml = renderSharedEmptyState({
     icon: 'teacher',
-    title: isFiltered ? 'No faculty members match your filter criteria' : 'No faculty members registered yet',
+    title: isFiltered ? 'No faculty members match your filter criteria' : (teachers.length === 0 && (AppState.teachers || []).length > 0 ? `No teachers had joined by ${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}` : 'No faculty members registered yet'),
     description: isFiltered ? 'Try adjusting your salary filter settings.' : 'Onboard your first teacher to start assigning classes and tracking payroll.',
     actionText: isFiltered ? 'Reset Filters' : '+ Add Faculty Member',
     actionFn: isFiltered ? 'resetTeacherPayrollFilters()' : 'openAddTeacherModal()'
@@ -32019,7 +32090,8 @@ ${renderPayrollCardActions('teacher', t, isPaid, tIdx >= displayedTeachers.lengt
 function renderAdminManagerPayrollSection() {
   const monthLabel = `${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
   const monthKey = getPayrollMonthKey();
-  const managers = AppState.managers || [];
+  // Joining-date rule, same as teachers above.
+  const managers = teachersVisibleInPeriod(AppState.managers || []);
 
   // KPI totals for the displayed month (Paid months use their recorded
   // snapshot; Pending months use the live formula).
@@ -32053,7 +32125,7 @@ function renderAdminManagerPayrollSection() {
 
   const emptyStateHtml = `
     <div class="py-8 text-center">
-      <p class="text-sm font-bold text-[#141F1E]">${isFiltered ? 'No managers match your filter criteria' : 'No managers registered yet'}</p>
+      <p class="text-sm font-bold text-[#141F1E]">${isFiltered ? 'No managers match your filter criteria' : (managers.length === 0 && (AppState.managers || []).length > 0 ? `No managers had joined by ${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}` : 'No managers registered yet')}</p>
       <p class="text-xs text-[#7A8684] mt-1">${isFiltered ? 'Try adjusting your salary filter settings.' : 'Onboard your first manager to start assigning classes and tracking payroll.'}</p>
       <button onclick="${isFiltered ? 'resetTeacherPayrollFilters()' : 'openAddManagerModal()'}" class="mt-4 px-5 py-2 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] shadow-sm cursor-pointer">${isFiltered ? 'Reset Filters' : '+ Add Manager'}</button>
     </div>

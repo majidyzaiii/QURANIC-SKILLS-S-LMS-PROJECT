@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v63-20261224-device-name';
+const CACHE = 'qs-pwa-v64-20261225-mushaf-scroll';
 const SHELL = [
   './',
   './index.html',

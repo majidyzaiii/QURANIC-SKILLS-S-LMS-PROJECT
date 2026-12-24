@@ -22006,23 +22006,25 @@ function libraryLessonTeacherDrafts() {
   const all = libraryLessonDrafts();
   return (ownerId && all[ownerId] && typeof all[ownerId] === 'object') ? all[ownerId] : {};
 }
-let libraryLessonDraftsPrunedFor = null;
 function libraryLessonHasDraft() {
   const drafts = libraryLessonTeacherDrafts();
   if (!Object.keys(drafts).length) return false;
-  // A draft that already matches the saved lesson (saved through the
-  // Lesson Logger, or an old untouched prefill) is not unsaved work,
-  // but it used to keep the amber dot on the Lesson button forever
-  // because nothing removed it from storage (Majid 2026-12-24: lesson
-  // saved, yellow dot still there). Prune those once per owner after
-  // the students are loaded; real unsaved drafts stay.
-  const ownerId = libraryLessonDraftOwnerId();
-  if (ownerId && libraryLessonDraftsPrunedFor !== ownerId
-      && (AppState.students || []).length) {
-    libraryLessonDraftsPrunedFor = ownerId;
-    try { libraryLessonWindowData(); } catch (e) {}
+  if (!(AppState.students || []).length) return true;
+  // The dot means real unsaved work on a student this teacher can
+  // open right now - nothing else. Raw storage keys alone kept the
+  // amber dot on forever (Majid 2026-12-24: no lesson opened, dot
+  // still there): drafts matching the saved lesson, blank drafts,
+  // old untouched prefills, drafts of deleted students, and drafts
+  // of students no longer in this teacher's list. Building the
+  // window data prunes the stale ones from storage; only a draft
+  // that survives that check lights the dot. This runs on every
+  // check, not once, because lessons can finish loading after the
+  // first render.
+  try {
+    return libraryLessonWindowData().students.some(s => !!s.draft);
+  } catch (e) {
+    return Object.keys(libraryLessonTeacherDrafts()).length > 0;
   }
-  return Object.keys(libraryLessonTeacherDrafts()).length > 0;
 }
 function libraryLessonSyncDot() {
   const dot = document.getElementById('library-lesson-draft-dot');
@@ -22206,13 +22208,46 @@ function libraryLessonNormalizeDraft(draft, baseline) {
 function libraryLessonCanonicalFields(fields) {
   if (!fields) return '';
   const f = libraryLessonNormalizeDraft(fields, libraryLessonBlankFields()) || fields;
+  // isNew flags and report style are presentation, not lesson
+  // content: a draft differing from the saved lesson only there is
+  // already saved, and must not keep the amber dot on.
+  const sections = libraryLessonCollectSections(f.sections).map(sec => ({
+    heading: sec.heading,
+    lines: sec.lines.map(line => {
+      const out = { ...line };
+      delete out.isNew;
+      return out;
+    })
+  }));
   return JSON.stringify({
-    sections: libraryLessonCollectSections(f.sections),
+    sections,
     stars: Number(f.stars) || 0,
     remarks: String(f.remarks || '').split(/[,\n]+/).map(x => x.trim()).filter(Boolean).join(', '),
-    note: String(f.note || '').trim(),
-    style: { ...libraryLessonDefaultStyle(), ...(f.style || {}) }
+    note: String(f.note || '').trim()
   });
+}
+// An untouched prefill from the old form: one heading with only a
+// Current Lesson line filled by the Library view, nothing typed by
+// the teacher. It is not unsaved work, with or without a saved
+// lesson behind it.
+function libraryLessonIsOldPrefill(rawDraft, draft) {
+  if (!draft || Number(draft.stars) || String(draft.remarks || '').trim() || String(draft.note || '').trim()) return false;
+  if (rawDraft && !Array.isArray(rawDraft.sections)) {
+    return !String(rawDraft.previous || '').trim()
+      && !String(rawDraft.remarks || '').trim() && !(Number(rawDraft.stars) || 0);
+  }
+  const sections = libraryLessonCollectSections(draft.sections);
+  if (sections.length !== 1 || sections[0].lines.length !== 1) return false;
+  const line = sections[0].lines[0];
+  if (!/^current lesson$/i.test(String(line.label || '').trim())) return false;
+  // Only the exact Library-view prefill shape counts, so a real
+  // one-line lesson typed by the teacher is never thrown away.
+  const headings = ['Al-Quran ul Kareem', 'Qaidah Noorania', 'Quran with Translation and Tafsir',
+    "Kalima's Lesson", 'Forty Hadith', "Dua's Lesson", 'Method of Wudu', 'Method of Salah',
+    'Library', 'Mushaf', 'The Noble Quran', 'Qaida Noorania'];
+  if (!headings.includes(sections[0].heading)) return false;
+  return /^(Page|Surah|Juz) \d+$/.test(String(line.value || '').trim())
+    || ['The Six Kalimas', 'Daily Duas', 'Men', 'Women', ''].includes(String(line.value || '').trim());
 }
 function libraryLessonStudentEntry(student, type, meta, context, drafts) {
   const list = getStudentLessonList(student);
@@ -22225,21 +22260,16 @@ function libraryLessonStudentEntry(student, type, meta, context, drafts) {
   }
   const name = studentFullName(student);
   let draft = libraryLessonNormalizeDraft(drafts[student.id], baseline);
-  if (draft && libraryLessonCanonicalFields(draft) === libraryLessonCanonicalFields(baseline)) draft = null;
-  if (draft && !latest) {
-    // A draft left over from the old prefill, with nothing added by
-    // the teacher, is not a draft at all - the form opens blank.
-    const oldPrefill = {
-      sections: [{
-        kind: 'kv', heading: context.heading,
-        lines: [
-          { label: 'Current Lesson', value: context.current || '', isNew: false },
-          { label: 'Previous Lesson', value: '', isNew: false }
-        ]
-      }],
-      stars: 0, remarks: '', note: '', style: libraryLessonDefaultStyle()
-    };
-    if (JSON.stringify(draft) === JSON.stringify(oldPrefill)) draft = null;
+  if (draft) {
+    const isPrefill = libraryLessonIsOldPrefill(drafts[student.id], draft);
+    // Stars 0 means unset (the form cannot pick 0), so it never
+    // makes a draft differ from the saved rating on its own.
+    if (!Number(draft.stars)) draft.stars = Number(baseline.stars) || 0;
+    const blank = libraryLessonBlankFields();
+    blank.stars = Number(draft.stars) || 0;
+    if (isPrefill
+        || libraryLessonCanonicalFields(draft) === libraryLessonCanonicalFields(baseline)
+        || libraryLessonCanonicalFields(draft) === libraryLessonCanonicalFields(blank)) draft = null;
   }
   return {
     id: student.id,
@@ -22307,7 +22337,7 @@ function libraryLessonSetDraft(studentId, fields) {
 // old untouched prefill), so keeping them only lit the amber dot.
 function libraryLessonPruneStaleDrafts(entries) {
   const ownerId = libraryLessonDraftOwnerId();
-  if (!ownerId || !entries || !entries.length) return;
+  if (!ownerId || !entries) return;
   const all = libraryLessonDrafts();
   if (!all[ownerId] || typeof all[ownerId] !== 'object') return;
   let changed = false;
@@ -22317,6 +22347,17 @@ function libraryLessonPruneStaleDrafts(entries) {
       changed = true;
     }
   });
+  // A draft for a student who no longer exists can never be opened
+  // or saved, so it must not keep the dot on either.
+  if ((AppState.students || []).length) {
+    const known = new Set(AppState.students.map(s => s.id));
+    Object.keys(all[ownerId]).forEach(id => {
+      if (!known.has(id)) {
+        delete all[ownerId][id];
+        changed = true;
+      }
+    });
+  }
   if (!changed) return;
   if (!Object.keys(all[ownerId]).length) delete all[ownerId];
   try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}

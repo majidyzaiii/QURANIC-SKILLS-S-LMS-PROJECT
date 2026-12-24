@@ -22013,8 +22013,10 @@ function libraryLessonSyncDot() {
   const dot = document.getElementById('library-lesson-draft-dot');
   if (dot) dot.style.display = libraryLessonHasDraft() ? 'block' : 'none';
 }
-// Round icon-only Lesson button, movable like the editor pen
-// (Majid 2026-12-22): drag it anywhere, the place is remembered;
+// Round icon-only Lesson button, movable like the editor pen and
+// smaller than before at 40px like the pen (Majid 2026-12-24):
+// drag
+// it anywhere, the place is remembered;
 // a plain tap still opens the Lesson form.
 let libraryLessonBtnDrag = null, libraryLessonBtnSuppressUntil = 0;
 function libraryLessonBtnPos() {
@@ -22050,8 +22052,8 @@ document.addEventListener('pointermove', e => {
   const pts = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
   const pt = pts.length ? pts[pts.length - 1] : e;
   if (Math.abs(pt.clientX - d.sx) + Math.abs(pt.clientY - d.sy) > 6) d.moved = true;
-  d.x = Math.max(4, Math.min(innerWidth - 52, d.startX + (pt.clientX - d.sx)));
-  d.y = Math.max(4, Math.min(innerHeight - 52, d.startY + (pt.clientY - d.sy)));
+  d.x = Math.max(4, Math.min(innerWidth - 44, d.startX + (pt.clientX - d.sx)));
+  d.y = Math.max(4, Math.min(innerHeight - 44, d.startY + (pt.clientY - d.sy)));
   d.el.style.transform = 'translate3d(' + (d.x - d.startX) + 'px,' + (d.y - d.startY) + 'px,0)';
 }, { passive: true });
 function libraryLessonBtnUp(e) {
@@ -22077,7 +22079,7 @@ window.libraryLessonBtnClick = libraryLessonBtnClick;
 function libraryLessonButtonHtml() {
   if (!libraryLessonCanUse()) return '';
   const p = libraryLessonBtnPos();
-  const style = p ? ' style="left:' + Math.max(4, Math.min(innerWidth - 52, p.x)) + 'px;top:' + Math.max(4, Math.min(innerHeight - 52, p.y)) + 'px;right:auto;bottom:auto"' : '';
+  const style = p ? ' style="left:' + Math.max(4, Math.min(innerWidth - 44, p.x)) + 'px;top:' + Math.max(4, Math.min(innerHeight - 44, p.y)) + 'px;right:auto;bottom:auto"' : '';
   return '<button type="button" id="library-lesson-btn" class="library-lesson-btn" onclick="libraryLessonBtnClick()" onpointerdown="libraryLessonBtnDown(event)" title="Lesson" aria-label="Lesson"' + style + '>'
     + kpiFluentIcon('book')
     + '<span id="library-lesson-draft-dot" class="library-lesson-dot" title="Unsaved draft" style="display:'

@@ -19878,7 +19878,22 @@ function libraryTogglePen() {
     libraryEditorCanvasEl = c;
     document.body.appendChild(c);
     const ctx = c.getContext('2d'); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    let last = null, start = null, before = null, hlPoints = null, hlBefore = null;
+    let last = null, start = null, hlPoints = null, hlBefore = null;
+    let shapeBefore = null, shapePoint = null, activePointerId = null;
+    // Shape preview redraws from an offscreen copy of the canvas taken
+    // at pointerdown, synchronously on every move. The old preview
+    // reloaded a full-screen data URL image on each move: decoding
+    // lagged behind the mouse, loads finished out of order, and a
+    // load landing after pointerup cleared the canvas and threw on
+    // the nulled start point, so the shape vanished (Majid
+    // 2026-12-24: sometimes it drew, sometimes it did not).
+    const drawShapePreview = () => {
+      if (!start || !shapeBefore || !shapePoint) return;
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.drawImage(shapeBefore, 0, 0);
+      libraryEditorDrawShape(ctx, start[0], start[1], shapePoint[0], shapePoint[1]);
+    };
     c.addEventListener('pointerdown', e => {
       if (!libraryPenOn) { libraryPenDrawing = false; last = null; start = null; return; }
       if (libraryEditorOverChrome(e.clientX, e.clientY)) { libraryPenDrawing = false; last = null; start = null; return; }
@@ -19919,8 +19934,16 @@ function libraryTogglePen() {
       }
       libraryEditorSnapshot();
       libraryPenDrawing = true; last = [e.clientX, e.clientY]; start = [e.clientX, e.clientY];
-      before = c.toDataURL();
-      if (libraryEditorTool === 'highlighter') {
+      activePointerId = e.pointerId;
+      // Capture so moves and the release keep reaching the canvas
+      // even over the toolbar or outside the window edge; without
+      // it a fast drag could lose its final point.
+      try { c.setPointerCapture(e.pointerId); } catch (err) {}
+      if (libraryEditorTool === 'shape') {
+        shapeBefore = document.createElement('canvas'); shapeBefore.width = c.width; shapeBefore.height = c.height;
+        shapeBefore.getContext('2d').drawImage(c, 0, 0);
+        shapePoint = [e.clientX, e.clientY];
+      } else if (libraryEditorTool === 'highlighter') {
         hlPoints = [[e.clientX, e.clientY]];
         hlBefore = document.createElement('canvas'); hlBefore.width = c.width; hlBefore.height = c.height;
         hlBefore.getContext('2d').drawImage(c, 0, 0);
@@ -19930,7 +19953,7 @@ function libraryTogglePen() {
         ctx.globalAlpha = 1;
       }
     });
-    document.addEventListener('pointermove', e => { if (libraryPenDrawing && e.target !== c) last = null; });
+    document.addEventListener('pointermove', e => { if (libraryPenDrawing && e.target !== c && e.pointerId === activePointerId) last = null; });
     c.addEventListener('pointermove', e => {
       if (libraryLaserDrawing) {
         if (!libraryPenOn) return;
@@ -19943,7 +19966,18 @@ function libraryTogglePen() {
         return;
       }
       if (!libraryPenOn || !libraryPenDrawing) return;
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
       if (libraryEditorOverChrome(e.clientX, e.clientY)) { last = null; return; }
+      if (libraryEditorTool === 'shape') {
+        // Latest coalesced point, drawn now: the preview tracks the
+        // mouse/finger with no decode lag and no out-of-order loads.
+        const pts = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+        const pt = pts && pts.length ? pts[pts.length - 1] : e;
+        shapePoint = [pt.clientX, pt.clientY];
+        last = shapePoint;
+        drawShapePreview();
+        return;
+      }
       if (!last) { last = [e.clientX, e.clientY]; return; }
       if (libraryEditorTool === 'highlighter') {
         if (!hlPoints) hlPoints = [start];
@@ -19959,12 +19993,6 @@ function libraryTogglePen() {
         last = [e.clientX, e.clientY];
         return;
       }
-      if (libraryEditorTool === 'shape') {
-        const img = new Image();
-        img.onload = () => { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0); libraryEditorDrawShape(ctx, start[0], start[1], e.clientX, e.clientY); };
-        img.src = before;
-        return;
-      }
       ctx.globalCompositeOperation = libraryEditorTool === 'eraser' ? 'destination-out' : 'source-over';
       ctx.globalAlpha = libraryEditorTool === 'pen' ? libraryEditorOpacity : (libraryEditorTool === 'highlighter' ? libraryHighlightOpacity : 1);
       ctx.strokeStyle = libraryEditorTool === 'highlighter' ? libraryHighlightColor : libraryPenColor;
@@ -19975,7 +20003,21 @@ function libraryTogglePen() {
     // End the stroke on document, not only on the canvas: a stroke
     // released over the right side bar never reaches the canvas, so
     // it stayed "drawing" and unsaved (Majid 2026-12-18).
-    ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => { if (libraryLaserDrawing) { libraryLaserDrawing.born = Date.now(); libraryLaserDrawing = null; libraryLaserKick(); } if (libraryPenDrawing) libraryEditorSave(); libraryPenDrawing = false; last = null; start = null; hlPoints = null; hlBefore = null; }));
+    ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, e => {
+      if (libraryLaserDrawing) { libraryLaserDrawing.born = Date.now(); libraryLaserDrawing = null; libraryLaserKick(); }
+      if (!libraryPenDrawing) return;
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
+      // Finish the shape at the exact release point before saving,
+      // so a fast hold-drag-release never saves a stale preview.
+      // Released over the toolbar, the last on-page point stands.
+      if (libraryEditorTool === 'shape') {
+        if (ev === 'pointerup' && !libraryEditorOverChrome(e.clientX, e.clientY)) shapePoint = [e.clientX, e.clientY];
+        drawShapePreview();
+      }
+      libraryEditorSave();
+      libraryPenDrawing = false; last = null; start = null; hlPoints = null; hlBefore = null;
+      shapeBefore = null; shapePoint = null; activePointerId = null;
+    }));
     c.addEventListener('wheel', e => { const a = document.getElementById('mushaf-page-area'); if (a) { a.scrollTop += e.deltaY; a.scrollLeft += e.deltaX; } else { window.scrollBy(e.deltaX, e.deltaY); } }, { passive: true });
     document.addEventListener('pointerdown', e => {
       if (!libraryPenOn || !libraryEditorPanel || libraryEditorTool === 'magnifier') return;

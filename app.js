@@ -22009,7 +22009,10 @@ function libraryLessonTeacherDrafts() {
 function libraryLessonHasDraft() {
   const drafts = libraryLessonTeacherDrafts();
   if (!Object.keys(drafts).length) return false;
-  if (!(AppState.students || []).length) return true;
+  // Until the students are loaded there is no verified unsaved
+  // draft to report, so the dot stays off instead of guessing from
+  // raw storage keys. The button is rendered again with the data.
+  if (!(AppState.students || []).length) return false;
   // The dot means real unsaved work on a student this teacher can
   // open right now - nothing else. Raw storage keys alone kept the
   // amber dot on forever (Majid 2026-12-24: no lesson opened, dot
@@ -22023,7 +22026,7 @@ function libraryLessonHasDraft() {
   try {
     return libraryLessonWindowData().students.some(s => !!s.draft);
   } catch (e) {
-    return Object.keys(libraryLessonTeacherDrafts()).length > 0;
+    return false;
   }
 }
 function libraryLessonSyncDot() {
@@ -22214,15 +22217,24 @@ function libraryLessonCanonicalFields(fields) {
   const sections = libraryLessonCollectSections(f.sections).map(sec => ({
     heading: sec.heading,
     lines: sec.lines.map(line => {
-      const out = { ...line };
-      delete out.isNew;
+      // Saved lessons can carry bookkeeping fields on a line that
+      // the form never writes; only lesson content decides whether
+      // a draft is already saved.
+      const out = {};
+      ['label', 'value', 'text', 'item'].forEach(key => {
+        if (line[key] != null) out[key] = line[key];
+      });
       return out;
     })
   }));
+  const remarks = [...new Set(String(f.remarks || '').split(/[,\n]+/)
+    .map(x => x.trim()).filter(Boolean))].sort().join(', ');
   return JSON.stringify({
     sections,
     stars: Number(f.stars) || 0,
-    remarks: String(f.remarks || '').split(/[,\n]+/).map(x => x.trim()).filter(Boolean).join(', '),
+    // Saving with no remarks writes this default tag, so a draft
+    // with blank remarks is the same lesson as that saved copy.
+    remarks: remarks === 'MashaAllah Good' ? '' : remarks,
     note: String(f.note || '').trim()
   });
 }
@@ -22267,9 +22279,18 @@ function libraryLessonStudentEntry(student, type, meta, context, drafts) {
     if (!Number(draft.stars)) draft.stars = Number(baseline.stars) || 0;
     const blank = libraryLessonBlankFields();
     blank.stars = Number(draft.stars) || 0;
+    const draftKey = libraryLessonCanonicalFields(draft);
+    // The form baseline is the newest history entry, but every save
+    // path also mirrors the saved lesson into lastSabaq. A draft
+    // matching that saved copy is stale even when the two disagree
+    // about which lesson is newest.
+    const savedKeys = [baseline];
+    if (student.lastSabaq && student.lastSabaq !== latest) {
+      savedKeys.push(libraryLessonFieldsOf(student.lastSabaq, context));
+    }
     if (isPrefill
-        || libraryLessonCanonicalFields(draft) === libraryLessonCanonicalFields(baseline)
-        || libraryLessonCanonicalFields(draft) === libraryLessonCanonicalFields(blank)) draft = null;
+        || savedKeys.some(fields => draftKey === libraryLessonCanonicalFields(fields))
+        || draftKey === libraryLessonCanonicalFields(blank)) draft = null;
   }
   return {
     id: student.id,
@@ -22363,12 +22384,20 @@ function libraryLessonPruneStaleDrafts(entries) {
   try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
 }
 function libraryLessonClearDraft(studentId) {
-  const ownerId = libraryLessonDraftOwnerId();
-  if (!ownerId) return;
   const all = libraryLessonDrafts();
-  if (all[ownerId]) {
-    delete all[ownerId][studentId];
-    if (!Object.keys(all[ownerId]).length) delete all[ownerId];
+  let changed = false;
+  // A saved lesson supersedes the draft whoever was editing it.
+  // Clearing only the current owner left the same student's draft
+  // under another owner (admin/teacher preview), ready to light
+  // the dot again on the next role switch.
+  Object.keys(all).forEach(ownerId => {
+    if (all[ownerId] && typeof all[ownerId] === 'object' && all[ownerId][studentId]) {
+      delete all[ownerId][studentId];
+      changed = true;
+      if (!Object.keys(all[ownerId]).length) delete all[ownerId];
+    }
+  });
+  if (changed) {
     try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
   }
   libraryLessonSyncDot();
@@ -22390,7 +22419,7 @@ function libraryLessonCollectSections(sections) {
       const label = String(line.label || '').trim();
       let value = String(line.value || '').trim();
       if (lessonReportListSection(heading, label)) {
-        value = value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean).join('\n');
+        value = value.split(/[\\n,]+/).map(s => s.trim()).filter(Boolean).join('\n');
       }
       if (!value) return null;
       const out = label ? { label, value } : { value };
@@ -22663,12 +22692,36 @@ function syncPreview(){
 }
 function refreshDraft(){
   var st=entry();
-  var has=st?!!st.draft:DATA.students.some(function(s){return !!s.draft;});
-  $("draftDot").classList.toggle("on",has);
+  // The header dot belongs to the selected student only. With no
+  // student selected it stays off, even when another student has
+  // a real unsaved draft (Majid 2026-12-24).
+  $("draftDot").classList.toggle("on",!!(st&&st.draft));
+}
+function draftKey(fields){
+  var sections=(fields.sections||[]).map(function(sec){
+    var lines=(sec.lines||[]).map(function(line){
+      var out={};
+      ["label","value","text","item"].forEach(function(key){
+        var value=String(line[key]==null?"":line[key]).trim();
+        if(key==="value"&&(/dua|kalima/i.test(String(sec.heading||""))||/^(duas|kalimas)$/i.test(String(line.label||"").trim()))){
+          value=value.split(/[\\n,]+/).map(function(x){return x.trim();}).filter(Boolean).join("\\n");
+        }
+        if(value)out[key]=value;
+      });
+      return Object.keys(out).length?out:null;
+    }).filter(Boolean);
+    var heading=String(sec.heading||"").trim();
+    return heading&&lines.length?{heading:heading,lines:lines}:null;
+  }).filter(Boolean);
+  var remarks=String(fields.remarks||"").split(/[,\\n]+/).map(function(x){return x.trim();}).filter(Boolean).sort().join(", ");
+  return JSON.stringify({sections:sections,stars:Number(fields.stars)||0,
+    remarks:remarks==="MashaAllah Good"?"":remarks,note:String(fields.note||"").trim()});
 }
 function markDraft(){
   var st=entry();if(!st||!cur)return;
-  st.draft=JSON.stringify(cur)===JSON.stringify(st.baseline)?null:clone(cur);
+  var current=clone(cur),baseline=clone(st.baseline);
+  if(!Number(current.stars))current.stars=Number(baseline.stars)||0;
+  st.draft=draftKey(current)===draftKey(baseline)?null:clone(cur);
   refreshDraft();
   try{
     if(!st.draft){if(HOST&&HOST.libraryLessonClearDraft)HOST.libraryLessonClearDraft(st.id);}
@@ -36421,7 +36474,7 @@ function collectLoggerSections() {
       // Dua/Kalima lists save one item per line, whether the teacher
       // typed Enter between items or separated them with commas.
       if (lessonReportListSection(heading, label)) {
-        value = value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean).join('\n');
+        value = value.split(/[\\n,]+/).map(s => s.trim()).filter(Boolean).join('\n');
       }
       if (!value) return null;
       const out = label ? { label, value } : { value };

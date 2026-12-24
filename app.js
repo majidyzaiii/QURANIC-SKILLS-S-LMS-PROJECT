@@ -22399,6 +22399,15 @@ function libraryLessonSetResume(studentId) {
   else delete all[ownerId];
   try { localStorage.setItem(LIBRARY_LESSON_RESUME_KEY, JSON.stringify(all)); } catch (e) {}
 }
+// Selecting a student is itself resume state (Majid 2026-12-25):
+// on mobile he opens the lesson, goes to share the screen, and
+// comes back - the same student must still be open, not a blank
+// Select student. The pointer is set on selection, before any
+// typing; the amber dot still means edited-but-unsaved only.
+function libraryLessonSetResumeStudent(studentId) {
+  if (studentId) libraryLessonSetResume(studentId);
+}
+window.libraryLessonSetResumeStudent = libraryLessonSetResumeStudent;
 let libraryLessonWindowRef = null;
 
 function libraryLessonCanUse() {
@@ -22753,6 +22762,17 @@ function libraryLessonWindowData() {
         .map(s => libraryLessonStudentEntry(s, 'mine', '', context, drafts))
     : [];
   const students = isAdmin ? all : mine.concat(substitutes);
+  // A student with an unsaved draft stays reachable even when he
+  // is no longer in today's list (a substitute covered yesterday):
+  // the draft must resume, never strand behind a blank form.
+  if (!isAdmin) {
+    const listed = new Set(students.map(s => s.id));
+    Object.keys(drafts).forEach(id => {
+      if (listed.has(id)) return;
+      const st = (AppState.students || []).find(s => s.id === id);
+      if (st) students.push(libraryLessonStudentEntry(st, 'sub', 'Unsaved draft', context, drafts));
+    });
+  }
   libraryLessonPruneStaleDrafts(students);
   // Resume structure: reopening the Lesson form lands on the
   // student whose unsaved draft was edited last, with that edit
@@ -22760,16 +22780,22 @@ function libraryLessonWindowData() {
   // resumes (first draft found). No draft -> blank Select student.
   const ownerId = libraryLessonDraftOwnerId();
   const resumeId = ownerId ? libraryLessonResumeMap()[ownerId] : '';
-  const resumeEntry = students.find(s => s.id === resumeId && s.draft)
-    || students.find(s => s.draft) || null;
-  if (resumeEntry && resumeEntry.id !== resumeId) libraryLessonSetResume(resumeEntry.id);
-  if (!resumeEntry && resumeId) libraryLessonSetResume('');
+  // The last student opened resumes - with his unsaved edit when
+  // there is one, and as the selected student even before typing
+  // (screen-share on mobile reloads the app; selection must
+  // survive). Only when that student is gone does another
+  // student's draft resume instead. Students not loaded yet must
+  // never clear the pointer.
+  const resumeStudent = students.find(s => s.id === resumeId) || null;
+  const selected = resumeStudent || students.find(s => s.draft) || null;
+  if (selected && selected.draft && selected.id !== resumeId) libraryLessonSetResume(selected.id);
+  else if ((AppState.students || []).length && resumeId && !resumeStudent && !selected) libraryLessonSetResume('');
   return {
     todayLabel: getTodayDateLabelPKT(),
     context,
     students,
     groupLabel: isAdmin ? 'All Students' : 'My Students',
-    selectedId: resumeEntry ? resumeEntry.id : ''
+    selectedId: selected ? selected.id : ''
   };
 }
 // Drafts are kept per teacher + student in localStorage, so closing
@@ -22792,10 +22818,10 @@ function libraryLessonSetDraft(studentId, fields) {
   if (!Object.keys(all[ownerId]).length) delete all[ownerId];
   try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
   // The last edited draft is the one reopening resumes. Editing
-  // back to the saved lesson ends that draft, so the pointer
-  // clears and any other student's draft resumes next instead.
+  // back to the saved lesson ends the draft and the dot, but the
+  // student stays selected until Save, so reopening still lands
+  // on him instead of a blank Select student.
   if (isDraft) libraryLessonSetResume(studentId);
-  else if (libraryLessonResumeMap()[ownerId] === studentId) libraryLessonSetResume('');
   libraryLessonSyncDot();
 }
 // Remove stored drafts that are no longer unsaved work: the entry
@@ -23179,10 +23205,31 @@ function markDraft(){
   st.draft=draftKey(current)===draftKey(baseline)?null:clone(cur);
   refreshDraft();
   try{
-    if(!st.draft){if(HOST&&HOST.libraryLessonClearDraft)HOST.libraryLessonClearDraft(st.id);}
-    else if(HOST&&HOST.libraryLessonSetDraft)HOST.libraryLessonSetDraft(st.id,clone(cur));
+    // Always through SetDraft: an unchanged form deletes any
+    // draft but keeps the selected student for reopening.
+    // ClearDraft here also wiped the resume pointer, so closing
+    // after only selecting a student reopened blank.
+    if(HOST&&HOST.libraryLessonSetDraft)HOST.libraryLessonSetDraft(st.id,clone(cur));
   }catch(e){}
 }
+function flushDraft(){
+  // Mobile screen-share switches apps and can reload the page:
+  // whatever is on screen right now is the draft, even if the
+  // last keystrokes never fired an input event (keyboard
+  // composition). Sync the visible fields, then save the draft.
+  try{
+    if(!entry()||!cur)return;
+    [].forEach.call(document.querySelectorAll("#sections textarea"),function(t){
+      if(t.dataset.heading!=null&&cur.sections[Number(t.dataset.heading)])cur.sections[Number(t.dataset.heading)].heading=t.value;
+      else if(t.dataset.field&&cur.sections[Number(t.dataset.i)]&&cur.sections[Number(t.dataset.i)].lines[Number(t.dataset.j)])cur.sections[Number(t.dataset.i)].lines[Number(t.dataset.j)][t.dataset.field]=t.value;
+    });
+    cur.remarks=$("remarks").value;cur.note=$("note").value;
+    markDraft();
+  }catch(e){}
+}
+window.__flushLessonDraft=flushDraft;
+window.addEventListener("pagehide",flushDraft);
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden")flushDraft();});
 function syncStudentBtn(){
   var st=entry(),nm=$("studentBtnName");
   nm.textContent=st?st.label:"Select student";
@@ -23267,6 +23314,7 @@ function loadStudent(){
     return;
   }
   cur=clone(st.draft||st.baseline);
+  try{if(HOST&&HOST.libraryLessonSetResumeStudent)HOST.libraryLessonSetResumeStudent(st.id);}catch(e){}
   $("formBody").classList.remove("no-student");
   $("studentAvatar").textContent=(st.name||"?").trim().charAt(0).toUpperCase()||"?";
   $("pTitle").textContent=st.latest?"Edit Lesson":"Log Lesson";
@@ -23325,7 +23373,7 @@ document.addEventListener("click",function(e){
   else if(t.dataset.wlevel){cur.style[t.dataset.wlevel]=Number(t.dataset.weight);renderOptions();markDraft();}
 });
 $("student").onchange=loadStudent;
-var closeWin=function(){if(window.frameElement&&HOST&&HOST.libraryLessonOverlayClose)HOST.libraryLessonOverlayClose();else window.close();};
+var closeWin=function(){flushDraft();if(window.frameElement&&HOST&&HOST.libraryLessonOverlayClose)HOST.libraryLessonOverlayClose();else window.close();};
 $("closeBtn").onclick=closeWin;$("cancelBtn").onclick=closeWin;
 $("saveBtn").onclick=function(){
   var st=entry();if(!st||!cur)return;
@@ -23364,7 +23412,7 @@ window.addEventListener("pointerup",function(){
     +(subs.length?'<optgroup label="Substitute Students">'+opts(subs)+"</optgroup>":"");
   // Resume: an unsaved draft reopens on its own student with the
   // edit in place; with no draft this stays blank Select student.
-  $("student").value=(DATA.selectedId&&DATA.students.some(function(s){return s.id===DATA.selectedId&&s.draft;}))?DATA.selectedId:"";
+  $("student").value=(DATA.selectedId&&DATA.students.some(function(s){return s.id===DATA.selectedId;}))?DATA.selectedId:"";
   loadStudent();
 })();
 <\/script></body></html>`;
@@ -23516,6 +23564,12 @@ window.libraryLessonOverlayDragEnd = libraryLessonOverlayDragEnd;
 function libraryLessonOverlayClose() {
   const overlay = document.getElementById('library-lesson-overlay');
   const scrim = document.getElementById('library-lesson-scrim');
+  // Closing by scrim tap or the Lesson button toggle must keep
+  // the unsaved edit exactly like the cross does.
+  try {
+    const frame = overlay && overlay.querySelector('iframe');
+    if (frame && frame.contentWindow && frame.contentWindow.__flushLessonDraft) frame.contentWindow.__flushLessonDraft();
+  } catch (e) {}
   if (overlay) overlay.remove();
   if (scrim) scrim.remove();
   libraryLessonSyncDot();

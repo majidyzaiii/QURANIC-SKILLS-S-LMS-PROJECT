@@ -22403,9 +22403,14 @@ function libraryLessonSetResume(studentId) {
 // on mobile he opens the lesson, goes to share the screen, and
 // comes back - the same student must still be open, not a blank
 // Select student. The pointer is set on selection, before any
-// typing; the amber dot still means edited-but-unsaved only.
+// typing. That opened lesson is pending until Save, so the
+// amber dot shows for it too - he checked on 2026-12-25 and the
+// dot was missing while the lesson sat unsaved in the draft.
 function libraryLessonSetResumeStudent(studentId) {
-  if (studentId) libraryLessonSetResume(studentId);
+  if (studentId) {
+    libraryLessonSetResume(studentId);
+    libraryLessonSyncDot();
+  }
 }
 window.libraryLessonSetResumeStudent = libraryLessonSetResumeStudent;
 let libraryLessonWindowRef = null;
@@ -22442,11 +22447,19 @@ function libraryLessonTeacherDrafts() {
 }
 function libraryLessonHasDraft() {
   const drafts = libraryLessonTeacherDrafts();
-  if (!Object.keys(drafts).length) return false;
+  const ownerId = libraryLessonDraftOwnerId();
+  const resumeId = ownerId ? libraryLessonResumeMap()[ownerId] : '';
+  if (!Object.keys(drafts).length && !resumeId) return false;
   // Until the students are loaded there is no verified unsaved
   // draft to report, so the dot stays off instead of guessing from
   // raw storage keys. The button is rendered again with the data.
   if (!(AppState.students || []).length) return false;
+  // An opened lesson that has not been saved yet is pending work,
+  // even before the first edit: closing it (or going off to share
+  // the screen) must leave the amber dot on the Lesson button
+  // until Save clears the resume pointer (Majid 2026-12-25).
+  if (resumeId && AppState.students.some(s => s.id === resumeId)) return true;
+  if (!Object.keys(drafts).length) return false;
   // The dot means real unsaved work on a student this teacher can
   // open right now - nothing else. Raw storage keys alone kept the
   // amber dot on forever (Majid 2026-12-24: no lesson opened, dot
@@ -22764,10 +22777,16 @@ function libraryLessonWindowData() {
   const students = isAdmin ? all : mine.concat(substitutes);
   // A student with an unsaved draft stays reachable even when he
   // is no longer in today's list (a substitute covered yesterday):
-  // the draft must resume, never strand behind a blank form.
+  // the draft must resume, never strand behind a blank form. The
+  // same holds for a lesson only opened, not edited yet - its
+  // amber dot must lead back to that same student.
   if (!isAdmin) {
     const listed = new Set(students.map(s => s.id));
-    Object.keys(drafts).forEach(id => {
+    const pendingOwnerId = libraryLessonDraftOwnerId();
+    const pendingResumeId = pendingOwnerId ? libraryLessonResumeMap()[pendingOwnerId] : '';
+    const pendingIds = new Set(Object.keys(drafts));
+    if (pendingResumeId) pendingIds.add(pendingResumeId);
+    pendingIds.forEach(id => {
       if (listed.has(id)) return;
       const st = (AppState.students || []).find(s => s.id === id);
       if (st) students.push(libraryLessonStudentEntry(st, 'sub', 'Unsaved draft', context, drafts));

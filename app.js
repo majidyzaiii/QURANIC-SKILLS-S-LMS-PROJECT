@@ -21973,7 +21973,7 @@ function renderQuranLibraryViewInner() {
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">${lang === 'ur' ? 'مرحلہ' : 'STEP'} ${d[0]}</div>
             <div class="text-center mt-2">${lang === 'ur' ? `<span dir="rtl" class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;line-height:2;background:rgba(255,255,255,.65)">${d[2]}</span>` : `<span class="qs-card-name-box inline-block border-[1.5px] border-[#0E4D45] rounded-lg px-4 py-1 text-[22px] font-bold text-[#0E4D45]" style="font-family:Georgia,serif;background:rgba(255,255,255,.65)">${d[1]}</span>`}</div>
             ${d[3] ? `<div dir="rtl" class="text-center text-[30px] leading-[2.1] text-[#1C2B27] mt-3" style="font-family:${libraryFontFamily()}">${d[3]}</div>` : ''}
-            ${LibraryState.salahShowPic[LibraryState.salahTab + '-' + d[0]] && d[6] ? `<img src="${d[6]}" alt="${libraryEscape(d[1])}" loading="lazy" onerror="this.style.display='none'" class="w-[260px] h-[260px] max-w-full object-cover rounded-full mx-auto mt-4 border-4 border-[#F3EEDF]">` : ''}
+            ${LibraryState.salahShowPic[LibraryState.salahTab + '-' + d[0]] && d[6] ? `<img src="${d[6]}" alt="${libraryEscape(d[1])}" loading="lazy" onerror="this.style.display='none'" class="max-w-full object-cover mx-auto mt-4 border-4 border-[#F3EEDF]" style="width:min(340px,100%);aspect-ratio:500/628;border-radius:18px">` : ''}
             <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
               ${d[7] || d[8] ? `<button type="button" onclick="libraryToggleSalahTr(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowTr[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}">${LIBRARY_ICONS.globe}<span>${lang === 'ur' ? 'ترجمہ' : 'Translation'}</span></button>` : ''}
               <button type="button" onclick="libraryToggleSalahHow(${d[0]})" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${LibraryState.salahShowHow[LibraryState.salahTab + '-' + d[0]] ? 'underline underline-offset-4 font-bold' : ''}"><span>${lang === 'ur' ? 'طریقہ' : 'How to do it'}</span></button>
@@ -23631,7 +23631,7 @@ function loadLibraryDataOnce() {
   if (__libraryDataState !== 'idle') return;
   __libraryDataState = 'loading';
   const s = document.createElement('script');
-  s.src = 'library-data.js?v=20261225-wudu-images';
+  s.src = 'library-data.js?v=20261225-salah-images';
   s.onload = function () {
     const d = window.__LIBRARY_DATA__ || {};
     LIBRARY_DUAS = d.LIBRARY_DUAS || [];

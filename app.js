@@ -1345,21 +1345,50 @@ const SAMSUNG_MODEL_NAMES = {
   'SM-X926': 'Galaxy Tab S10 Ultra', 'SM-X510': 'Galaxy Tab S9 FE', 'SM-X610': 'Galaxy Tab S9 FE+'
 };
 function friendlyDeviceModel(model) {
-  let m = String(model || '').trim().replace(/\s+Build\/.*$/i, '').trim();
+  let m = String(model || '').trim().replace(/^["']|["']$/g, '')
+    .replace(/\s+Build\/.*$/i, '').trim();
   if (!m || m === 'K' || /^mobile$/i.test(m) || /^wv$/i.test(m)) return '';
-  const samsung = m.match(/^SM-[A-Z]\d{3}/i);
-  if (samsung) {
+  if (/^(android|windows|ios|mac|linux|chromeos|unknown os)\s+(chrome|edge|opera|firefox|safari|samsung internet|browser)$/i.test(m)) return '';
+  const samsung = m.match(/SM-[A-Z]\d{3}/i);
+  if (samsung && (/^SM-/i.test(m) || /^samsung\b/i.test(m))) {
     const name = SAMSUNG_MODEL_NAMES[samsung[0].toUpperCase()];
-    return name ? 'Samsung ' + name : 'Samsung ' + m.toUpperCase();
+    return name ? 'Samsung ' + name : 'Samsung ' + m.replace(/^samsung\s+/i, '').toUpperCase();
   }
+  if (/^galaxy\b/i.test(m)) return 'Samsung ' + m;
   if (/^pixel\b/i.test(m)) return 'Google ' + m;
   if (/^(redmi|poco|mi\b|xiaomi|oneplus|oppo|vivo|realme|infinix|tecno|itel|huawei|honor|nokia|motorola|moto\b|nothing|asus|sony|lg\b|htc|lenovo|zte|alcatel|tcl|iqoo|nubia)/i.test(m)) return m;
   return m;
 }
 function deviceModelFromUserAgent(ua) {
   const s = String(ua || '');
+  // Chrome's reduced agent ("Android 10; K") carries no model at all;
+  // older/full agents put it after the Android version. Also catch a
+  // Samsung/Pixel code anywhere else in the string (WebView variants).
   const m = s.match(/Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/|;|\))/i);
-  return m ? friendlyDeviceModel(m[1]) : '';
+  const fromSlot = m ? friendlyDeviceModel(m[1]) : '';
+  if (fromSlot) return fromSlot;
+  const code = s.match(/\bSM-[A-Z]\d{3}[A-Z0-9]*\b/i) || s.match(/\bPixel\s+\d+[A-Za-z ]*/i);
+  return code ? friendlyDeviceModel(code[0].trim()) : '';
+}
+function isGenericDeviceLabel(label) {
+  return /^(android|windows|ios|mac|linux|chromeos|unknown os)\s+(chrome|edge|opera|firefox|safari|samsung internet|browser)$/i
+    .test(String(label || '').trim());
+}
+// The label/model to store for a device row: a freshly captured exact
+// model wins, but a generic label must never overwrite an exact name
+// already stored for that device.
+function bestDeviceLabel(info, existing) {
+  const fresh = friendlyDeviceModel(info && info.deviceModel);
+  if (fresh) return { deviceLabel: fresh, deviceModel: fresh };
+  const stored = friendlyDeviceModel(existing && existing.deviceModel)
+    || deviceModelFromUserAgent(existing && existing.userAgent)
+    || (existing && !isGenericDeviceLabel(existing.deviceLabel)
+      ? friendlyDeviceModel(existing.deviceLabel) : '');
+  if (stored) return { deviceLabel: stored, deviceModel: stored };
+  return {
+    deviceLabel: (info && info.deviceLabel) || 'Unknown device',
+    deviceModel: ''
+  };
 }
 function parseLoginDevice(ua, modelHint) {
   const s = String(ua || '');
@@ -1385,8 +1414,12 @@ function parseLoginDevice(ua, modelHint) {
   const label = model || (os + ' ' + browser);
   return { browser, os, isMobile, model, label };
 }
-// Stored rows from older builds only say "Android Chrome"; their saved
-// user agent still carries the model, so show the exact name for them too.
+// Stored rows from older builds only say "Android Chrome". Show the
+// exact name whenever the row carries it anywhere (model field, a
+// model code saved as the label, or a full user agent). A reduced
+// "Android 10; K" agent has no model to recover on the admin side;
+// that row is upgraded on the phone itself the next time it opens
+// the LMS (see enrichLoginDeviceInfo).
 function displayDeviceLabel(record) {
   const d = record || {};
   const fromModel = friendlyDeviceModel(d.deviceModel);
@@ -1395,6 +1428,9 @@ function displayDeviceLabel(record) {
   if (fromUa) return fromUa;
   if (/iPhone/.test(String(d.userAgent || ''))) return 'iPhone';
   if (/iPad/.test(String(d.userAgent || ''))) return 'iPad';
+  if (d.deviceLabel && !isGenericDeviceLabel(d.deviceLabel)) {
+    return friendlyDeviceModel(d.deviceLabel) || d.deviceLabel;
+  }
   return d.deviceLabel || d.label || 'Unknown device';
 }
 let _loginDeviceInfo = null;
@@ -1427,18 +1463,72 @@ function currentLoginDeviceInfo() {
 }
 // Chrome's reduced user agent hides the model ("Android 10; K"), so ask
 // User-Agent Client Hints for it before the device row is written. The
-// wait is capped so sign-in never hangs on it.
+// blocking wait is capped so sign-in never hangs on it, but a hint that
+// arrives after the cap is not thrown away: it still upgrades this
+// device's stored row, so Approved devices shows the exact phone name
+// instead of staying on "Android Chrome" forever.
+let _loginDeviceModelPromise = null;
+let _loginDeviceLabelPatchKey = '';
+function loginDeviceModelHint() {
+  if (_loginDeviceModelPromise) return _loginDeviceModelPromise;
+  _loginDeviceModelPromise = (async () => {
+    try {
+      const uaData = (typeof navigator !== 'undefined') && navigator.userAgentData;
+      if (!uaData || typeof uaData.getHighEntropyValues !== 'function') return '';
+      const values = await uaData.getHighEntropyValues(['model']);
+      return friendlyDeviceModel(values && values.model);
+    } catch (e) { return ''; }
+  })();
+  // An empty answer may be transient; let the next open ask again.
+  _loginDeviceModelPromise.then(model => {
+    if (!model) _loginDeviceModelPromise = null;
+  });
+  return _loginDeviceModelPromise;
+}
+async function patchOwnLoginDeviceLabel(info) {
+  try {
+    if (!db || !info || !info.deviceModel) return;
+    if (AppState.authRole !== 'teacher' && AppState.authRole !== 'manager') return;
+    const account = currentLoginAccount();
+    if (!account) return;
+    const docId = loginDeviceDocId(account.accountKey, info);
+    const patchKey = docId + '|' + info.deviceModel;
+    if (_loginDeviceLabelPatchKey === patchKey) return;
+    _loginDeviceLabelPatchKey = patchKey;
+    const ref = db.collection('loginDevices').doc(docId);
+    const snap = await ref.get();
+    if (!snap || !snap.exists) return;
+    const existing = snap.data() || {};
+    if (friendlyDeviceModel(existing.deviceModel) === info.deviceModel
+        && existing.deviceLabel === info.deviceModel) return;
+    await ref.set({
+      deviceLabel: info.deviceModel, deviceModel: info.deviceModel,
+      browser: info.browser, os: info.os, isMobile: !!info.isMobile,
+      userAgent: info.userAgent, lastSeenAt: new Date().toISOString(),
+      lastSeenMs: Date.now()
+    }, { merge: true });
+  } catch (e) {}
+}
 async function enrichLoginDeviceInfo(info) {
   const target = info || currentLoginDeviceInfo();
+  if (target.deviceModel) return target;
   try {
-    const uaData = (typeof navigator !== 'undefined') && navigator.userAgentData;
-    if (uaData && typeof uaData.getHighEntropyValues === 'function') {
-      const values = await Promise.race([
-        uaData.getHighEntropyValues(['model']),
-        new Promise(resolve => setTimeout(() => resolve(null), 800))
-      ]);
-      const model = friendlyDeviceModel(values && values.model);
-      if (model) { target.deviceModel = model; target.deviceLabel = model; }
+    const hint = loginDeviceModelHint();
+    const model = await Promise.race([
+      hint,
+      new Promise(resolve => setTimeout(() => resolve(''), 1500))
+    ]);
+    if (model) {
+      target.deviceModel = model;
+      target.deviceLabel = model;
+    } else {
+      // Slow hint: when it lands, upgrade the stored row in place.
+      hint.then(lateModel => {
+        if (!lateModel || target.deviceModel) return;
+        target.deviceModel = lateModel;
+        target.deviceLabel = lateModel;
+        patchOwnLoginDeviceLabel(target).catch(() => {});
+      }).catch(() => {});
     }
   } catch (e) {}
   return target;
@@ -1620,13 +1710,15 @@ async function blockTeacherDeviceLogin(account, info, status, message, deviceSta
       const nextStatus = existing && existing.status === 'rejected' ? 'rejected'
         : existing && existing.status === 'approved' ? 'approved'
         : (deviceStatus || 'pending');
+      const bestLabel = bestDeviceLabel(info, existing);
+      if (bestLabel.deviceModel) { info.deviceLabel = bestLabel.deviceLabel; info.deviceModel = bestLabel.deviceModel; }
       await ref.set({
         id: docId, accountKey: account.accountKey, accountId: account.accountId,
         teacherId: account.teacherId, managerId: account.role === 'manager' ? account.accountId : '',
         name: account.name, loginEmail: account.email, role: account.role,
         deviceId: info.deviceId, deviceHash: info.deviceHash, fingerprintHash: info.fingerprintHash,
-        browser: info.browser, os: info.os, deviceLabel: info.deviceLabel,
-        deviceModel: info.deviceModel || '',
+        browser: info.browser, os: info.os, deviceLabel: bestLabel.deviceLabel,
+        deviceModel: bestLabel.deviceModel,
         isMobile: !!info.isMobile, userAgent: info.userAgent, screen: info.screen,
         timezone: info.timezone, language: info.language,
         status: nextStatus,
@@ -1665,6 +1757,9 @@ async function enforceTeacherDeviceAccess() {
   if (DeviceAccessState.checking && DeviceAccessState.key === key) return;
   if (DeviceAccessState.allowed && DeviceAccessState.key === key) {
     startOwnLoginDeviceWatcher(account, info);
+    // Already allowed this session: still make sure the stored row
+    // carries the exact phone name, not a generic label.
+    if (info.deviceModel) patchOwnLoginDeviceLabel(info).catch(() => {});
     return;
   }
   DeviceAccessState = { key, allowed: false, checking: true };
@@ -1699,14 +1794,16 @@ async function enforceTeacherDeviceAccess() {
       const now = new Date();
       DeviceAccessState = { key, allowed: true, checking: false };
       cacheApprovedLoginDevice(account, info);
+      const bestLabel = bestDeviceLabel(info, existing);
+      if (bestLabel.deviceModel) { info.deviceLabel = bestLabel.deviceLabel; info.deviceModel = bestLabel.deviceModel; }
       try {
         await ref.set({
           lastSeenAt: now.toISOString(), lastSeenMs: now.getTime(),
           lastLoginAt: isActualSignIn ? now.toISOString() : (existing.lastLoginAt || ''),
           lastLoginMs: isActualSignIn ? now.getTime() : (existing.lastLoginMs || 0),
           loginCount: (existing.loginCount || 0) + (isActualSignIn ? 1 : 0),
-          browser: info.browser, os: info.os, deviceLabel: info.deviceLabel,
-          deviceModel: info.deviceModel || '', isMobile: !!info.isMobile,
+          browser: info.browser, os: info.os, deviceLabel: bestLabel.deviceLabel,
+          deviceModel: bestLabel.deviceModel, isMobile: !!info.isMobile,
           userAgent: info.userAgent,
           name: account.name, loginEmail: account.email
         }, { merge: true });

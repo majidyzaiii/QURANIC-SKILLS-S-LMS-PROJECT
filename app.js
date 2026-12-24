@@ -18050,13 +18050,21 @@ function libraryMagnifierCloneLayer(src) {
   const orig = [src].concat(Array.from(src.querySelectorAll('*')));
   const copy = [clone].concat(Array.from(clone.querySelectorAll('*')));
   const pairs = [];
-  const removeSel = 'script,iframe,video,#library-pen-bar,#library-editor-pen-flyout,#library-editor-shape-flyout,#library-editor-emoji-flyout,#library-editor-laser-flyout,#library-editor-magnifier-flyout,#library-editor-magnifier,#library-editor-magnifier-arrow,#library-editor-magnifier-dot,#library-pen-fab,#library-lesson-btn,#library-editor-spotlight,#library-editor-textbox,.library-player,[data-editor-drag]';
+  const removeSel = 'script,style,iframe,video,#library-pen-bar,#library-editor-pen-flyout,#library-editor-shape-flyout,#library-editor-emoji-flyout,#library-editor-laser-flyout,#library-editor-magnifier-flyout,#library-editor-magnifier,#library-editor-magnifier-arrow,#library-editor-magnifier-dot,#library-pen-fab,#library-lesson-btn,#library-editor-spotlight,#library-editor-textbox,.library-player,[data-editor-drag]';
   orig.forEach((o, i) => {
     const c = copy[i]; if (!c) return;
     pairs.push([o, c]);
     if (o !== src && o.matches && o.matches(removeSel)) c.dataset.magRemove = '1';
     Array.from(c.attributes || []).forEach(a => {
-      if (a.name === 'id' || a.name.indexOf('on') === 0) c.removeAttribute(a.name);
+      // The clone must not carry duplicate ids, but layout rules are
+      // written against ids (the Mushaf/Qaida page pan transform,
+      // the Library content padding, the blurred page). Dropping the
+      // id silently dropped those rules in the clone, so the lens
+      // zoomed a different word than the one under the arrow
+      // (Majid 2026-12-24). Keep the id as data-mag-id instead;
+      // libraryMagnifierIdCss re-issues the id rules against it.
+      if (a.name === 'id') { c.setAttribute('data-mag-id', a.value); c.removeAttribute('id'); }
+      else if (a.name.indexOf('on') === 0) c.removeAttribute(a.name);
     });
     c.removeAttribute('tabindex');
     if (c.tagName === 'A') c.removeAttribute('href');
@@ -18086,13 +18094,50 @@ function libraryMagnifierCloneLayer(src) {
   clone.style.boxSizing = 'border-box';
   return { clone: clone, pairs: pairs };
 }
+function libraryMagnifierIdCss() {
+  // Re-issue every stylesheet rule written against an id, rewritten
+  // to the clone's data-mag-id, so the clone lays out exactly like
+  // the page on screen. The attribute selector is repeated so it
+  // keeps winning over the class rules the id rule used to beat.
+  const rewrite = sel => sel.replace(/#(-?[_A-Za-z][_A-Za-z0-9-]*)/g, (m, id) => {
+    const a = '[data-mag-id="' + id.replace(/"/g, '\\"') + '"]';
+    return a + a + a + a;
+  });
+  const walk = rules => {
+    let css = '';
+    Array.from(rules || []).forEach(rule => {
+      if (rule.selectorText && rule.selectorText.indexOf('#') >= 0 && rule.style) {
+        css += rewrite(rule.selectorText) + '{' + rule.style.cssText + '}';
+      } else if (rule.cssRules) {
+        const inner = walk(rule.cssRules);
+        if (!inner) return;
+        if (rule.conditionText !== undefined) css += '@' + (rule.type === 12 ? 'supports' : 'media') + ' ' + rule.conditionText + '{' + inner + '}';
+        else if (rule.name) css += '@layer ' + rule.name + '{' + inner + '}';
+        else css += inner;
+      }
+    });
+    return css;
+  };
+  let css = '';
+  Array.from(document.styleSheets || []).forEach(sheet => {
+    try { css += walk(sheet.cssRules); } catch (e) { /* cross-origin sheet: no layout rules to copy */ }
+  });
+  return css;
+}
 function libraryMagnifierKey() {
   const st = typeof LibraryState !== 'undefined' ? LibraryState : {};
   // The reader's own scroll position is part of the key: scrolling
   // within one Qaida/Mushaf page (page number unchanged) must still
   // rebuild the lens clone at the new place, not keep the old one.
+  // The page pan, reader zoom and panel zoom move or resize the
+  // page without changing the page number, so they are in the key
+  // too: after any of them the lens must zoom the word that is
+  // actually under the arrow, not where it used to be.
   const area = document.getElementById('mushaf-page-area');
-  return [st.view, st.mushafPage, st.qaidaPage, st.surah, st.juz, innerWidth, innerHeight,
+  return [st.view, st.mushafPage, st.qaidaPage, st.surah, st.juz, st.lang, st.font,
+    st.mushafZoom, st.qaidaZoom, JSON.stringify(st.panelZoom || {}), JSON.stringify(st.panelBlurred || {}),
+    typeof libraryMushafPanRatio === 'function' ? libraryMushafPanRatio() : 0,
+    innerWidth, innerHeight,
     Math.round(window.scrollX || 0), Math.round(window.scrollY || 0),
     area ? Math.round(area.scrollTop) : 0, area ? Math.round(area.scrollLeft) : 0,
     libraryUndoStack.length, libraryRedoStack.length, libraryLaserStrokes.length].join('|');
@@ -18114,6 +18159,12 @@ function libraryMagnifierBuild() {
     els.inner.innerHTML = '';
     els.inner.style.width = innerWidth + 'px';
     els.inner.style.height = innerHeight + 'px';
+    const idCss = libraryMagnifierIdCss();
+    if (idCss) {
+      const idStyle = document.createElement('style');
+      idStyle.textContent = idCss;
+      els.inner.appendChild(idStyle);
+    }
     layers.forEach(l => els.inner.appendChild(l.clone));
     // Scroll positions only stick once the clone is in the document
     // AND laid out: the lens is display:none until it is placed, and
@@ -18146,12 +18197,16 @@ function libraryMagnifierScheduleRefresh() {
   libraryMagnifierRefreshTimer = setTimeout(() => {
     libraryMagnifierRefreshTimer = null;
     if (!libraryMagnifierActive()) return;
-    libraryMagnifierBuild();
+    if (libraryMagnifierCloneKey !== libraryMagnifierKey()) libraryMagnifierBuild();
     libraryMagnifierPlace();
   }, 140);
 }
 function libraryMagnifierPlace() {
   if (!libraryMagnifierActive()) { libraryMagnifierHide(); return; }
+  // If the page moved since the clone was built (pan, reader zoom,
+  // panel zoom, scroll), rebuild first so the word under the arrow
+  // is the word at the centre of the lens.
+  if (!libraryMagnifierBuilding && libraryMagnifierCloneKey !== libraryMagnifierKey()) libraryMagnifierBuild();
   const els = libraryMagnifierEnsure();
   if (!libraryMagnifierPoint) {
     libraryMagnifierPoint = { x: innerWidth * 0.55, y: innerHeight * 0.45 };
@@ -18160,18 +18215,25 @@ function libraryMagnifierPlace() {
   const pt = libraryMagnifierPoint;
   els.lens.style.display = 'block';
   const lensR = els.lens.offsetWidth / 2;
+  // The clone sits inside the lens border, so its origin is one
+  // border width in from the lens edge: without subtracting it the
+  // zoomed word sat a border width off the centre of the lens.
+  const lensBorder = (els.lens.offsetWidth - els.lens.clientWidth) / 2;
+  const bz = libraryPenFabZoom();
   const v = libraryVisualRect();
   let cx = pt.x;
-  let cy = libraryMagnifierTouch ? pt.y - lensR - 34 / libraryPenFabZoom() : pt.y;
+  let cy = libraryMagnifierTouch ? pt.y - lensR - 34 / bz : pt.y;
   cx = Math.max(v.x + lensR + 4, Math.min(v.x + v.w - lensR - 4, cx));
   cy = Math.max(v.y + lensR + 4, Math.min(v.y + v.h - lensR - 4, cy));
   els.lens.style.left = (cx - lensR) + 'px';
   els.lens.style.top = (cy - lensR) + 'px';
-  els.inner.style.transform = 'translate(' + (lensR - pt.x * libraryMagnifierZoom) + 'px,' + (lensR - pt.y * libraryMagnifierZoom) + 'px) scale(' + libraryMagnifierZoom + ')';
+  els.inner.style.transform = 'translate(' + (lensR - lensBorder - pt.x * libraryMagnifierZoom) + 'px,' + (lensR - lensBorder - pt.y * libraryMagnifierZoom) + 'px) scale(' + libraryMagnifierZoom + ')';
   if (els.badge) els.badge.textContent = libraryMagnifierZoom + '\u00D7';
   const overChrome = libraryEditorOverChrome(pt.x, pt.y);
-  els.arrow.style.left = (pt.x - 3 / libraryPenFabZoom()) + 'px';
-  els.arrow.style.top = (pt.y - 2 / libraryPenFabZoom()) + 'px';
+  // The arrow tip (4,2 in its 24-box, drawn 26px wide) sits exactly
+  // on the point being zoomed.
+  els.arrow.style.left = (pt.x - 4.33 / bz) + 'px';
+  els.arrow.style.top = (pt.y - 2.17 / bz) + 'px';
   els.arrow.style.display = (!libraryMagnifierTouch && !overChrome) ? 'block' : 'none';
   els.dot.style.left = pt.x + 'px';
   els.dot.style.top = pt.y + 'px';

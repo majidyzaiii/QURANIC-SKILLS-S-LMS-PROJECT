@@ -5548,24 +5548,69 @@ function getAvatarUrl(rawName, bg = '0E4D45', color = 'fff') {
 }
 window.getAvatarUrl = getAvatarUrl;
 
+// Year and month of a stored date string. A plain YYYY-MM-DD value is read
+// from its own digits, never through a timezone shift, so 2027-01-01 stays
+// January 2027 on every device.
+function parseDateYearMonth(dateStr) {
+  if (typeof dateStr === 'string') {
+    const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return { year: Number(m[1]), month: Number(m[2]) - 1 };
+  }
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return null;
+  return { year: d.getFullYear(), month: d.getMonth() };
+}
+
 /**
- * Determines a student's actual enrollment academic month index (0-11).
- * Fixes Bug 2: Enrolment starts from actual enrolment month, not backdated to January.
+ * First month index (0-11) of the VIEWED year (CURRENT_YEAR) in which the
+ * student is enrolled; 12 means not enrolled at all in the viewed year.
+ * Enrolment starts from the actual enrolment month, not backdated to
+ * January of the enrolment year — but a student who enrolled in an earlier
+ * year is enrolled for every month of the viewed year. Without the year,
+ * a December 2026 enrolment made January-November 2027 read as
+ * 'not_enrolled' and the January fee never became due.
+ * Records that only carry enrollmentMonthIndex (no date, so no year is
+ * known) keep the old behaviour: that month in every viewed year.
  */
 function getStudentEnrollmentMonth(student) {
-  if (typeof student?.enrollmentMonthIndex === 'number' && student.enrollmentMonthIndex >= 0 && student.enrollmentMonthIndex < 12) {
-    return student.enrollmentMonthIndex;
-  }
   const dateStr = student?.enrollmentDate || student?.joinDate || student?.admissionDate || student?.enrolledDate || student?.createdAt;
   if (dateStr) {
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) {
-      return d.getMonth();
+    const parsed = parseDateYearMonth(dateStr);
+    if (parsed) {
+      if (parsed.year < CURRENT_YEAR) return 0;
+      if (parsed.year > CURRENT_YEAR) return 12;
+      return parsed.month;
     }
+  }
+  if (typeof student?.enrollmentMonthIndex === 'number' && student.enrollmentMonthIndex >= 0 && student.enrollmentMonthIndex < 12) {
+    return student.enrollmentMonthIndex;
   }
   return CURRENT_MONTH_INDEX;
 }
 window.getStudentEnrollmentMonth = getStudentEnrollmentMonth;
+
+/**
+ * Does a payment allocation belong to the given year (default: the viewed
+ * year)? New allocations are stamped with the viewed year when recorded.
+ * Legacy allocations without a year stamp take the year of the payment
+ * document's own date; with neither stamp nor date the year is unknown and
+ * the allocation keeps counting, so existing records never break. Without
+ * this, a December 2026 payment also marked December 2027 as paid.
+ */
+function allocationBelongsToYear(payment, allocation, year) {
+  const targetYear = (typeof year === 'number' && !isNaN(year)) ? year : CURRENT_YEAR;
+  let allocYear = null;
+  if (allocation && allocation.year !== null && allocation.year !== undefined && allocation.year !== '') {
+    const n = Number(allocation.year);
+    if (!isNaN(n)) allocYear = n;
+  }
+  if (allocYear === null && payment && payment.date) {
+    const parsed = parseDateYearMonth(payment.date);
+    if (parsed) allocYear = parsed.year;
+  }
+  return allocYear === null || allocYear === targetYear;
+}
+window.allocationBelongsToYear = allocationBelongsToYear;
 
 /**
  * Repairs stored payments whose allocations add up to MORE than the amount
@@ -5664,19 +5709,19 @@ function getIndividualPaidForMonth(student, idx, familyKeys) {
     if (!isIndividualDoc) return;
     if (Array.isArray(p.allocations) && p.allocations.length > 0) {
       p.allocations.forEach(a => {
-        if (a.monthIndex === idx || a.month === shortM || a.month === fullM) {
+        if ((a.monthIndex === idx || a.month === shortM || a.month === fullM) && allocationBelongsToYear(p, a)) {
           if (!a.studentId || String(a.studentId).trim().toLowerCase() === sId) {
             paid += Number(a.allocatedAmount) || 0;
             doc = p;
           }
         }
       });
-    } else if (p.allocatedTo && (p.allocatedTo.includes(shortM) || p.allocatedTo.includes(fullM))) {
+    } else if (p.allocatedTo && (p.allocatedTo.includes(shortM) || p.allocatedTo.includes(fullM)) && allocationBelongsToYear(p, null)) {
       paid += Number(p.amount) || 0;
       doc = p;
     } else if (p.date) {
-      const d = new Date(p.date);
-      if (!isNaN(d.getTime()) && d.getMonth() === idx) {
+      const parsed = parseDateYearMonth(p.date);
+      if (parsed && parsed.month === idx && parsed.year === CURRENT_YEAR) {
         paid += Number(p.amount) || 0;
         doc = p;
       }
@@ -5717,19 +5762,19 @@ function computeFamilyPoolCredits(individualPaid, familyKeys) {
         if (Array.isArray(p.allocations) && p.allocations.length > 0) {
           let docMonthSum = 0;
           p.allocations.forEach(a => {
-            if (a.monthIndex === idx || a.month === shortM || a.month === fullM) docMonthSum += Number(a.allocatedAmount) || 0;
+            if ((a.monthIndex === idx || a.month === shortM || a.month === fullM) && allocationBelongsToYear(p, a)) docMonthSum += Number(a.allocatedAmount) || 0;
           });
           if (docMonthSum > 0) {
             // One doc can never credit more than was received for it.
             pool += Math.min(docMonthSum, Number(p.amount) || docMonthSum);
             poolDoc = p;
           }
-        } else if (p.allocatedTo && (p.allocatedTo.includes(shortM) || p.allocatedTo.includes(fullM))) {
+        } else if (p.allocatedTo && (p.allocatedTo.includes(shortM) || p.allocatedTo.includes(fullM)) && allocationBelongsToYear(p, null)) {
           pool += Number(p.amount) || 0;
           poolDoc = p;
         } else if (p.date) {
-          const d = new Date(p.date);
-          if (!isNaN(d.getTime()) && d.getMonth() === idx) {
+          const parsed = parseDateYearMonth(p.date);
+          if (parsed && parsed.month === idx && parsed.year === CURRENT_YEAR) {
             pool += Number(p.amount) || 0;
             poolDoc = p;
           }
@@ -5876,7 +5921,15 @@ function reconcileStudentsWithPaymentLedger() {
       if (famEntry && famEntry.credit > 0) matchedPayDoc = famEntry.doc;
       else if (indiv && indiv.paid > 0) matchedPayDoc = indiv.doc;
 
-      if (idx < enrollMonth && totalPaidForMonth === 0) {
+      if (m.waived && idx >= enrollMonth && (m.waivedYear === null || m.waivedYear === undefined || Number(m.waivedYear) === CURRENT_YEAR)) {
+        // Waived / scholarship month: nothing is due. The waived flag is
+        // stamped with its year when set, so it never leaks into the same
+        // month of another year.
+        m.status = 'paid';
+        m.feeDue = monthlyFee;
+        m.amountPaid = monthlyFee;
+        m.remainingDue = 0;
+      } else if (idx < enrollMonth && totalPaidForMonth === 0) {
         // Enrolment starts from actual enrolment month; no backdated months are owed
         m.status = 'not_enrolled';
         m.feeDue = 0;
@@ -5938,6 +5991,7 @@ window.reconcileStudentsWithPaymentLedger = reconcileStudentsWithPaymentLedger;
 function getMonthFeeCollected(monthIndex, year) {
   const shortM = MONTHS_LIST[monthIndex];
   const fullM = FULL_MONTHS_LIST[monthIndex];
+  const targetYear = (typeof year === 'number' && !isNaN(year)) ? year : CURRENT_YEAR;
   let sum = 0;
 
   if (Array.isArray(PAYMENT_LEDGER) && PAYMENT_LEDGER.length > 0) {
@@ -5945,15 +5999,15 @@ function getMonthFeeCollected(monthIndex, year) {
       if (!p) return;
       if (Array.isArray(p.allocations) && p.allocations.length > 0) {
         p.allocations.forEach(a => {
-          if (a.monthIndex === monthIndex || a.month === shortM || a.month === fullM) {
+          if ((a.monthIndex === monthIndex || a.month === shortM || a.month === fullM) && allocationBelongsToYear(p, a, targetYear)) {
             sum += Number(a.allocatedAmount || 0);
           }
         });
-      } else if (p.allocatedTo && (p.allocatedTo.includes(shortM) || p.allocatedTo.includes(fullM))) {
+      } else if (p.allocatedTo && (p.allocatedTo.includes(shortM) || p.allocatedTo.includes(fullM)) && allocationBelongsToYear(p, null, targetYear)) {
         sum += Number(p.amount || 0);
       } else if (p.date) {
-        const d = new Date(p.date);
-        if (!isNaN(d.getTime()) && d.getMonth() === monthIndex && (!year || d.getFullYear() === year)) {
+        const parsed = parseDateYearMonth(p.date);
+        if (parsed && parsed.month === monthIndex && parsed.year === targetYear) {
           sum += Number(p.amount || 0);
         }
       }
@@ -7384,6 +7438,7 @@ function stepYear(delta) {
 
   CURRENT_YEAR = targetYear;
   AppState.currentYear = CURRENT_YEAR;
+  reconcileStudentsWithPaymentLedger();
 
   const yearSelect = document.getElementById('select-active-year');
   if (yearSelect) {
@@ -7402,6 +7457,7 @@ function changeYearSelection(year) {
   // Portal redesign (Majid 2026-12-09): see stepYear.
   CURRENT_YEAR = Number(year);
   AppState.currentYear = CURRENT_YEAR;
+  reconcileStudentsWithPaymentLedger();
 
   // Update hero date text
   updateHeaderDateDisplay();
@@ -7417,6 +7473,7 @@ function setAcademyMonthYear(monthIndex, year) {
   CURRENT_YEAR = Number(year);
   AppState.currentMonthIndex = CURRENT_MONTH_INDEX;
   AppState.currentYear = CURRENT_YEAR;
+  reconcileStudentsWithPaymentLedger();
 
   // Update hero date text
   updateHeaderDateDisplay();
@@ -12353,7 +12410,7 @@ async function handleSaveNewStudent() {
   };
   const classSchedule = getSchedulePillSummary({ weeklySchedule: defaultWeeklySchedule, timezone });
 
-  const currentEnrollMonth = CURRENT_MONTH_INDEX;
+  const currentEnrollMonth = getStudentEnrollmentMonth({ enrollmentDate: new Date().toISOString().split('T')[0] });
   const months = MONTHS_LIST.map((m, idx) => {
     const notYetDue = idx === CURRENT_MONTH_INDEX && !isCurrentMonthDue();
     return {
@@ -13747,13 +13804,14 @@ function approveTrialToStudent(trialId) {
     monthlyFee: 50,
     enrollmentDate: new Date().toISOString().split('T')[0],
     months: MONTHS_LIST.map((m, idx) => {
+      const enrollMonth = getStudentEnrollmentMonth({ enrollmentDate: new Date().toISOString().split('T')[0] });
       const notYetDue = idx === CURRENT_MONTH_INDEX && !isCurrentMonthDue();
       return {
         month: m,
-        status: (idx > CURRENT_MONTH_INDEX || notYetDue) ? 'upcoming' : 'defaulter',
-        feeDue: 50,
+        status: idx < enrollMonth ? 'not_enrolled' : ((idx > CURRENT_MONTH_INDEX || notYetDue) ? 'upcoming' : 'defaulter'),
+        feeDue: idx < enrollMonth ? 0 : 50,
         amountPaid: 0,
-        remainingDue: notYetDue ? 0 : 50
+        remainingDue: idx < enrollMonth ? 0 : (notYetDue ? 0 : 50)
       };
     }),
     lastSabaq: {
@@ -14126,6 +14184,7 @@ function calculateFIFOWaterfall(studentOrTarget, paymentAmount, targetMonthIndex
         currencyCode: sim.currencyCode,
         monthIndex: monthIdx,
         month: m.month,
+        year: CURRENT_YEAR,
         feeDue: effectiveFeeDue,
         previouslyPaid: m.amountPaid || 0,
         allocatedAmount: allocate,
@@ -27162,6 +27221,7 @@ function resetFeeFilters() {
   CURRENT_YEAR = _systemCurrentDate.getFullYear();
   AppState.currentMonthIndex = CURRENT_MONTH_INDEX;
   AppState.currentYear = CURRENT_YEAR;
+  reconcileStudentsWithPaymentLedger();
   updateHeaderDateDisplay();
   closeFeeFilterDropdown();
   renderApp();
@@ -29714,6 +29774,7 @@ function getStudentMonthPaidPKR(student, monthIndex) {
       p.allocations.forEach(function (a) {
         if (!a || a.studentId !== student.id) return;
         if (!(a.monthIndex === monthIndex || a.month === MONTHS_LIST[monthIndex] || a.month === FULL_MONTHS_LIST[monthIndex])) return;
+        if (!allocationBelongsToYear(p, a)) return;
         const alloc = Number(a.allocatedAmount) || 0;
         if (alloc <= 0) return;
         frozenPkr += Math.round(p.pkrAmount * alloc / Number(p.amount));
@@ -35344,7 +35405,8 @@ function openMonthDetailModal(studentId, monthIndex) {
       if (Array.isArray(receiptDoc.allocations)) {
         receiptAlloc = receiptDoc.allocations.find(a =>
           (a.studentId === student.id || String(a.studentId || '').trim().toLowerCase() === String(student.id || '').trim().toLowerCase()) &&
-          (a.monthIndex === monthIndex || (a.month && a.month.toLowerCase() === monthName.toLowerCase()))
+          (a.monthIndex === monthIndex || (a.month && a.month.toLowerCase() === monthName.toLowerCase())) &&
+          allocationBelongsToYear(receiptDoc, a)
         ) || null;
       }
       if (receiptAlloc) {
@@ -35372,9 +35434,10 @@ function openMonthDetailModal(studentId, monthIndex) {
   if (!matchedPayment && Array.isArray(PAYMENT_LEDGER)) {
     for (const p of PAYMENT_LEDGER) {
       if (Array.isArray(p.allocations)) {
-        const alloc = p.allocations.find(a => 
+        const alloc = p.allocations.find(a =>
           (a.studentId === student.id || String(a.studentId || '').trim().toLowerCase() === String(student.id || '').trim().toLowerCase()) &&
-          (a.monthIndex === monthIndex || (a.month && a.month.toLowerCase() === monthName.toLowerCase()))
+          (a.monthIndex === monthIndex || (a.month && a.month.toLowerCase() === monthName.toLowerCase())) &&
+          allocationBelongsToYear(p, a)
         );
         if (alloc) {
           matchedPayment = {
@@ -35390,8 +35453,8 @@ function openMonthDetailModal(studentId, monthIndex) {
       }
       if (p.studentId === student.id || String(p.studentId || '').trim().toLowerCase() === String(student.id || '').trim().toLowerCase()) {
         if (p.date) {
-          const d = new Date(p.date);
-          if (!isNaN(d.getTime()) && d.getMonth() === monthIndex) {
+          const parsed = parseDateYearMonth(p.date);
+          if (parsed && parsed.month === monthIndex && parsed.year === CURRENT_YEAR) {
             matchedPayment = {
               id: p.id,
               date: p.date || '2026-11-24',
@@ -35649,6 +35712,7 @@ function waiveStudentMonthFee(studentId, monthIndex) {
   m.amountPaid = m.feeDue;
   m.remainingDue = 0;
   m.waived = true;
+  m.waivedYear = CURRENT_YEAR;
   m.waivedNote = 'Scholarship / Waived by ' + getAdminShortName();
 
   closeMonthDetailModal();
@@ -35666,6 +35730,7 @@ function resetStudentMonthFee(studentId, monthIndex) {
   m.amountPaid = m.status === 'paid' ? m.feeDue : 0;
   m.remainingDue = m.status === 'defaulter' ? m.feeDue : 0;
   m.waived = false;
+  m.waivedYear = null;
 
   closeMonthDetailModal();
   renderApp();

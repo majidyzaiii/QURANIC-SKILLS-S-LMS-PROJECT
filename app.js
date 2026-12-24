@@ -18761,7 +18761,7 @@ function libraryEditorRender() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar'); if (!bar) return;
   libraryEditorBarEl = bar;
   libraryMagnifierEnsure();
-  const toolBtn = (tool, label, inner) => '<button type="button" onclick="libraryEditorSetTool(\'' + tool + '\')" title="' + label + '" aria-label="' + label + '" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (libraryEditorTool === tool ? '#0E4D45' : 'transparent') + ';color:' + (libraryEditorTool === tool ? '#fff' : '#55625C') + '">' + inner + '</button>';
+  const toolBtn = (tool, label, inner) => '<button type="button" onclick="libraryEditorSetTool(\'' + tool + '\')" title="' + label + '" aria-label="' + label + '" aria-pressed="' + (libraryEditorTool === tool ? 'true' : 'false') + '" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (libraryEditorTool === tool ? '#0E4D45' : 'transparent') + ';color:' + (libraryEditorTool === tool ? '#fff' : '#55625C') + '">' + inner + '</button>';
   bar.innerHTML = '<div data-editor-drag="1" title="Drag to move. Double-tap to reset" style="width:calc(32px/var(--bz,1));height:calc(26px/var(--bz,1));margin-bottom:calc(3px/var(--bz,1));display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;color:#9AA5A0"><svg width="18" height="12" style="width:calc(18px/var(--bz,1));height:calc(12px/var(--bz,1))" viewBox="0 0 16 10" fill="currentColor"><circle cx="4" cy="2.5" r="1.4"/><circle cx="8" cy="2.5" r="1.4"/><circle cx="12" cy="2.5" r="1.4"/><circle cx="4" cy="7.5" r="1.4"/><circle cx="8" cy="7.5" r="1.4"/><circle cx="12" cy="7.5" r="1.4"/></svg></div>'
     + toolBtn('pen', 'Pen', libraryFluentIcon('pen'))
     + toolBtn('highlighter', 'Highlighter', libraryFluentIcon('highlighter'))
@@ -18917,7 +18917,11 @@ function libraryEditorRender() {
 }
 function libraryEditorSetTool(t) { if (t !== 'text') libraryEditorCommitText();
   if (t !== 'emoji') libraryEmojiCommit();
-  if ((t === 'pen' || t === 'highlighter' || t === 'shape' || t === 'emoji' || t === 'laser' || t === 'magnifier') && libraryEditorTool === t) {
+  // Magnifier is a toggle (Majid 2026-12-24): clicking it again while
+  // it is open turns it off and unselects it, back to Pointer, so the
+  // lens and zoom panel both close. Other panel tools keep toggling
+  // only their panel on a repeat click.
+  if ((t === 'pen' || t === 'highlighter' || t === 'shape' || t === 'emoji' || t === 'laser') && libraryEditorTool === t) {
     libraryEditorPanel = libraryEditorPanel === t ? null : t;
     if (t === 'emoji' && libraryEditorPanel === 'emoji') libraryEmojiView = 'small';
   } else if (t !== 'pointer' && libraryEditorTool === t) {

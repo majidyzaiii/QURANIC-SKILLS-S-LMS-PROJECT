@@ -62,6 +62,13 @@ let isFirestoreReady = false;
 let isFirestoreConnected = false;
 let firestoreSyncStatus = 'initializing'; // 'connected' | 'connecting' | 'fallback' | 'api_inactive'
 let firestoreSyncError = null;
+// On-device Firestore cache (Majid 2026-12-24): without persistence
+// every open re-read every document of every subscribed collection
+// from the server, so 153 students opening the app once a day could
+// exhaust the free plan's 50,000 reads/day. With persistence the
+// documents stay in IndexedDB on the device and a reopen only reads
+// what changed since the last sync.
+let firestorePersistenceStatus = 'off'; // 'off' | 'enabling' | 'enabled' | 'unavailable'
 
 // Local In-Memory Cache with LocalStorage fallback for zero-latency boot & offline recovery
 const _cloudLocalCache = {};
@@ -140,6 +147,7 @@ function checkCloudSyncStatus(event) {
   let msg = `Firebase Cloud Firestore Status:\n\n` +
     `• Status: ${statusText}\n` +
     `• Project ID: ${firebaseConfig.projectId}\n` +
+    `• On-device cache: ${firestorePersistenceStatus === 'enabled' ? 'Enabled (reopens read only what changed)' : 'Unavailable on this browser (online-only)'}\n` +
     `• Synced Collections: students, teachers, payment_ledger, notices, trial_pipeline\n\n`;
   if (firestoreSyncStatus === 'api_inactive' || firestoreSyncError) {
     msg += `To enable live multi-device syncing:\n1. Open: https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore\n2. Click "Create Database" and select "Start in test mode"\n3. Once created, Cloud Firestore will automatically connect in real-time!\n\nAll existing data is currently preserved safely in local cache.`;
@@ -158,7 +166,46 @@ try {
     }
     db = firebase.firestore();
     if (db.settings) {
-      db.settings({ experimentalForceLongPolling: true, merge: true });
+      // NOTE: this used to pass experimentalForceLongPolling:true,
+      // which the bundled SDK rejects ("experimentalForceLongPolling
+      // and experimentalAutoDetectLongPolling cannot be used
+      // together" — verified against the real SDK 2026-12-24). The
+      // throw was swallowed by the catch below, so those settings
+      // never applied and the transport has always been the SDK
+      // default auto-detect. Dropping the flag therefore changes
+      // nothing on the wire; it lets these settings, and the cache
+      // below, actually take effect.
+      try {
+        db.settings({
+          // Room for the whole academy (students, teachers, fees and
+          // 90 days of lessons) so the cache is not pruned back to a
+          // full re-read; the SDK default is about 40 MB.
+          cacheSizeBytes: 100 * 1024 * 1024,
+          merge: true
+        });
+      } catch (settingsErr) {
+        // A settings problem must never block the cache or boot.
+        console.warn('[Firestore] Settings rejected, continuing with defaults:', settingsErr && settingsErr.message);
+      }
+    }
+    // Must be called before any collection read or listener, which
+    // is why it happens here at init, before auth boots the portal.
+    // synchronizeTabs lets several open tabs share one cache
+    // instead of all but the first failing. Browsers without
+    // IndexedDB (private mode, very old browser) reject with
+    // 'unimplemented' / 'failed-precondition': the app then simply
+    // continues online-only, exactly as before this change.
+    if (db.enablePersistence) {
+      firestorePersistenceStatus = 'enabling';
+      db.enablePersistence({ synchronizeTabs: true })
+        .then(() => {
+          firestorePersistenceStatus = 'enabled';
+          console.log('[Firestore] On-device cache enabled; reopens read only what changed');
+        })
+        .catch((err) => {
+          firestorePersistenceStatus = 'unavailable';
+          console.warn('[Firestore] On-device cache unavailable, continuing online-only:', err && err.code);
+        });
     }
     isFirestoreReady = true;
     console.log('[Firestore] Firebase App & Firestore initialized successfully');
@@ -3328,6 +3375,33 @@ function clearLocalDataCaches() {
   } catch (e) {}
 }
 
+// Full sign-out also clears the on-device Firestore cache, matching
+// clearLocalDataCaches above: on a shared family device the next
+// person must not inherit the previous person's cached students,
+// fees and lessons. Staying signed in (the normal case) keeps the
+// cache, so daily reopens still read only what changed. Clearing
+// requires terminating the client first, and a terminated client
+// cannot be reused, so the caller reloads the page afterwards.
+// Returns true when a reload is required. If another tab still
+// holds the cache the clear itself can fail; the reload still
+// happens so this tab gets a fresh client.
+async function clearFirestoreCacheOnSignOut() {
+  if (!db || firestorePersistenceStatus !== 'enabled') return false;
+  if (typeof db.terminate !== 'function' || typeof db.clearPersistence !== 'function') return false;
+  let terminated = false;
+  const work = (async () => {
+    await db.terminate();
+    terminated = true;
+    await db.clearPersistence();
+  })();
+  try {
+    await Promise.race([work, new Promise(r => setTimeout(r, 2500))]);
+  } catch (e) {
+    console.warn('[Firestore] Cache clear on sign-out did not complete:', e && e.code);
+  }
+  return terminated;
+}
+
 async function handleSignOut() {
   // Clear the saved portal view from the URL: the hash restores the last
   // portal on the next sign-in (Majid 2026-12-10: after signing out, the
@@ -3348,6 +3422,13 @@ async function handleSignOut() {
   }
   const auth = getAuth();
   try { if (auth) await auth.signOut(); } catch (e) {}
+  // Clear the on-device Firestore cache too (shared-device privacy,
+  // see clearFirestoreCacheOnSignOut). That terminates the client,
+  // so reload to the login screen with a fresh one.
+  if (await clearFirestoreCacheOnSignOut()) {
+    try { window.location.reload(); } catch (e) {}
+    return;
+  }
   // onAuthStateChanged renders the login screen.
 }
 window.handleSignOut = handleSignOut;

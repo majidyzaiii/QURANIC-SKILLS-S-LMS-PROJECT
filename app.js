@@ -21974,6 +21974,28 @@ function renderQuranLibraryViewInner() {
 // exactly where the teacher left, and the student sees nothing
 // until Save.
 const LIBRARY_LESSON_DRAFT_KEY = 'qs-library-lesson-drafts-v1';
+// Which student's unsaved draft was edited last, per owner. The
+// draft structure (Majid 2026-12-24): edit a lesson, close with
+// the cross without saving -> amber dot on the Lesson button;
+// tap Lesson again -> the same student opens with the same edit
+// exactly where it was left; close again without saving -> dot
+// stays and reopening resumes again; Save clears the draft, the
+// dot and this pointer.
+const LIBRARY_LESSON_RESUME_KEY = 'qs-library-lesson-resume-v1';
+function libraryLessonResumeMap() {
+  try {
+    const all = JSON.parse(localStorage.getItem(LIBRARY_LESSON_RESUME_KEY) || '{}');
+    return (all && typeof all === 'object') ? all : {};
+  } catch (e) { return {}; }
+}
+function libraryLessonSetResume(studentId) {
+  const ownerId = libraryLessonDraftOwnerId();
+  if (!ownerId) return;
+  const all = libraryLessonResumeMap();
+  if (studentId) all[ownerId] = studentId;
+  else delete all[ownerId];
+  try { localStorage.setItem(LIBRARY_LESSON_RESUME_KEY, JSON.stringify(all)); } catch (e) {}
+}
 let libraryLessonWindowRef = null;
 
 function libraryLessonCanUse() {
@@ -22243,6 +22265,7 @@ function libraryLessonCanonicalFields(fields) {
 // the teacher. It is not unsaved work, with or without a saved
 // lesson behind it.
 function libraryLessonIsOldPrefill(rawDraft, draft) {
+  if (rawDraft && rawDraft.v === 2) return false;
   if (!draft || Number(draft.stars) || String(draft.remarks || '').trim() || String(draft.note || '').trim()) return false;
   if (rawDraft && !Array.isArray(rawDraft.sections)) {
     return !String(rawDraft.previous || '').trim()
@@ -22328,12 +22351,22 @@ function libraryLessonWindowData() {
     : [];
   const students = isAdmin ? all : mine.concat(substitutes);
   libraryLessonPruneStaleDrafts(students);
+  // Resume structure: reopening the Lesson form lands on the
+  // student whose unsaved draft was edited last, with that edit
+  // in place. A draft from before this pointer existed still
+  // resumes (first draft found). No draft -> blank Select student.
+  const ownerId = libraryLessonDraftOwnerId();
+  const resumeId = ownerId ? libraryLessonResumeMap()[ownerId] : '';
+  const resumeEntry = students.find(s => s.id === resumeId && s.draft)
+    || students.find(s => s.draft) || null;
+  if (resumeEntry && resumeEntry.id !== resumeId) libraryLessonSetResume(resumeEntry.id);
+  if (!resumeEntry && resumeId) libraryLessonSetResume('');
   return {
     todayLabel: getTodayDateLabelPKT(),
     context,
     students,
     groupLabel: isAdmin ? 'All Students' : 'My Students',
-    selectedId: ''
+    selectedId: resumeEntry ? resumeEntry.id : ''
   };
 }
 // Drafts are kept per teacher + student in localStorage, so closing
@@ -22347,10 +22380,19 @@ function libraryLessonSetDraft(studentId, fields) {
   const clean = libraryLessonNormalizeDraft(fields, entry ? entry.baseline : libraryLessonFieldsOf(null, data.context));
   const all = libraryLessonDrafts();
   if (!all[ownerId] || typeof all[ownerId] !== 'object') all[ownerId] = {};
-  if (entry && libraryLessonCanonicalFields(clean) === libraryLessonCanonicalFields(entry.baseline)) delete all[ownerId][studentId];
-  else all[ownerId][studentId] = clean;
+  const isDraft = !(entry && libraryLessonCanonicalFields(clean) === libraryLessonCanonicalFields(entry.baseline));
+  if (!isDraft) delete all[ownerId][studentId];
+  // v:2 marks a draft typed in the current form, so a real
+  // one-line lesson for a student with no saved lesson yet is
+  // never mistaken for an old untouched Library prefill.
+  else all[ownerId][studentId] = { ...clean, v: 2 };
   if (!Object.keys(all[ownerId]).length) delete all[ownerId];
   try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
+  // The last edited draft is the one reopening resumes. Editing
+  // back to the saved lesson ends that draft, so the pointer
+  // clears and any other student's draft resumes next instead.
+  if (isDraft) libraryLessonSetResume(studentId);
+  else if (libraryLessonResumeMap()[ownerId] === studentId) libraryLessonSetResume('');
   libraryLessonSyncDot();
 }
 // Remove stored drafts that are no longer unsaved work: the entry
@@ -22399,6 +22441,16 @@ function libraryLessonClearDraft(studentId) {
   });
   if (changed) {
     try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
+  }
+  // Saved (or reverted) lesson: no resume pointer may keep
+  // reopening this student as if a draft were still pending.
+  const resume = libraryLessonResumeMap();
+  let resumeChanged = false;
+  Object.keys(resume).forEach(ownerId => {
+    if (resume[ownerId] === studentId) { delete resume[ownerId]; resumeChanged = true; }
+  });
+  if (resumeChanged) {
+    try { localStorage.setItem(LIBRARY_LESSON_RESUME_KEY, JSON.stringify(resume)); } catch (e) {}
   }
   libraryLessonSyncDot();
 }
@@ -22904,9 +22956,12 @@ window.addEventListener("pointerup",function(){
   var opts=function(list){return list.map(function(s){
     return '<option value="'+esc(s.id)+'">'+esc(s.label)+"</option>";
   }).join("");};
-  $("student").innerHTML='<option value="" selected>Select student</option>'
+  $("student").innerHTML='<option value="">Select student</option>'
     +(mine.length?'<optgroup label="'+esc(DATA.groupLabel||"My Students")+'">'+opts(mine)+"</optgroup>":"")
     +(subs.length?'<optgroup label="Substitute Students">'+opts(subs)+"</optgroup>":"");
+  // Resume: an unsaved draft reopens on its own student with the
+  // edit in place; with no draft this stays blank Select student.
+  $("student").value=(DATA.selectedId&&DATA.students.some(function(s){return s.id===DATA.selectedId&&s.draft;}))?DATA.selectedId:"";
   loadStudent();
 })();
 <\/script></body></html>`;

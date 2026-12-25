@@ -23631,7 +23631,7 @@ function loadLibraryDataOnce() {
   if (__libraryDataState !== 'idle') return;
   __libraryDataState = 'loading';
   const s = document.createElement('script');
-  s.src = 'library-data.js?v=20261225-salah-images-v4';
+  s.src = 'library-data.js?v=20261225-salah-images-v8';
   s.onload = function () {
     const d = window.__LIBRARY_DATA__ || {};
     LIBRARY_DUAS = d.LIBRARY_DUAS || [];

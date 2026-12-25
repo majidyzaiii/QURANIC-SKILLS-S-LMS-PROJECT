@@ -22234,7 +22234,7 @@ function renderQuranLibraryViewInner() {
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_DUAS.map(d => `
           <div data-library-card="dua" data-bg="1" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[2] + ' ' + LIBRARY_DUA_NAMES_UR[d[0] - 1])}" style="${libraryCardMatches(LibraryState.duaQuery, d[0], [d[1], d[2], LIBRARY_DUA_NAMES_UR[d[0] - 1]]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="relative border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
-            <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+            <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">${lang === 'ur' ? 'دعا' : 'DUA'} ${d[0]}</div>
@@ -22296,7 +22296,7 @@ function renderQuranLibraryViewInner() {
         <div class="mt-4 flex flex-col gap-4">
           ${steps.map(d => `
           <div data-library-card="wudu" data-bg="1" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[3] + ' ' + d[2])}" style="${libraryCardMatches(LibraryState.wuduQuery, d[0], [d[1], d[3], d[2]]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="relative border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
-            <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+            <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">${lang === 'ur' ? 'مرحلہ' : 'STEP'} ${d[0]}</div>
@@ -22353,7 +22353,7 @@ function renderQuranLibraryViewInner() {
         <div class="mt-4 flex flex-col gap-4">
           ${steps.map(d => `
           <div data-library-card="salah" data-bg="1" data-num="${d[0]}" data-name="${libraryEscape(d[1].toLowerCase())}" data-arname="${libraryEscape(d[3] + ' ' + d[2])}" style="${libraryCardMatches(LibraryState.salahQuery, d[0], [d[1], d[3], d[2]]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="relative border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
-            <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+            <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">${lang === 'ur' ? 'مرحلہ' : 'STEP'} ${d[0]}</div>
@@ -22408,7 +22408,7 @@ function renderQuranLibraryViewInner() {
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_HADITH.map(h => `
           <div data-library-card="hadith" data-bg="1" data-num="${h[0]}" data-name="${libraryEscape(h[1].toLowerCase())}" data-arname="${libraryEscape(h[2] + ' ' + LIBRARY_HADITH_TITLES_UR[h[0] - 1])}" style="${libraryCardMatches(LibraryState.hadithQuery, h[0], [h[1], h[2], LIBRARY_HADITH_TITLES_UR[h[0] - 1]]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="relative border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
-            <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+            <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">${lang === 'ur' ? 'حدیث' : 'HADITH'} ${h[0]}</div>
@@ -22502,7 +22502,7 @@ function renderQuranLibraryViewInner() {
         <div class="mt-4 flex flex-col gap-4">
           ${LIBRARY_KALIMAS.map(k => `
           <div data-library-card="kalima" data-bg="1" data-num="${k.n}" data-name="${libraryEscape((['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name).toLowerCase())}" data-arname="${libraryEscape(k.arName)}" style="${libraryCardMatches(LibraryState.kalimaQuery, k.n, [(['First','Second','Third','Fourth','Fifth','Sixth'][k.n-1] + ' ' + k.name), k.arName]) ? '' : 'display:none;'}background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff" class="relative border-[1.5px] border-[#0E4D45] rounded-2xl p-5 sm:p-7 overflow-hidden shadow-[0_8px_28px_rgba(20,31,30,0.10)]">
-            <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+            <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
             ${libraryCopyCardBtn()}
             <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
             <div class="text-center text-[12px] font-bold tracking-[0.14em] text-[#0E4D45]">${lang === 'ur' ? 'کلمہ' : 'KALIMA'} ${k.n}</div>
@@ -22626,7 +22626,7 @@ function renderQuranLibraryViewInner() {
       ${backBtn('libraryShowProphets()')}
       <h1 class="qs-prop-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? 'حضرت ' + p.ar + ' علیہ السلام' : 'Prophet ' + p.name + ' (Alaihis Salaam)'}</h1>
       <div class="qs-prop-scard" data-num="${i + 1}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
-        <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+        <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
         ${libraryCopyCardBtn()}
         <div class="qs-prop-kicker">${ur ? 'کہانی' : 'STORY'} ${i + 1}</div>
         <div class="qs-prop-namebox"><span>Prophet ${p.name}</span></div>
@@ -22680,14 +22680,15 @@ function renderQuranLibraryViewInner() {
       .qs-taleem-hero .ar{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:40px;line-height:1.4;color:#fff}
       .qs-taleem-hero p{font-family:Arial,sans-serif;font-size:14px;opacity:.92;margin-top:4px;color:#fff}
       .qs-taleem-pill{background:#fff;color:#0E4D45;font-family:Arial,sans-serif;font-weight:700;font-size:12px;letter-spacing:1px;padding:7px 14px;border-radius:999px;white-space:nowrap}
-      .qs-taleem-groups{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
-      .qs-taleem-group{background:#fff;border:1.5px solid #0E4D45;border-radius:16px;overflow:hidden;padding:0;cursor:pointer;text-align:left;font-family:inherit}
-      .qs-taleem-group .in{padding:14px;display:block}
+      .qs-taleem-groups{display:grid;grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr;align-items:stretch;gap:14px}
+      .qs-taleem-group{background:#fff;border:1.5px solid #0E4D45;border-radius:16px;overflow:hidden;padding:0;cursor:pointer;text-align:left;font-family:inherit;display:flex;flex-direction:column;align-items:stretch;height:100%;box-sizing:border-box;vertical-align:top}
+      .qs-taleem-group .strip{flex:none;height:39px}
+      .qs-taleem-group .in{padding:14px;display:flex;flex-direction:column;flex:1;box-sizing:border-box}
       .qs-taleem-group h3{font-size:18px;color:#0E4D45;line-height:1.25;min-height:45px;margin:0}
-      .qs-taleem-group .ar2{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:20px;color:#7a6a2f;margin:4px 0;display:block}
-      .qs-taleem-count{font-family:Arial,sans-serif;font-size:12px;font-weight:700;color:#0E4D45;background:#E3EFEA;display:inline-block;padding:4px 10px;border-radius:999px}
-      .qs-taleem-topics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-      .qs-taleem-topic{background:#fff;border:1px solid #E8E6DF;border-left:5px solid #0E4D45;border-radius:14px;padding:13px 15px;display:flex;gap:12px;align-items:center;cursor:pointer;text-align:left;font-family:inherit;width:100%}
+      .qs-taleem-group .ar2{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:20px;line-height:1.4;color:#7a6a2f;margin:4px 0;display:block;min-height:56px}
+      .qs-taleem-count{font-family:Arial,sans-serif;font-size:12px;font-weight:700;color:#0E4D45;background:#E3EFEA;display:inline-block;padding:4px 10px;border-radius:999px;margin-top:auto;align-self:flex-start}
+      .qs-taleem-topics{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr;align-items:stretch;gap:12px}
+      .qs-taleem-topic{background:#fff;border:1px solid #E8E6DF;border-left:5px solid #0E4D45;border-radius:14px;padding:13px 15px;display:flex;gap:12px;align-items:center;cursor:pointer;text-align:left;font-family:inherit;width:100%;height:100%;box-sizing:border-box;vertical-align:top}
       .qs-taleem-topic .num{width:34px;height:34px;border-radius:50%;background:#0E4D45;color:#fff;font-family:Arial,sans-serif;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;font-size:14px}
       .qs-taleem-topic b{font-size:16px;line-height:1.3;display:block;color:#14312d}
       .qs-taleem-topic span.lbl{font-family:Arial,sans-serif;font-size:11px;color:#6b7a76;letter-spacing:.6px;text-transform:uppercase}
@@ -22714,9 +22715,11 @@ function renderQuranLibraryViewInner() {
         .qs-taleem-hero{padding:18px;flex-direction:column;align-items:flex-start}
         .qs-taleem-hero .ar{font-size:32px;white-space:nowrap}
         .qs-taleem-groups{grid-template-columns:1fr 1fr}
-        .qs-taleem-group h3{min-height:0;font-size:16px}
-        .qs-taleem-topics{grid-template-columns:1fr}
+        .qs-taleem-group h3{min-height:40px;font-size:16px}
+        .qs-taleem-topics{grid-template-columns:1fr;grid-auto-rows:auto}
+        .qs-taleem-topic{min-height:76px}
         .qs-taleem-scard{padding:20px}
+        .qs-taleem-topstrip{margin:-20px -20px 16px !important}
         .qs-taleem-namebox span{font-size:19px}
       }
     </style>`;
@@ -22725,11 +22728,11 @@ function renderQuranLibraryViewInner() {
       return taleemStyle + `
       <div class="qs-taleem-wrap">
         <div class="qs-taleem-top">${taleemBack('libraryShowHome()')}<h1 class="qs-taleem-title">Taleem-ul-Islam</h1></div>
-        <div class="qs-taleem-hero"><div><div class="ar">تعلیم الاسلام</div><p>Only the topics not already in the Library &middot; no pictures</p></div><div class="qs-taleem-pill">115 TOPICS</div></div>
+        <div class="qs-taleem-hero"><div><div class="ar">تعلیم الاسلام</div></div><div class="qs-taleem-pill">115 TOPICS</div></div>
         <div class="qs-taleem-groups">
           ${LIBRARY_TALEEM_GROUPS.map(g => `
           <button type="button" onclick="libraryOpenTaleemGroup('${g.key}')" class="qs-taleem-group">
-            <span class="h-[39px]" style="display:block;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></span>
+            <span class="strip" style="display:block;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></span>
             <span class="in"><h3>${g.name}</h3><span class="ar2">${g.ar}</span><span class="qs-taleem-count">${g.count} TOPICS</span></span>
           </button>`).join('')}
         </div>
@@ -22767,7 +22770,7 @@ function renderQuranLibraryViewInner() {
     <div class="qs-taleem-wrap qs-taleem-story">
       <div class="qs-taleem-top">${taleemBack('libraryShowTaleemGroup()')}<h1 class="qs-taleem-title">${meta.name}</h1></div>
       <div class="qs-taleem-scard" data-num="${topic.n}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
-        <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+        <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
         ${libraryCopyCardBtn()}
         <div class="qs-taleem-kicker">${meta.name} &middot; Topic ${topic.n}</div>
         <div class="qs-taleem-namebox"><span>${libraryEscape(topic.title)}</span></div>

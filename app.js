@@ -17411,6 +17411,10 @@ const LibraryState = {
   ahsanulZoom: 1,
   ahsanulBlurred: false,
   prophetStory: 0,
+  prophetQuery: '',
+  prophetShowTr: {},
+  prophetShowLesson: {},
+  prophetOpenQ: {},
   panelZoom: {}, // per library view, side panel zoom (Duas, Kalimas, ...)
   panelBlurred: {}, // per library view, side panel eye hide/show
   mushafData: null,
@@ -17682,6 +17686,77 @@ function libraryOpenProphetStory(i) {
   window.scrollTo({ top: 0 });
 }
 window.libraryOpenProphetStory = libraryOpenProphetStory;
+
+// Short answers for the tappable story questions (Majid 2026-12-25,
+// preview v2 approved). Yunus answers are the preview text exactly.
+const LIBRARY_PROPHET_ANSWERS = {
+adam: [
+['Prophet Adam (Alaihis Salaam) was the first human being, created by Allah with great honour.','حضرت آدم علیہ السلام پہلے انسان تھے، جنہیں اللہ تعالیٰ نے بڑی عزت کے ساتھ پیدا فرمایا۔'],
+['Iblis was proud and thought he was better than Prophet Adam (Alaihis Salaam), so he refused to obey Allah.','ابلیس مغرور تھا اور سمجھتا تھا کہ وہ حضرت آدم علیہ السلام سے بہتر ہے، اس لیے اس نے اللہ تعالیٰ کی فرمانبرداری سے انکار کر دیا۔'],
+['They felt deep sorrow, turned to Allah with sincere repentance and asked Him to forgive them, and Allah accepted their repentance.','انہیں گہرا دکھ ہوا، وہ سچی توبہ کے ساتھ اللہ تعالیٰ کی طرف متوجہ ہوئے اور اس سے معافی مانگی، اور اللہ تعالیٰ نے ان کی توبہ قبول فرما لی۔']],
+nuh: [
+['He called them to worship Allah alone and to seek His forgiveness.','آپ نے انہیں صرف اللہ کی عبادت کرنے اور اس سے معافی مانگنے کی دعوت دی۔'],
+['Allah commanded him to build the ark, the great ship.','اللہ تعالیٰ نے آپ کو کشتی بنانے کا حکم دیا۔'],
+['He refused to believe and would not board the ark, so he was among those who drowned.','اس نے ایمان لانے سے انکار کیا اور کشتی میں سوار نہ ہوا، اس لیے وہ ڈوبنے والوں میں شامل ہو گیا۔']],
+ibrahim: [
+['The idols could not hear, speak or help anyone; worship belongs to Allah alone, who created everything.','بت نہ سن سکتے تھے، نہ بول سکتے تھے اور نہ کسی کی مدد کر سکتے تھے؛ عبادت صرف اللہ کا حق ہے، جس نے ہر چیز پیدا فرمائی۔'],
+['Allah commanded the fire to be cool and safe for Prophet Ibrahim (Alaihis Salaam), so it did not harm him.','اللہ تعالیٰ نے آگ کو حضرت ابراہیم علیہ السلام کے لیے ٹھنڈی اور سلامتی والی بنا دیا، اس لیے آگ نے آپ کو کوئی نقصان نہ پہنچایا۔'],
+['They raised the foundations of the Kaaba, the House of Allah.','انہوں نے کعبہ، اللہ کے گھر، کی بنیادیں اٹھائیں۔']],
+ismail: [
+['The special spring of water was Zamzam.','پانی کا وہ خاص چشمہ زمزم تھا۔'],
+['He said he would be patient, and told his father to do as Allah had commanded.','آپ نے کہا کہ آپ صبر کریں گے، اور اپنے والد سے کہا کہ جو اللہ نے حکم دیا ہے وہ کر گزریں۔'],
+['The Kaaba, the House of Allah in Makkah.','کعبہ، مکہ مکرمہ میں اللہ کا گھر۔']],
+yusuf: [
+['He saw eleven stars, the sun and the moon prostrating before him.','آپ نے گیارہ ستارے، سورج اور چاند اپنے سامنے سجدہ کرتے دیکھے۔'],
+['They put him in a well.','انہوں نے آپ کو کنویں میں ڈال دیا تھا۔'],
+['He forgave them and treated them with kindness.','آپ نے انہیں معاف کر دیا اور ان کے ساتھ نرمی سے پیش آئے۔']],
+musa: [
+['She placed him in a basket and put it in the river, trusting Allah.','انہوں نے آپ کو ٹوکری میں رکھ کر اللہ پر بھروسا کرتے ہوئے دریا میں ڈال دیا۔'],
+['His staff turned into a snake, and his hand shone bright white.','آپ کا عصا سانپ بن گیا اور آپ کا ہاتھ روشن سفید چمکنے لگا۔'],
+['Allah parted the sea, and they crossed safely on dry ground.','اللہ تعالیٰ نے سمندر کو پھاڑ دیا اور وہ خشک زمین پر بحفاظت پار اتر گئے۔']],
+dawud: [
+['He defeated Jalut.','آپ نے جالوت کو شکست دی۔'],
+['Allah gave him the Zabur.','اللہ تعالیٰ نے آپ کو زبور عطا فرمائی۔'],
+['The mountains and the birds glorified Allah along with him.','پہاڑ اور پرندے آپ کے ساتھ اللہ کی تسبیح بیان کرتے تھے۔']],
+sulayman: [
+['Prophet Sulayman (Alaihis Salaam) was the son of Prophet Dawud (Alaihis Salaam).','حضرت سلیمان علیہ السلام حضرت داؤد علیہ السلام کے بیٹے تھے۔'],
+['She told them to enter their homes so that Sulayman and his army would not crush them without knowing.','اس نے کہا کہ اپنے گھروں میں داخل ہو جاؤ تاکہ سلیمان اور ان کا لشکر بے خبری میں تمہیں کچل نہ دے۔'],
+['The hoopoe brought news of the land of Saba.','ہدہد سبا کے ملک کی خبر لایا تھا۔']],
+yunus: [
+['His people would not listen to his call to worship Allah alone. After calling them for a long time, he became upset and left the city before Allah gave him permission to go.','ان کی قوم صرف اللہ کی عبادت کی دعوت نہیں مان رہی تھی۔ لمبے عرصے تک دعوت دینے کے بعد آپ ناراض ہو کر اللہ کی اجازت سے پہلے ہی شہر سے نکل گئے۔'],
+['He called out: “La ilaha illa Anta, Subhanaka, inni kuntu minaz-zalimin” — “There is no god but You. Glory be to You. I have surely been among the wrongdoers.”','آپ نے پکارا: لَا إِلَٰهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ — تیرے سوا کوئی معبود نہیں، تو پاک ہے، بے شک میں ہی ظالموں میں سے تھا۔'],
+['This time the people of Nineveh believed in Allah and changed their ways, and Allah blessed them.','اس مرتبہ نینویٰ کے لوگ اللہ پر ایمان لے آئے اور اپنے طریقے بدل لیے، اور اللہ تعالیٰ نے انہیں برکت عطا فرمائی۔']],
+isa: [
+['His mother was Maryam (Alaihas Salaam).','آپ کی والدہ حضرت مریم علیہا السلام تھیں۔'],
+['He spoke in the cradle and said that he was the servant of Allah.','آپ نے گہوارے میں کلام کیا اور فرمایا کہ آپ اللہ کے بندے ہیں۔'],
+['He called people to worship Allah alone.','آپ نے لوگوں کو صرف اللہ کی عبادت کی دعوت دی۔']]
+};
+function libraryToggleProphetTr(i) {
+  const cur = LibraryState.prophetShowTr[i];
+  LibraryState.prophetShowTr[i] = !(cur === undefined ? LibraryState.lang === 'ur' : cur);
+  renderApp();
+}
+window.libraryToggleProphetTr = libraryToggleProphetTr;
+function libraryToggleProphetLesson(i) {
+  LibraryState.prophetShowLesson[i] = !LibraryState.prophetShowLesson[i];
+  renderApp();
+}
+window.libraryToggleProphetLesson = libraryToggleProphetLesson;
+function libraryToggleProphetQ(i, q) {
+  const k = i + '-' + q;
+  LibraryState.prophetOpenQ[k] = !LibraryState.prophetOpenQ[k];
+  renderApp();
+}
+window.libraryToggleProphetQ = libraryToggleProphetQ;
+function libraryProphetSetLang(v) {
+  LibraryState.lang = v === 'ur' ? 'ur' : 'en';
+  LibraryState.langChosen = true;
+  if (LibraryState.lang === 'ur' && LibraryState.view === 'prophet-story') {
+    LibraryState.prophetShowTr[LibraryState.prophetStory] = true;
+  }
+  renderApp();
+}
+window.libraryProphetSetLang = libraryProphetSetLang;
 function libraryMushafPage(n) {
   const target = Math.min(libraryReaderTotal(), Math.max(1, Number(n) || 1));
   const area = document.getElementById('mushaf-page-area');
@@ -20584,7 +20659,7 @@ function libraryPenButton(mushaf) {
 // while held, an eye that blurs the cards, and zoom in/out for the cards.
 // The panel, pen and editor keep their fixed size under zoom.
 function libraryPanelLabel() {
-  const labels = { duas: 'dua', kalimas: 'kalima', hadith: 'hadith', wudu: 'step', salah: 'step', list: 'surah', surah: 'ayah', juz: 'surah', prophets: 'story', 'prophet-story': 'section' };
+  const labels = { duas: 'dua', kalimas: 'kalima', hadith: 'hadith', wudu: 'step', salah: 'step', list: 'surah', surah: 'ayah', juz: 'surah', prophets: 'story', 'prophet-story': 'story' };
   return labels[LibraryState.view] || 'card';
 }
 function libraryPanelItems() {
@@ -20595,7 +20670,7 @@ function libraryPanelItems() {
     surah: '[id^="library-ayah-"]',
     juz: 'button[onclick^="libraryOpenSurah"]',
     prophets: '.qs-prop-card',
-    'prophet-story': '.qs-prop-panel,.qs-prop-lesson'
+    'prophet-story': '.qs-prop-scard'
   };
   const sel = selectors[LibraryState.view] || '[data-library-card]';
   const items = Array.from(main.querySelectorAll(sel)).filter(el => el.getClientRects().length && getComputedStyle(el).display !== 'none');
@@ -20637,6 +20712,12 @@ function libraryPanelSyncPosition(items) {
   const total = document.getElementById('library-panel-total');
   if (!input || !total) return;
   const list = items || libraryPanelItems();
+  if (LibraryState.view === 'prophet-story') {
+    if (input.dataset.editing !== '1') input.value = LibraryState.prophetStory + 1;
+    input.max = LIBRARY_PROPHETS.length;
+    total.textContent = LIBRARY_PROPHETS.length;
+    return;
+  }
   if (input.dataset.editing !== '1') input.value = (input.dataset.goValue && Date.now() - Number(input.dataset.goAt || 0) < 2000) ? input.dataset.goValue : (list.length ? libraryPanelCurrent(list) : 0);
   input.max = list.length;
   total.textContent = list.length;
@@ -20657,7 +20738,7 @@ function libraryPanelSync() {
   }
   items.forEach(el => {
     if (fullPage) return;
-    if (el.hasAttribute('data-library-card')) {
+    if (el.hasAttribute('data-library-card') && LibraryState.view !== 'prophets' && LibraryState.view !== 'prophet-story') {
       // The fit-to-screen scale is in styles.css (container units), so
       // resizing or rotating keeps the same fixed layout; this variable
       // is only the reader's zoom on top of that fit.
@@ -20708,6 +20789,10 @@ window.addEventListener('scroll', function () {
   });
 }, { passive: true });
 function libraryPanelGo(n, behavior) {
+  if (LibraryState.view === 'prophet-story') {
+    libraryOpenProphetStory(Math.min(LIBRARY_PROPHETS.length, Math.max(1, Math.round(Number(n) || 1))) - 1);
+    return;
+  }
   const items = libraryPanelItems();
   if (!items.length) return;
   const target = Math.min(items.length, Math.max(1, Math.round(Number(n) || 1)));
@@ -20719,6 +20804,10 @@ function libraryPanelGo(n, behavior) {
 }
 window.libraryPanelGo = libraryPanelGo;
 function libraryPanelStep(dir) {
+  if (LibraryState.view === 'prophet-story') {
+    libraryPanelGo(LibraryState.prophetStory + 1 + dir);
+    return;
+  }
   const items = libraryPanelItems();
   if (!items.length) return;
   libraryPanelGo(libraryPanelCurrent(items) + dir, 'smooth');
@@ -20783,7 +20872,7 @@ function libraryPanelTotalHint() {
   if (view === 'kalimas') return LIBRARY_KALIMAS.length;
   if (view === 'hadith') return LIBRARY_HADITH.length;
   if (view === 'prophets') return LIBRARY_PROPHETS.length;
-  if (view === 'prophet-story') return 5;
+  if (view === 'prophet-story') return LIBRARY_PROPHETS.length;
   if (view === 'wudu') return (LibraryState.wuduTab === 'women' ? LIBRARY_WUDU_WOMEN : LIBRARY_WUDU_MEN).length;
   if (view === 'salah') return (LibraryState.salahTab === 'women' ? LIBRARY_SALAH_WOMEN : LIBRARY_SALAH_MEN).length;
   if (view === 'list') return 114;
@@ -21269,14 +21358,14 @@ window.librarySearch = librarySearch;
 function libraryCardMatches(query, num, names) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return true;
-  const numPart = q.replace(/^(dua|hadith|kalima|step|wudu|salah|namaz)\s*#?\s*/, '');
+  const numPart = q.replace(/^(dua|hadith|kalima|step|wudu|salah|namaz|story|prophet)\s*#?\s*/, '');
   if (/^\d+$/.test(numPart)) return String(num) === numPart;
   return names.some(n => String(n || '').toLowerCase().includes(q));
 }
 function libraryCardSearch(view, value) {
   LibraryState[view + 'Query'] = value;
   let shown = 0;
-  document.querySelectorAll('[data-library-card="' + view + '"]').forEach(card => {
+  document.querySelectorAll(view === 'prophet' ? '.qs-prop-card' : '[data-library-card="' + view + '"]').forEach(card => {
     const ok = libraryCardMatches(value, card.dataset.num, [card.dataset.name, card.dataset.arname]);
     card.style.display = ok ? '' : 'none';
     if (ok) shown++;
@@ -21508,7 +21597,7 @@ async function libraryCardToPngBlob(card) {
 
 async function libraryCopyCardImage(btn, event) {
   if (event) event.stopPropagation();
-  const card = btn.closest('[data-library-card]');
+  const card = btn.closest('[data-library-card]') || btn.closest('.qs-prop-scard');
   if (!card || btn.dataset.busy) return;
   btn.dataset.busy = '1';
   btn.style.opacity = '0.55';
@@ -22311,11 +22400,19 @@ function renderQuranLibraryViewInner() {
 
 
   if (LibraryState.view === 'prophets' || LibraryState.view === 'prophet-story') {
+    // Stories v2 (Majid 2026-12-25, preview v2 approved): Kalimas/Duas
+    // pattern - search, Translation and Font selects, globe Translation
+    // button opening the Urdu story below, Lesson toggle, tappable
+    // questions with the answer opening under the question, new-look
+    // back buttons, side panel and pen.
+    const lang = LibraryState.lang;
+    const ur = lang === 'ur';
     const propStyle = `<style>
       .qs-prop-wrap{max-width:1180px;margin:0 auto;padding:28px 22px 40px;font-family:Georgia,'Times New Roman',serif;color:#1c2b28}
-      .qs-prop-hero{background:linear-gradient(135deg,#0E4D45,#0a3a34);border-radius:22px;padding:34px 30px;color:#fff;text-align:center;box-shadow:0 10px 28px rgba(14,77,69,.25)}
-      .qs-prop-hero .ar{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:34px;color:#e8cf8f;line-height:1.5}
-      .qs-prop-hero h1{color:#fff !important;font-size:34px;font-weight:700;letter-spacing:.3px;margin:4px 0 10px}
+      .qs-prop-title{font-family:Georgia,serif;font-size:28px;font-weight:700;color:#141F1E;margin-top:8px}
+      .qs-prop-hero{background:linear-gradient(135deg,#0E4D45,#0a3a34);border-radius:22px;padding:30px;color:#fff;text-align:center;box-shadow:0 10px 28px rgba(14,77,69,.25);margin-top:16px}
+      .qs-prop-hero .ar{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:32px;color:#e8cf8f;line-height:1.5}
+      .qs-prop-hero h2{color:#fff !important;font-size:32px;font-weight:700;margin:4px 0 10px}
       .qs-prop-pill{display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.45);color:#fff;font-family:Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:2px;padding:6px 16px;border-radius:999px}
       .qs-prop-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;margin-top:26px}
       .qs-prop-card{background:#fff;border:1px solid #E8E6DF;border-radius:18px;overflow:hidden;box-shadow:0 4px 14px rgba(20,40,35,.08);display:flex;flex-direction:column;padding:0;cursor:pointer;text-align:center;font-family:inherit}
@@ -22327,76 +22424,127 @@ function renderQuranLibraryViewInner() {
       .qs-prop-card .theme{font-family:Arial,sans-serif;font-size:12.5px;color:#5b6b66;margin-top:2px}
       .qs-prop-strip{background:#0E4D45;color:#dcebe6;font-family:Arial,sans-serif;font-size:9px;letter-spacing:0;white-space:nowrap;text-align:center;padding:6px 4px}
       .qs-prop-story{max-width:860px;margin:0 auto}
-      .qs-prop-back{font-family:Arial,sans-serif;font-size:13px;font-weight:700;color:#0E4D45;margin-bottom:14px;background:none;border:0;cursor:pointer;padding:8px 0;min-height:44px}
-      .qs-prop-s-hero{border-radius:22px;overflow:hidden;box-shadow:0 10px 28px rgba(14,77,69,.22)}
-      .qs-prop-s-hero svg{width:100%;display:block}
-      .qs-prop-s-title{text-align:center;margin:24px 0 6px}
-      .qs-prop-s-title .ar{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:30px;color:#8a6d2f;line-height:1.6}
-      .qs-prop-s-title h1{font-size:32px;color:#0E4D45 !important}
-      .qs-prop-s-title .theme{font-family:Arial,sans-serif;color:#5b6b66;font-size:14px;margin-top:4px}
-      .qs-prop-panel{background:#fff;border:1px solid #E8E6DF;border-radius:18px;padding:26px 30px;margin-top:20px;box-shadow:0 4px 14px rgba(20,40,35,.06)}
-      .qs-prop-panel h2{font-size:20px;color:#0E4D45;margin-bottom:12px;border-bottom:2px solid #E8E6DF;padding-bottom:8px}
-      .qs-prop-panel p{font-size:17px;line-height:1.75;margin-bottom:13px}
+      .qs-prop-scard{position:relative;border:1.5px solid #0E4D45;border-radius:16px;padding:28px;overflow:hidden;box-shadow:0 8px 28px rgba(20,31,30,.10);background:#fff;margin-top:14px}
+      .qs-prop-kicker{text-align:center;font-size:12px;font-weight:700;letter-spacing:.14em;color:#0E4D45}
+      .qs-prop-namebox{text-align:center;margin-top:8px}
+      .qs-prop-namebox span{display:inline-block;border:1.5px solid #0E4D45;border-radius:8px;padding:4px 16px;font-family:Georgia,serif;font-size:22px;font-weight:700;color:#0E4D45;background:rgba(255,255,255,.65)}
+      .qs-prop-arname{text-align:center;font-size:26px;line-height:1.8;color:#0E4D45}
+      .qs-prop-picbig{border-radius:18px;overflow:hidden;margin-top:14px;box-shadow:0 10px 28px rgba(14,77,69,.22)}
+      .qs-prop-picbig svg{width:100%;display:block}
+      .qs-prop-en{font-family:Georgia,serif;font-size:16px;line-height:1.75;color:#1c2b28;margin-top:18px}
+      .qs-prop-en p{margin-bottom:13px}
       .qs-prop-dua{background:#f3efe2;border:1px solid #e3d5a8;border-radius:14px;padding:16px 18px;text-align:center;margin:16px 0}
-      .qs-prop-dua .ar{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:25px;line-height:1.9;color:#0E4D45}
+      .qs-prop-dua .ar{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:23px;line-height:1.9;color:#0E4D45}
       .qs-prop-dua .tr{font-family:Arial,sans-serif;font-size:13px;color:#5b6b66;margin-top:6px}
-      .qs-prop-ur{direction:rtl;text-align:right;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif}
-      .qs-prop-ur p{font-size:19px;line-height:2.05}
-      .qs-prop-lesson{background:#0E4D45;color:#fff;border-radius:18px;padding:24px 30px;margin-top:20px}
-      .qs-prop-lesson h2{color:#e8cf8f;font-size:20px;margin-bottom:10px}
-      .qs-prop-lesson p{font-size:17px;line-height:1.75}
-      .qs-prop-lesson .qs-prop-ur p{font-size:19px}
-      .qs-prop-ref{font-family:Arial,sans-serif;font-size:14.5px;line-height:1.9}
-      .qs-prop-q{font-size:16.5px;line-height:1.8}
-      .qs-prop-q li{margin:0 0 8px 20px}
-      .qs-prop-ur .qs-prop-q li{margin:0 20px 8px 0;font-size:18.5px;line-height:2}
-      .qs-prop-s-strip{margin-top:24px;border-radius:12px;overflow:hidden}
+      .qs-prop-ur{direction:rtl;text-align:right;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:18px;line-height:2.05;color:#37473F;margin-top:12px}
+      .qs-prop-ur p{margin-bottom:12px}
+      .qs-prop-panelbox{background:#F4F7F5;border:1px solid #E8E6DF;border-radius:10px;padding:16px;margin-top:16px}
+      .qs-prop-panelbox .ph{text-align:center;font-size:11px;font-weight:700;letter-spacing:.12em;color:#0E4D45}
+      .qs-prop-panelbox p{font-family:Arial,sans-serif;font-size:14px;line-height:1.65;color:#37473F;margin-top:6px;text-align:center}
+      .qs-prop-panelbox .ur{direction:rtl;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:2.1}
+      .qs-prop-ref{font-family:Arial,sans-serif;font-size:14px;line-height:1.9;color:#37473F;margin-top:14px}
+      .qs-prop-qhead{font-family:Georgia,serif;font-size:20px;color:#0E4D45;margin:22px 0 10px;border-bottom:2px solid #E8E6DF;padding-bottom:8px}
+      .qs-prop-qitem{border:1px solid #E8E6DF;border-radius:12px;margin-top:10px;overflow:hidden;background:#fff}
+      .qs-prop-qbtn{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:#fff;border:0;padding:14px 16px;min-height:52px;font-family:Arial,sans-serif;font-size:15px;font-weight:600;color:#141F1E;cursor:pointer}
+      .qs-prop-qbtn .qn{flex:none;width:26px;height:26px;border-radius:50%;background:#E6F2EE;color:#0E4D45;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+      .qs-prop-qbtn .chev{margin-left:auto;flex:none;color:#0E4D45;transition:transform .2s}
+      .qs-prop-qitem.open .chev{transform:rotate(180deg)}
+      .qs-prop-qans{display:none;padding:0 16px 16px 52px;font-family:Arial,sans-serif;font-size:14.5px;line-height:1.65;color:#37473F}
+      .qs-prop-qitem.open .qs-prop-qans{display:block}
+      .qs-prop-qans .ur{direction:rtl;text-align:right;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:2.1;margin-top:8px}
+      .qs-prop-s-strip{margin-top:20px;border-radius:12px;overflow:hidden}
       @media(max-width:640px){
         .qs-prop-wrap{padding:16px 12px 30px}
-        .qs-prop-hero{padding:24px 16px}.qs-prop-hero h1{font-size:25px}.qs-prop-hero .ar{font-size:27px}
+        .qs-prop-hero{padding:24px 16px}.qs-prop-hero h2{font-size:25px}.qs-prop-hero .ar{font-size:27px}
         .qs-prop-grid{grid-template-columns:repeat(2,1fr);gap:12px;margin-top:18px}
-        .qs-prop-card .pic{height:92px}.qs-prop-card .name{font-size:16px}.qs-prop-card .name-ar{font-size:14px;white-space:nowrap}
-        .qs-prop-strip{font-size:7px;letter-spacing:-.2px;white-space:nowrap;padding:6px 1px}
-        .qs-prop-panel{padding:20px 18px}.qs-prop-panel p{font-size:16px}.qs-prop-ur p{font-size:18px}
-        .qs-prop-s-title h1{font-size:26px}.qs-prop-dua .ar{font-size:21px}
-        .qs-prop-lesson{padding:20px 18px}
+        .qs-prop-card .pic{height:92px}.qs-prop-card .body{padding:13px 8px 10px}.qs-prop-card .name{font-size:15px;white-space:nowrap}.qs-prop-card .name-ar{font-size:14px;white-space:nowrap}
+        .qs-prop-strip{font-size:5.8px;letter-spacing:-.2px;white-space:nowrap;padding:6px 0}
+        .qs-prop-scard{padding:20px}
       }
     </style>`;
+    const backBtn = (onclick) => `<button type="button" onclick="${onclick}" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>`;
+    const toolbar = (withSearch) => `
+        <div class="flex flex-nowrap items-center gap-1.5 sm:gap-3 mt-3">
+          ${withSearch ? librarySearchBar('prophet', LibraryState.prophetQuery) : ''}
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${ur ? 'ترجمہ' : 'Translation'}</span>
+            <select aria-label="Translation" onchange="libraryProphetSetLang(this.value)" class="library-select-compact w-[84px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
+              <option value="en" ${lang === 'en' ? 'selected' : ''}>${ur ? 'انگریزی' : 'English'}</option>
+              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>${ur ? 'اردو' : 'Urdu'}</option>
+            </select>
+          </label>
+          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${ur ? 'فونٹ' : 'Font'}</span>
+            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[84px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
+              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${ur ? 'ایپ فونٹ' : 'App font'}</option>
+              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${ur ? 'مصحف فونٹ' : 'Mushaf font'}</option>
+              <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
+            </select>
+          </label>
+        </div>`;
     if (LibraryState.view === 'prophets') {
       return propStyle + `
       <div class="qs-prop-wrap">
-        <button type="button" onclick="libraryShowHome()" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center mb-3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5m6-7-7 7 7 7"/></svg></button>
-        <div class="qs-prop-hero"><div class="ar">قصص الأنبياء</div><h1>Stories of the Prophets</h1><span class="qs-prop-pill">10 STORIES</span></div>
+        ${backBtn('libraryShowHome()')}
+        <h1 class="qs-prop-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? 'انبیاء کی کہانیاں' : 'Stories of the Prophets'}</h1>
+        ${toolbar(true)}
+        <div class="qs-prop-hero"><div class="ar">قصص الأنبياء</div><h2>Stories of the Prophets</h2><span class="qs-prop-pill">10 STORIES</span></div>
         <div class="qs-prop-grid">
           ${LIBRARY_PROPHETS.map((p, i) => `
-          <button type="button" onclick="libraryOpenProphetStory(${i})" class="qs-prop-card">
+          <button type="button" onclick="libraryOpenProphetStory(${i})" data-num="${i + 1}" data-name="${libraryEscape(('prophet ' + p.name + ' ' + p.theme).toLowerCase())}" data-arname="${libraryEscape(p.ar)}" style="${libraryCardMatches(LibraryState.prophetQuery, i + 1, ['Prophet ' + p.name, p.theme, p.ar]) ? '' : 'display:none;'}" class="qs-prop-card">
             <span class="pic">${libraryProphetScene(p.key)}</span>
             <span class="body"><span class="name" style="display:block">Prophet ${p.name}</span><span class="name-ar" style="display:block">${p.ar} عليه السلام</span><span class="theme" style="display:block">${p.theme}</span></span>
             <span class="qs-prop-strip" style="display:block">www.quranicskills.com | +44 7438 622542</span>
           </button>`).join('')}
         </div>
+        <div id="library-prophet-empty" style="${LIBRARY_PROPHETS.some((p, i) => libraryCardMatches(LibraryState.prophetQuery, i + 1, ['Prophet ' + p.name, p.theme, p.ar])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">${ur ? 'کوئی نتیجہ نہیں ملا' : 'No results found'}</div>
       </div>`;
     }
-    const p = LIBRARY_PROPHETS[LibraryState.prophetStory] || LIBRARY_PROPHETS[0];
-    const duaEn = p.dua ? `<div class="qs-prop-dua"><div class="ar">${p.dua.ar}</div><div class="tr">${p.dua.tr}<br>${p.dua.en}</div></div>` : '';
-    const duaUr = p.dua ? `<div class="qs-prop-dua"><div class="ar">${p.dua.ar}</div><div class="tr" style="font-family:'Noto Naskh Arabic',serif;font-size:16px">${p.dua.ur}</div></div>` : '';
-    const paras = (list, dua) => list.map((t, i) => `<p>${libraryEscape(t)}</p>` + (dua && p.dua && i + 1 === p.dua.after ? dua : '')).join('');
+    const i = LibraryState.prophetStory;
+    const p = LIBRARY_PROPHETS[i] || LIBRARY_PROPHETS[0];
+    const showTr = LibraryState.prophetShowTr[i] === undefined ? ur : !!LibraryState.prophetShowTr[i];
+    const showLesson = !!LibraryState.prophetShowLesson[i];
+    const answers = LIBRARY_PROPHET_ANSWERS[p.key] || [];
+    const duaEn = p.dua ? `<div class="qs-prop-dua"><div class="ar" style="font-family:${libraryFontFamily()}">${p.dua.ar}</div><div class="tr">${p.dua.tr}<br>${p.dua.en}</div></div>` : '';
+    const duaUr = p.dua ? `<div class="qs-prop-dua"><div class="ar" style="font-family:${libraryFontFamily()}">${p.dua.ar}</div><div class="tr" style="font-family:'Noto Naskh Arabic',serif;font-size:16px">${p.dua.ur}</div></div>` : '';
+    const paras = (list, dua) => list.map((t, j) => `<p>${libraryEscape(t)}</p>` + (dua && p.dua && j + 1 === p.dua.after ? dua : '')).join('');
+    const tbtn = (onclick, on, inner) => `<button type="button" onclick="${onclick}" aria-pressed="${on ? 'true' : 'false'}" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${on ? 'underline underline-offset-4 font-bold' : ''}">${inner}</button>`;
     return propStyle + `
     <div class="qs-prop-wrap qs-prop-story">
-      <button type="button" onclick="libraryShowProphets()" class="qs-prop-back">&#8592; Stories of the Prophets</button>
-      <div class="qs-prop-s-hero">${libraryProphetScene(p.key)}</div>
-      <div class="qs-prop-s-title"><div class="ar">${p.ar} عليه السلام</div><h1>Prophet ${p.name} (Alaihis Salaam)</h1><div class="theme">${p.theme}</div></div>
-      <div class="qs-prop-panel"><h2>The Story</h2>${paras(p.en, duaEn)}</div>
-      <div class="qs-prop-panel qs-prop-ur"><h2>کہانی</h2>${paras(p.ur, duaUr)}</div>
-      <div class="qs-prop-lesson"><h2>Lesson</h2>
-        <p>${libraryEscape(p.lessonEn)}</p>
-        <div class="qs-prop-ur" style="margin-top:14px"><p>${libraryEscape(p.lessonUr)}</p></div>
+      ${backBtn('libraryShowProphets()')}
+      <h1 class="qs-prop-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? 'حضرت ' + p.ar + ' علیہ السلام' : 'Prophet ' + p.name + ' (Alaihis Salaam)'}</h1>
+      ${toolbar(false)}
+      <div class="qs-prop-scard" data-num="${i + 1}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
+        <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+        ${libraryCopyCardBtn()}
+        <div class="qs-prop-kicker">${ur ? 'کہانی' : 'STORY'} ${i + 1}</div>
+        <div class="qs-prop-namebox"><span>Prophet ${p.name}</span></div>
+        <div class="qs-prop-arname" dir="rtl" style="font-family:${libraryFontFamily()}">${p.ar} عليه السلام</div>
+        <div class="qs-prop-picbig">${libraryProphetScene(p.key)}</div>
+        <div class="qs-prop-en">${paras(p.en, duaEn)}</div>
+        <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
+          ${tbtn('libraryToggleProphetTr(' + i + ')', showTr, LIBRARY_ICONS.globe + '<span>' + (ur ? 'ترجمہ' : 'Translation') + '</span>')}
+          ${tbtn('libraryToggleProphetLesson(' + i + ')', showLesson, '<span>' + (ur ? 'سبق' : 'Lesson') + '</span>')}
+        </div>
+        ${showTr ? `<div class="qs-prop-ur">${paras(p.ur, duaUr)}</div>` : ''}
+        ${showLesson ? `<div class="qs-prop-panelbox">
+          <div class="ph">${ur ? 'سبق' : 'LESSON'}</div>
+          <p>${libraryEscape(p.lessonEn)}</p>
+          <p class="ur">${libraryEscape(p.lessonUr)}</p>
+        </div>` : ''}
+        <div class="qs-prop-ref"><b>${ur ? 'قرآن سے' : 'From the Quran'}</b><br>${p.refs.map(r => libraryEscape(r)).join('<br>')}</div>
+        <h2 class="qs-prop-qhead" ${ur ? 'dir="rtl" style="text-align:right"' : ''}>${ur ? 'سوالات' : 'Questions'}</h2>
+        ${p.qEn.map((q, j) => {
+          const open = !!LibraryState.prophetOpenQ[i + '-' + j];
+          const a = answers[j] || ['', ''];
+          return `<div class="qs-prop-qitem${open ? ' open' : ''}">
+          <button type="button" class="qs-prop-qbtn" aria-expanded="${open ? 'true' : 'false'}" onclick="libraryToggleProphetQ(${i},${j})">
+            <span class="qn">${j + 1}</span><span ${ur ? 'dir="rtl" style="font-family:\'Noto Naskh Arabic\',serif;font-size:17px;line-height:2"' : ''}>${libraryEscape(ur ? p.qUr[j] : q)}</span>
+            <svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="qs-prop-qans">${libraryEscape(a[0])}<div class="ur">${libraryEscape(a[1])}</div></div>
+        </div>`;
+        }).join('')}
+        <div class="qs-prop-s-strip"><div class="qs-prop-strip" style="font-size:10px;padding:9px">www.quranicskills.com &nbsp;|&nbsp; +44 7438 622542</div></div>
       </div>
-      <div class="qs-prop-panel"><h2>From the Quran</h2><div class="qs-prop-ref">${p.refs.map(r => libraryEscape(r)).join('<br>')}</div></div>
-      <div class="qs-prop-panel"><h2>Questions</h2><ol class="qs-prop-q">${p.qEn.map(q => `<li>${libraryEscape(q)}</li>`).join('')}</ol>
-        <div class="qs-prop-ur" style="margin-top:14px"><ol class="qs-prop-q">${p.qUr.map(q => `<li>${libraryEscape(q)}</li>`).join('')}</ol></div>
-      </div>
-      <div class="qs-prop-s-strip"><div class="qs-prop-strip" style="font-size:11px;padding:9px">www.quranicskills.com &nbsp;|&nbsp; +44 7438 622542</div></div>
     </div>`;
   }
 

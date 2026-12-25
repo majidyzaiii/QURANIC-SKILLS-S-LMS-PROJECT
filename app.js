@@ -17411,7 +17411,6 @@ const LibraryState = {
   ahsanulZoom: 1,
   ahsanulBlurred: false,
   prophetStory: 0,
-  prophetQuery: '',
   prophetShowTr: {},
   prophetShowLesson: {},
   prophetOpenQ: {},
@@ -17733,7 +17732,7 @@ isa: [
 };
 function libraryToggleProphetTr(i) {
   const cur = LibraryState.prophetShowTr[i];
-  LibraryState.prophetShowTr[i] = !(cur === undefined ? LibraryState.lang === 'ur' : cur);
+  LibraryState.prophetShowTr[i] = !(cur === undefined ? false : cur);
   renderApp();
 }
 window.libraryToggleProphetTr = libraryToggleProphetTr;
@@ -17748,15 +17747,6 @@ function libraryToggleProphetQ(i, q) {
   renderApp();
 }
 window.libraryToggleProphetQ = libraryToggleProphetQ;
-function libraryProphetSetLang(v) {
-  LibraryState.lang = v === 'ur' ? 'ur' : 'en';
-  LibraryState.langChosen = true;
-  if (LibraryState.lang === 'ur' && LibraryState.view === 'prophet-story') {
-    LibraryState.prophetShowTr[LibraryState.prophetStory] = true;
-  }
-  renderApp();
-}
-window.libraryProphetSetLang = libraryProphetSetLang;
 function libraryMushafPage(n) {
   const target = Math.min(libraryReaderTotal(), Math.max(1, Number(n) || 1));
   const area = document.getElementById('mushaf-page-area');
@@ -21358,14 +21348,14 @@ window.librarySearch = librarySearch;
 function libraryCardMatches(query, num, names) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return true;
-  const numPart = q.replace(/^(dua|hadith|kalima|step|wudu|salah|namaz|story|prophet)\s*#?\s*/, '');
+  const numPart = q.replace(/^(dua|hadith|kalima|step|wudu|salah|namaz)\s*#?\s*/, '');
   if (/^\d+$/.test(numPart)) return String(num) === numPart;
   return names.some(n => String(n || '').toLowerCase().includes(q));
 }
 function libraryCardSearch(view, value) {
   LibraryState[view + 'Query'] = value;
   let shown = 0;
-  document.querySelectorAll(view === 'prophet' ? '.qs-prop-card' : '[data-library-card="' + view + '"]').forEach(card => {
+  document.querySelectorAll('[data-library-card="' + view + '"]').forEach(card => {
     const ok = libraryCardMatches(value, card.dataset.num, [card.dataset.name, card.dataset.arname]);
     card.style.display = ok ? '' : 'none';
     if (ok) shown++;
@@ -22400,13 +22390,12 @@ function renderQuranLibraryViewInner() {
 
 
   if (LibraryState.view === 'prophets' || LibraryState.view === 'prophet-story') {
-    // Stories v2 (Majid 2026-12-25, preview v2 approved): Kalimas/Duas
-    // pattern - search, Translation and Font selects, globe Translation
-    // button opening the Urdu story below, Lesson toggle, tappable
-    // questions with the answer opening under the question, new-look
-    // back buttons, side panel and pen.
-    const lang = LibraryState.lang;
-    const ur = lang === 'ur';
+    // Stories v3 (Majid 2026-12-25): no search, language or font
+    // toolbar - the globe Translation button opens the Urdu story
+    // below, Lesson toggle, tappable questions with the answer
+    // opening under the question, new-look back buttons, side panel
+    // and pen. Labels stay English; Urdu lives in the panels.
+    const ur = false;
     const propStyle = `<style>
       .qs-prop-wrap{max-width:1180px;margin:0 auto;padding:28px 22px 40px;font-family:Georgia,'Times New Roman',serif;color:#1c2b28}
       .qs-prop-title{font-family:Georgia,serif;font-size:28px;font-weight:700;color:#141F1E;margin-top:8px}
@@ -22457,50 +22446,31 @@ function renderQuranLibraryViewInner() {
         .qs-prop-wrap{padding:16px 12px 30px}
         .qs-prop-hero{padding:24px 16px}.qs-prop-hero h2{font-size:25px}.qs-prop-hero .ar{font-size:27px}
         .qs-prop-grid{grid-template-columns:repeat(2,1fr);gap:12px;margin-top:18px}
-        .qs-prop-card .pic{height:92px}.qs-prop-card .body{padding:13px 8px 10px}.qs-prop-card .name{font-size:15px;white-space:nowrap}.qs-prop-card .name-ar{font-size:14px;white-space:nowrap}
+        .qs-prop-card .pic{height:92px}.qs-prop-card .body{padding:13px 8px 10px}.qs-prop-card .name{font-size:14.5px;white-space:nowrap}.qs-prop-card .name-ar{font-size:14px;white-space:nowrap}
         .qs-prop-strip{font-size:5.8px;letter-spacing:-.2px;white-space:nowrap;padding:6px 0}
         .qs-prop-scard{padding:20px}
       }
     </style>`;
     const backBtn = (onclick) => `<button type="button" onclick="${onclick}" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>`;
-    const toolbar = (withSearch) => `
-        <div class="flex flex-nowrap items-center gap-1.5 sm:gap-3 mt-3">
-          ${withSearch ? librarySearchBar('prophet', LibraryState.prophetQuery) : ''}
-          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${ur ? 'ترجمہ' : 'Translation'}</span>
-            <select aria-label="Translation" onchange="libraryProphetSetLang(this.value)" class="library-select-compact w-[84px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
-              <option value="en" ${lang === 'en' ? 'selected' : ''}>${ur ? 'انگریزی' : 'English'}</option>
-              <option value="ur" ${lang === 'ur' ? 'selected' : ''}>${ur ? 'اردو' : 'Urdu'}</option>
-            </select>
-          </label>
-          <label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">${ur ? 'فونٹ' : 'Font'}</span>
-            <select aria-label="Font" onchange="librarySetFont(this.value)" class="library-select-compact w-[84px] sm:w-[108px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">
-              <option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${ur ? 'ایپ فونٹ' : 'App font'}</option>
-              <option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${ur ? 'مصحف فونٹ' : 'Mushaf font'}</option>
-              <option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option>
-            </select>
-          </label>
-        </div>`;
     if (LibraryState.view === 'prophets') {
       return propStyle + `
       <div class="qs-prop-wrap">
         ${backBtn('libraryShowHome()')}
         <h1 class="qs-prop-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? 'انبیاء کی کہانیاں' : 'Stories of the Prophets'}</h1>
-        ${toolbar(true)}
         <div class="qs-prop-hero"><div class="ar">قصص الأنبياء</div><h2>Stories of the Prophets</h2><span class="qs-prop-pill">10 STORIES</span></div>
         <div class="qs-prop-grid">
           ${LIBRARY_PROPHETS.map((p, i) => `
-          <button type="button" onclick="libraryOpenProphetStory(${i})" data-num="${i + 1}" data-name="${libraryEscape(('prophet ' + p.name + ' ' + p.theme).toLowerCase())}" data-arname="${libraryEscape(p.ar)}" style="${libraryCardMatches(LibraryState.prophetQuery, i + 1, ['Prophet ' + p.name, p.theme, p.ar]) ? '' : 'display:none;'}" class="qs-prop-card">
+          <button type="button" onclick="libraryOpenProphetStory(${i})" data-num="${i + 1}" class="qs-prop-card">
             <span class="pic">${libraryProphetScene(p.key)}</span>
             <span class="body"><span class="name" style="display:block">Prophet ${p.name}</span><span class="name-ar" style="display:block">${p.ar} عليه السلام</span><span class="theme" style="display:block">${p.theme}</span></span>
             <span class="qs-prop-strip" style="display:block">www.quranicskills.com | +44 7438 622542</span>
           </button>`).join('')}
         </div>
-        <div id="library-prophet-empty" style="${LIBRARY_PROPHETS.some((p, i) => libraryCardMatches(LibraryState.prophetQuery, i + 1, ['Prophet ' + p.name, p.theme, p.ar])) ? 'display:none' : ''}" class="text-center text-sm text-[#7A8684] py-10">${ur ? 'کوئی نتیجہ نہیں ملا' : 'No results found'}</div>
       </div>`;
     }
     const i = LibraryState.prophetStory;
     const p = LIBRARY_PROPHETS[i] || LIBRARY_PROPHETS[0];
-    const showTr = LibraryState.prophetShowTr[i] === undefined ? ur : !!LibraryState.prophetShowTr[i];
+    const showTr = !!LibraryState.prophetShowTr[i];
     const showLesson = !!LibraryState.prophetShowLesson[i];
     const answers = LIBRARY_PROPHET_ANSWERS[p.key] || [];
     const duaEn = p.dua ? `<div class="qs-prop-dua"><div class="ar" style="font-family:${libraryFontFamily()}">${p.dua.ar}</div><div class="tr">${p.dua.tr}<br>${p.dua.en}</div></div>` : '';
@@ -22511,7 +22481,6 @@ function renderQuranLibraryViewInner() {
     <div class="qs-prop-wrap qs-prop-story">
       ${backBtn('libraryShowProphets()')}
       <h1 class="qs-prop-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? 'حضرت ' + p.ar + ' علیہ السلام' : 'Prophet ' + p.name + ' (Alaihis Salaam)'}</h1>
-      ${toolbar(false)}
       <div class="qs-prop-scard" data-num="${i + 1}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
         <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
         ${libraryCopyCardBtn()}

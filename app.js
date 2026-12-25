@@ -17419,6 +17419,12 @@ const LibraryState = {
   taleemTopic: 1,
   taleemShowTr: {},
   taleemShowPoints: {},
+  seeratGrade: 'grade1',
+  seeratTopic: 1,
+  seeratShowTr: {},
+  seeratShowLesson: {},
+  seeratShowPoints: {},
+  seeratOpenQ: {},
   panelZoom: {}, // per library view, side panel zoom (Duas, Kalimas, ...)
   panelBlurred: {}, // per library view, side panel eye hide/show
   mushafData: null,
@@ -17842,6 +17848,104 @@ function libraryToggleTaleemPoints() {
   renderApp();
 }
 window.libraryToggleTaleemPoints = libraryToggleTaleemPoints;
+
+// Seerat-un-Nabi (Majid 2026-12-26, preview approved): one folder,
+// Grade-I (15 stories) and Grade-II (20 topics), Hadith/Stories card
+// pattern, Translation + Lesson + Main Points + tappable questions.
+// Symbolic scenes only; never a picture or face of the Prophet ﷺ.
+// Content is lazy-loaded from seerat-data.js.
+const LIBRARY_SEERAT_GRADES = [
+  { key: 'grade1', name: 'Grade-I', ar: 'گریڈ I', count: 15, unit: 'STORIES' },
+  { key: 'grade2', name: 'Grade-II', ar: 'گریڈ II', count: 20, unit: 'TOPICS' }
+];
+let LIBRARY_SEERAT = [];
+let __seeratDataState = 'idle';
+function librarySeeratReady() { return __seeratDataState === 'ready'; }
+function loadSeeratDataOnce() {
+  if (__seeratDataState !== 'idle') return;
+  __seeratDataState = 'loading';
+  const sc = document.createElement('script');
+  sc.src = 'seerat-data.js?v=20261226-seerat';
+  sc.onload = function () {
+    LIBRARY_SEERAT = window.__SEERAT_DATA__ || [];
+    __seeratDataState = 'ready';
+    if (typeof renderApp === 'function') renderApp();
+  };
+  sc.onerror = function () { __seeratDataState = 'idle'; };
+  document.head.appendChild(sc);
+}
+window.loadSeeratDataOnce = loadSeeratDataOnce;
+function librarySeeratGradeMeta(key) {
+  return LIBRARY_SEERAT_GRADES.find(g => g.key === key) || LIBRARY_SEERAT_GRADES[0];
+}
+function librarySeeratTopics(key) {
+  return LIBRARY_SEERAT.filter(t => t.grade === key).sort((a, b) => a.n - b.n);
+}
+function libraryOpenSeerat() {
+  if (Date.now() - (window.__libraryNavAt || 0) < 700) return;
+  libraryStopAudio();
+  LibraryState.view = 'seerat';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenSeerat = libraryOpenSeerat;
+function libraryShowSeerat() {
+  libraryStopAudio();
+  LibraryState.view = 'seerat';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryShowSeerat = libraryShowSeerat;
+function libraryOpenSeeratGrade(key) {
+  LibraryState.seeratGrade = librarySeeratGradeMeta(key).key;
+  LibraryState.view = 'seerat-grade';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenSeeratGrade = libraryOpenSeeratGrade;
+function libraryShowSeeratGrade() {
+  LibraryState.view = 'seerat-grade';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryShowSeeratGrade = libraryShowSeeratGrade;
+function libraryOpenSeeratTopic(n) {
+  const topics = librarySeeratTopics(LibraryState.seeratGrade);
+  const max = topics.length || librarySeeratGradeMeta(LibraryState.seeratGrade).count;
+  LibraryState.seeratTopic = Math.min(max, Math.max(1, Math.round(Number(n) || 1)));
+  LibraryState.view = 'seerat-topic';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenSeeratTopic = libraryOpenSeeratTopic;
+function libraryToggleSeeratTr() {
+  const k = LibraryState.seeratGrade + '-' + LibraryState.seeratTopic;
+  LibraryState.seeratShowTr[k] = !LibraryState.seeratShowTr[k];
+  renderApp();
+}
+window.libraryToggleSeeratTr = libraryToggleSeeratTr;
+function libraryToggleSeeratLesson() {
+  const k = LibraryState.seeratGrade + '-' + LibraryState.seeratTopic;
+  LibraryState.seeratShowLesson[k] = !LibraryState.seeratShowLesson[k];
+  renderApp();
+}
+window.libraryToggleSeeratLesson = libraryToggleSeeratLesson;
+function libraryToggleSeeratPoints() {
+  const k = LibraryState.seeratGrade + '-' + LibraryState.seeratTopic;
+  LibraryState.seeratShowPoints[k] = !LibraryState.seeratShowPoints[k];
+  renderApp();
+}
+window.libraryToggleSeeratPoints = libraryToggleSeeratPoints;
+function libraryToggleSeeratQ(j) {
+  const k = LibraryState.seeratGrade + '-' + LibraryState.seeratTopic + '-' + j;
+  LibraryState.seeratOpenQ[k] = !LibraryState.seeratOpenQ[k];
+  renderApp();
+}
+window.libraryToggleSeeratQ = libraryToggleSeeratQ;
+function librarySeeratScene(scene) {
+  const map = { kaaba: 'ibrahim', dome: 'sulayman', mosque: 'sulayman', camel: 'ismail', palm: 'isa', cave: 'yusuf', moon: 'yusuf', star: 'yusuf', sheep: 'dawud', heart: 'adam', book: 'adam', sun: 'ibrahim' };
+  return libraryProphetScene(map[scene] || 'adam');
+}
 function libraryMushafPage(n) {
   const target = Math.min(libraryReaderTotal(), Math.max(1, Number(n) || 1));
   const area = document.getElementById('mushaf-page-area');
@@ -18385,6 +18489,9 @@ function libraryShareLink() {
   if (LibraryState.view === 'taleem') return base + '?share=taleem';
   if (LibraryState.view === 'taleem-group') return base + '?share=taleem&group=' + LibraryState.taleemGroup;
   if (LibraryState.view === 'taleem-topic') return base + '?share=taleem&group=' + LibraryState.taleemGroup + '&topic=' + LibraryState.taleemTopic;
+  if (LibraryState.view === 'seerat') return base + '?share=seerat';
+  if (LibraryState.view === 'seerat-grade') return base + '?share=seerat&grade=' + LibraryState.seeratGrade;
+  if (LibraryState.view === 'seerat-topic') return base + '?share=seerat&grade=' + LibraryState.seeratGrade + '&topic=' + LibraryState.seeratTopic;
   return base + '?share=library';
 }
 function libraryShare() {
@@ -18448,6 +18555,7 @@ function libraryEditorKey() {
   if (LibraryState.view === 'ahsanul') return 'qs-editor-ahsanul-' + LibraryState.ahsanulPage;
   if (LibraryState.view === 'prophet-story') return 'qs-editor-prophet-' + (LIBRARY_PROPHETS[LibraryState.prophetStory] || {}).key;
   if (LibraryState.view === 'taleem-topic') return 'qs-editor-taleem-' + LibraryState.taleemGroup + '-' + LibraryState.taleemTopic;
+  if (LibraryState.view === 'seerat-topic') return 'qs-editor-seerat-' + LibraryState.seeratGrade + '-' + LibraryState.seeratTopic;
   if (LibraryState.view === 'surah' && LibraryState.surah) return 'qs-editor-surah-' + LibraryState.surah;
   if (LibraryState.view === 'juz' && LibraryState.juz) return 'qs-editor-juz-' + LibraryState.juz;
   return 'qs-editor-' + LibraryState.view;
@@ -20762,7 +20870,10 @@ function libraryPanelItems() {
     'prophet-story': '.qs-prop-scard',
     taleem: '.qs-taleem-group',
     'taleem-group': '.qs-taleem-topic',
-    'taleem-topic': '.qs-taleem-scard'
+    'taleem-topic': '.qs-taleem-scard',
+    seerat: '.qs-seerat-grade',
+    'seerat-grade': '.qs-seerat-topic',
+    'seerat-topic': '.qs-seerat-scard'
   };
   const sel = selectors[LibraryState.view] || '[data-library-card]';
   const items = Array.from(main.querySelectorAll(sel)).filter(el => el.getClientRects().length && getComputedStyle(el).display !== 'none');
@@ -20796,7 +20907,7 @@ const LIBRARY_CARD_DESIGN_WIDTH = 768;
 // The copied card image is always exactly 1024px wide (Majid 2026-12-19),
 // on phone and PC and at any zoom; only its height varies with the card.
 const LIBRARY_CARD_IMAGE_WIDTH = 1024;
-const LIBRARY_CARD_VIEWS = ['duas', 'kalimas', 'hadith', 'wudu', 'salah', 'prophet-story', 'taleem-topic'];
+const LIBRARY_CARD_VIEWS = ['duas', 'kalimas', 'hadith', 'wudu', 'salah', 'prophet-story', 'taleem-topic', 'seerat-topic'];
 function libraryPanelZoomValue() { return LibraryState.panelZoom[LibraryState.view] || 1; }
 function libraryPanelBlurred() { return !!LibraryState.panelBlurred[LibraryState.view]; }
 function libraryPanelSyncPosition(items) {
@@ -20820,6 +20931,18 @@ function libraryPanelSyncPosition(items) {
     if (input.dataset.editing !== '1') input.value = list.length ? libraryPanelCurrent(list) : 0;
     input.max = list.length;
     total.textContent = 115;
+    return;
+  }
+  if (LibraryState.view === 'seerat-topic') {
+    if (input.dataset.editing !== '1') input.value = LibraryState.seeratTopic;
+    input.max = librarySeeratGradeMeta(LibraryState.seeratGrade).count;
+    total.textContent = librarySeeratGradeMeta(LibraryState.seeratGrade).count;
+    return;
+  }
+  if (LibraryState.view === 'seerat') {
+    if (input.dataset.editing !== '1') input.value = list.length ? libraryPanelCurrent(list) : 0;
+    input.max = list.length;
+    total.textContent = 35;
     return;
   }
   if (input.dataset.editing !== '1') input.value = (input.dataset.goValue && Date.now() - Number(input.dataset.goAt || 0) < 2000) ? input.dataset.goValue : (list.length ? libraryPanelCurrent(list) : 0);
@@ -20897,6 +21020,10 @@ function libraryPanelGo(n, behavior) {
     libraryOpenTaleemTopic(n);
     return;
   }
+  if (LibraryState.view === 'seerat-topic') {
+    libraryOpenSeeratTopic(n);
+    return;
+  }
   if (LibraryState.view === 'prophet-story') {
     libraryOpenProphetStory(Math.min(LIBRARY_PROPHETS.length, Math.max(1, Math.round(Number(n) || 1))) - 1);
     return;
@@ -20914,6 +21041,10 @@ window.libraryPanelGo = libraryPanelGo;
 function libraryPanelStep(dir) {
   if (LibraryState.view === 'taleem-topic') {
     libraryPanelGo(LibraryState.taleemTopic + dir);
+    return;
+  }
+  if (LibraryState.view === 'seerat-topic') {
+    libraryPanelGo(LibraryState.seeratTopic + dir);
     return;
   }
   if (LibraryState.view === 'prophet-story') {
@@ -20987,6 +21118,8 @@ function libraryPanelTotalHint() {
   if (view === 'prophet-story') return LIBRARY_PROPHETS.length;
   if (view === 'taleem') return 115;
   if (view === 'taleem-group' || view === 'taleem-topic') return libraryTaleemGroupMeta(LibraryState.taleemGroup).count;
+  if (view === 'seerat') return 35;
+  if (view === 'seerat-grade' || view === 'seerat-topic') return librarySeeratGradeMeta(LibraryState.seeratGrade).count;
   if (view === 'wudu') return (LibraryState.wuduTab === 'women' ? LIBRARY_WUDU_WOMEN : LIBRARY_WUDU_MEN).length;
   if (view === 'salah') return (LibraryState.salahTab === 'women' ? LIBRARY_SALAH_WOMEN : LIBRARY_SALAH_MEN).length;
   if (view === 'list') return 114;
@@ -21066,6 +21199,20 @@ function initLibraryShareMode() {
       }
     } else {
       LibraryState.view = 'taleem';
+    }
+  } else if (share === 'seerat') {
+    const g = params.get('grade');
+    const topic = Number(params.get('topic')) || 0;
+    if (g && LIBRARY_SEERAT_GRADES.some(x => x.key === g)) {
+      LibraryState.seeratGrade = g;
+      if (topic >= 1 && topic <= librarySeeratGradeMeta(g).count) {
+        LibraryState.seeratTopic = topic;
+        LibraryState.view = 'seerat-topic';
+      } else {
+        LibraryState.view = 'seerat-grade';
+      }
+    } else {
+      LibraryState.view = 'seerat';
     }
   } else if (share === 'prophets') {
     const story = Number(params.get('story')) || 0;
@@ -22147,6 +22294,11 @@ function renderQuranLibraryViewInner() {
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'تعلیم الاسلام' : 'Taleem-ul-Islam'}</div>
             <div class="library-count-pill">${ur ? '۱۱۵ موضوعات' : '115 TOPICS'}</div>
           </button>
+          <button type="button" onclick="libraryOpenSeerat()" class="library-folder-card">
+            <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">سیرت النبی ﷺ</div>
+            <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'سیرت النبی ﷺ' : 'Seerat-un-Nabi'}</div>
+            <div class="library-count-pill">${ur ? '۳۵ موضوعات' : '35 TOPICS'}</div>
+          </button>
           <button type="button" onclick="libraryOpenKalimas()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">الكلمات الست</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'چھ کلمے' : 'The Six Kalimas'}</div>
@@ -22787,6 +22939,143 @@ function renderQuranLibraryViewInner() {
     </div>`;
   }
 
+  if (LibraryState.view === 'seerat' || LibraryState.view === 'seerat-grade' || LibraryState.view === 'seerat-topic') {
+    const seeratStyle = `<style>
+      .qs-seerat-wrap{max-width:816px;margin:0 auto;padding:24px 24px 40px;font-family:Georgia,'Times New Roman',serif;color:#14312d}
+      .qs-seerat-top{margin-bottom:16px}
+      .qs-seerat-title{font-family:Georgia,serif;font-size:28px;font-weight:700;color:#141F1E;margin-top:8px}
+      .qs-seerat-hero{background:#0E4D45;color:#fff;border-radius:20px;padding:26px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+      .qs-seerat-hero .ar{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:40px;line-height:1.4;color:#fff}
+      .qs-seerat-pill{background:#fff;color:#0E4D45;font-family:Arial,sans-serif;font-weight:700;font-size:12px;letter-spacing:1px;padding:7px 14px;border-radius:999px;white-space:nowrap}
+      .qs-seerat-grades{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;align-items:stretch;gap:14px}
+      .qs-seerat-grade{background:#fff;border:1.5px solid #0E4D45;border-radius:16px;overflow:hidden;padding:0;cursor:pointer;text-align:left;font-family:inherit;display:flex;flex-direction:column;align-items:stretch;height:100%;box-sizing:border-box;vertical-align:top}
+      .qs-seerat-grade .strip{flex:none;height:39px}
+      .qs-seerat-grade .in{padding:16px;display:flex;flex-direction:column;flex:1;box-sizing:border-box}
+      .qs-seerat-grade h3{font-size:22px;color:#0E4D45;line-height:1.25;margin:0}
+      .qs-seerat-grade .ar2{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:22px;line-height:1.4;color:#7a6a2f;margin:4px 0;display:block;min-height:40px}
+      .qs-seerat-count{white-space:nowrap;font-family:Arial,sans-serif;font-size:12px;font-weight:700;color:#0E4D45;background:#E3EFEA;display:inline-block;padding:4px 10px;border-radius:999px;margin-top:auto;align-self:flex-start}
+      .qs-seerat-topics{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr;align-items:stretch;gap:12px}
+      .qs-seerat-topic{background:#fff;border:1px solid #E8E6DF;border-left:5px solid #0E4D45;border-radius:14px;padding:13px 15px;display:flex;gap:12px;align-items:center;cursor:pointer;text-align:left;font-family:inherit;width:100%;height:100%;box-sizing:border-box;vertical-align:top}
+      .qs-seerat-topic .num{width:34px;height:34px;border-radius:50%;background:#0E4D45;color:#fff;font-family:Arial,sans-serif;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;font-size:14px}
+      .qs-seerat-topic b{font-size:16px;line-height:1.3;display:block;color:#14312d}
+      .qs-seerat-topic span.lbl{font-family:Arial,sans-serif;font-size:11px;color:#6b7a76;letter-spacing:.6px;text-transform:uppercase}
+      .qs-seerat-story{max-width:816px;margin:0 auto}
+      .qs-seerat-scard{position:relative;border:1.5px solid #0E4D45;border-radius:16px;padding:28px;overflow:hidden;box-shadow:0 8px 28px rgba(20,31,30,.10);background:#fff;margin-top:14px}
+      .qs-seerat-kicker{text-align:center;font-size:12px;font-weight:700;letter-spacing:.14em;color:#0E4D45;text-transform:uppercase}
+      .qs-seerat-namebox{text-align:center;margin-top:8px}
+      .qs-seerat-namebox span{display:inline-block;border:1.5px solid #0E4D45;border-radius:8px;padding:4px 16px;font-family:Georgia,serif;font-size:22px;font-weight:700;color:#0E4D45;background:rgba(255,255,255,.65);line-height:1.35}
+      .qs-seerat-arname{text-align:center;font-size:26px;line-height:1.8;color:#0E4D45}
+      .qs-seerat-picbig{border-radius:18px;overflow:hidden;margin-top:14px;box-shadow:0 10px 28px rgba(14,77,69,.22)}
+      .qs-seerat-picbig svg{width:100%;display:block}
+      .qs-seerat-en{font-family:Georgia,serif;font-size:16px;line-height:1.75;color:#1c2b28;margin-top:18px}
+      .qs-seerat-en p{margin-bottom:13px}
+      .qs-seerat-ur{direction:rtl;text-align:right;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:18px;line-height:2.05;color:#37473F;margin-top:12px}
+      .qs-seerat-ur p{margin-bottom:12px}
+      .qs-seerat-panelbox{background:#F4F7F5;border:1px solid #E8E6DF;border-radius:10px;padding:16px;margin-top:16px}
+      .qs-seerat-panelbox .ph{text-align:center;font-size:11px;font-weight:700;letter-spacing:.12em;color:#0E4D45}
+      .qs-seerat-panelbox p{font-family:Arial,sans-serif;font-size:14px;line-height:1.65;color:#37473F;margin-top:6px;text-align:center}
+      .qs-seerat-panelbox .ur{direction:rtl;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:2.1}
+      .qs-seerat-panelbox ul{margin:8px 0 0;padding-left:20px;list-style:disc;font-family:Arial,sans-serif;font-size:14.5px;line-height:1.7;color:#37473F}
+      .qs-seerat-panelbox ul.ur{margin:10px 0 0;padding-right:20px;padding-left:0;text-align:right;list-style:disc;direction:rtl;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:2.1}
+      .qs-seerat-qhead{font-family:Georgia,serif;font-size:19px;font-weight:700;color:#0E4D45;margin:22px 0 10px}
+      .qs-seerat-qitem{border:1px solid #E8E6DF;border-radius:14px;margin-bottom:10px;overflow:hidden;background:rgba(255,255,255,.8)}
+      .qs-seerat-qbtn{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:#fff;border:0;padding:14px 16px;min-height:52px;font-family:Arial,sans-serif;font-size:15px;font-weight:600;color:#141F1E;cursor:pointer}
+      .qs-seerat-qbtn .qn{flex:none;width:26px;height:26px;border-radius:50%;background:#E6F2EE;color:#0E4D45;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+      .qs-seerat-qbtn .chev{margin-left:auto;flex:none;color:#0E4D45;transition:transform .2s}
+      .qs-seerat-qitem.open .chev{transform:rotate(180deg)}
+      .qs-seerat-qans{display:none;padding:0 16px 16px 52px;font-family:Arial,sans-serif;font-size:14.5px;line-height:1.65;color:#37473F}
+      .qs-seerat-qitem.open .qs-seerat-qans{display:block}
+      .qs-seerat-qans .ur{direction:rtl;text-align:right;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:2.1;margin-top:8px}
+      @media(max-width:640px){
+        .qs-seerat-wrap{padding:16px 16px 30px}
+        .qs-seerat-hero{padding:18px;flex-direction:column;align-items:flex-start}
+        .qs-seerat-hero .ar{font-size:32px;white-space:nowrap}
+        .qs-seerat-topics{grid-template-columns:1fr;grid-auto-rows:auto}
+        .qs-seerat-topic{min-height:76px}
+      }
+    </style>`;
+    const seeratBack = (onclick) => `<button type="button" onclick="${onclick}" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>`;
+    if (LibraryState.view === 'seerat') {
+      return seeratStyle + `
+      <div class="qs-seerat-wrap">
+        <div class="qs-seerat-top">${seeratBack('libraryShowHome()')}<h1 class="qs-seerat-title">Seerat-un-Nabi</h1></div>
+        <div class="qs-seerat-hero"><div><div class="ar">سیرت النبی ﷺ</div></div><div class="qs-seerat-pill">35 TOPICS</div></div>
+        <div class="qs-seerat-grades">
+          ${LIBRARY_SEERAT_GRADES.map(g => `
+          <button type="button" onclick="libraryOpenSeeratGrade('${g.key}')" class="qs-seerat-grade">
+            <span class="strip" style="display:block;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></span>
+            <span class="in"><h3>${g.name}</h3><span class="ar2">${g.ar}</span><span class="qs-seerat-count">${g.count} ${g.unit}</span></span>
+          </button>`).join('')}
+        </div>
+      </div>`;
+    }
+    const meta = librarySeeratGradeMeta(LibraryState.seeratGrade);
+    const topics = librarySeeratTopics(LibraryState.seeratGrade);
+    if (LibraryState.view === 'seerat-grade') {
+      return seeratStyle + `
+      <div class="qs-seerat-wrap">
+        <div class="qs-seerat-top">${seeratBack('libraryShowSeerat()')}<h1 class="qs-seerat-title">${meta.name}</h1></div>
+        <div class="qs-seerat-hero"><div><div class="ar">سیرت النبی ﷺ</div></div><div class="qs-seerat-pill">${meta.count} ${meta.unit}</div></div>
+        <div class="qs-seerat-topics">
+          ${topics.map(t => `
+          <button type="button" onclick="libraryOpenSeeratTopic(${t.n})" data-num="${t.n}" class="qs-seerat-topic">
+            <span class="num">${t.n}</span>
+            <span><span class="lbl">${meta.name} &middot; ${meta.unit === 'STORIES' ? 'Story' : 'Topic'} ${t.n}</span><b>${libraryEscape(t.title)}</b></span>
+          </button>`).join('')}
+        </div>
+      </div>`;
+    }
+    const topic = topics.find(t => t.n === LibraryState.seeratTopic) || topics[0] || { n: 1, title: '', arabic: '', scene: 'dome', en: [], ur: [], lessonEn: '', lessonUr: '', pointsEn: [], pointsUr: [], questions: [] };
+    const tkey = LibraryState.seeratGrade + '-' + topic.n;
+    const showTr = !!LibraryState.seeratShowTr[tkey];
+    const showLesson = !!LibraryState.seeratShowLesson[tkey];
+    const showPoints = !!LibraryState.seeratShowPoints[tkey];
+    const paras = (list) => (list || []).map(x => `<p>${libraryEscape(x)}</p>`).join('');
+    const tbtn = (onclick, on, inner) => `<button type="button" onclick="${onclick}" aria-pressed="${on ? 'true' : 'false'}" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${on ? 'underline underline-offset-4 font-bold' : ''}">${inner}</button>`;
+    return seeratStyle + `
+    <div class="qs-seerat-wrap qs-seerat-story">
+      <div class="qs-seerat-top">${seeratBack('libraryShowSeeratGrade()')}<h1 class="qs-seerat-title">${meta.name}</h1></div>
+      <div data-library-card="seerat" data-bg="1" data-name="${libraryEscape(topic.title.toLowerCase())}" class="qs-seerat-scard" data-num="${topic.n}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
+        <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+        ${libraryCopyCardBtn()}
+        <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
+        <div class="qs-seerat-kicker">${meta.name} &middot; ${meta.unit === 'STORIES' ? 'Story' : 'Topic'} ${topic.n}</div>
+        <div class="qs-seerat-namebox"><span>${libraryEscape(topic.title)}</span></div>
+        <div class="qs-seerat-arname" dir="rtl">${libraryEscape(topic.arabic)}</div>
+        <div class="qs-seerat-picbig">${librarySeeratScene(topic.scene)}</div>
+        <div class="qs-seerat-en">${paras(topic.en)}</div>
+        <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
+          ${tbtn('libraryToggleSeeratTr()', showTr, LIBRARY_ICONS.globe + '<span>Translation</span>')}
+          ${tbtn('libraryToggleSeeratLesson()', showLesson, '<span>Lesson</span>')}
+          ${tbtn('libraryToggleSeeratPoints()', showPoints, '<span>Main Points</span>')}
+        </div>
+        ${showTr ? `<div class="qs-seerat-ur">${paras(topic.ur)}</div>` : ''}
+        ${showLesson ? `<div class="qs-seerat-panelbox">
+          <div class="ph">LESSON</div>
+          <p>${libraryEscape(topic.lessonEn)}</p>
+          <p class="ur">${libraryEscape(topic.lessonUr)}</p>
+        </div>` : ''}
+        ${showPoints ? `<div class="qs-seerat-panelbox">
+          <div class="ph">MAIN POINTS</div>
+          <ul>${(topic.pointsEn || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>
+          <ul class="ur" dir="rtl">${(topic.pointsUr || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>
+        </div>` : ''}
+        <h2 class="qs-seerat-qhead">Questions</h2>
+        ${(topic.questions || []).map((q, j) => {
+          const open = !!LibraryState.seeratOpenQ[tkey + '-' + j];
+          return `<div class="qs-seerat-qitem${open ? ' open' : ''}">
+          <button type="button" class="qs-seerat-qbtn" aria-expanded="${open ? 'true' : 'false'}" onclick="libraryToggleSeeratQ(${j})">
+            <span class="qn">${j + 1}</span><span>${libraryEscape(q.qEn)}</span>
+            <svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="qs-seerat-qans">${libraryEscape(q.aEn)}<div class="ur">${libraryEscape(q.qUr)}<br>${libraryEscape(q.aUr)}</div></div>
+        </div>`;
+        }).join('')}
+        ${LIBRARY_CARD_STRIP}
+      </div>
+    </div>`;
+  }
+
   if (LibraryState.view === 'mushaf' || LibraryState.view === 'qaida' || LibraryState.view === 'qaida2' || LibraryState.view === 'ahsanul') {
     const isQaida = LibraryState.view === 'qaida' || LibraryState.view === 'qaida2';
     const isQaida2 = LibraryState.view === 'qaida2';
@@ -23235,6 +23524,8 @@ function libraryLessonContext() {
   if (v === 'prophet-story') return { heading: 'Stories of the Prophets', current: 'Prophet ' + ((LIBRARY_PROPHETS[LibraryState.prophetStory] || {}).name || '') };
   if (v === 'taleem' || v === 'taleem-group') return { heading: 'Taleem-ul-Islam', current: v === 'taleem-group' ? libraryTaleemGroupMeta(LibraryState.taleemGroup).name : '' };
   if (v === 'taleem-topic') { const t = libraryTaleemTopics(LibraryState.taleemGroup).find(x => x.n === LibraryState.taleemTopic); return { heading: 'Taleem-ul-Islam', current: t ? t.title : '' }; }
+  if (v === 'seerat' || v === 'seerat-grade') return { heading: 'Seerat-un-Nabi', current: v === 'seerat-grade' ? librarySeeratGradeMeta(LibraryState.seeratGrade).name : '' };
+  if (v === 'seerat-topic') { const t = librarySeeratTopics(LibraryState.seeratGrade).find(x => x.n === LibraryState.seeratTopic); return { heading: 'Seerat-un-Nabi', current: t ? t.title : '' }; }
   if (v === 'surah') return { heading: 'Quran with Translation and Tafsir', current: LibraryState.surah ? 'Surah ' + LibraryState.surah : '' };
   if (v === 'juz') return { heading: 'Quran with Translation and Tafsir', current: LibraryState.juz ? 'Juz ' + LibraryState.juz : '' };
   if (v === 'list') return { heading: 'Quran with Translation and Tafsir', current: '' };
@@ -24354,6 +24645,10 @@ function renderQuranLibraryView() {
   }
   if (['taleem', 'taleem-group', 'taleem-topic'].includes(LibraryState.view) && !libraryTaleemReady()) {
     loadTaleemDataOnce();
+    return '<div class="p-4 sm:p-6 bg-white min-h-screen"><div class="max-w-3xl mx-auto pt-16 text-center text-[#5C6B66] text-sm font-semibold">Loading\u2026</div></div>' + libraryLessonButtonHtml();
+  }
+  if (['seerat', 'seerat-grade', 'seerat-topic'].includes(LibraryState.view) && !librarySeeratReady()) {
+    loadSeeratDataOnce();
     return '<div class="p-4 sm:p-6 bg-white min-h-screen"><div class="max-w-3xl mx-auto pt-16 text-center text-[#5C6B66] text-sm font-semibold">Loading\u2026</div></div>' + libraryLessonButtonHtml();
   }
   if (['duas', 'wudu', 'salah'].includes(LibraryState.view) && !libraryDataReady()) {
@@ -39239,6 +39534,8 @@ function __lmsLibraryBackOne() {
   else if (v === 'prophet-story') libraryShowProphets();
   else if (v === 'taleem-topic') libraryShowTaleemGroup();
   else if (v === 'taleem-group') libraryShowTaleem();
+  else if (v === 'seerat-topic') libraryShowSeeratGrade();
+  else if (v === 'seerat-grade') libraryShowSeerat();
   else libraryShowHome();
 }
 function __lmsRearmBack() {

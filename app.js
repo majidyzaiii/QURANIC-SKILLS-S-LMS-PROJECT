@@ -20796,7 +20796,7 @@ const LIBRARY_CARD_DESIGN_WIDTH = 768;
 // The copied card image is always exactly 1024px wide (Majid 2026-12-19),
 // on phone and PC and at any zoom; only its height varies with the card.
 const LIBRARY_CARD_IMAGE_WIDTH = 1024;
-const LIBRARY_CARD_VIEWS = ['duas', 'kalimas', 'hadith', 'wudu', 'salah'];
+const LIBRARY_CARD_VIEWS = ['duas', 'kalimas', 'hadith', 'wudu', 'salah', 'prophet-story', 'taleem-topic'];
 function libraryPanelZoomValue() { return LibraryState.panelZoom[LibraryState.view] || 1; }
 function libraryPanelBlurred() { return !!LibraryState.panelBlurred[LibraryState.view]; }
 function libraryPanelSyncPosition(items) {
@@ -20842,7 +20842,7 @@ function libraryPanelSync() {
   }
   items.forEach(el => {
     if (fullPage) return;
-    if (el.hasAttribute('data-library-card') && LibraryState.view !== 'prophets' && LibraryState.view !== 'prophet-story') {
+    if (el.hasAttribute('data-library-card')) {
       // The fit-to-screen scale is in styles.css (container units), so
       // resizing or rotating keeps the same fixed layout; this variable
       // is only the reader's zoom on top of that fit.
@@ -22540,22 +22540,22 @@ function renderQuranLibraryViewInner() {
     // and pen. Labels stay English; Urdu lives in the panels.
     const ur = false;
     const propStyle = `<style>
-      .qs-prop-wrap{max-width:1180px;margin:0 auto;padding:28px 22px 40px;font-family:Georgia,'Times New Roman',serif;color:#1c2b28}
+      .qs-prop-wrap{max-width:816px;margin:0 auto;padding:24px 24px 40px;font-family:Georgia,'Times New Roman',serif;color:#1c2b28}
       .qs-prop-title{font-family:Georgia,serif;font-size:28px;font-weight:700;color:#141F1E;margin-top:8px}
       .qs-prop-hero{background:linear-gradient(135deg,#0E4D45,#0a3a34);border-radius:22px;padding:30px;color:#fff;text-align:center;box-shadow:0 10px 28px rgba(14,77,69,.25);margin-top:16px}
       .qs-prop-hero .ar{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:32px;color:#e8cf8f;line-height:1.5}
       .qs-prop-hero h2{color:#fff !important;font-size:32px;font-weight:700;margin:4px 0 10px}
       .qs-prop-pill{display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.45);color:#fff;font-family:Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:2px;padding:6px 16px;border-radius:999px}
-      .qs-prop-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;margin-top:26px}
-      .qs-prop-card{background:#fff;border:1px solid #E8E6DF;border-radius:18px;overflow:hidden;box-shadow:0 4px 14px rgba(20,40,35,.08);display:flex;flex-direction:column;padding:0;cursor:pointer;text-align:center;font-family:inherit}
+      .qs-prop-grid{display:grid;grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr;gap:14px;margin-top:26px}
+      .qs-prop-card{background:#fff;border:1px solid #E8E6DF;border-radius:18px;overflow:hidden;box-shadow:0 4px 14px rgba(20,40,35,.08);display:flex;flex-direction:column;padding:0;cursor:pointer;text-align:center;font-family:inherit;height:100%;box-sizing:border-box}
       .qs-prop-card .pic{display:block;width:100%;height:118px}
       .qs-prop-card .pic svg{width:100%;height:100%;display:block}
       .qs-prop-card .body{padding:13px 14px 10px;text-align:center;flex:1}
-      .qs-prop-card .name{font-size:18px;font-weight:700;color:#0E4D45}
+      .qs-prop-card .name{font-size:15.5px;font-weight:700;color:#0E4D45;line-height:1.3;min-height:40px}
       .qs-prop-card .name-ar{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:19px;color:#8a6d2f;line-height:1.6}
       .qs-prop-card .theme{font-family:Arial,sans-serif;font-size:12.5px;color:#5b6b66;margin-top:2px}
       .qs-prop-strip{background:#0E4D45;color:#dcebe6;font-family:Arial,sans-serif;font-size:9px;letter-spacing:0;white-space:nowrap;text-align:center;padding:6px 4px}
-      .qs-prop-story{max-width:860px;margin:0 auto}
+      .qs-prop-story{max-width:816px;margin:0 auto}
       .qs-prop-scard{position:relative;border:1.5px solid #0E4D45;border-radius:16px;padding:28px;overflow:hidden;box-shadow:0 8px 28px rgba(20,31,30,.10);background:#fff;margin-top:14px}
       .qs-prop-kicker{text-align:center;font-size:12px;font-weight:700;letter-spacing:.14em;color:#0E4D45}
       .qs-prop-namebox{text-align:center;margin-top:8px}
@@ -22586,12 +22586,11 @@ function renderQuranLibraryViewInner() {
       .qs-prop-qans .ur{direction:rtl;text-align:right;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:2.1;margin-top:8px}
       .qs-prop-s-strip{margin-top:20px;border-radius:12px;overflow:hidden}
       @media(max-width:640px){
-        .qs-prop-wrap{padding:16px 12px 30px}
+        .qs-prop-wrap{padding:16px 16px 30px}
         .qs-prop-hero{padding:24px 16px}.qs-prop-hero h2{font-size:25px}.qs-prop-hero .ar{font-size:27px}
         .qs-prop-grid{grid-template-columns:repeat(2,1fr);gap:12px;margin-top:18px}
-        .qs-prop-card .pic{height:92px}.qs-prop-card .body{padding:13px 8px 10px}.qs-prop-card .name{font-size:14.5px;white-space:nowrap}.qs-prop-card .name-ar{font-size:14px;white-space:nowrap}
+        .qs-prop-card .pic{height:92px}.qs-prop-card .body{padding:13px 8px 10px}.qs-prop-card .name{font-size:14.5px;white-space:nowrap;min-height:0}.qs-prop-card .name-ar{font-size:14px;white-space:nowrap}
         .qs-prop-strip{font-size:5.8px;letter-spacing:-.2px;white-space:nowrap;padding:6px 0}
-        .qs-prop-scard{padding:20px}
       }
     </style>`;
     const backBtn = (onclick) => `<button type="button" onclick="${onclick}" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>`;
@@ -22625,9 +22624,10 @@ function renderQuranLibraryViewInner() {
     <div class="qs-prop-wrap qs-prop-story">
       ${backBtn('libraryShowProphets()')}
       <h1 class="qs-prop-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? 'حضرت ' + p.ar + ' علیہ السلام' : 'Prophet ' + p.name + ' (Alaihis Salaam)'}</h1>
-      <div class="qs-prop-scard" data-num="${i + 1}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
+      <div data-library-card="prophet" data-bg="1" data-name="${libraryEscape(p.name.toLowerCase())}" class="qs-prop-scard" data-num="${i + 1}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
         <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
         ${libraryCopyCardBtn()}
+        <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
         <div class="qs-prop-kicker">${ur ? 'کہانی' : 'STORY'} ${i + 1}</div>
         <div class="qs-prop-namebox"><span>Prophet ${p.name}</span></div>
         <div class="qs-prop-arname" dir="rtl" style="font-family:${libraryFontFamily()}">${p.ar} عليه السلام</div>
@@ -22662,7 +22662,7 @@ function renderQuranLibraryViewInner() {
           <div class="qs-prop-qans">${libraryEscape(a[0])}<div class="ur">${libraryEscape(a[1])}</div></div>
         </div>`;
         }).join('')}
-        <div class="qs-prop-s-strip"><div class="qs-prop-strip" style="font-size:10px;padding:9px">www.quranicskills.com &nbsp;|&nbsp; +44 7438 622542</div></div>
+        ${LIBRARY_CARD_STRIP}
       </div>
     </div>`;
   }
@@ -22673,9 +22673,9 @@ function renderQuranLibraryViewInner() {
     // branding and Kalimas/Hadith theme, Translation + Main Points
     // buttons only (no Picture, no Lesson).
     const taleemStyle = `<style>
-      .qs-taleem-wrap{max-width:1180px;margin:0 auto;padding:28px 22px 40px;font-family:Georgia,'Times New Roman',serif;color:#14312d}
-      .qs-taleem-top{display:flex;align-items:center;gap:14px;margin-bottom:16px}
-      .qs-taleem-title{font-family:Georgia,serif;font-size:30px;font-weight:700;color:#0E4D45}
+      .qs-taleem-wrap{max-width:816px;margin:0 auto;padding:24px 24px 40px;font-family:Georgia,'Times New Roman',serif;color:#14312d}
+      .qs-taleem-top{margin-bottom:16px}
+      .qs-taleem-title{font-family:Georgia,serif;font-size:28px;font-weight:700;color:#141F1E;margin-top:8px}
       .qs-taleem-hero{background:#0E4D45;color:#fff;border-radius:20px;padding:26px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
       .qs-taleem-hero .ar{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:40px;line-height:1.4;color:#fff}
       .qs-taleem-hero p{font-family:Arial,sans-serif;font-size:14px;opacity:.92;margin-top:4px;color:#fff}
@@ -22692,7 +22692,7 @@ function renderQuranLibraryViewInner() {
       .qs-taleem-topic .num{width:34px;height:34px;border-radius:50%;background:#0E4D45;color:#fff;font-family:Arial,sans-serif;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;font-size:14px}
       .qs-taleem-topic b{font-size:16px;line-height:1.3;display:block;color:#14312d}
       .qs-taleem-topic span.lbl{font-family:Arial,sans-serif;font-size:11px;color:#6b7a76;letter-spacing:.6px;text-transform:uppercase}
-      .qs-taleem-story{max-width:860px;margin:0 auto}
+      .qs-taleem-story{max-width:816px;margin:0 auto}
       .qs-taleem-scard{position:relative;border:1.5px solid #0E4D45;border-radius:16px;padding:28px;overflow:hidden;box-shadow:0 8px 28px rgba(20,31,30,.10);background:#fff;margin-top:14px}
       .qs-taleem-kicker{text-align:center;font-size:12px;font-weight:700;letter-spacing:.14em;color:#0E4D45;text-transform:uppercase}
       .qs-taleem-namebox{text-align:center;margin-top:8px}
@@ -22710,17 +22710,13 @@ function renderQuranLibraryViewInner() {
       .qs-taleem-panelbox ul.ur{margin:10px 0 0;padding-right:20px;padding-left:0;text-align:right;list-style:disc;direction:rtl;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:2.1}
       .qs-taleem-strip{background:#0E4D45;color:#dcebe6;font-family:Arial,sans-serif;font-size:10px;white-space:nowrap;text-align:center;padding:9px;margin-top:20px;border-radius:12px}
       @media(max-width:640px){
-        .qs-taleem-wrap{padding:16px 12px 30px}
-        .qs-taleem-title{font-size:23px}
+        .qs-taleem-wrap{padding:16px 16px 30px}
         .qs-taleem-hero{padding:18px;flex-direction:column;align-items:flex-start}
         .qs-taleem-hero .ar{font-size:32px;white-space:nowrap}
         .qs-taleem-groups{grid-template-columns:1fr 1fr}
         .qs-taleem-group h3{min-height:40px;font-size:16px}
         .qs-taleem-topics{grid-template-columns:1fr;grid-auto-rows:auto}
         .qs-taleem-topic{min-height:76px}
-        .qs-taleem-scard{padding:20px}
-        .qs-taleem-topstrip{margin:-20px -20px 16px !important}
-        .qs-taleem-namebox span{font-size:19px}
       }
     </style>`;
     const taleemBack = (onclick) => `<button type="button" onclick="${onclick}" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>`;
@@ -22769,9 +22765,10 @@ function renderQuranLibraryViewInner() {
     return taleemStyle + `
     <div class="qs-taleem-wrap qs-taleem-story">
       <div class="qs-taleem-top">${taleemBack('libraryShowTaleemGroup()')}<h1 class="qs-taleem-title">${meta.name}</h1></div>
-      <div class="qs-taleem-scard" data-num="${topic.n}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
+      <div data-library-card="taleem" data-bg="1" data-name="${libraryEscape(topic.title.toLowerCase())}" class="qs-taleem-scard" data-num="${topic.n}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
         <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
         ${libraryCopyCardBtn()}
+        <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
         <div class="qs-taleem-kicker">${meta.name} &middot; Topic ${topic.n}</div>
         <div class="qs-taleem-namebox"><span>${libraryEscape(topic.title)}</span></div>
         <div class="qs-taleem-qa">${qaHtml(topic.qa_en)}</div>
@@ -22785,7 +22782,7 @@ function renderQuranLibraryViewInner() {
           <ul>${(topic.points_en || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>
           <ul class="ur" dir="rtl">${(topic.points_ur || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>
         </div>` : ''}
-        <div class="qs-taleem-strip">www.quranicskills.com &nbsp;|&nbsp; +44 7438 622542</div>
+        ${LIBRARY_CARD_STRIP}
       </div>
     </div>`;
   }

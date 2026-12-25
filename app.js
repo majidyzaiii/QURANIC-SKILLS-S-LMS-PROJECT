@@ -22276,14 +22276,10 @@ function renderQuranLibraryViewInner() {
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'قاعدہ نورانیہ' : 'Qaida Noorania'}</div>
             <div class="library-count-pill">${ur ? '۲ فولڈر' : '2 FOLDERS'}</div>
           </button>
-          <button type="button" onclick="libraryOpenAhsanul()" class="library-folder-card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:100%;min-height:145px">
-            <span aria-hidden="true" style="display:block;height:20px;flex:none;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></span>
-            <span style="display:block;padding:2px 20px 4px">
-              <span dir="rtl" class="text-right text-[30px] leading-[1.2] text-[#0E4D45]" style="display:block;font-family:'Scheherazade New',serif">احسن القواعد</span>
-              <span class="text-[16px] font-bold text-[#141F1E] mt-1" style="display:block">${ur ? 'احسن القواعد' : 'Ahsanul Qawaid'}</span>
-              <span class="library-count-pill" style="margin-top:5px">${ur ? '۳۴ صفحات' : '34 PAGES'}</span>
-            </span>
-            <span style="display:block;margin-top:auto;background:#0E4D45;color:#fff;text-align:center;font-size:10.5px;font-weight:700;letter-spacing:.2px;padding:4px 8px">www.quranicskills.com&nbsp; | &nbsp;+44 7438 622542</span>
+          <button type="button" onclick="libraryOpenAhsanul()" class="library-folder-card">
+            <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">احسن القواعد</div>
+            <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'احسن القواعد' : 'Ahsanul Qawaid'}</div>
+            <div class="library-count-pill">${ur ? '۳۴ صفحات' : '34 PAGES'}</div>
           </button>
           <button type="button" onclick="libraryOpenProphets()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">قصص الأنبياء</div>

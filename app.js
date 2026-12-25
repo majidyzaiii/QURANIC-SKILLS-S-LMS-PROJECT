@@ -17415,6 +17415,10 @@ const LibraryState = {
   prophetShowLesson: {},
   prophetShowPoints: {},
   prophetOpenQ: {},
+  taleemGroup: 'aqaid',
+  taleemTopic: 1,
+  taleemShowTr: {},
+  taleemShowPoints: {},
   panelZoom: {}, // per library view, side panel zoom (Duas, Kalimas, ...)
   panelBlurred: {}, // per library view, side panel eye hide/show
   mushafData: null,
@@ -17753,6 +17757,91 @@ function libraryToggleProphetQ(i, q) {
   renderApp();
 }
 window.libraryToggleProphetQ = libraryToggleProphetQ;
+
+// Taleem-ul-Islam (Majid 2026-12-25, preview approved): only the topics
+// not already in the Library, no pictures, our Kalimas/Hadith theme,
+// every topic on its own card, Translation + Main Points buttons only.
+// Content (115 topics, English Q&A from his own book, Urdu translation,
+// main points) is lazy-loaded from taleem-data.js.
+const LIBRARY_TALEEM_GROUPS = [
+  { key: 'aqaid', name: 'Aqaid', ar: 'عقائد', count: 35 },
+  { key: 'wudu', name: 'Wudu & Purity', ar: 'طہارت', count: 21 },
+  { key: 'salah', name: 'Salah Masail', ar: 'مسائلِ نماز', count: 39 },
+  { key: 'roza', name: "Roza & I'tikaf", ar: 'روزہ و اعتکاف', count: 15 },
+  { key: 'zakat', name: 'Zakat & Sadaqah', ar: 'زکوٰۃ و صدقہ', count: 5 }
+];
+let LIBRARY_TALEEM = [];
+let __taleemDataState = 'idle';
+function libraryTaleemReady() { return __taleemDataState === 'ready'; }
+function loadTaleemDataOnce() {
+  if (__taleemDataState !== 'idle') return;
+  __taleemDataState = 'loading';
+  const sc = document.createElement('script');
+  sc.src = 'taleem-data.js?v=20261225-taleem-islam';
+  sc.onload = function () {
+    LIBRARY_TALEEM = window.__TALEEM_DATA__ || [];
+    __taleemDataState = 'ready';
+    if (typeof renderApp === 'function') renderApp();
+  };
+  sc.onerror = function () { __taleemDataState = 'idle'; };
+  document.head.appendChild(sc);
+}
+window.loadTaleemDataOnce = loadTaleemDataOnce;
+function libraryTaleemGroupMeta(key) {
+  return LIBRARY_TALEEM_GROUPS.find(g => g.key === key) || LIBRARY_TALEEM_GROUPS[0];
+}
+function libraryTaleemTopics(key) {
+  return LIBRARY_TALEEM.filter(t => t.group === key).sort((a, b) => a.n - b.n);
+}
+function libraryOpenTaleem() {
+  if (Date.now() - (window.__libraryNavAt || 0) < 700) return;
+  libraryStopAudio();
+  LibraryState.view = 'taleem';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenTaleem = libraryOpenTaleem;
+function libraryShowTaleem() {
+  libraryStopAudio();
+  LibraryState.view = 'taleem';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryShowTaleem = libraryShowTaleem;
+function libraryOpenTaleemGroup(key) {
+  LibraryState.taleemGroup = libraryTaleemGroupMeta(key).key;
+  LibraryState.view = 'taleem-group';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenTaleemGroup = libraryOpenTaleemGroup;
+function libraryShowTaleemGroup() {
+  LibraryState.view = 'taleem-group';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryShowTaleemGroup = libraryShowTaleemGroup;
+function libraryOpenTaleemTopic(n) {
+  const topics = libraryTaleemTopics(LibraryState.taleemGroup);
+  const max = topics.length || libraryTaleemGroupMeta(LibraryState.taleemGroup).count;
+  LibraryState.taleemTopic = Math.min(max, Math.max(1, Math.round(Number(n) || 1)));
+  LibraryState.view = 'taleem-topic';
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+window.libraryOpenTaleemTopic = libraryOpenTaleemTopic;
+function libraryToggleTaleemTr() {
+  const k = LibraryState.taleemGroup + '-' + LibraryState.taleemTopic;
+  LibraryState.taleemShowTr[k] = !LibraryState.taleemShowTr[k];
+  renderApp();
+}
+window.libraryToggleTaleemTr = libraryToggleTaleemTr;
+function libraryToggleTaleemPoints() {
+  const k = LibraryState.taleemGroup + '-' + LibraryState.taleemTopic;
+  LibraryState.taleemShowPoints[k] = !LibraryState.taleemShowPoints[k];
+  renderApp();
+}
+window.libraryToggleTaleemPoints = libraryToggleTaleemPoints;
 function libraryMushafPage(n) {
   const target = Math.min(libraryReaderTotal(), Math.max(1, Number(n) || 1));
   const area = document.getElementById('mushaf-page-area');
@@ -18293,6 +18382,9 @@ function libraryShareLink() {
   if (LibraryState.view === 'ahsanul') return base + '?share=ahsanul&page=' + LibraryState.ahsanulPage;
   if (LibraryState.view === 'prophets') return base + '?share=prophets';
   if (LibraryState.view === 'prophet-story') return base + '?share=prophets&story=' + (LibraryState.prophetStory + 1);
+  if (LibraryState.view === 'taleem') return base + '?share=taleem';
+  if (LibraryState.view === 'taleem-group') return base + '?share=taleem&group=' + LibraryState.taleemGroup;
+  if (LibraryState.view === 'taleem-topic') return base + '?share=taleem&group=' + LibraryState.taleemGroup + '&topic=' + LibraryState.taleemTopic;
   return base + '?share=library';
 }
 function libraryShare() {
@@ -18355,6 +18447,7 @@ function libraryEditorKey() {
   if (LibraryState.view === 'qaida2') return 'qs-editor-qaida2-' + LibraryState.qaida2Page;
   if (LibraryState.view === 'ahsanul') return 'qs-editor-ahsanul-' + LibraryState.ahsanulPage;
   if (LibraryState.view === 'prophet-story') return 'qs-editor-prophet-' + (LIBRARY_PROPHETS[LibraryState.prophetStory] || {}).key;
+  if (LibraryState.view === 'taleem-topic') return 'qs-editor-taleem-' + LibraryState.taleemGroup + '-' + LibraryState.taleemTopic;
   if (LibraryState.view === 'surah' && LibraryState.surah) return 'qs-editor-surah-' + LibraryState.surah;
   if (LibraryState.view === 'juz' && LibraryState.juz) return 'qs-editor-juz-' + LibraryState.juz;
   return 'qs-editor-' + LibraryState.view;
@@ -20666,7 +20759,10 @@ function libraryPanelItems() {
     surah: '[id^="library-ayah-"]',
     juz: 'button[onclick^="libraryOpenSurah"]',
     prophets: '.qs-prop-card',
-    'prophet-story': '.qs-prop-scard'
+    'prophet-story': '.qs-prop-scard',
+    taleem: '.qs-taleem-group',
+    'taleem-group': '.qs-taleem-topic',
+    'taleem-topic': '.qs-taleem-scard'
   };
   const sel = selectors[LibraryState.view] || '[data-library-card]';
   const items = Array.from(main.querySelectorAll(sel)).filter(el => el.getClientRects().length && getComputedStyle(el).display !== 'none');
@@ -20712,6 +20808,18 @@ function libraryPanelSyncPosition(items) {
     if (input.dataset.editing !== '1') input.value = LibraryState.prophetStory + 1;
     input.max = LIBRARY_PROPHETS.length;
     total.textContent = LIBRARY_PROPHETS.length;
+    return;
+  }
+  if (LibraryState.view === 'taleem-topic') {
+    if (input.dataset.editing !== '1') input.value = LibraryState.taleemTopic;
+    input.max = libraryTaleemGroupMeta(LibraryState.taleemGroup).count;
+    total.textContent = libraryTaleemGroupMeta(LibraryState.taleemGroup).count;
+    return;
+  }
+  if (LibraryState.view === 'taleem') {
+    if (input.dataset.editing !== '1') input.value = list.length ? libraryPanelCurrent(list) : 0;
+    input.max = list.length;
+    total.textContent = 115;
     return;
   }
   if (input.dataset.editing !== '1') input.value = (input.dataset.goValue && Date.now() - Number(input.dataset.goAt || 0) < 2000) ? input.dataset.goValue : (list.length ? libraryPanelCurrent(list) : 0);
@@ -20785,6 +20893,10 @@ window.addEventListener('scroll', function () {
   });
 }, { passive: true });
 function libraryPanelGo(n, behavior) {
+  if (LibraryState.view === 'taleem-topic') {
+    libraryOpenTaleemTopic(n);
+    return;
+  }
   if (LibraryState.view === 'prophet-story') {
     libraryOpenProphetStory(Math.min(LIBRARY_PROPHETS.length, Math.max(1, Math.round(Number(n) || 1))) - 1);
     return;
@@ -20800,6 +20912,10 @@ function libraryPanelGo(n, behavior) {
 }
 window.libraryPanelGo = libraryPanelGo;
 function libraryPanelStep(dir) {
+  if (LibraryState.view === 'taleem-topic') {
+    libraryPanelGo(LibraryState.taleemTopic + dir);
+    return;
+  }
   if (LibraryState.view === 'prophet-story') {
     libraryPanelGo(LibraryState.prophetStory + 1 + dir);
     return;
@@ -20869,6 +20985,8 @@ function libraryPanelTotalHint() {
   if (view === 'hadith') return LIBRARY_HADITH.length;
   if (view === 'prophets') return LIBRARY_PROPHETS.length;
   if (view === 'prophet-story') return LIBRARY_PROPHETS.length;
+  if (view === 'taleem') return 115;
+  if (view === 'taleem-group' || view === 'taleem-topic') return libraryTaleemGroupMeta(LibraryState.taleemGroup).count;
   if (view === 'wudu') return (LibraryState.wuduTab === 'women' ? LIBRARY_WUDU_WOMEN : LIBRARY_WUDU_MEN).length;
   if (view === 'salah') return (LibraryState.salahTab === 'women' ? LIBRARY_SALAH_WOMEN : LIBRARY_SALAH_MEN).length;
   if (view === 'list') return 114;
@@ -20935,6 +21053,20 @@ function initLibraryShareMode() {
   } else if (share === 'ahsanul') {
     LibraryState.view = 'ahsanul';
     LibraryState.ahsanulPage = Math.min(34, Math.max(1, Number(params.get('page')) || 1));
+  } else if (share === 'taleem') {
+    const g = params.get('group');
+    const topic = Number(params.get('topic')) || 0;
+    if (g && LIBRARY_TALEEM_GROUPS.some(x => x.key === g)) {
+      LibraryState.taleemGroup = g;
+      if (topic >= 1 && topic <= libraryTaleemGroupMeta(g).count) {
+        LibraryState.taleemTopic = topic;
+        LibraryState.view = 'taleem-topic';
+      } else {
+        LibraryState.view = 'taleem-group';
+      }
+    } else {
+      LibraryState.view = 'taleem';
+    }
   } else if (share === 'prophets') {
     const story = Number(params.get('story')) || 0;
     if (story >= 1 && story <= LIBRARY_PROPHETS.length) {
@@ -21980,7 +22112,7 @@ function renderQuranLibraryViewInner() {
     <div class="p-4 sm:p-6">
       <div class="max-w-5xl mx-auto">
         <button type="button" onclick="setNavTab('dashboard')" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center mb-3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div class="library-hero"><h1>${ur ? 'لائبریری' : 'Library'}</h1><span class="library-hero-pill">${ur ? '۱۰ فولڈر' : '10 folders'}</span></div>
+        <div class="library-hero"><h1>${ur ? 'لائبریری' : 'Library'}</h1><span class="library-hero-pill">${ur ? '۱۱ فولڈر' : '11 folders'}</span></div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-5">
           <button type="button" onclick="libraryOpenFolder()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">ترجمة القرآن والتفسير</div>
@@ -22009,6 +22141,11 @@ function renderQuranLibraryViewInner() {
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">قصص الأنبياء</div>
             <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'انبیاء کی کہانیاں' : 'Stories of the Prophets'}</div>
             <div class="library-count-pill">${ur ? '۱۰ کہانیاں' : '10 STORIES'}</div>
+          </button>
+          <button type="button" onclick="libraryOpenTaleem()" class="library-folder-card">
+            <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">تعلیم الاسلام</div>
+            <div class="text-[16px] font-bold text-[#141F1E] mt-1">${ur ? 'تعلیم الاسلام' : 'Taleem-ul-Islam'}</div>
+            <div class="library-count-pill">${ur ? '۱۱۵ موضوعات' : '115 TOPICS'}</div>
           </button>
           <button type="button" onclick="libraryOpenKalimas()" class="library-folder-card">
             <div dir="rtl" class="text-right text-[30px] leading-[1.5] text-[#0E4D45]" style="font-family:'Scheherazade New',serif">الكلمات الست</div>
@@ -22530,6 +22667,126 @@ function renderQuranLibraryViewInner() {
     </div>`;
   }
 
+  if (LibraryState.view === 'taleem' || LibraryState.view === 'taleem-group' || LibraryState.view === 'taleem-topic') {
+    // Taleem-ul-Islam (Majid 2026-12-25, preview approved): one folder,
+    // five groups, every topic on its own card, no pictures, our
+    // branding and Kalimas/Hadith theme, Translation + Main Points
+    // buttons only (no Picture, no Lesson).
+    const taleemStyle = `<style>
+      .qs-taleem-wrap{max-width:1180px;margin:0 auto;padding:28px 22px 40px;font-family:Georgia,'Times New Roman',serif;color:#14312d}
+      .qs-taleem-top{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+      .qs-taleem-title{font-family:Georgia,serif;font-size:30px;font-weight:700;color:#0E4D45}
+      .qs-taleem-hero{background:#0E4D45;color:#fff;border-radius:20px;padding:26px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+      .qs-taleem-hero .ar{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:40px;line-height:1.4;color:#fff}
+      .qs-taleem-hero p{font-family:Arial,sans-serif;font-size:14px;opacity:.92;margin-top:4px;color:#fff}
+      .qs-taleem-pill{background:#fff;color:#0E4D45;font-family:Arial,sans-serif;font-weight:700;font-size:12px;letter-spacing:1px;padding:7px 14px;border-radius:999px;white-space:nowrap}
+      .qs-taleem-groups{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+      .qs-taleem-group{background:#fff;border:1.5px solid #0E4D45;border-radius:16px;overflow:hidden;padding:0;cursor:pointer;text-align:left;font-family:inherit}
+      .qs-taleem-group .in{padding:14px;display:block}
+      .qs-taleem-group h3{font-size:18px;color:#0E4D45;line-height:1.25;min-height:45px;margin:0}
+      .qs-taleem-group .ar2{font-family:'Scheherazade New','Noto Naskh Arabic',serif;font-size:20px;color:#7a6a2f;margin:4px 0;display:block}
+      .qs-taleem-count{font-family:Arial,sans-serif;font-size:12px;font-weight:700;color:#0E4D45;background:#E3EFEA;display:inline-block;padding:4px 10px;border-radius:999px}
+      .qs-taleem-topics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+      .qs-taleem-topic{background:#fff;border:1px solid #E8E6DF;border-left:5px solid #0E4D45;border-radius:14px;padding:13px 15px;display:flex;gap:12px;align-items:center;cursor:pointer;text-align:left;font-family:inherit;width:100%}
+      .qs-taleem-topic .num{width:34px;height:34px;border-radius:50%;background:#0E4D45;color:#fff;font-family:Arial,sans-serif;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;font-size:14px}
+      .qs-taleem-topic b{font-size:16px;line-height:1.3;display:block;color:#14312d}
+      .qs-taleem-topic span.lbl{font-family:Arial,sans-serif;font-size:11px;color:#6b7a76;letter-spacing:.6px;text-transform:uppercase}
+      .qs-taleem-story{max-width:860px;margin:0 auto}
+      .qs-taleem-scard{position:relative;border:1.5px solid #0E4D45;border-radius:16px;padding:28px;overflow:hidden;box-shadow:0 8px 28px rgba(20,31,30,.10);background:#fff;margin-top:14px}
+      .qs-taleem-kicker{text-align:center;font-size:12px;font-weight:700;letter-spacing:.14em;color:#0E4D45;text-transform:uppercase}
+      .qs-taleem-namebox{text-align:center;margin-top:8px}
+      .qs-taleem-namebox span{display:inline-block;border:1.5px solid #0E4D45;border-radius:8px;padding:4px 16px;font-family:Georgia,serif;font-size:22px;font-weight:700;color:#0E4D45;background:rgba(255,255,255,.65);line-height:1.35}
+      .qs-taleem-qa{margin-top:18px}
+      .qs-taleem-q{font-family:Georgia,serif;font-size:16.5px;font-weight:700;line-height:1.6;color:#0E4D45;margin-top:16px}
+      .qs-taleem-a{font-family:Georgia,serif;font-size:16px;line-height:1.75;color:#1c2b28;margin-top:4px}
+      .qs-taleem-a p{margin-bottom:10px}
+      .qs-taleem-ur{direction:rtl;text-align:right;margin-top:12px}
+      .qs-taleem-ur .qs-taleem-q{font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:19px;line-height:2.05}
+      .qs-taleem-ur .qs-taleem-a{font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:18px;line-height:2.05;color:#37473F}
+      .qs-taleem-panelbox{background:#F4F7F5;border:1px solid #E8E6DF;border-radius:10px;padding:16px;margin-top:16px}
+      .qs-taleem-panelbox .ph{text-align:center;font-size:11px;font-weight:700;letter-spacing:.12em;color:#0E4D45}
+      .qs-taleem-panelbox ul{margin:8px 0 0;padding-left:20px;list-style:disc;font-family:Arial,sans-serif;font-size:14.5px;line-height:1.7;color:#37473F}
+      .qs-taleem-panelbox ul.ur{margin:10px 0 0;padding-right:20px;padding-left:0;text-align:right;list-style:disc;direction:rtl;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:2.1}
+      .qs-taleem-strip{background:#0E4D45;color:#dcebe6;font-family:Arial,sans-serif;font-size:10px;white-space:nowrap;text-align:center;padding:9px;margin-top:20px;border-radius:12px}
+      @media(max-width:640px){
+        .qs-taleem-wrap{padding:16px 12px 30px}
+        .qs-taleem-title{font-size:23px}
+        .qs-taleem-hero{padding:18px;flex-direction:column;align-items:flex-start}
+        .qs-taleem-hero .ar{font-size:32px;white-space:nowrap}
+        .qs-taleem-groups{grid-template-columns:1fr 1fr}
+        .qs-taleem-group h3{min-height:0;font-size:16px}
+        .qs-taleem-topics{grid-template-columns:1fr}
+        .qs-taleem-scard{padding:20px}
+        .qs-taleem-namebox span{font-size:19px}
+      }
+    </style>`;
+    const taleemBack = (onclick) => `<button type="button" onclick="${onclick}" aria-label="Back" title="Back" class="w-11 h-11 rounded-[14px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>`;
+    if (LibraryState.view === 'taleem') {
+      return taleemStyle + `
+      <div class="qs-taleem-wrap">
+        <div class="qs-taleem-top">${taleemBack('libraryShowHome()')}<h1 class="qs-taleem-title">Taleem-ul-Islam</h1></div>
+        <div class="qs-taleem-hero"><div><div class="ar">تعلیم الاسلام</div><p>Only the topics not already in the Library &middot; no pictures</p></div><div class="qs-taleem-pill">115 TOPICS</div></div>
+        <div class="qs-taleem-groups">
+          ${LIBRARY_TALEEM_GROUPS.map(g => `
+          <button type="button" onclick="libraryOpenTaleemGroup('${g.key}')" class="qs-taleem-group">
+            <span class="h-[39px]" style="display:block;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></span>
+            <span class="in"><h3>${g.name}</h3><span class="ar2">${g.ar}</span><span class="qs-taleem-count">${g.count} TOPICS</span></span>
+          </button>`).join('')}
+        </div>
+      </div>`;
+    }
+    const meta = libraryTaleemGroupMeta(LibraryState.taleemGroup);
+    const topics = libraryTaleemTopics(LibraryState.taleemGroup);
+    if (LibraryState.view === 'taleem-group') {
+      return taleemStyle + `
+      <div class="qs-taleem-wrap">
+        <div class="qs-taleem-top">${taleemBack('libraryShowTaleem()')}<h1 class="qs-taleem-title">${meta.name}</h1></div>
+        <div class="qs-taleem-hero"><div><div class="ar">${meta.ar}</div><p>${meta.name} &middot; every topic on its own card</p></div><div class="qs-taleem-pill">${meta.count} TOPICS</div></div>
+        <div class="qs-taleem-topics">
+          ${topics.map(t => `
+          <button type="button" onclick="libraryOpenTaleemTopic(${t.n})" data-num="${t.n}" class="qs-taleem-topic">
+            <span class="num">${t.n}</span>
+            <span><span class="lbl">${meta.name} &middot; Topic ${t.n}</span><b>${libraryEscape(t.title)}</b></span>
+          </button>`).join('')}
+        </div>
+      </div>`;
+    }
+    const topic = topics.find(t => t.n === LibraryState.taleemTopic) || topics[0] || { n: 1, title: '', qa_en: [], qa_ur: [], points_en: [], points_ur: [] };
+    const tkey = LibraryState.taleemGroup + '-' + topic.n;
+    const showTr = !!LibraryState.taleemShowTr[tkey];
+    const showPoints = !!LibraryState.taleemShowPoints[tkey];
+    const paras = (text) => String(text || '').split(/\n{2,}/).map(x => `<p>${libraryEscape(x.trim())}</p>`).join('');
+    const qaHtml = (list) => (list || []).map(item => `
+        <div class="qs-taleem-q">Question: ${libraryEscape(item.q)}</div>
+        <div class="qs-taleem-a"><b>Answer:</b>${paras(item.a)}</div>`).join('');
+    const qaUrHtml = (list) => (list || []).map(item => `
+        <div class="qs-taleem-q">سوال: ${libraryEscape(item.q)}</div>
+        <div class="qs-taleem-a"><b>جواب:</b>${paras(item.a)}</div>`).join('');
+    const tbtn = (onclick, on, inner) => `<button type="button" onclick="${onclick}" aria-pressed="${on ? 'true' : 'false'}" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${on ? 'underline underline-offset-4 font-bold' : ''}">${inner}</button>`;
+    return taleemStyle + `
+    <div class="qs-taleem-wrap qs-taleem-story">
+      <div class="qs-taleem-top">${taleemBack('libraryShowTaleemGroup()')}<h1 class="qs-taleem-title">${meta.name}</h1></div>
+      <div class="qs-taleem-scard" data-num="${topic.n}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
+        <div class="h-[39px] -mx-[22px] -mt-[22px] sm:-mx-[30px] sm:-mt-[30px] mb-4" style="background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
+        ${libraryCopyCardBtn()}
+        <div class="qs-taleem-kicker">${meta.name} &middot; Topic ${topic.n}</div>
+        <div class="qs-taleem-namebox"><span>${libraryEscape(topic.title)}</span></div>
+        <div class="qs-taleem-qa">${qaHtml(topic.qa_en)}</div>
+        <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
+          ${tbtn('libraryToggleTaleemTr()', showTr, LIBRARY_ICONS.globe + '<span>Translation</span>')}
+          ${tbtn('libraryToggleTaleemPoints()', showPoints, '<span>Main Points</span>')}
+        </div>
+        ${showTr ? `<div class="qs-taleem-ur">${qaUrHtml(topic.qa_ur)}</div>` : ''}
+        ${showPoints ? `<div class="qs-taleem-panelbox">
+          <div class="ph">MAIN POINTS</div>
+          <ul>${(topic.points_en || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>
+          <ul class="ur" dir="rtl">${(topic.points_ur || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>
+        </div>` : ''}
+        <div class="qs-taleem-strip">www.quranicskills.com &nbsp;|&nbsp; +44 7438 622542</div>
+      </div>
+    </div>`;
+  }
+
   if (LibraryState.view === 'mushaf' || LibraryState.view === 'qaida' || LibraryState.view === 'qaida2' || LibraryState.view === 'ahsanul') {
     const isQaida = LibraryState.view === 'qaida' || LibraryState.view === 'qaida2';
     const isQaida2 = LibraryState.view === 'qaida2';
@@ -22976,6 +23233,8 @@ function libraryLessonContext() {
   if (v === 'qaida-folders') return { heading: 'Qaidah Noorania', current: '' };
   if (v === 'prophets') return { heading: 'Stories of the Prophets', current: '' };
   if (v === 'prophet-story') return { heading: 'Stories of the Prophets', current: 'Prophet ' + ((LIBRARY_PROPHETS[LibraryState.prophetStory] || {}).name || '') };
+  if (v === 'taleem' || v === 'taleem-group') return { heading: 'Taleem-ul-Islam', current: v === 'taleem-group' ? libraryTaleemGroupMeta(LibraryState.taleemGroup).name : '' };
+  if (v === 'taleem-topic') { const t = libraryTaleemTopics(LibraryState.taleemGroup).find(x => x.n === LibraryState.taleemTopic); return { heading: 'Taleem-ul-Islam', current: t ? t.title : '' }; }
   if (v === 'surah') return { heading: 'Quran with Translation and Tafsir', current: LibraryState.surah ? 'Surah ' + LibraryState.surah : '' };
   if (v === 'juz') return { heading: 'Quran with Translation and Tafsir', current: LibraryState.juz ? 'Juz ' + LibraryState.juz : '' };
   if (v === 'list') return { heading: 'Quran with Translation and Tafsir', current: '' };
@@ -24092,6 +24351,10 @@ function renderQuranLibraryView() {
     delete document.body.dataset.libraryAlign;
     delete document.body.dataset.libraryLessonSide;
     delete document.body.dataset.libraryPanes;
+  }
+  if (['taleem', 'taleem-group', 'taleem-topic'].includes(LibraryState.view) && !libraryTaleemReady()) {
+    loadTaleemDataOnce();
+    return '<div class="p-4 sm:p-6 bg-white min-h-screen"><div class="max-w-3xl mx-auto pt-16 text-center text-[#5C6B66] text-sm font-semibold">Loading\u2026</div></div>' + libraryLessonButtonHtml();
   }
   if (['duas', 'wudu', 'salah'].includes(LibraryState.view) && !libraryDataReady()) {
     loadLibraryDataOnce();
@@ -38974,6 +39237,8 @@ function __lmsLibraryBackOne() {
   if (v === 'surah' || v === 'juz') libraryShowList();
   else if (v === 'qaida' || v === 'qaida2') libraryShowQaidaFolders();
   else if (v === 'prophet-story') libraryShowProphets();
+  else if (v === 'taleem-topic') libraryShowTaleemGroup();
+  else if (v === 'taleem-group') libraryShowTaleem();
   else libraryShowHome();
 }
 function __lmsRearmBack() {

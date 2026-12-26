@@ -3203,3 +3203,25 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
   #mobile-bottom-nav:has(> .mobile-bottom-pill:empty) { display: none !important; }
   main { padding-bottom: 96px !important; }
 }
+
+
+/* Library toolbar (Majid 2026-12-26): Search, language and font
+   pills one height (44px), one pill radius, text never cut.
+   Mobile: Search full row, language + font equal halves below
+   (360px content is only ~256px beside the side panel, so three
+   in one row cut the text). Desktop: one row.
+   Applies to Duas, Wudu, Salah, Hadith and Kalimas toolbars. */
+.library-toolbar{flex-wrap:wrap}
+.library-toolbar .library-card-search{height:44px;border-radius:999px!important;padding:0 16px;font-size:13px;line-height:1.2;box-sizing:border-box;flex:none;width:100%}
+.library-toolbar label{height:44px;flex:1 1 40%;min-width:0}
+.library-toolbar .qs-dd-wrap.qs-dd-inline:has(>.library-select-compact){height:44px;display:flex;flex:1;min-width:0}
+.library-toolbar .qs-dd.qs-dd-plain.library-select-compact{height:44px;min-height:44px;width:100%;border-radius:999px;padding:0 10px 0 14px;gap:2px;font-size:12px;line-height:1.2;box-sizing:border-box;background:#fff}
+.library-toolbar .qs-dd.qs-dd-plain.library-select-compact .qs-dd-name{white-space:nowrap;overflow:visible;text-overflow:clip}
+@media(min-width:640px){
+  .library-toolbar{flex-wrap:nowrap}
+  .library-toolbar .library-card-search{flex:1 1 0;width:0;font-size:15px}
+  .library-toolbar label{flex:none}
+  .library-toolbar .qs-dd.qs-dd-plain.library-select-compact{font-size:13px}
+  .library-toolbar .qs-dd.qs-dd-plain.library-select-compact[aria-label="Select language"]{width:140px}
+  .library-toolbar .qs-dd.qs-dd-plain.library-select-compact[aria-label="Select font"]{width:120px}
+}

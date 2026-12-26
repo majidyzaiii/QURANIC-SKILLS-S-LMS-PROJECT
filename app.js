@@ -17411,20 +17411,26 @@ const LibraryState = {
   ahsanulZoom: 1,
   ahsanulBlurred: false,
   prophetStory: 0,
-  prophetShowTr: {},
   prophetShowLesson: {},
   prophetShowPoints: {},
   prophetOpenQ: {},
+  prophetLang: (() => { try { return localStorage.getItem('qs-library-prophet-lang') === 'ur' ? 'ur' : 'en'; } catch (e) { return 'en'; } })(),
+  prophetLangChosen: (() => { try { return !!localStorage.getItem('qs-library-prophet-lang'); } catch (e) { return false; } })(),
+  prophetQuery: '',
   taleemGroup: 'aqaid',
   taleemTopic: 1,
-  taleemShowTr: {},
   taleemShowPoints: {},
+  taleemLang: (() => { try { return localStorage.getItem('qs-library-taleem-lang') === 'ur' ? 'ur' : 'en'; } catch (e) { return 'en'; } })(),
+  taleemLangChosen: (() => { try { return !!localStorage.getItem('qs-library-taleem-lang'); } catch (e) { return false; } })(),
+  taleemQuery: '',
   seeratGrade: 'grade1',
   seeratTopic: 1,
-  seeratShowTr: {},
   seeratShowLesson: {},
   seeratShowPoints: {},
   seeratOpenQ: {},
+  seeratLang: (() => { try { return localStorage.getItem('qs-library-seerat-lang') === 'ur' ? 'ur' : 'en'; } catch (e) { return 'en'; } })(),
+  seeratLangChosen: (() => { try { return !!localStorage.getItem('qs-library-seerat-lang'); } catch (e) { return false; } })(),
+  seeratQuery: '',
   panelZoom: {}, // per library view, side panel zoom (Duas, Kalimas, ...)
   panelBlurred: {}, // per library view, side panel eye hide/show
   mushafData: null,
@@ -17683,6 +17689,7 @@ function libraryOpenProphets() {
 }
 window.libraryOpenProphets = libraryOpenProphets;
 function libraryShowProphets() {
+  libraryStopListen(false);
   libraryStopAudio();
   LibraryState.view = 'prophets';
   renderApp();
@@ -17690,6 +17697,7 @@ function libraryShowProphets() {
 }
 window.libraryShowProphets = libraryShowProphets;
 function libraryOpenProphetStory(i) {
+  libraryStopListen(false);
   LibraryState.prophetStory = Math.min(LIBRARY_PROPHETS.length - 1, Math.max(0, Number(i) || 0));
   LibraryState.view = 'prophet-story';
   renderApp();
@@ -17811,12 +17819,10 @@ isa: [
 ['They asked so that their hearts would rest, and Prophet Isa (Alaihis Salaam) prayed and Allah sent it down as a sign.','انہوں نے اس لیے مانگا تاکہ ان کے دلوں کو اطمینان ہو جائے، اور حضرت عیسیٰ علیہ السلام نے دعا کی اور اللہ تعالیٰ نے اسے ایک نشانی کے طور پر نازل فرما دیا۔'],
 ['Allah says they did not kill him and did not crucify him, but it was made to appear so to them, and Allah raised Prophet Isa (Alaihis Salaam) up to Himself.','اللہ تعالیٰ فرماتا ہے کہ انہوں نے نہ انہیں قتل کیا اور نہ سولی پر چڑھایا، بلکہ ان کے لیے معاملہ مشتبہ کر دیا گیا، اور اللہ تعالیٰ نے حضرت عیسیٰ علیہ السلام کو اپنی طرف اٹھا لیا۔']]
 };
-function libraryToggleProphetTr(i) {
-  const cur = LibraryState.prophetShowTr[i];
-  LibraryState.prophetShowTr[i] = !(cur === undefined ? false : cur);
-  renderApp();
-}
-window.libraryToggleProphetTr = libraryToggleProphetTr;
+// Urdu story themes and Quran references (Majid 2026-12-26,
+// whole folder in Urdu when Urdu is selected).
+const LIBRARY_PROPHET_THEME_UR = {"adam":"پہلے انسان","nuh":"عظیم کشتی","ibrahim":"اللہ کے خلیل","ismail":"فرمانبردار بیٹا","yusuf":"خوبصورت خواب","musa":"سمندر کھل گیا","dawud":"بہادر بادشاہ","sulayman":"دانا بادشاہ","yunus":"بڑی مچھلی","isa":"اللہ کے معجزات"};
+const LIBRARY_PROPHET_REFS_UR = {"adam":["سورۃ البقرہ (۲:۳۰-۳۷) — حضرت آدم علیہ السلام کی تخلیق، فرشتوں کا سجدہ، ابلیس کا انکار، اور توبہ کی قبولیت","سورۃ الاعراف (۷:۱۹-۲۵) — جنت، ممنوعہ درخت، توبہ، اور زمین پر بھیجا جانا","سورۃ طٰہٰ (۲۰:۱۱۵-۱۲۳) — حضرت آدم علیہ السلام کی لغزش، اللہ تعالیٰ کی مغفرت، اور ہدایت کا وعدہ"],"nuh":["سورۃ ہود (۱۱:۳۶-۴۸) — کشتی کی تعمیر، طوفان، انکار کرنے والا بیٹا، اور ایمان والوں کی نجات","سورۃ نوح (۷۱:۱-۲۸) — حضرت نوح علیہ السلام نے اپنی قوم کو دن رات دعوت دی، انہیں مغفرت طلب کرنے کی ترغیب دی، اور ایمان والوں کے لیے دعا کی","سورۃ القمر (۵۴:۹-۱۴) — قوم نے حضرت نوح علیہ السلام کو جھٹلایا، طوفان آیا، اور کشتی اللہ تعالیٰ کی نگرانی میں چلتی رہی","سورۃ العنکبوت (۲۹:۱۴) — حضرت نوح علیہ السلام اپنی قوم میں ہزار سال سے پچاس سال کم عرصہ رہے"],"ibrahim":["سورۃ الانعام (۶:۷۶-۷۹) — حضرت ابراہیم علیہ السلام نے ستارے، چاند اور سورج پر غور کیا، اور ان کے خالق کی طرف متوجہ ہو گئے","سورۃ الانبیاء (۲۱:۵۱-۷۰) — حضرت ابراہیم علیہ السلام نے بت پرستی کو چیلنج کیا، بتوں کو توڑا، اور آگ ٹھنڈی کر دی گئی","سورۃ الشعراء (۲۶:۶۹-۸۹) — حضرت ابراہیم علیہ السلام نے اللہ تعالیٰ کو اپنا خالق، رہنما، رازق اور شفا دینے والا بیان کیا","سورۃ البقرہ (۲:۱۲۴-۱۲۹، ۲۶۰) — حضرت ابراہیم علیہ السلام کو امام بنایا گیا، پرندوں کو دوبارہ زندہ کیا گیا، اور حضرت اسماعیل علیہ السلام کے ساتھ خانہ کعبہ کی بنیادیں اٹھائی گئیں","سورۃ ابراہیم (۱۴:۳۵-۴۱) — حضرت ابراہیم علیہ السلام نے اپنے اہل خانہ کو بیت اللہ کے قریب آباد کیا اور مکہ مکرمہ کی حفاظت و رزق کے لیے دعا کی"],"ismail":["سورۃ ابراہیم (۱۴:۳۷) — حضرت ابراہیم علیہ السلام نے اپنے اہل خانہ کو بیت اللہ کے قریب ایک وادی میں آباد کیا","سورۃ الصافات (۳۷:۱۰۰-۱۰۷) — بردبار بیٹے کی خوشخبری، خواب، رضاکارانہ فرمانبرداری، اور عظیم قربانی","سورۃ مریم (۱۹:۵۴-۵۵) — حضرت اسماعیل علیہ السلام وعدے کے سچے تھے اور اپنے اہل خانہ کو نماز اور زکاۃ کا حکم دیتے تھے","سورۃ البقرہ (۲:۱۲۷-۱۲۹) — حضرت ابراہیم اور حضرت اسماعیل علیہما السلام خانہ کعبہ کی بنیادیں اٹھاتے ہیں اور اپنی اولاد کے لیے دعا کرتے ہیں"],"yusuf":["سورۃ یوسف (۱۲:۴-۱۸) — حضرت یوسف علیہ السلام خواب میں گیارہ ستارے، سورج اور چاند دیکھتے ہیں، اور ان کے بھائی انہیں کنویں میں ڈال دیتے ہیں","سورۃ یوسف (۱۲:۱۹-۳۵) — قافلہ حضرت یوسف علیہ السلام کو مصر لے جاتا ہے، وہ عزیز کے گھر میں گناہ سے انکار کرتے ہیں، اور انہیں قید میں ڈال دیا جاتا ہے","سورۃ یوسف (۱۲:۳۶-۵۷) — حضرت یوسف علیہ السلام قید میں خوابوں کی تعبیر بتاتے ہیں، بادشاہ کے سات گایوں والے خواب کی تعبیر بیان کرتے ہیں، ان پر سے الزام ختم ہوتا ہے، اور انہیں خزانوں کا نگران بنا دیا جاتا ہے","سورۃ یوسف (۱۲:۵۸-۱۰۱) — بھائی غلہ لینے آتے ہیں، حضرت بنیامین مصر میں رہ جاتے ہیں، حضرت یوسف علیہ السلام اپنے بھائیوں کو معاف کر دیتے ہیں، خاندان دوبارہ مل جاتا ہے، اور خواب پورا ہو جاتا ہے"],"musa":["سورۃ القصص (۲۸:۷-۱۳) — ننھے حضرت موسیٰ علیہ السلام ٹوکری میں، فرعون کے گھر والوں کو ملے","سورۃ القصص (۲۸:۱۴-۲۸) — حضرت موسیٰ علیہ السلام مصر سے نکلے، مدین میں دو خواتین کی مدد کی، اور وہاں کام کیا","سورۃ طٰہٰ (۲۰:۹-۳۶) — وادی طویٰ میں آگ، عصا، روشن ہاتھ، حضرت موسیٰ علیہ السلام کی دعا، اور حضرت ہارون علیہ السلام بطور مددگار","سورۃ الشعراء (۲۶:۶۰-۶۶) — سمندر پھٹ گیا اور حضرت موسیٰ علیہ السلام اور ان کی قوم کو نجات ملی","سورۃ طٰہٰ (۲۰:۸۳-۹۸) — حضرت موسیٰ علیہ السلام کے پہاڑ پر ہونے کے دوران سنہرا بچھڑا، اور ان کی واپسی"],"dawud":["سورۃ البقرہ (۲:۲۴۶-۲۵۱) — طالوت کا لشکر، ایمان والوں کی دعا، اور حضرت داؤد علیہ السلام نے جالوت کو شکست دی","سورۃ سبا (۳۴:۱۰-۱۱) — پہاڑ اور پرندے حضرت داؤد علیہ السلام کے ساتھ اللہ تعالیٰ کی تسبیح کرتے تھے، اور وہ زرہ بناتے تھے","سورۃ الانبیاء (۲۱:۷۸-۷۹) — کھیتی کا مقدمہ، اور اللہ تعالیٰ نے حضرت داؤد علیہ السلام کو سمجھ عطا کی اور پہاڑوں اور پرندوں کو ان کے ساتھ تسبیح کرنے والا بنایا","سورۃ ص (۳۸:۱۷-۲۶) — حضرت داؤد علیہ السلام کی عبادت، دو آدمیوں کا جھگڑا، اور ان کا مغفرت طلب کرنا"],"sulayman":["سورۃ النمل (۲۷:۱۵-۱۹) — حضرت سلیمان علیہ السلام پرندوں اور جانوروں کی بات سمجھتے تھے، اور انہوں نے چیونٹی کی تنبیہ سنی","سورۃ النمل (۲۷:۲۰-۴۴) — ہدہد، سرزمین سبا، تخت، اور ملکہ بلقیس","سورۃ سبا (۳۴:۱۲-۱۴) — ہوا اور جنات حضرت سلیمان علیہ السلام کے لیے کام کرتے تھے، اور عصا کے سہارے ان کی وفات","سورۃ ص (۳۸:۳۵-۴۰) — حضرت سلیمان علیہ السلام کی ایسی بادشاہت کی دعا جو ان کے بعد کسی کو نہ ملے"],"yunus":["سورۃ یونس (۱۰:۹۸) — حضرت یونس علیہ السلام کی قوم ایمان لے آئی اور عذاب ٹال دیا گیا","سورۃ الانبیاء (۲۱:۸۷-۸۸) — اندھیروں میں دعا","سورۃ الصافات (۳۷:۱۳۹-۱۴۸) — کشتی، مچھلی اور پودا"],"isa":["سورۃ آل عمران (۳:۴۲-۴۹) — حضرت مریم علیہا السلام کا انتخاب، حضرت عیسیٰ علیہ السلام کی خوشخبری، اور اللہ تعالیٰ کے حکم سے ان کے معجزات","سورۃ مریم (۱۹:۱۶-۳۴) — حضرت مریم علیہا السلام، حضرت عیسیٰ علیہ السلام کی پیدائش، اور ان کا گہوارے میں کلام کرنا","سورۃ المائدہ (۵:۱۱۲-۱۱۵) — حواری آسمان سے دسترخوان مانگتے ہیں","سورۃ النساء (۴:۱۵۷-۱۵۸) — اللہ تعالیٰ نے حضرت عیسیٰ علیہ السلام کو اپنی طرف اٹھا لیا"]};
 function libraryToggleProphetLesson(i) {
   LibraryState.prophetShowLesson[i] = !LibraryState.prophetShowLesson[i];
   renderApp();
@@ -17834,17 +17840,188 @@ function libraryToggleProphetQ(i, q) {
 }
 window.libraryToggleProphetQ = libraryToggleProphetQ;
 
+// Language toolbar (Majid 2026-12-26): Taleem-ul-Islam, Seerat and
+// Stories carry the same two pills as the other folders - Search and
+// Select language (English / Urdu) - and no Translation button below.
+// English selected shows the whole folder in English, Urdu selected
+// shows the whole folder in Urdu (RTL). The choice is remembered per
+// folder; until it is picked the pill reads "Select language" and the
+// content stays English, like the other folders.
+function libraryUrNum(n) {
+  return String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+}
+function librarySetFolderLang(folder, v) {
+  libraryStopListen(false);
+  LibraryState[folder + 'Lang'] = v === 'ur' ? 'ur' : 'en';
+  LibraryState[folder + 'LangChosen'] = true;
+  try { localStorage.setItem('qs-library-' + folder + '-lang', LibraryState[folder + 'Lang']); } catch (e) {}
+  renderApp();
+}
+window.librarySetFolderLang = librarySetFolderLang;
+function libraryFolderToolbar(folder) {
+  const ur = LibraryState[folder + 'Lang'] === 'ur';
+  const query = LibraryState[folder + 'Query'] || '';
+  return '<div class="library-toolbar library-toolbar-2 flex items-center gap-1.5 sm:gap-3 mt-3">'
+    + '<input type="text" value="' + libraryEscape(query) + '" data-folder-search="' + folder + '" oninput="libraryFolderSearch(\'' + folder + '\', this.value)" placeholder="' + (ur ? 'تلاش' : 'Search') + '" aria-label="' + (ur ? 'تلاش' : 'Search') + '" ' + (ur ? 'dir="rtl" ' : '') + 'class="library-card-search flex-1 min-w-0 px-1 sm:px-4 py-2 border border-[#E8E6DF] rounded-xl text-[11.5px] sm:text-[15px] bg-white outline-none focus:border-[#0E4D45]">'
+    + '<label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">' + (ur ? 'زبان' : 'Language') + '</span>'
+    + '<select aria-label="Select language" onchange="librarySetFolderLang(\'' + folder + '\', this.value)" class="library-select-compact w-[102px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">'
+    + '<option value="en" ' + (!ur ? 'selected' : '') + '>' + (ur ? 'انگریزی' : 'English') + '</option>'
+    + '<option value="ur" ' + (ur ? 'selected' : '') + '>' + (ur ? 'اردو' : 'Urdu') + '</option>'
+    + '</select></label></div>';
+}
+function libraryFolderSearch(folder, value) {
+  LibraryState[folder + 'Query'] = value;
+  const detailToList = { 'prophet-story': 'prophets', 'taleem-topic': 'taleem-group', 'seerat-topic': 'seerat-grade' };
+  if (detailToList[LibraryState.view] && String(value || '').trim()) {
+    LibraryState.view = detailToList[LibraryState.view];
+    renderApp();
+    const input = document.querySelector('[data-folder-search="' + folder + '"]');
+    if (input) {
+      input.focus();
+      try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) {}
+    }
+    return;
+  }
+  let shown = 0;
+  document.querySelectorAll('[data-folder-card="' + folder + '"]').forEach(card => {
+    const ok = libraryCardMatches(value, card.dataset.num, [card.dataset.search]);
+    card.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  });
+  const searching = !!String(value || '').trim();
+  document.querySelectorAll('[data-folder-groups="' + folder + '"]').forEach(el => {
+    el.style.display = searching ? 'none' : '';
+  });
+  document.querySelectorAll('[data-folder-results="' + folder + '"]').forEach(el => {
+    el.style.display = searching ? '' : 'none';
+  });
+  const empty = document.getElementById('library-' + folder + '-empty');
+  if (empty) empty.style.display = searching && !shown ? '' : 'none';
+  if (typeof libraryPanelSync === 'function') libraryPanelSync();
+}
+window.libraryFolderSearch = libraryFolderSearch;
+// Listen (Majid 2026-12-26): the device voice reads the open topic
+// in the selected language - English text with an English voice,
+// Urdu text with an Urdu voice. Play / Pause / Stop; changing topic,
+// language or going back stops it.
+let __libraryListen = { folder: null, state: 'idle' }; // idle | playing | paused
+function libraryListenHtml(folder, ur) {
+  const btn = (onclick, label) => '<button type="button" onclick="' + onclick + '" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0">'
+    + '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg><span>' + label + '</span></button>';
+  if (__libraryListen.folder === folder && __libraryListen.state === 'playing') {
+    return btn("libraryPauseListen()", ur ? 'وقفہ' : 'Pause') + btn("libraryStopListen(true)", ur ? 'بند کریں' : 'Stop');
+  }
+  if (__libraryListen.folder === folder && __libraryListen.state === 'paused') {
+    return btn("libraryResumeListen()", ur ? 'دوبارہ سنیں' : 'Resume') + btn("libraryStopListen(true)", ur ? 'بند کریں' : 'Stop');
+  }
+  return btn("libraryStartListen('" + folder + "')", ur ? 'سنیں' : 'Listen');
+}
+function libraryListenText(folder) {
+  const ur = LibraryState[folder + 'Lang'] === 'ur';
+  if (folder === 'prophet') {
+    const p = LIBRARY_PROPHETS[LibraryState.prophetStory] || LIBRARY_PROPHETS[0];
+    return { ur, title: ur ? 'حضرت ' + p.ar + ' علیہ السلام' : 'Prophet ' + p.name, parts: (ur ? p.ur : p.en) || [] };
+  }
+  if (folder === 'seerat') {
+    const topics = librarySeeratTopics(LibraryState.seeratGrade);
+    const t = topics.find(x => x.n === LibraryState.seeratTopic) || topics[0] || {};
+    return { ur, title: ur ? (t.arabic || t.title || '') : (t.title || ''), parts: (ur ? t.ur : t.en) || [] };
+  }
+  const topics = libraryTaleemTopics(LibraryState.taleemGroup);
+  const t = topics.find(x => x.n === LibraryState.taleemTopic) || topics[0] || {};
+  const qa = (ur ? t.qa_ur : t.qa_en) || [];
+  return {
+    ur,
+    title: ur ? (t.title_ur || t.title || '') : (t.title || ''),
+    parts: qa.map(item => (ur ? 'سوال: ' : 'Question: ') + item.q + ' ' + (ur ? 'جواب: ' : 'Answer: ') + item.a)
+  };
+}
+function libraryStartListen(folder) {
+  const synth = window.speechSynthesis;
+  const ur = LibraryState[folder + 'Lang'] === 'ur';
+  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') {
+    if (typeof showToastNotification === 'function') showToastNotification(ur ? 'اس ڈیوائس پر آواز دستیاب نہیں ہے' : 'Voice is not available on this device', 'error');
+    return;
+  }
+  const voices = synth.getVoices ? synth.getVoices() : [];
+  const want = ur ? 'ur' : 'en';
+  const voice = voices.find(v => String(v.lang || '').toLowerCase().startsWith(want))
+    || (!ur ? voices.find(v => String(v.lang || '').toLowerCase().startsWith('en')) : null);
+  if (ur && voices.length && !voice) {
+    if (typeof showToastNotification === 'function') showToastNotification('اس ڈیوائس پر اردو آواز دستیاب نہیں ہے', 'error');
+    return;
+  }
+  libraryStopListen(false);
+  const data = libraryListenText(folder);
+  const chunks = [];
+  [data.title].concat(data.parts).forEach(part => {
+    String(part || '').split(/(?<=[.!?؟۔])\s+/).forEach(sentence => {
+      let rest = sentence.trim();
+      while (rest.length > 220) {
+        let cut = rest.lastIndexOf(' ', 220);
+        if (cut < 80) cut = 220;
+        chunks.push(rest.slice(0, cut).trim());
+        rest = rest.slice(cut).trim();
+      }
+      if (rest) chunks.push(rest);
+    });
+  });
+  if (!chunks.length) return;
+  __libraryListen = { folder, state: 'playing' };
+  chunks.forEach((chunk, idx) => {
+    const u = new SpeechSynthesisUtterance(chunk);
+    u.lang = ur ? 'ur-PK' : 'en-US';
+    if (voice) u.voice = voice;
+    u.rate = ur ? 0.92 : 0.96;
+    if (idx === chunks.length - 1) {
+      u.onend = function () {
+        if (__libraryListen.folder === folder && __libraryListen.state !== 'idle') {
+          __libraryListen = { folder: null, state: 'idle' };
+          renderApp();
+        }
+      };
+    }
+    synth.speak(u);
+  });
+  renderApp();
+}
+window.libraryStartListen = libraryStartListen;
+function libraryPauseListen() {
+  if (window.speechSynthesis) window.speechSynthesis.pause();
+  __libraryListen.state = 'paused';
+  renderApp();
+}
+window.libraryPauseListen = libraryPauseListen;
+function libraryResumeListen() {
+  if (window.speechSynthesis) window.speechSynthesis.resume();
+  __libraryListen.state = 'playing';
+  renderApp();
+}
+window.libraryResumeListen = libraryResumeListen;
+function libraryStopListen(rerender) {
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  const wasActive = __libraryListen.state !== 'idle';
+  __libraryListen = { folder: null, state: 'idle' };
+  if (rerender && wasActive) renderApp();
+}
+window.libraryStopListen = libraryStopListen;
+function libraryFolderEmpty(folder) {
+  const ur = LibraryState[folder + 'Lang'] === 'ur';
+  const searching = !!String(LibraryState[folder + 'Query'] || '').trim();
+  return '<div id="library-' + folder + '-empty" style="' + (searching ? '' : 'display:none') + '" class="text-center text-sm text-[#7A8684] py-10">' + (ur ? 'کوئی نتیجہ نہیں ملا' : 'No results found') + '</div>';
+}
+
 // Taleem-ul-Islam (Majid 2026-12-25, preview approved): only the topics
 // not already in the Library, no pictures, our Kalimas/Hadith theme,
 // every topic on its own card, Translation + Main Points buttons only.
 // Content (115 topics, English Q&A from his own book, Urdu translation,
 // main points) is lazy-loaded from taleem-data.js.
 const LIBRARY_TALEEM_GROUPS = [
-  { key: 'aqaid', name: 'Aqaid', ar: 'عقائد', count: 35 },
-  { key: 'wudu', name: 'Wudu & Purity', ar: 'طہارت', count: 21 },
-  { key: 'salah', name: 'Salah Masail', ar: 'مسائلِ نماز', count: 39 },
-  { key: 'roza', name: "Roza & I'tikaf", ar: 'روزہ و اعتکاف', count: 15 },
-  { key: 'zakat', name: 'Zakat & Sadaqah', ar: 'زکوٰۃ و صدقہ', count: 5 }
+  { key: 'aqaid', name: 'Aqaid', ar: 'عقائد', nameUr: 'عقائد', count: 35 },
+  { key: 'wudu', name: 'Wudu & Purity', ar: 'طہارت', nameUr: 'وضو اور طہارت', count: 21 },
+  { key: 'salah', name: 'Salah Masail', ar: 'مسائلِ نماز', nameUr: 'مسائلِ نماز', count: 39 },
+  { key: 'roza', name: "Roza & I'tikaf", ar: 'روزہ و اعتکاف', nameUr: 'روزہ و اعتکاف', count: 15 },
+  { key: 'zakat', name: 'Zakat & Sadaqah', ar: 'زکوٰۃ و صدقہ', nameUr: 'زکوٰۃ و صدقہ', count: 5 }
 ];
 let LIBRARY_TALEEM = [];
 let __taleemDataState = 'idle';
@@ -17853,7 +18030,7 @@ function loadTaleemDataOnce() {
   if (__taleemDataState !== 'idle') return;
   __taleemDataState = 'loading';
   const sc = document.createElement('script');
-  sc.src = 'taleem-data.js?v=20261225-taleem-islam';
+  sc.src = 'taleem-data.js?v=20261226-language-toolbar';
   sc.onload = function () {
     LIBRARY_TALEEM = window.__TALEEM_DATA__ || [];
     __taleemDataState = 'ready';
@@ -17878,6 +18055,7 @@ function libraryOpenTaleem() {
 }
 window.libraryOpenTaleem = libraryOpenTaleem;
 function libraryShowTaleem() {
+  libraryStopListen(false);
   libraryStopAudio();
   LibraryState.view = 'taleem';
   renderApp();
@@ -17885,6 +18063,7 @@ function libraryShowTaleem() {
 }
 window.libraryShowTaleem = libraryShowTaleem;
 function libraryOpenTaleemGroup(key) {
+  libraryStopListen(false);
   LibraryState.taleemGroup = libraryTaleemGroupMeta(key).key;
   LibraryState.view = 'taleem-group';
   renderApp();
@@ -17892,12 +18071,14 @@ function libraryOpenTaleemGroup(key) {
 }
 window.libraryOpenTaleemGroup = libraryOpenTaleemGroup;
 function libraryShowTaleemGroup() {
+  libraryStopListen(false);
   LibraryState.view = 'taleem-group';
   renderApp();
   window.scrollTo({ top: 0 });
 }
 window.libraryShowTaleemGroup = libraryShowTaleemGroup;
 function libraryOpenTaleemTopic(n) {
+  libraryStopListen(false);
   const topics = libraryTaleemTopics(LibraryState.taleemGroup);
   const max = topics.length || libraryTaleemGroupMeta(LibraryState.taleemGroup).count;
   LibraryState.taleemTopic = Math.min(max, Math.max(1, Math.round(Number(n) || 1)));
@@ -17906,12 +18087,6 @@ function libraryOpenTaleemTopic(n) {
   window.scrollTo({ top: 0 });
 }
 window.libraryOpenTaleemTopic = libraryOpenTaleemTopic;
-function libraryToggleTaleemTr() {
-  const k = LibraryState.taleemGroup + '-' + LibraryState.taleemTopic;
-  LibraryState.taleemShowTr[k] = !LibraryState.taleemShowTr[k];
-  renderApp();
-}
-window.libraryToggleTaleemTr = libraryToggleTaleemTr;
 function libraryToggleTaleemPoints() {
   const k = LibraryState.taleemGroup + '-' + LibraryState.taleemTopic;
   LibraryState.taleemShowPoints[k] = !LibraryState.taleemShowPoints[k];
@@ -17960,6 +18135,7 @@ function libraryOpenSeerat() {
 }
 window.libraryOpenSeerat = libraryOpenSeerat;
 function libraryShowSeerat() {
+  libraryStopListen(false);
   libraryStopAudio();
   LibraryState.view = 'seerat';
   renderApp();
@@ -17967,6 +18143,7 @@ function libraryShowSeerat() {
 }
 window.libraryShowSeerat = libraryShowSeerat;
 function libraryOpenSeeratGrade(key) {
+  libraryStopListen(false);
   LibraryState.seeratGrade = librarySeeratGradeMeta(key).key;
   LibraryState.view = 'seerat-grade';
   renderApp();
@@ -17974,12 +18151,14 @@ function libraryOpenSeeratGrade(key) {
 }
 window.libraryOpenSeeratGrade = libraryOpenSeeratGrade;
 function libraryShowSeeratGrade() {
+  libraryStopListen(false);
   LibraryState.view = 'seerat-grade';
   renderApp();
   window.scrollTo({ top: 0 });
 }
 window.libraryShowSeeratGrade = libraryShowSeeratGrade;
 function libraryOpenSeeratTopic(n) {
+  libraryStopListen(false);
   const topics = librarySeeratTopics(LibraryState.seeratGrade);
   const max = topics.length || librarySeeratGradeMeta(LibraryState.seeratGrade).count;
   LibraryState.seeratTopic = Math.min(max, Math.max(1, Math.round(Number(n) || 1)));
@@ -17988,12 +18167,6 @@ function libraryOpenSeeratTopic(n) {
   window.scrollTo({ top: 0 });
 }
 window.libraryOpenSeeratTopic = libraryOpenSeeratTopic;
-function libraryToggleSeeratTr() {
-  const k = LibraryState.seeratGrade + '-' + LibraryState.seeratTopic;
-  LibraryState.seeratShowTr[k] = !LibraryState.seeratShowTr[k];
-  renderApp();
-}
-window.libraryToggleSeeratTr = libraryToggleSeeratTr;
 function libraryToggleSeeratLesson() {
   const k = LibraryState.seeratGrade + '-' + LibraryState.seeratTopic;
   LibraryState.seeratShowLesson[k] = !LibraryState.seeratShowLesson[k];
@@ -21701,11 +21874,12 @@ function librarySearch(value) {
 window.librarySearch = librarySearch;
 
 function libraryCardMatches(query, num, names) {
-  const q = String(query || '').trim().toLowerCase();
+  const norm = (x) => String(x || '').toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ۃ').replace(/ؤ/g, 'و');
+  const q = norm(String(query || '').trim());
   if (!q) return true;
   const numPart = q.replace(/^(dua|hadith|kalima|step|wudu|salah|namaz)\s*#?\s*/, '');
   if (/^\d+$/.test(numPart)) return String(num) === numPart;
-  return names.some(n => String(n || '').toLowerCase().includes(q));
+  return names.some(n => norm(n).includes(q));
 }
 function libraryCardSearch(view, value) {
   LibraryState[view + 'Query'] = value;
@@ -22112,6 +22286,7 @@ function libraryLoadMaArifTafsir(surahNumber) {
 window.libraryLoadMaArifTafsir = libraryLoadMaArifTafsir;
 
 function libraryStopAudio(keepKey) {
+  if (typeof libraryStopListen === 'function') libraryStopListen(false);
   libraryPlayQueue = null;
   LibraryState.playing = false;
   LibraryState.paused = false;
@@ -22752,12 +22927,12 @@ function renderQuranLibraryViewInner() {
 
 
   if (LibraryState.view === 'prophets' || LibraryState.view === 'prophet-story') {
-    // Stories v3 (Majid 2026-12-25): no search, language or font
-    // toolbar - the globe Translation button opens the Urdu story
-    // below, Lesson toggle, tappable questions with the answer
-    // opening under the question, new-look back buttons, side panel
-    // and pen. Labels stay English; Urdu lives in the panels.
-    const ur = false;
+    // Stories (Majid 2026-12-26): Search + Select language toolbar
+    // like the other folders, no Translation button below. English
+    // selected shows the whole story in English, Urdu selected the
+    // whole story in Urdu. Lesson and Main Points toggles and the
+    // tappable questions follow the selected language.
+    const ur = LibraryState.prophetLang === 'ur';
     const propStyle = `<style>
       .qs-prop-wrap{max-width:816px;margin:0 auto;padding:24px 24px 40px;font-family:Georgia,'Times New Roman',serif;color:#1c2b28}
       .qs-prop-title{font-family:Georgia,serif;font-size:28px;font-weight:700;color:#141F1E;margin-top:8px}
@@ -22802,6 +22977,9 @@ function renderQuranLibraryViewInner() {
       .qs-prop-qitem.open .chev{transform:rotate(180deg)}
       .qs-prop-qans{display:none;padding:0 16px 16px 52px;font-family:Arial,sans-serif;font-size:14.5px;line-height:1.65;color:#37473F}
       .qs-prop-qitem.open .qs-prop-qans{display:block}
+      .qs-prop-qbtn.rtl{direction:rtl;text-align:right}
+      .qs-prop-qbtn.rtl .chev{margin-left:0;margin-right:auto}
+      .qs-prop-qans.rtl{padding:0 52px 16px 16px;direction:rtl;text-align:right;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:2.1}
       .qs-prop-qans .ur{direction:rtl;text-align:right;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:2.1;margin-top:8px}
       .qs-prop-s-strip{margin-top:20px;border-radius:12px;overflow:hidden}
       @media(max-width:640px){
@@ -22818,20 +22996,23 @@ function renderQuranLibraryViewInner() {
       <div class="qs-prop-wrap">
         ${backBtn('libraryShowHome()')}
         <h1 class="qs-prop-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? 'انبیاء کی کہانیاں' : 'Stories of the Prophets'}</h1>
-        <div class="qs-prop-hero"><div class="ar">قصص الأنبياء</div><h2>Stories of the Prophets</h2><span class="qs-prop-pill">10 STORIES</span></div>
+        ${libraryFolderToolbar('prophet')}
+        <div class="qs-prop-hero"><div class="ar">قصص الأنبياء</div><h2 ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2"' : ''}>${ur ? 'انبیاء کی کہانیاں' : 'Stories of the Prophets'}</h2><span class="qs-prop-pill">${ur ? libraryUrNum(10) + ' کہانیاں' : '10 STORIES'}</span></div>
         <div class="qs-prop-grid">
           ${LIBRARY_PROPHETS.map((p, i) => `
-          <button type="button" onclick="libraryOpenProphetStory(${i})" data-num="${i + 1}" class="qs-prop-card">
+          <button type="button" onclick="libraryOpenProphetStory(${i})" data-folder-card="prophet" data-num="${i + 1}" data-search="${libraryEscape(('prophet ' + p.name + ' ' + p.theme + ' ' + p.ar + ' ' + (LIBRARY_PROPHET_THEME_UR[p.key] || '')).toLowerCase())}" style="${libraryCardMatches(LibraryState.prophetQuery, i + 1, ['prophet ' + p.name, p.theme, p.ar, LIBRARY_PROPHET_THEME_UR[p.key] || '']) ? '' : 'display:none'}" class="qs-prop-card">
             <span class="pic">${libraryProphetScene(p.key)}</span>
-            <span class="body"><span class="name" style="display:block">Prophet ${p.name}</span><span class="name-ar" style="display:block">${p.ar} عليه السلام</span><span class="theme" style="display:block">${p.theme}</span></span>
+            <span class="body">${ur
+              ? `<span class="name" dir="rtl" style="display:block;font-family:'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif;font-size:17px;line-height:2">حضرت ${p.ar} علیہ السلام</span><span class="theme" dir="rtl" style="display:block;font-family:'Noto Naskh Arabic',serif;font-size:14px;line-height:1.9">${LIBRARY_PROPHET_THEME_UR[p.key] || ''}</span>`
+              : `<span class="name" style="display:block">Prophet ${p.name}</span><span class="name-ar" style="display:block">${p.ar} عليه السلام</span><span class="theme" style="display:block">${p.theme}</span>`}</span>
             <span class="qs-prop-strip" style="display:block">www.quranicskills.com | +44 7438 622542</span>
           </button>`).join('')}
         </div>
+        ${libraryFolderEmpty('prophet')}
       </div>`;
     }
     const i = LibraryState.prophetStory;
     const p = LIBRARY_PROPHETS[i] || LIBRARY_PROPHETS[0];
-    const showTr = !!LibraryState.prophetShowTr[i];
     const showLesson = !!LibraryState.prophetShowLesson[i];
     const showPoints = !!LibraryState.prophetShowPoints[i];
     const answers = LIBRARY_PROPHET_ANSWERS[p.key] || [];
@@ -22843,42 +23024,42 @@ function renderQuranLibraryViewInner() {
     <div class="qs-prop-wrap qs-prop-story">
       ${backBtn('libraryShowProphets()')}
       <h1 class="qs-prop-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? 'حضرت ' + p.ar + ' علیہ السلام' : 'Prophet ' + p.name + ' (Alaihis Salaam)'}</h1>
+      ${libraryFolderToolbar('prophet')}
       <div data-library-card="prophet" data-bg="1" data-name="${libraryEscape(p.name.toLowerCase())}" class="qs-prop-scard" data-num="${i + 1}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
         <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
         ${libraryCopyCardBtn()}
         <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
-        <div class="qs-prop-kicker">${ur ? 'کہانی' : 'STORY'} ${i + 1}</div>
-        <div class="qs-prop-namebox"><span>Prophet ${p.name}</span></div>
-        <div class="qs-prop-arname" dir="rtl" style="font-family:${libraryFontFamily()}">${p.ar} عليه السلام</div>
+        <div class="qs-prop-kicker">${ur ? 'کہانی ' + libraryUrNum(i + 1) : 'STORY ' + (i + 1)}</div>
+        <div class="qs-prop-namebox"><span ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2"' : ''}>${ur ? 'حضرت ' + p.ar + ' علیہ السلام' : 'Prophet ' + p.name}</span></div>
+        ${ur ? '' : `<div class="qs-prop-arname" dir="rtl" style="font-family:${libraryFontFamily()}">${p.ar} عليه السلام</div>`}
         <div class="qs-prop-picbig">${libraryProphetScene(p.key)}</div>
-        <div class="qs-prop-en">${paras(p.en, duaEn)}</div>
+        ${ur ? `<div class="qs-prop-ur">${paras(p.ur, duaUr)}</div>` : `<div class="qs-prop-en">${paras(p.en, duaEn)}</div>`}
         <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-          ${tbtn('libraryToggleProphetTr(' + i + ')', showTr, LIBRARY_ICONS.globe + '<span>' + (ur ? 'ترجمہ' : 'Translation') + '</span>')}
+          ${libraryListenHtml('prophet', ur)}
           ${tbtn('libraryToggleProphetLesson(' + i + ')', showLesson, '<span>' + (ur ? 'سبق' : 'Lesson') + '</span>')}
           ${tbtn('libraryToggleProphetPoints(' + i + ')', showPoints, '<span>' + (ur ? 'اہم نکات' : 'Main Points') + '</span>')}
         </div>
-        ${showTr ? `<div class="qs-prop-ur">${paras(p.ur, duaUr)}</div>` : ''}
         ${showLesson ? `<div class="qs-prop-panelbox">
           <div class="ph">${ur ? 'سبق' : 'LESSON'}</div>
-          <p>${libraryEscape(p.lessonEn)}</p>
-          <p class="ur">${libraryEscape(p.lessonUr)}</p>
+          ${ur ? `<p class="ur">${libraryEscape(p.lessonUr)}</p>` : `<p>${libraryEscape(p.lessonEn)}</p>`}
         </div>` : ''}
         ${showPoints ? `<div class="qs-prop-panelbox">
           <div class="ph">${ur ? 'اہم نکات' : 'MAIN POINTS'}</div>
-          <ul style="margin:0;padding-left:20px;list-style:disc;font-family:Arial,sans-serif;font-size:14.5px;line-height:1.7;color:#37473F">${(p.pointsEn || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>
-          <ul class="ur" dir="rtl" style="margin:10px 0 0;padding-right:20px;text-align:right;list-style:disc">${(p.pointsUr || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>
+          ${ur
+            ? `<ul class="ur" dir="rtl" style="margin:8px 0 0;padding-right:20px;text-align:right;list-style:disc">${(p.pointsUr || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>`
+            : `<ul style="margin:8px 0 0;padding-left:20px;list-style:disc;font-family:Arial,sans-serif;font-size:14.5px;line-height:1.7;color:#37473F">${(p.pointsEn || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>`}
         </div>` : ''}
-        <div class="qs-prop-ref"><b>${ur ? 'قرآن سے' : 'From the Quran'}</b><br>${p.refs.map(r => libraryEscape(r)).join('<br>')}</div>
+        <div class="qs-prop-ref" ${ur ? 'dir="rtl" style="text-align:right;font-family:\'Noto Naskh Arabic\',serif;font-size:16px;line-height:2.1"' : ''}><b>${ur ? 'قرآن سے' : 'From the Quran'}</b><br>${(ur ? (LIBRARY_PROPHET_REFS_UR[p.key] || p.refs) : p.refs).map(r => libraryEscape(r)).join('<br>')}</div>
         <h2 class="qs-prop-qhead" ${ur ? 'dir="rtl" style="text-align:right"' : ''}>${ur ? 'سوالات' : 'Questions'}</h2>
         ${p.qEn.map((q, j) => {
           const open = !!LibraryState.prophetOpenQ[i + '-' + j];
           const a = answers[j] || ['', ''];
           return `<div class="qs-prop-qitem${open ? ' open' : ''}">
-          <button type="button" class="qs-prop-qbtn" aria-expanded="${open ? 'true' : 'false'}" onclick="libraryToggleProphetQ(${i},${j})">
-            <span class="qn">${j + 1}</span><span ${ur ? 'dir="rtl" style="font-family:\'Noto Naskh Arabic\',serif;font-size:17px;line-height:2"' : ''}>${libraryEscape(ur ? p.qUr[j] : q)}</span>
+          <button type="button" class="qs-prop-qbtn${ur ? ' rtl' : ''}" aria-expanded="${open ? 'true' : 'false'}" onclick="libraryToggleProphetQ(${i},${j})">
+            <span class="qn">${ur ? libraryUrNum(j + 1) : j + 1}</span><span ${ur ? 'dir="rtl" style="font-family:\'Noto Naskh Arabic\',serif;font-size:17px;line-height:2"' : ''}>${libraryEscape(ur ? p.qUr[j] : q)}</span>
             <svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
           </button>
-          <div class="qs-prop-qans">${libraryEscape(a[0])}<div class="ur">${libraryEscape(a[1])}</div></div>
+          <div class="qs-prop-qans${ur ? ' rtl' : ''}">${libraryEscape(ur ? a[1] : a[0])}</div>
         </div>`;
         }).join('')}
         ${LIBRARY_CARD_STRIP}
@@ -22889,8 +23070,13 @@ function renderQuranLibraryViewInner() {
   if (LibraryState.view === 'taleem' || LibraryState.view === 'taleem-group' || LibraryState.view === 'taleem-topic') {
     // Taleem-ul-Islam (Majid 2026-12-25, preview approved): one folder,
     // five groups, every topic on its own card, no pictures, our
-    // branding and Kalimas/Hadith theme, Translation + Main Points
-    // buttons only (no Picture, no Lesson).
+    // branding and Kalimas/Hadith theme. Majid 2026-12-26: Search +
+    // Select language toolbar on top, no Translation button below;
+    // the whole folder follows the selected language. Main Points
+    // toggle only (no Picture, no Lesson).
+    const ur = LibraryState.taleemLang === 'ur';
+    const taleemTitle = (t) => ur ? (t.title_ur || t.title) : t.title;
+    const taleemSearchText = (t) => (t.title + ' ' + (t.title_ur || '') + ' ' + libraryTaleemGroupMeta(t.group).name + ' ' + libraryTaleemGroupMeta(t.group).nameUr).toLowerCase();
     const taleemStyle = `<style>
       .qs-taleem-wrap{max-width:816px;margin:0 auto;padding:24px 24px 40px;font-family:Georgia,'Times New Roman',serif;color:#14312d}
       .qs-taleem-top{margin-bottom:16px}
@@ -22910,6 +23096,9 @@ function renderQuranLibraryViewInner() {
       .qs-taleem-topic{background:#fff;border:1px solid #E8E6DF;border-left:5px solid #0E4D45;border-radius:14px;padding:13px 15px;display:flex;gap:12px;align-items:center;cursor:pointer;text-align:left;font-family:inherit;width:100%;height:100%;box-sizing:border-box;vertical-align:top}
       .qs-taleem-topic .num{width:34px;height:34px;border-radius:50%;background:#0E4D45;color:#fff;font-family:Arial,sans-serif;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;font-size:14px}
       .qs-taleem-topic b{font-size:16px;line-height:1.3;display:block;color:#14312d}
+      .qs-taleem-topic.rtl{direction:rtl;text-align:right;border-left:1px solid #E8E6DF;border-right:5px solid #0E4D45}
+      .qs-taleem-topic.rtl b{font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:1.9}
+      .qs-taleem-topic.rtl span.lbl{letter-spacing:0;text-transform:none;font-size:13px}
       .qs-taleem-topic span.lbl{font-family:Arial,sans-serif;font-size:11px;color:#6b7a76;letter-spacing:.6px;text-transform:uppercase}
       .qs-taleem-story{max-width:816px;margin:0 auto}
       .qs-taleem-scard{position:relative;border:1.5px solid #0E4D45;border-radius:16px;padding:28px;overflow:hidden;box-shadow:0 8px 28px rgba(20,31,30,.10);background:#fff;margin-top:14px}
@@ -22942,15 +23131,26 @@ function renderQuranLibraryViewInner() {
     if (LibraryState.view === 'taleem') {
       return taleemStyle + `
       <div class="qs-taleem-wrap">
-        <div class="qs-taleem-top">${taleemBack('libraryShowHome()')}<h1 class="qs-taleem-title">Taleem-ul-Islam</h1></div>
-        <div class="qs-taleem-hero"><div><div class="ar">تعلیم الاسلام</div></div><div class="qs-taleem-pill">115 TOPICS</div></div>
-        <div class="qs-taleem-groups">
+        <div class="qs-taleem-top">${taleemBack('libraryShowHome()')}<h1 class="qs-taleem-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? 'تعلیم الاسلام' : 'Taleem-ul-Islam'}</h1></div>
+        ${libraryFolderToolbar('taleem')}
+        <div class="qs-taleem-hero"><div><div class="ar">تعلیم الاسلام</div></div><div class="qs-taleem-pill">${ur ? libraryUrNum(115) + ' موضوعات' : '115 TOPICS'}</div></div>
+        <div class="qs-taleem-groups" data-folder-groups="taleem" style="${String(LibraryState.taleemQuery || '').trim() ? 'display:none' : ''}">
           ${LIBRARY_TALEEM_GROUPS.map(g => `
           <button type="button" onclick="libraryOpenTaleemGroup('${g.key}')" class="qs-taleem-group">
             <span class="strip" style="display:block;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></span>
-            <span class="in"><h3>${g.name}</h3><span class="ar2">${g.ar}</span><span class="qs-taleem-count">${g.count} TOPICS</span></span>
+            <span class="in">${ur
+              ? `<h3 dir="rtl" style="text-align:right;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;line-height:1.9">${g.nameUr}</h3><span class="qs-taleem-count" style="align-self:flex-end">${libraryUrNum(g.count)} موضوعات</span>`
+              : `<h3>${g.name}</h3><span class="ar2">${g.ar}</span><span class="qs-taleem-count">${g.count} TOPICS</span>`}</span>
           </button>`).join('')}
         </div>
+        <div class="qs-taleem-topics" data-folder-results="taleem" style="${String(LibraryState.taleemQuery || '').trim() ? '' : 'display:none'}">
+          ${LIBRARY_TALEEM.map(t => `
+          <button type="button" onclick="LibraryState.taleemGroup='${t.group}';libraryOpenTaleemTopic(${t.n})" data-folder-card="taleem" data-num="${t.n}" data-search="${libraryEscape(taleemSearchText(t))}" style="${libraryCardMatches(LibraryState.taleemQuery, t.n, [taleemSearchText(t)]) ? '' : 'display:none'}" class="qs-taleem-topic${ur ? ' rtl' : ''}">
+            <span class="num">${ur ? libraryUrNum(t.n) : t.n}</span>
+            <span><span class="lbl">${ur ? libraryTaleemGroupMeta(t.group).nameUr + ' · موضوع ' + libraryUrNum(t.n) : libraryTaleemGroupMeta(t.group).name + ' · Topic ' + t.n}</span><b>${libraryEscape(taleemTitle(t))}</b></span>
+          </button>`).join('')}
+        </div>
+        ${libraryFolderEmpty('taleem')}
       </div>`;
     }
     const meta = libraryTaleemGroupMeta(LibraryState.taleemGroup);
@@ -22958,20 +23158,21 @@ function renderQuranLibraryViewInner() {
     if (LibraryState.view === 'taleem-group') {
       return taleemStyle + `
       <div class="qs-taleem-wrap">
-        <div class="qs-taleem-top">${taleemBack('libraryShowTaleem()')}<h1 class="qs-taleem-title">${meta.name}</h1></div>
-        <div class="qs-taleem-hero"><div><div class="ar">${meta.ar}</div><p>${meta.name} &middot; every topic on its own card</p></div><div class="qs-taleem-pill">${meta.count} TOPICS</div></div>
+        <div class="qs-taleem-top">${taleemBack('libraryShowTaleem()')}<h1 class="qs-taleem-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? meta.nameUr : meta.name}</h1></div>
+        ${libraryFolderToolbar('taleem')}
+        <div class="qs-taleem-hero"><div><div class="ar">${meta.ar}</div>${ur ? '' : `<p>${meta.name} &middot; every topic on its own card</p>`}</div><div class="qs-taleem-pill">${ur ? libraryUrNum(meta.count) + ' موضوعات' : meta.count + ' TOPICS'}</div></div>
         <div class="qs-taleem-topics">
           ${topics.map(t => `
-          <button type="button" onclick="libraryOpenTaleemTopic(${t.n})" data-num="${t.n}" class="qs-taleem-topic">
-            <span class="num">${t.n}</span>
-            <span><span class="lbl">${meta.name} &middot; Topic ${t.n}</span><b>${libraryEscape(t.title)}</b></span>
+          <button type="button" onclick="libraryOpenTaleemTopic(${t.n})" data-folder-card="taleem" data-num="${t.n}" data-search="${libraryEscape(taleemSearchText(t))}" style="${libraryCardMatches(LibraryState.taleemQuery, t.n, [taleemSearchText(t)]) ? '' : 'display:none'}" class="qs-taleem-topic${ur ? ' rtl' : ''}">
+            <span class="num">${ur ? libraryUrNum(t.n) : t.n}</span>
+            <span><span class="lbl">${ur ? meta.nameUr + ' · موضوع ' + libraryUrNum(t.n) : meta.name + ' &middot; Topic ' + t.n}</span><b>${libraryEscape(taleemTitle(t))}</b></span>
           </button>`).join('')}
         </div>
+        ${libraryFolderEmpty('taleem')}
       </div>`;
     }
     const topic = topics.find(t => t.n === LibraryState.taleemTopic) || topics[0] || { n: 1, title: '', qa_en: [], qa_ur: [], points_en: [], points_ur: [] };
     const tkey = LibraryState.taleemGroup + '-' + topic.n;
-    const showTr = !!LibraryState.taleemShowTr[tkey];
     const showPoints = !!LibraryState.taleemShowPoints[tkey];
     const paras = (text) => String(text || '').split(/\n{2,}/).map(x => `<p>${libraryEscape(x.trim())}</p>`).join('');
     const qaHtml = (list) => (list || []).map(item => `
@@ -22983,23 +23184,24 @@ function renderQuranLibraryViewInner() {
     const tbtn = (onclick, on, inner) => `<button type="button" onclick="${onclick}" aria-pressed="${on ? 'true' : 'false'}" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${on ? 'underline underline-offset-4 font-bold' : ''}">${inner}</button>`;
     return taleemStyle + `
     <div class="qs-taleem-wrap qs-taleem-story">
-      <div class="qs-taleem-top">${taleemBack('libraryShowTaleemGroup()')}<h1 class="qs-taleem-title">${meta.name}</h1></div>
+      <div class="qs-taleem-top">${taleemBack('libraryShowTaleemGroup()')}<h1 class="qs-taleem-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? meta.nameUr : meta.name}</h1></div>
+      ${libraryFolderToolbar('taleem')}
       <div data-library-card="taleem" data-bg="1" data-name="${libraryEscape(topic.title.toLowerCase())}" class="qs-taleem-scard" data-num="${topic.n}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
         <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
         ${libraryCopyCardBtn()}
         <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
-        <div class="qs-taleem-kicker">${meta.name} &middot; Topic ${topic.n}</div>
-        <div class="qs-taleem-namebox"><span>${libraryEscape(topic.title)}</span></div>
-        <div class="qs-taleem-qa">${qaHtml(topic.qa_en)}</div>
+        <div class="qs-taleem-kicker">${ur ? meta.nameUr + ' · موضوع ' + libraryUrNum(topic.n) : meta.name + ' &middot; Topic ' + topic.n}</div>
+        <div class="qs-taleem-namebox"><span ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2"' : ''}>${libraryEscape(taleemTitle(topic))}</span></div>
+        ${ur ? `<div class="qs-taleem-ur">${qaUrHtml(topic.qa_ur)}</div>` : `<div class="qs-taleem-qa">${qaHtml(topic.qa_en)}</div>`}
         <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-          ${tbtn('libraryToggleTaleemTr()', showTr, LIBRARY_ICONS.globe + '<span>Translation</span>')}
-          ${tbtn('libraryToggleTaleemPoints()', showPoints, '<span>Main Points</span>')}
+          ${libraryListenHtml('taleem', ur)}
+          ${tbtn('libraryToggleTaleemPoints()', showPoints, '<span>' + (ur ? 'اہم نکات' : 'Main Points') + '</span>')}
         </div>
-        ${showTr ? `<div class="qs-taleem-ur">${qaUrHtml(topic.qa_ur)}</div>` : ''}
         ${showPoints ? `<div class="qs-taleem-panelbox">
-          <div class="ph">MAIN POINTS</div>
-          <ul>${(topic.points_en || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>
-          <ul class="ur" dir="rtl">${(topic.points_ur || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>
+          <div class="ph">${ur ? 'اہم نکات' : 'MAIN POINTS'}</div>
+          ${ur
+            ? `<ul class="ur" dir="rtl">${(topic.points_ur || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>`
+            : `<ul>${(topic.points_en || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>`}
         </div>` : ''}
         ${LIBRARY_CARD_STRIP}
       </div>
@@ -23007,6 +23209,12 @@ function renderQuranLibraryViewInner() {
   }
 
   if (LibraryState.view === 'seerat' || LibraryState.view === 'seerat-grade' || LibraryState.view === 'seerat-topic') {
+    // Majid 2026-12-26: Search + Select language toolbar on top, no
+    // Translation button below; whole folder follows the language.
+    const ur = LibraryState.seeratLang === 'ur';
+    const seeratTitle = (t) => ur ? (t.arabic || t.title) : t.title;
+    const seeratUnitUr = (g) => g.unit === 'STORIES' ? 'کہانیاں' : 'موضوعات';
+    const seeratSearchText = (t) => (t.title + ' ' + (t.arabic || '') + ' ' + librarySeeratGradeMeta(t.grade).name).toLowerCase();
     const seeratStyle = `<style>
       .qs-seerat-wrap{max-width:816px;margin:0 auto;padding:24px 24px 40px;font-family:Georgia,'Times New Roman',serif;color:#14312d}
       .qs-seerat-top{margin-bottom:16px}
@@ -23025,6 +23233,12 @@ function renderQuranLibraryViewInner() {
       .qs-seerat-topic{background:#fff;border:1px solid #E8E6DF;border-left:5px solid #0E4D45;border-radius:14px;padding:13px 15px;display:flex;gap:12px;align-items:center;cursor:pointer;text-align:left;font-family:inherit;width:100%;height:100%;box-sizing:border-box;vertical-align:top}
       .qs-seerat-topic .num{width:34px;height:34px;border-radius:50%;background:#0E4D45;color:#fff;font-family:Arial,sans-serif;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;font-size:14px}
       .qs-seerat-topic b{font-size:16px;line-height:1.3;display:block;color:#14312d}
+      .qs-seerat-topic.rtl{direction:rtl;text-align:right;border-left:1px solid #E8E6DF;border-right:5px solid #0E4D45}
+      .qs-seerat-topic.rtl b{font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:1.9}
+      .qs-seerat-topic.rtl span.lbl{letter-spacing:0;text-transform:none;font-size:13px}
+      .qs-seerat-qbtn.rtl{direction:rtl;text-align:right}
+      .qs-seerat-qbtn.rtl .chev{margin-left:0;margin-right:auto}
+      .qs-seerat-qans.rtl{padding:0 52px 16px 16px;direction:rtl;text-align:right;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;font-size:17px;line-height:2.1}
       .qs-seerat-topic span.lbl{font-family:Arial,sans-serif;font-size:11px;color:#6b7a76;letter-spacing:.6px;text-transform:uppercase}
       .qs-seerat-story{max-width:816px;margin:0 auto}
       .qs-seerat-scard{position:relative;border:1.5px solid #0E4D45;border-radius:16px;padding:28px;overflow:hidden;box-shadow:0 8px 28px rgba(20,31,30,.10);background:#fff;margin-top:14px}
@@ -23065,15 +23279,26 @@ function renderQuranLibraryViewInner() {
     if (LibraryState.view === 'seerat') {
       return seeratStyle + `
       <div class="qs-seerat-wrap">
-        <div class="qs-seerat-top">${seeratBack('libraryShowHome()')}<h1 class="qs-seerat-title">Seerat-un-Nabi</h1></div>
-        <div class="qs-seerat-hero"><div><div class="ar">سیرت النبی ﷺ</div></div><div class="qs-seerat-pill">35 TOPICS</div></div>
-        <div class="qs-seerat-grades">
+        <div class="qs-seerat-top">${seeratBack('libraryShowHome()')}<h1 class="qs-seerat-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? 'سیرت النبی ﷺ' : 'Seerat-un-Nabi'}</h1></div>
+        ${libraryFolderToolbar('seerat')}
+        <div class="qs-seerat-hero"><div><div class="ar">سیرت النبی ﷺ</div></div><div class="qs-seerat-pill">${ur ? libraryUrNum(35) + ' موضوعات' : '35 TOPICS'}</div></div>
+        <div class="qs-seerat-grades" data-folder-groups="seerat" style="${String(LibraryState.seeratQuery || '').trim() ? 'display:none' : ''}">
           ${LIBRARY_SEERAT_GRADES.map(g => `
           <button type="button" onclick="libraryOpenSeeratGrade('${g.key}')" class="qs-seerat-grade">
             <span class="strip" style="display:block;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></span>
-            <span class="in"><h3>${g.name}</h3><span class="ar2">${g.ar}</span><span class="qs-seerat-count">${g.count} ${g.unit}</span></span>
+            <span class="in">${ur
+              ? `<h3 dir="rtl" style="text-align:right;font-family:'Noto Naskh Arabic','Jameel Noori Nastaleeq',serif;line-height:1.9">${g.ar}</h3><span class="qs-seerat-count" style="align-self:flex-end">${libraryUrNum(g.count)} ${seeratUnitUr(g)}</span>`
+              : `<h3>${g.name}</h3><span class="ar2">${g.ar}</span><span class="qs-seerat-count">${g.count} ${g.unit}</span>`}</span>
           </button>`).join('')}
         </div>
+        <div class="qs-seerat-topics" data-folder-results="seerat" style="${String(LibraryState.seeratQuery || '').trim() ? '' : 'display:none'}">
+          ${LIBRARY_SEERAT.map(t => `
+          <button type="button" onclick="LibraryState.seeratGrade='${t.grade}';libraryOpenSeeratTopic(${t.n})" data-folder-card="seerat" data-num="${t.n}" data-search="${libraryEscape(seeratSearchText(t))}" style="${libraryCardMatches(LibraryState.seeratQuery, t.n, [seeratSearchText(t)]) ? '' : 'display:none'}" class="qs-seerat-topic${ur ? ' rtl' : ''}">
+            <span class="num">${ur ? libraryUrNum(t.n) : t.n}</span>
+            <span><span class="lbl">${ur ? librarySeeratGradeMeta(t.grade).ar + ' · ' + (t.grade === 'grade1' ? 'کہانی ' : 'موضوع ') + libraryUrNum(t.n) : librarySeeratGradeMeta(t.grade).name + ' &middot; ' + (t.grade === 'grade1' ? 'Story ' : 'Topic ') + t.n}</span><b>${libraryEscape(seeratTitle(t))}</b></span>
+          </button>`).join('')}
+        </div>
+        ${libraryFolderEmpty('seerat')}
       </div>`;
     }
     const meta = librarySeeratGradeMeta(LibraryState.seeratGrade);
@@ -23081,61 +23306,62 @@ function renderQuranLibraryViewInner() {
     if (LibraryState.view === 'seerat-grade') {
       return seeratStyle + `
       <div class="qs-seerat-wrap">
-        <div class="qs-seerat-top">${seeratBack('libraryShowSeerat()')}<h1 class="qs-seerat-title">${meta.name}</h1></div>
-        <div class="qs-seerat-hero"><div><div class="ar">سیرت النبی ﷺ</div></div><div class="qs-seerat-pill">${meta.count} ${meta.unit}</div></div>
+        <div class="qs-seerat-top">${seeratBack('libraryShowSeerat()')}<h1 class="qs-seerat-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? meta.ar : meta.name}</h1></div>
+        ${libraryFolderToolbar('seerat')}
+        <div class="qs-seerat-hero"><div><div class="ar">سیرت النبی ﷺ</div></div><div class="qs-seerat-pill">${ur ? libraryUrNum(meta.count) + ' ' + seeratUnitUr(meta) : meta.count + ' ' + meta.unit}</div></div>
         <div class="qs-seerat-topics">
           ${topics.map(t => `
-          <button type="button" onclick="libraryOpenSeeratTopic(${t.n})" data-num="${t.n}" class="qs-seerat-topic">
-            <span class="num">${t.n}</span>
-            <span><span class="lbl">${meta.name} &middot; ${meta.unit === 'STORIES' ? 'Story' : 'Topic'} ${t.n}</span><b>${libraryEscape(t.title)}</b></span>
+          <button type="button" onclick="libraryOpenSeeratTopic(${t.n})" data-folder-card="seerat" data-num="${t.n}" data-search="${libraryEscape(seeratSearchText(t))}" style="${libraryCardMatches(LibraryState.seeratQuery, t.n, [seeratSearchText(t)]) ? '' : 'display:none'}" class="qs-seerat-topic${ur ? ' rtl' : ''}">
+            <span class="num">${ur ? libraryUrNum(t.n) : t.n}</span>
+            <span><span class="lbl">${ur ? meta.ar + ' · ' + (meta.unit === 'STORIES' ? 'کہانی ' : 'موضوع ') + libraryUrNum(t.n) : meta.name + ' &middot; ' + (meta.unit === 'STORIES' ? 'Story' : 'Topic') + ' ' + t.n}</span><b>${libraryEscape(seeratTitle(t))}</b></span>
           </button>`).join('')}
         </div>
+        ${libraryFolderEmpty('seerat')}
       </div>`;
     }
     const topic = topics.find(t => t.n === LibraryState.seeratTopic) || topics[0] || { n: 1, title: '', arabic: '', scene: 'dome', en: [], ur: [], lessonEn: '', lessonUr: '', pointsEn: [], pointsUr: [], questions: [] };
     const tkey = LibraryState.seeratGrade + '-' + topic.n;
-    const showTr = !!LibraryState.seeratShowTr[tkey];
     const showLesson = !!LibraryState.seeratShowLesson[tkey];
     const showPoints = !!LibraryState.seeratShowPoints[tkey];
     const paras = (list) => (list || []).map(x => `<p>${libraryEscape(x)}</p>`).join('');
     const tbtn = (onclick, on, inner) => `<button type="button" onclick="${onclick}" aria-pressed="${on ? 'true' : 'false'}" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0 ${on ? 'underline underline-offset-4 font-bold' : ''}">${inner}</button>`;
     return seeratStyle + `
     <div class="qs-seerat-wrap qs-seerat-story">
-      <div class="qs-seerat-top">${seeratBack('libraryShowSeeratGrade()')}<h1 class="qs-seerat-title">${meta.name}</h1></div>
+      <div class="qs-seerat-top">${seeratBack('libraryShowSeeratGrade()')}<h1 class="qs-seerat-title" ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2;text-align:right"' : ''}>${ur ? meta.ar : meta.name}</h1></div>
+      ${libraryFolderToolbar('seerat')}
       <div data-library-card="seerat" data-bg="1" data-name="${libraryEscape(topic.title.toLowerCase())}" class="qs-seerat-scard" data-num="${topic.n}" style="background:linear-gradient(to right,rgba(255,255,255,1) 0%,rgba(255,255,255,.96) 42%,rgba(255,255,255,.55) 72%,rgba(255,255,255,0) 100%),url(${LIBRARY_CARD_BG}) top right/128px 142px repeat #fff">
         <div class="qs-taleem-topstrip" style="height:39px;margin:-28px -28px 16px;background:url(${LIBRARY_CARD_TOP}) top left/25px 39px repeat-x"></div>
         ${libraryCopyCardBtn()}
         <div class="text-center pb-4"><img src="${LIBRARY_CARD_LOGO_SRC}" alt="Quranic Skills" class="h-10 sm:h-11 mx-auto object-contain"></div>
-        <div class="qs-seerat-kicker">${meta.name} &middot; ${meta.unit === 'STORIES' ? 'Story' : 'Topic'} ${topic.n}</div>
-        <div class="qs-seerat-namebox"><span>${libraryEscape(topic.title)}</span></div>
-        <div class="qs-seerat-arname" dir="rtl">${libraryEscape(topic.arabic)}</div>
+        <div class="qs-seerat-kicker">${ur ? meta.ar + ' · ' + (meta.unit === 'STORIES' ? 'کہانی ' : 'موضوع ') + libraryUrNum(topic.n) : meta.name + ' &middot; ' + (meta.unit === 'STORIES' ? 'Story' : 'Topic') + ' ' + topic.n}</div>
+        <div class="qs-seerat-namebox"><span ${ur ? 'dir="rtl" style="font-family:\'Jameel Noori Nastaleeq\',\'Noto Nastaliq Urdu\',serif;line-height:2"' : ''}>${libraryEscape(seeratTitle(topic))}</span></div>
+        ${ur ? '' : `<div class="qs-seerat-arname" dir="rtl">${libraryEscape(topic.arabic)}</div>`}
         <div class="qs-seerat-picbig">${librarySeeratScene(topic.scene)}</div>
-        <div class="qs-seerat-en">${paras(topic.en)}</div>
+        ${ur ? `<div class="qs-seerat-ur">${paras(topic.ur)}</div>` : `<div class="qs-seerat-en">${paras(topic.en)}</div>`}
         <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 mt-4">
-          ${tbtn('libraryToggleSeeratTr()', showTr, LIBRARY_ICONS.globe + '<span>Translation</span>')}
-          ${tbtn('libraryToggleSeeratLesson()', showLesson, '<span>Lesson</span>')}
-          ${tbtn('libraryToggleSeeratPoints()', showPoints, '<span>Main Points</span>')}
+          ${libraryListenHtml('seerat', ur)}
+          ${tbtn('libraryToggleSeeratLesson()', showLesson, '<span>' + (ur ? 'سبق' : 'Lesson') + '</span>')}
+          ${tbtn('libraryToggleSeeratPoints()', showPoints, '<span>' + (ur ? 'اہم نکات' : 'Main Points') + '</span>')}
         </div>
-        ${showTr ? `<div class="qs-seerat-ur">${paras(topic.ur)}</div>` : ''}
         ${showLesson ? `<div class="qs-seerat-panelbox">
-          <div class="ph">LESSON</div>
-          <p>${libraryEscape(topic.lessonEn)}</p>
-          <p class="ur">${libraryEscape(topic.lessonUr)}</p>
+          <div class="ph">${ur ? 'سبق' : 'LESSON'}</div>
+          ${ur ? `<p class="ur">${libraryEscape(topic.lessonUr)}</p>` : `<p>${libraryEscape(topic.lessonEn)}</p>`}
         </div>` : ''}
         ${showPoints ? `<div class="qs-seerat-panelbox">
-          <div class="ph">MAIN POINTS</div>
-          <ul>${(topic.pointsEn || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>
-          <ul class="ur" dir="rtl">${(topic.pointsUr || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>
+          <div class="ph">${ur ? 'اہم نکات' : 'MAIN POINTS'}</div>
+          ${ur
+            ? `<ul class="ur" dir="rtl">${(topic.pointsUr || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>`
+            : `<ul>${(topic.pointsEn || []).map(t => `<li>${libraryEscape(t)}</li>`).join('')}</ul>`}
         </div>` : ''}
-        <h2 class="qs-seerat-qhead">Questions</h2>
+        <h2 class="qs-seerat-qhead" ${ur ? 'dir="rtl" style="text-align:right"' : ''}>${ur ? 'سوالات' : 'Questions'}</h2>
         ${(topic.questions || []).map((q, j) => {
           const open = !!LibraryState.seeratOpenQ[tkey + '-' + j];
           return `<div class="qs-seerat-qitem${open ? ' open' : ''}">
-          <button type="button" class="qs-seerat-qbtn" aria-expanded="${open ? 'true' : 'false'}" onclick="libraryToggleSeeratQ(${j})">
-            <span class="qn">${j + 1}</span><span>${libraryEscape(q.qEn)}</span>
+          <button type="button" class="qs-seerat-qbtn${ur ? ' rtl' : ''}" aria-expanded="${open ? 'true' : 'false'}" onclick="libraryToggleSeeratQ(${j})">
+            <span class="qn">${ur ? libraryUrNum(j + 1) : j + 1}</span><span ${ur ? 'dir="rtl" style="font-family:\'Noto Naskh Arabic\',serif;font-size:17px;line-height:2"' : ''}>${libraryEscape(ur ? q.qUr : q.qEn)}</span>
             <svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
           </button>
-          <div class="qs-seerat-qans">${libraryEscape(q.aEn)}<div class="ur">${libraryEscape(q.qUr)}<br>${libraryEscape(q.aUr)}</div></div>
+          <div class="qs-seerat-qans${ur ? ' rtl' : ''}">${libraryEscape(ur ? q.aUr : q.aEn)}</div>
         </div>`;
         }).join('')}
         ${LIBRARY_CARD_STRIP}
@@ -39779,6 +40005,11 @@ document.addEventListener('click', e => {
       return { ph: 'Select teacher', people: true, search: 'Search teacher…' };
     }
     var libOnchange = sel.getAttribute('onchange') || '';
+    var folderLang = libOnchange.match(/librarySetFolderLang\('(prophet|taleem|seerat)'/);
+    if (folderLang) {
+      var fUr = window.LibraryState && window.LibraryState[folderLang[1] + 'Lang'] === 'ur';
+      return { ph: fUr ? 'زبان چنیں' : 'Select language', plain: true, libraryChoice: folderLang[1] + 'Lang' };
+    }
     if (libOnchange.indexOf('librarySetLang') !== -1 || libOnchange.indexOf('librarySetNobleTranslation') !== -1) {
       var urLang = window.LibraryState && window.LibraryState.lang === 'ur';
       return { ph: urLang ? 'زبان چنیں' : 'Select language', plain: true, libraryChoice: 'lang' };

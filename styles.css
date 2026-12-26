@@ -3243,3 +3243,38 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 .audit-noble-pill .qs-dd-wrap{flex:none;width:62px}
 .audit-noble-pill .qs-dd{width:62px;height:36px;min-height:36px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;padding:0 6px 0 10px;font-size:11px;font-weight:700}
 .audit-noble-pill .qs-dd-name{white-space:nowrap}
+
+/* Professional player (Majid 2026-12-26): big circular-arrow 10
+   icons, big Play/Pause centre, tap-cycle speed pill. Player is its
+   own full row so Lesson / Main Points sit below, never squeezed. */
+.qs-player-row{flex:0 0 100%;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:6px 0 2px}
+.qs-player-seek{width:48px;height:48px;min-width:48px;border-radius:999px;border:1.5px solid #CFE0DA;background:#F2F7F5;color:#0E4D45;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;transition:transform .08s ease,background .15s ease}
+.qs-player-seek:active{transform:scale(.93);background:#E2EEE9}
+.qs-player-play{width:56px;height:56px;min-width:56px;border-radius:999px;border:0;background:#0E4D45;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;box-shadow:0 6px 18px rgba(14,77,69,.32);-webkit-tap-highlight-color:transparent;transition:transform .08s ease}
+.qs-player-play:active{transform:scale(.94)}
+.qs-player-stop{width:44px;height:44px;min-width:44px;border-radius:999px;border:1.5px solid #CFE0DA;background:#fff;color:#0E4D45;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
+.qs-player-stop:active{transform:scale(.93)}
+.qs-player-listen{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 22px;border-radius:999px;border:0;background:#0E4D45;color:#fff;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(14,77,69,.28);-webkit-tap-highlight-color:transparent}
+.qs-player-listen:active{transform:scale(.96)}
+.qs-speed-cycle{min-width:54px;height:44px;padding:0 12px;border-radius:999px;border:1.5px solid #CFE0DA;background:#fff;color:#0E4D45;font-size:14px;font-weight:800;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .08s ease}
+.qs-speed-cycle:active{transform:scale(.93)}
+.qs-speed-cycle-quran{min-width:50px;height:38px;border-color:rgba(255,255,255,.45);background:transparent;color:#fff;font-size:13px;padding:0 8px}
+.qs-speed-cycle-sheet{width:100%;height:40px}
+.qs-quran-seek{width:40px;height:44px;min-width:40px;padding:0;-webkit-tap-highlight-color:transparent}
+@media(min-width:640px){
+  .library-toolbar-2 .qs-dd.qs-dd-plain.library-select-compact[aria-label="Select voice"]{width:178px}
+}
+
+/* Player chrome counter-scale: card zooms to ~1/3 on a 360 phone,
+   so player controls are sized by on-screen pixels (seek 40, play
+   48, stop 36, speed 50x40) and stay professional/tappable. */
+[data-library-card] .qs-player-row{gap:calc(5px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));padding:calc(6px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1))) 0 calc(2px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
+[data-library-card] .qs-player-seek{width:calc(40px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(40px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));min-width:calc(40px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));border-width:calc(1.5px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
+[data-library-card] .qs-player-seek svg{width:calc(29px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(29px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
+[data-library-card] .qs-player-play{width:calc(48px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(48px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));min-width:calc(48px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
+[data-library-card] .qs-player-play svg{width:calc(21px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(21px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
+[data-library-card] .qs-player-stop{width:calc(36px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(36px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));min-width:calc(36px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));border-width:calc(1.5px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
+[data-library-card] .qs-player-stop svg{width:calc(15px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(15px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
+[data-library-card] .qs-player-listen{min-height:calc(44px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));padding:0 calc(20px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));gap:calc(7px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));font-size:calc(14px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
+[data-library-card] .qs-player-listen svg{width:calc(17px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(17px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
+[data-library-card] .qs-speed-cycle{min-width:calc(50px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(40px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));padding:0 calc(8px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));font-size:calc(13px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));border-width:calc(1.5px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}

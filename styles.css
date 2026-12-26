@@ -3299,3 +3299,71 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
   .audit-noble-pill .qs-speed-cycle-quran{min-width:44px;padding:0 6px;font-size:12px}
   .audit-noble-pill .library-share-btn{width:36px!important;height:36px!important;flex:none}
 }
+
+/* Quran player idle/playing (Majid 2026-12-26): before audio starts
+   only Play shows; -10/+10, speed and Stop appear once audio is
+   playing. The pen is the movable floating button outside the pill,
+   like the rest of the Library. */
+.qs-quran-stop{width:38px;height:44px;min-width:38px;padding:0;border-radius:999px;-webkit-tap-highlight-color:transparent;transition:transform .08s ease,background .15s ease}
+.qs-quran-stop:active{transform:scale(.92);background:rgba(255,255,255,.14)}
+@media(max-width:640px){
+  .audit-noble-pill-idle{width:64px!important;max-width:64px!important}
+  .audit-noble-pill-playing{width:192px!important;max-width:192px!important;gap:4px!important;padding:0 7px!important}
+  .audit-noble-pill-playing>button:first-child{width:36px!important;height:36px!important}
+  .audit-noble-pill-playing .qs-quran-seek{width:28px;min-width:28px}
+  .audit-noble-pill-playing .qs-quran-seek svg{width:25px;height:25px}
+  .audit-noble-pill-playing .qs-speed-cycle-quran{min-width:40px;padding:0 4px}
+  .audit-noble-pill-playing .qs-quran-stop{width:28px;min-width:28px}
+  .audit-noble-pill-playing .library-share-btn{width:30px!important;height:30px!important}
+}
+@media(max-width:640px){
+  .library-player:has(.audit-noble-pill-playing){left:calc(50% - 8px)!important}
+}
+
+/* Ayah range in Quran nav bar (Majid 2026-12-26): compact
+   professional chip inside the player pill, idle and playing.
+   Tap opens the From-To sheet above the pill. */
+.qs-range-chip{height:38px;padding:0 11px;border-radius:999px;border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;font-size:13px;font-weight:800;display:flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:transform .08s ease,background .15s ease}
+.qs-range-chip:active{transform:scale(.94);background:rgba(255,255,255,.14)}
+.qs-range-word{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
+@media(max-width:640px){
+  .audit-noble-pill-idle{width:158px!important;max-width:158px!important;gap:6px!important;padding:0 8px!important}
+  .audit-noble-pill-playing{width:232px!important;max-width:232px!important;gap:3px!important;padding:0 5px!important}
+  .audit-noble-pill-playing>button:first-child{width:34px!important;height:34px!important}
+  .audit-noble-pill-playing .qs-quran-seek{width:26px;min-width:26px}
+  .audit-noble-pill-playing .qs-speed-cycle-quran{min-width:38px;padding:0 3px}
+  .audit-noble-pill-playing .qs-quran-stop{width:26px;min-width:26px}
+  .audit-noble-pill-playing .qs-range-chip{height:34px;padding:0 7px;font-size:12px;gap:3px}
+  .audit-noble-pill-playing .qs-range-word{display:none}
+  .library-player:has(.audit-noble-pill-playing){left:calc(50% + 10px)!important}
+  .library-player>button:last-child{width:48px!important;height:48px!important}
+}
+@media(max-width:640px){.library-player{z-index:210!important}}
+
+/* Quran player nav bar redesign (Majid 2026-12-26): one elegant
+   light floating bar, balanced spacing, settings integrated.
+   Lesson book and movable pen sit clear above the bar. */
+.qs-player-wrap{left:50%;transform:translateX(-50%);bottom:16px;z-index:210}
+.qs-player-bar{display:flex;align-items:center;gap:8px;height:64px;padding:8px 12px;background:#fff;border:1px solid #E3E7E1;border-radius:22px;box-shadow:0 12px 32px rgba(20,31,30,.16);color:#0E4D45}
+.qs-player-play{width:48px;height:48px;flex:none;border:0;border-radius:50%;background:#0E4D45;color:#fff;font-size:16px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(14,77,69,.35)}
+.qs-player-bar .qs-quran-seek{width:38px;height:44px;min-width:38px;padding:0;border:0;background:transparent;color:#0E4D45;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.qs-player-bar .qs-quran-stop{width:36px;height:44px;min-width:36px;padding:0;border:0;background:transparent;color:#5C6B66;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.qs-player-bar .qs-speed-cycle-quran{min-width:48px;height:36px;border:0;background:#E6F2EE;color:#0E4D45;font-size:13px;padding:0 8px}
+.qs-player-bar .qs-range-chip{height:36px;padding:0 12px;border:0;background:#E6F2EE;color:#0E4D45}
+.qs-player-settings{width:38px;height:44px;flex:none;border:0;background:transparent;color:#5C6B66;cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:50%}
+.qs-player-settings:active{background:#E6F2EE}
+.qs-player-wrap .library-settings-sheet{bottom:76px!important}
+@media(max-width:640px){
+  .qs-player-wrap{left:10px!important;right:60px;transform:none;bottom:12px}
+  .qs-player-bar{width:100%!important;max-width:100%!important;height:62px;padding:7px 8px;gap:2px;justify-content:space-between}
+  .qs-player-wrap:has(.audit-noble-pill-playing){left:10px!important}
+  .qs-player-bar>button.qs-player-play{width:44px!important;height:44px!important;min-width:44px;max-width:44px;flex:0 0 44px!important}
+  .qs-player-bar .qs-quran-seek{width:28px;min-width:28px;flex:none}
+  .qs-player-bar .qs-quran-seek svg{width:28px;height:28px}
+  .qs-player-bar .qs-quran-stop{width:24px;min-width:24px;flex:none}
+  .qs-player-bar .qs-speed-cycle-quran{min-width:36px;padding:0 3px;font-size:12px;flex:none}
+  .qs-player-bar .qs-range-chip{height:34px;padding:0 6px;font-size:12px;gap:2px;flex:none}
+  .qs-player-bar.audit-noble-pill-playing .qs-range-word{display:none}
+  .qs-player-settings{width:26px;flex:none}
+  .library-lesson-btn{bottom:150px}
+}

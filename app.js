@@ -17996,7 +17996,11 @@ function libraryListenHtml(folder, ur) {
   if (__libraryListen.folder === folder && __libraryListen.state === 'paused') {
     return '<div class="qs-player-row">' + seek(-10, '-10s') + playBtn('libraryResumeListen()', 'Resume', playIcon) + seek(10, '+10s') + stopBtn + librarySpeedHtml() + '</div>';
   }
-  return '<div class="qs-player-row"><button type="button" onclick="libraryStartListen(\'' + folder + '\')" class="qs-player-listen"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg><span>' + (ur ? 'سنیں' : 'Listen') + '</span></button>' + librarySpeedHtml() + '</div>';
+  // Small Listen (Majid 2026-12-26): same small text option as
+  // Lesson / Main Points, one row Listen | Lesson | Main Points
+  // (Taleem: Listen | Main Points). No speed in the idle row:
+  // speed appears with the player after tapping Listen.
+  return '<button type="button" onclick="libraryStartListen(\'' + folder + '\')" class="qs-listen-small"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg><span>' + (ur ? 'سنیں' : 'Listen') + '</span></button>';
 }
 function libraryListenText(folder) {
   const ur = LibraryState[folder + 'Lang'] === 'ur';
@@ -18132,7 +18136,7 @@ function loadTaleemDataOnce() {
   if (__taleemDataState !== 'idle') return;
   __taleemDataState = 'loading';
   const sc = document.createElement('script');
-  sc.src = 'taleem-data.js?v=20261226-player-pro';
+  sc.src = 'taleem-data.js?v=20261226-listen-first';
   sc.onload = function () {
     LIBRARY_TALEEM = window.__TALEEM_DATA__ || [];
     __taleemDataState = 'ready';

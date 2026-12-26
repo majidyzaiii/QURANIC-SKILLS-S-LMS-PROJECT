@@ -3278,3 +3278,24 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 [data-library-card] .qs-player-listen{min-height:calc(44px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));padding:0 calc(20px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));gap:calc(7px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));font-size:calc(14px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
 [data-library-card] .qs-player-listen svg{width:calc(17px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(17px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
 [data-library-card] .qs-speed-cycle{min-width:calc(50px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(40px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));padding:0 calc(8px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));font-size:calc(13px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));border-width:calc(1.5px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
+
+/* Small Listen (Majid 2026-12-26): Listen is the same small text
+   option as Lesson / Main Points, one row with a small speed pill
+   beside it. Tapping Listen opens the full player row. The speed
+   pill stays a small professional pill on screen (42x20) at every
+   card scale, so it never looks like the old big pill. */
+.qs-listen-small{display:flex;align-items:center;align-self:center;gap:6px;padding:10px 8px;min-height:44px;font-size:14px;font-weight:500;font-family:inherit;color:#0E4D45;background:transparent;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .08s ease}
+.qs-listen-small:active{transform:scale(.95)}
+
+/* Quran player on mobile (Majid 2026-12-26): the bottom pill was
+   hiding the + settings button behind the right side panel. On
+   phones the pill is narrower and the whole player shifts left so
+   the + button sits fully clear of the panel and stays tappable. */
+@media(max-width:640px){
+  .library-player{left:calc(50% - 24px)!important;gap:8px!important}
+  .audit-noble-pill{width:236px!important;max-width:236px!important;padding:0 8px!important;gap:6px!important}
+  .audit-noble-pill>button:first-child{width:40px!important;height:40px!important}
+  .audit-noble-pill .qs-quran-seek{width:34px;min-width:34px}
+  .audit-noble-pill .qs-speed-cycle-quran{min-width:44px;padding:0 6px;font-size:12px}
+  .audit-noble-pill .library-share-btn{width:36px!important;height:36px!important;flex:none}
+}

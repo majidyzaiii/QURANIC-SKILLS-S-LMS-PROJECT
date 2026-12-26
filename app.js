@@ -17390,7 +17390,11 @@ const LibraryState = {
   surah: null,
   tab: 'all', // 'all' | 'juz-amma' | 'short'
   query: '',
-  reciter: 'ar.raadalkurdi', // Raad Al-Kurdi is the default reciter (owner request 2026-12-24)
+  reciter: 'ar.raadalkurdi',
+  listenVoice: (() => { try { const v = Number(localStorage.getItem('qs-library-listen-voice')); return [4,5,6,7].includes(v) ? v : 4; } catch (e) { return 4; } })(),
+  audioSpeed: (() => { try { const v = Number(localStorage.getItem('qs-library-audio-speed')); return [0.75,1,1.25,1.5].includes(v) ? v : 1; } catch (e) { return 1; } })(),
+  audioSpeedChosen: true,
+  listenVoiceChosen: (() => { try { return !!localStorage.getItem('qs-library-listen-voice'); } catch (e) { return false; } })(), // Raad Al-Kurdi is the default reciter (owner request 2026-12-24)
   repeat: 3,
   lang: 'en', // 'en' | 'ur' — one translation at a time
   langChosen: false, // front shows "Select language" until picked; English is the inside default
@@ -17867,8 +17871,72 @@ function libraryFolderToolbar(folder) {
     + '<select aria-label="Select language" onchange="librarySetFolderLang(\'' + folder + '\', this.value)" class="library-select-compact w-[102px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">'
     + '<option value="en" ' + (!ur ? 'selected' : '') + '>' + (ur ? 'انگریزی' : 'English') + '</option>'
     + '<option value="ur" ' + (ur ? 'selected' : '') + '>' + (ur ? 'اردو' : 'Urdu') + '</option>'
+    + '</select></label>'
+    + '<label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">' + (ur ? 'آواز' : 'Voice') + '</span>'
+    + '<select aria-label="Select voice" onchange="librarySetListenVoice(this.value)" class="library-select-compact w-[102px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">'
+    + [4,5,6,7].map(v => '<option value="' + v + '" ' + (LibraryState.listenVoice === v ? 'selected' : '') + '>Voice ' + v + '</option>').join('')
     + '</select></label></div>';
 }
+function librarySetListenVoice(v) {
+  libraryStopListen(false);
+  LibraryState.listenVoice = [4,5,6,7].includes(Number(v)) ? Number(v) : 4; LibraryState.listenVoiceChosen = true;
+  try { localStorage.setItem('qs-library-listen-voice', String(LibraryState.listenVoice)); } catch (e) {}
+  renderApp();
+}
+window.librarySetListenVoice = librarySetListenVoice;
+function librarySetAudioSpeed(v) {
+  LibraryState.audioSpeed = [0.75,1,1.25,1.5].includes(Number(v)) ? Number(v) : 1;
+  try { localStorage.setItem('qs-library-audio-speed', String(LibraryState.audioSpeed)); } catch (e) {}
+  if (__libraryListen.audio) __libraryListen.audio.playbackRate = LibraryState.audioSpeed;
+  if (typeof libraryAudio !== 'undefined' && libraryAudio) libraryAudio.playbackRate = LibraryState.audioSpeed;
+  if (__libraryListen.state !== 'idle' && !__libraryListen.audio && __libraryListen.folder) {
+    const f = __libraryListen.folder; libraryStopListen(false); libraryStartListen(f); return;
+  }
+  renderApp();
+}
+window.librarySetAudioSpeed = librarySetAudioSpeed;
+function libraryRecordedAudioUrl(folder) {
+  let id = '', dir = folder;
+  if (folder === 'prophet') { dir = 'stories'; id = (LIBRARY_PROPHETS[LibraryState.prophetStory] || LIBRARY_PROPHETS[0]).key; }
+  else if (folder === 'seerat') id = LibraryState.seeratGrade + '-' + LibraryState.seeratTopic;
+  else id = LibraryState.taleemGroup + '-' + LibraryState.taleemTopic;
+  return 'https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/audio/' + dir + '/v' + LibraryState.listenVoice + '/' + id + '.mp3';
+}
+window.libraryRecordedAudioUrl = libraryRecordedAudioUrl;
+let __libraryHoldAt = 0;
+function librarySeekIcon(dir, size) {
+  const arc = dir < 0 ? 'M12 4.5a7.5 7.5 0 1 1-7.1 5' : 'M12 4.5a7.5 7.5 0 1 0 7.1 5';
+  const head = dir < 0 ? 'M4.2 3.8v5.4h5.4' : 'M19.8 3.8v5.4h-5.4';
+  return '<svg width="' + (size || 26) + '" height="' + (size || 26) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + arc + '"/><path d="' + head + '"/><text x="12" y="15.4" text-anchor="middle" font-size="7" font-weight="700" fill="currentColor" stroke="none">10</text></svg>';
+}
+window.librarySeekIcon = librarySeekIcon;
+function librarySeekListen(sec) {
+  if (Date.now() - __libraryHoldAt < 350) return;
+  if (__libraryListen.audio) { try { __libraryListen.audio.currentTime = Math.max(0, __libraryListen.audio.currentTime + sec); } catch (e) {} }
+}
+window.librarySeekListen = librarySeekListen;
+function librarySeekQuran(sec) {
+  if (Date.now() - __libraryHoldAt < 350) return;
+  if (typeof libraryAudio !== 'undefined' && libraryAudio) { try { libraryAudio.currentTime = Math.max(0, libraryAudio.currentTime + sec); } catch (e) {} }
+}
+window.librarySeekQuran = librarySeekQuran;
+let __libraryHoldTimer = null;
+function libraryHoldSpeedStart(which) {
+  __libraryHoldTimer = setTimeout(function () {
+    __libraryHoldAt = Date.now();
+    if (which === 'quran') { if (typeof libraryAudio !== 'undefined' && libraryAudio) libraryAudio.playbackRate = 2; }
+    else if (__libraryListen.audio) __libraryListen.audio.playbackRate = 2;
+    if (typeof showToastNotification === 'function') showToastNotification('2x', 'success');
+  }, 400);
+}
+window.libraryHoldSpeedStart = libraryHoldSpeedStart;
+function libraryHoldSpeedEnd(which) {
+  if (__libraryHoldTimer) { clearTimeout(__libraryHoldTimer); __libraryHoldTimer = null; }
+  if (Date.now() - __libraryHoldAt < 400) __libraryHoldAt = Date.now();
+  if (which === 'quran') { if (typeof libraryAudio !== 'undefined' && libraryAudio) libraryAudio.playbackRate = LibraryState.audioSpeed; }
+  else if (__libraryListen.audio) __libraryListen.audio.playbackRate = LibraryState.audioSpeed;
+}
+window.libraryHoldSpeedEnd = libraryHoldSpeedEnd;
 function libraryFolderSearch(folder, value) {
   LibraryState[folder + 'Query'] = value;
   const detailToList = { 'prophet-story': 'prophets', 'taleem-topic': 'taleem-group', 'seerat-topic': 'seerat-grade' };
@@ -17905,16 +17973,21 @@ window.libraryFolderSearch = libraryFolderSearch;
 // Urdu text with an Urdu voice. Play / Pause / Stop; changing topic,
 // language or going back stops it.
 let __libraryListen = { folder: null, state: 'idle' }; // idle | playing | paused
+function librarySpeedHtml() {
+  return '<select aria-label="Select speed" onchange="librarySetAudioSpeed(this.value)" class="library-select-compact h-[44px] px-2 border border-[#E8E6DF] rounded-full text-[12.5px] bg-white text-[#0E4D45]">'
+    + [0.75,1,1.25,1.5].map(v => '<option value="' + v + '" ' + (LibraryState.audioSpeed === v ? 'selected' : '') + '>' + v + 'x</option>').join('') + '</select>';
+}
 function libraryListenHtml(folder, ur) {
   const btn = (onclick, label) => '<button type="button" onclick="' + onclick + '" class="flex items-center gap-1.5 px-2 py-2.5 min-h-[44px] text-[14px] font-medium text-[#0E4D45] cursor-pointer bg-transparent border-0">'
     + '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg><span>' + label + '</span></button>';
+  const seek = (sec, label) => '<button type="button" aria-label="' + label + '" title="' + label + '" onclick="librarySeekListen(' + sec + ')" onpointerdown="libraryHoldSpeedStart(\'listen\')" onpointerup="libraryHoldSpeedEnd(\'listen\')" onpointerleave="libraryHoldSpeedEnd(\'listen\')" onpointercancel="libraryHoldSpeedEnd(\'listen\')" class="flex items-center justify-center min-w-[40px] min-h-[44px] px-1 text-[#0E4D45] cursor-pointer bg-transparent border-0">' + librarySeekIcon(sec, 27) + '</button>';
   if (__libraryListen.folder === folder && __libraryListen.state === 'playing') {
-    return btn("libraryPauseListen()", ur ? 'وقفہ' : 'Pause') + btn("libraryStopListen(true)", ur ? 'بند کریں' : 'Stop');
+    return seek(-10, '-10s') + '<button type="button" aria-label="Pause" title="Pause" onclick="libraryPauseListen()" class="flex items-center justify-center w-11 h-11 min-h-[44px] rounded-full bg-[#0E4D45] text-white cursor-pointer border-0 mx-1"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg></button>' + seek(10, '+10s') + btn("libraryStopListen(true)", ur ? 'بند کریں' : 'Stop') + librarySpeedHtml();
   }
   if (__libraryListen.folder === folder && __libraryListen.state === 'paused') {
-    return btn("libraryResumeListen()", ur ? 'دوبارہ سنیں' : 'Resume') + btn("libraryStopListen(true)", ur ? 'بند کریں' : 'Stop');
+    return seek(-10, '-10s') + '<button type="button" aria-label="Resume" title="Resume" onclick="libraryResumeListen()" class="flex items-center justify-center w-11 h-11 min-h-[44px] rounded-full bg-[#0E4D45] text-white cursor-pointer border-0 mx-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></button>' + seek(10, '+10s') + btn("libraryStopListen(true)", ur ? 'بند کریں' : 'Stop') + librarySpeedHtml();
   }
-  return btn("libraryStartListen('" + folder + "')", ur ? 'سنیں' : 'Listen');
+  return btn("libraryStartListen('" + folder + "')", ur ? 'سنیں' : 'Listen') + librarySpeedHtml();
 }
 function libraryListenText(folder) {
   const ur = LibraryState[folder + 'Lang'] === 'ur';
@@ -17937,6 +18010,23 @@ function libraryListenText(folder) {
   };
 }
 function libraryStartListen(folder) {
+  if (LibraryState[folder + 'Lang'] !== 'ur') {
+    libraryStopListen(false);
+    const audio = new Audio(libraryRecordedAudioUrl(folder));
+    audio.playbackRate = LibraryState.audioSpeed;
+    __libraryListen = { folder, state: 'playing', audio };
+    audio.onended = function () { if (__libraryListen.audio === audio) { __libraryListen = { folder: null, state: 'idle' }; renderApp(); } };
+    audio.onerror = function () {
+      if (__libraryListen.audio === audio) {
+        __libraryListen = { folder: null, state: 'idle' };
+        if (typeof showToastNotification === 'function') showToastNotification('Audio is not available yet', 'error');
+        renderApp();
+      }
+    };
+    audio.play().catch(() => {});
+    renderApp();
+    return;
+  }
   const synth = window.speechSynthesis;
   const ur = LibraryState[folder + 'Lang'] === 'ur';
   if (!synth || typeof SpeechSynthesisUtterance === 'undefined') {
@@ -17972,7 +18062,7 @@ function libraryStartListen(folder) {
     const u = new SpeechSynthesisUtterance(chunk);
     u.lang = ur ? 'ur-PK' : 'en-US';
     if (voice) u.voice = voice;
-    u.rate = ur ? 0.92 : 0.96;
+    u.rate = (ur ? 0.92 : 0.96) * LibraryState.audioSpeed;
     if (idx === chunks.length - 1) {
       u.onend = function () {
         if (__libraryListen.folder === folder && __libraryListen.state !== 'idle') {
@@ -17987,18 +18077,21 @@ function libraryStartListen(folder) {
 }
 window.libraryStartListen = libraryStartListen;
 function libraryPauseListen() {
-  if (window.speechSynthesis) window.speechSynthesis.pause();
+  if (__libraryListen.audio) __libraryListen.audio.pause();
+  else if (window.speechSynthesis) window.speechSynthesis.pause();
   __libraryListen.state = 'paused';
   renderApp();
 }
 window.libraryPauseListen = libraryPauseListen;
 function libraryResumeListen() {
-  if (window.speechSynthesis) window.speechSynthesis.resume();
+  if (__libraryListen.audio) { __libraryListen.audio.playbackRate = LibraryState.audioSpeed; __libraryListen.audio.play().catch(() => {}); }
+  else if (window.speechSynthesis) window.speechSynthesis.resume();
   __libraryListen.state = 'playing';
   renderApp();
 }
 window.libraryResumeListen = libraryResumeListen;
 function libraryStopListen(rerender) {
+  if (__libraryListen.audio) { try { __libraryListen.audio.pause(); } catch (e) {} __libraryListen.audio.onended = null; __libraryListen.audio.onerror = null; }
   if (window.speechSynthesis) window.speechSynthesis.cancel();
   const wasActive = __libraryListen.state !== 'idle';
   __libraryListen = { folder: null, state: 'idle' };
@@ -18030,7 +18123,7 @@ function loadTaleemDataOnce() {
   if (__taleemDataState !== 'idle') return;
   __taleemDataState = 'loading';
   const sc = document.createElement('script');
-  sc.src = 'taleem-data.js?v=20261226-language-toolbar';
+  sc.src = 'taleem-data.js?v=20261226-select-voice';
   sc.onload = function () {
     LIBRARY_TALEEM = window.__TALEEM_DATA__ || [];
     __taleemDataState = 'ready';
@@ -22355,6 +22448,7 @@ function libraryPlayKurdiSurah() {
     }
     libraryStopAudio(true);
     const audio = new Audio(server + String(surahNumber).padStart(3, '0') + '.mp3');
+    audio.playbackRate = LibraryState.audioSpeed;
     libraryAudio = audio;
     LibraryState.playingKey = surahNumber + ':' + (startIdx + 1);
     let timings = libraryKurdiTimings[surahNumber] || null;
@@ -22410,6 +22504,7 @@ function libraryPlayAyah(globalNumber, repeatsLeft, onDone) {
   if (LibraryState.reciter === LIBRARY_KURDI_RECITER) { libraryPlayKurdiSurah(); return; }
   libraryStopAudio(true);
   const audio = new Audio('https://cdn.islamic.network/quran/audio/128/' + LibraryState.reciter + '/' + globalNumber + '.mp3');
+  audio.playbackRate = LibraryState.audioSpeed;
   libraryAudio = audio;
   audio.onended = () => {
     if (repeatsLeft <= 1 && !onDone) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); }
@@ -23581,14 +23676,15 @@ function renderQuranLibraryViewInner() {
         </select>` : ''}
       </div>
       <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-settings-sheet label{display:block;font-size:12px;color:#5C6B66;margin:10px 0 4px}.library-settings-sheet select{width:100%;height:40px;padding:0 10px;border:1px solid #E8E6DF;border-radius:8px;background:#fff;color:#141F1E;font-size:13px;cursor:pointer}</style>
-      <div class="library-player fixed -translate-x-1/2 bottom-4 z-50 flex items-end gap-2.5" style="left:calc(50% - clamp(22px,6vw,30px))">
-        ${LibraryState.playerSettingsOpen ? `<div class="library-settings-sheet absolute bottom-[72px] left-0 w-[300px] max-w-[calc(100vw-24px)] max-h-[65vh] overflow-y-auto bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">${LibraryState.lang === 'ur' ? 'ترتیبات' : 'Settings'}</b><label>${LibraryState.lang === 'ur' ? 'قاری' : 'Reciter'}</label><select onchange="librarySetReciter(this.value)"><option value="ar.raadalkurdi" ${LibraryState.reciter === 'ar.raadalkurdi' ? 'selected' : ''}>Raad Al-Kurdi</option><option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option><option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option><option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option><option value="ar.mahermuaiqly" ${LibraryState.reciter === 'ar.mahermuaiqly' ? 'selected' : ''}>Maher Al-Muaiqly</option></select><label>${LibraryState.lang === 'ur' ? 'تکرار' : 'Repeat'}</label><select onchange="librarySetRepeat(this.value)">${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}</select><label>${LibraryState.lang === 'ur' ? 'ترجمہ' : 'Translation'}</label><select onchange="librarySetLang(this.value)"><option value="en" ${LibraryState.lang === 'en' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'انگریزی' : 'English'}</option><option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'اردو' : 'Urdu'}</option></select><label>${LibraryState.lang === 'ur' ? 'فونٹ' : 'Font'}</label><select onchange="librarySetFont(this.value)"><option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option><option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option><option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option></select><label>${LibraryState.lang === 'ur' ? 'تجوید' : 'Tajweed'}</label><select onchange="librarySetTajweed(this.value)"><option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option><option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On</option></select><label>${LibraryState.lang === 'ur' ? 'آیات کی حد' : 'Ayah range'}</label><div class="flex items-center gap-2 text-[12.5px] text-[#5C6B66]"><input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeFrom || ''}" placeholder="1" title="From ayah" onchange="librarySetRange('from', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]">to<input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeTo || ''}" placeholder="${surah.ayahs.length}" title="To ayah" onchange="librarySetRange('to', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]"></div></div>` : ''}
-        <div class="audit-noble-pill w-[270px] max-w-[calc(100vw-150px)] h-14 shrink-0 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)] px-2.5 flex flex-nowrap items-center gap-2">
+      <div class="library-player fixed -translate-x-1/2 bottom-4 z-50 flex items-end gap-2.5" style="left:calc(50% - 4px)">
+        ${LibraryState.playerSettingsOpen ? `<div class="library-settings-sheet absolute bottom-[72px] left-0 w-[300px] max-w-[calc(100vw-24px)] max-h-[65vh] overflow-y-auto bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">${LibraryState.lang === 'ur' ? 'ترتیبات' : 'Settings'}</b><label>${LibraryState.lang === 'ur' ? 'قاری' : 'Reciter'}</label><select onchange="librarySetReciter(this.value)"><option value="ar.raadalkurdi" ${LibraryState.reciter === 'ar.raadalkurdi' ? 'selected' : ''}>Raad Al-Kurdi</option><option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option><option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option><option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option><option value="ar.mahermuaiqly" ${LibraryState.reciter === 'ar.mahermuaiqly' ? 'selected' : ''}>Maher Al-Muaiqly</option></select><label>${LibraryState.lang === 'ur' ? 'رفتار' : 'Speed'}</label><select aria-label="Select speed" onchange="librarySetAudioSpeed(this.value)">${[0.75,1,1.25,1.5].map(n => `<option value="${n}" ${LibraryState.audioSpeed === n ? 'selected' : ''}>${n}x</option>`).join('')}</select><label>${LibraryState.lang === 'ur' ? 'تکرار' : 'Repeat'}</label><select onchange="librarySetRepeat(this.value)">${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}</select><label>${LibraryState.lang === 'ur' ? 'ترجمہ' : 'Translation'}</label><select onchange="librarySetLang(this.value)"><option value="en" ${LibraryState.lang === 'en' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'انگریزی' : 'English'}</option><option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'اردو' : 'Urdu'}</option></select><label>${LibraryState.lang === 'ur' ? 'فونٹ' : 'Font'}</label><select onchange="librarySetFont(this.value)"><option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option><option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option><option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option></select><label>${LibraryState.lang === 'ur' ? 'تجوید' : 'Tajweed'}</label><select onchange="librarySetTajweed(this.value)"><option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option><option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On</option></select><label>${LibraryState.lang === 'ur' ? 'آیات کی حد' : 'Ayah range'}</label><div class="flex items-center gap-2 text-[12.5px] text-[#5C6B66]"><input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeFrom || ''}" placeholder="1" title="From ayah" onchange="librarySetRange('from', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]">to<input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeTo || ''}" placeholder="${surah.ayahs.length}" title="To ayah" onchange="librarySetRange('to', this.value)" class="flex-1 min-w-0 h-10 px-2 border border-[#E8E6DF] rounded-lg text-[13px] bg-white text-[#141F1E]"></div></div>` : ''}
+        <div class="audit-noble-pill h-14 shrink-0 bg-[#0E4D45] text-white rounded-full shadow-[0_8px_24px_rgba(14,77,69,0.35)] px-2.5 flex flex-nowrap items-center gap-2" style="width:270px;max-width:calc(100vw - 110px)">
           ${LibraryState.playing
             ? `<button type="button" onclick="libraryTogglePause()" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-[13px] font-bold cursor-pointer flex items-center justify-center" title="${LibraryState.paused ? 'Resume' : 'Pause'}">${LibraryState.paused ? '▶' : '❚❚'}</button>`
             : `<button type="button" onclick="libraryPlayAll()" class="w-10 h-10 shrink-0 rounded-full bg-white text-[#0E4D45] text-[15px] font-bold cursor-pointer flex items-center justify-center" title="Play">▶</button>`}
-          <div class="leading-tight min-w-0 flex-1"><b class="block text-[12.5px] whitespace-nowrap overflow-hidden text-ellipsis">${libraryEscape(surah.en)}</b><span class="text-white/70 text-[10.5px]">${surah.ayahs.length} ayahs</span></div>
-          ${LibraryState.playing ? `<button type="button" onclick="libraryStopAudio()" class="w-9 h-9 shrink-0 rounded-full border border-white/35 text-white text-[10px] font-bold cursor-pointer flex items-center justify-center" title="Stop">■</button>` : ''}
+          <button type="button" aria-label="-10s" title="-10s" onclick="librarySeekQuran(-10)" onpointerdown="libraryHoldSpeedStart('quran')" onpointerup="libraryHoldSpeedEnd('quran')" onpointerleave="libraryHoldSpeedEnd('quran')" onpointercancel="libraryHoldSpeedEnd('quran')" class="shrink-0 text-white cursor-pointer bg-transparent border-0 px-0.5 flex items-center">${librarySeekIcon(-10, 25)}</button>
+          <button type="button" aria-label="+10s" title="+10s" onclick="librarySeekQuran(10)" onpointerdown="libraryHoldSpeedStart('quran')" onpointerup="libraryHoldSpeedEnd('quran')" onpointerleave="libraryHoldSpeedEnd('quran')" onpointercancel="libraryHoldSpeedEnd('quran')" class="shrink-0 text-white cursor-pointer bg-transparent border-0 px-0.5 flex items-center">${librarySeekIcon(10, 25)}</button>
+          <select aria-label="Select speed" onchange="librarySetAudioSpeed(this.value)" class="h-9 shrink-0 rounded-full border border-white/35 bg-transparent text-white text-[11px] font-bold px-1 cursor-pointer" style="color:#fff">${[0.75,1,1.25,1.5].map(n => `<option value="${n}" ${LibraryState.audioSpeed === n ? 'selected' : ''} style="color:#141F1E">${n}x</option>`).join('')}</select>
           ${libraryPenButton()}
         </div>
         <button type="button" onclick="libraryTogglePlayerSettings()" title="Settings" aria-label="Settings" class="w-14 h-14 shrink-0 rounded-full bg-[#0E4D45] text-white text-2xl font-bold cursor-pointer flex items-center justify-center shadow-[0_8px_24px_rgba(14,77,69,0.35)]">+</button>
@@ -40013,6 +40109,12 @@ document.addEventListener('click', e => {
     if (libOnchange.indexOf('librarySetLang') !== -1 || libOnchange.indexOf('librarySetNobleTranslation') !== -1) {
       var urLang = window.LibraryState && window.LibraryState.lang === 'ur';
       return { ph: urLang ? 'زبان چنیں' : 'Select language', plain: true, libraryChoice: 'lang' };
+    }
+    if (libOnchange.indexOf('librarySetListenVoice') !== -1) {
+      return { ph: 'Select voice', plain: true, libraryChoice: 'listenVoice' };
+    }
+    if (libOnchange.indexOf('librarySetAudioSpeed') !== -1) {
+      return { ph: 'Speed', plain: true, libraryChoice: 'audioSpeed' };
     }
     if (libOnchange.indexOf('librarySetFont') !== -1) {
       var urFont = window.LibraryState && window.LibraryState.lang === 'ur';

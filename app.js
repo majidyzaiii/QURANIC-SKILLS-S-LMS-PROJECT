@@ -35173,8 +35173,11 @@ function lessonReportValueHtml(heading, label, value) {
 // then the lesson under headings and sub-headings. A lesson entry
 // carries optional `sections` (see the Log Lesson form) and an
 // optional `reportStyle`; a lesson without sections renders as the
-// compact box below, exactly as today.
-function studentLessonReportHtml(student, lesson, viewerTimeZone) {
+// compact box below, exactly as today. Sections render full width
+// like the Edit Lesson form (2026-12-26): heading, sub-heading label
+// on its own line, value full width below — the old two-column
+// label/value row squeezed long lines (duas) into bad wraps.
+function studentLessonReportHtml(student, lesson, viewerTimeZone, options) {
   const style = (lesson && lesson.reportStyle) || {};
   const headingColor = style.headingColor || LESSON_DEFAULT_HEADING_COLOR;
   const bgColor = style.bgColor || LESSON_DEFAULT_BG_COLOR;
@@ -35185,27 +35188,26 @@ function studentLessonReportHtml(student, lesson, viewerTimeZone) {
   const dateParts = lessonViewerDateParts(lesson, zone);
   const dayName = dateParts.weekday;
   const dateLabel = dateParts.long;
-  const starsHtml = lesson && lesson.rating ? renderStars(lesson.rating) : '';
+  const starsHtml = lesson && lesson.rating && !(options && options.hideStars) ? renderStars(lesson.rating) : '';
   const sections = (lesson && Array.isArray(lesson.sections) ? lesson.sections : [])
     .filter(s => s && s.heading && Array.isArray(s.lines) && s.lines.length > 0);
   const sectionsHtml = sections.map(sec => {
-    const allItems = sec.lines.every(l => l && l.item != null);
     const linesHtml = sec.lines.map(line => {
       if (line && line.value != null) {
-        return `<div class="flex gap-2 text-[13px] py-0.5">${line.label ? `<span class="shrink-0 min-w-[104px] font-semibold" style="color:${headingColor};font-weight:${subheadingWeight}">${escapeHtmlText(line.label)}</span>` : ''}<span class="font-semibold text-[#000000] min-w-0">${lessonReportValueHtml(sec.heading, line.label, line.value)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</span></div>`;
+        return `<div class="py-1">${line.label ? `<p class="font-semibold" style="color:${headingColor};font-weight:${subheadingWeight};font-size:12.5px;line-height:1.45">${escapeHtmlText(line.label)}</p>` : ''}<p class="font-semibold" style="color:#17302b;font-size:14px;line-height:1.55">${lessonReportValueHtml(sec.heading, line.label, line.value)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</p></div>`;
       }
       if (line && line.text != null) {
-        return `<p class="text-[13px] font-semibold text-[#141F1E] py-0.5">${lessonReportValueHtml(sec.heading, '', line.text)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</p>`;
+        return `<p class="font-semibold py-1" style="color:#17302b;font-size:14px;line-height:1.55">${lessonReportValueHtml(sec.heading, '', line.text)}${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</p>`;
       }
       if (line && line.item != null) {
-        return `<p class="text-[13px] text-[#141F1E] py-0.5">— <span class="whitespace-pre-line">${escapeHtmlText(line.item)}</span>${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</p>`;
+        return `<p class="py-1" style="color:#17302b;font-size:14px;line-height:1.55">— <span class="whitespace-pre-line">${escapeHtmlText(line.item)}</span>${line.isNew ? ' <span class="text-[11px] font-bold text-[#0E4D45]">· New</span>' : ''}</p>`;
       }
       return '';
     }).join('');
     return `
       <div class="py-3 border-t border-[#ECEAE4]">
-        <p class="text-[11px] font-bold tracking-[0.08em] uppercase" style="color:${headingColor};font-weight:${headingWeight}">${escapeHtmlText(sec.heading)}</p>
-        <div class="mt-1.5 ${allItems ? 'sm:columns-2 sm:gap-6 [&>*]:break-inside-avoid' : ''}">${linesHtml}</div>
+        <p class="font-bold uppercase" style="color:${headingColor};font-weight:${headingWeight};font-size:15px;line-height:1.4">${escapeHtmlText(sec.heading)}</p>
+        <div class="mt-1">${linesHtml}</div>
       </div>`;
   }).join('');
   return `
@@ -35223,17 +35225,17 @@ function studentLessonReportHtml(student, lesson, viewerTimeZone) {
 
 // A lesson with sections renders as the full report card; a lesson
 // without sections keeps the compact box, exactly as today.
-function studentLessonFullHtml(student, lesson, viewerTimeZone) {
+function studentLessonFullHtml(student, lesson, viewerTimeZone, options) {
   const zone = viewerTimeZone || lessonViewerTimeZone(student);
-  if (lesson && Array.isArray(lesson.sections) && lesson.sections.length) return studentLessonReportHtml(student, lesson, zone);
-  return studentLessonBoxHtml(lesson, zone);
+  if (lesson && Array.isArray(lesson.sections) && lesson.sections.length) return studentLessonReportHtml(student, lesson, zone, options);
+  return studentLessonBoxHtml(lesson, zone, options);
 }
 
-function studentLessonBoxHtml(lesson, viewerTimeZone) {
+function studentLessonBoxHtml(lesson, viewerTimeZone, options) {
   const lessonType = lesson.type ? String(lesson.type) : '';
   const lessonTitle = lessonDisplayTitle(lesson);
   const dateLabel = lessonViewerDateParts(lesson, viewerTimeZone || '').short;
-  const starsHtml = lesson.rating ? renderStars(lesson.rating) : '';
+  const starsHtml = lesson.rating && !(options && options.hideStars) ? renderStars(lesson.rating) : '';
   return `
     <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
       <div class="flex items-start justify-between gap-3">
@@ -37516,7 +37518,7 @@ function openSabaqDetailModal(studentId, lessonIndex) {
   // already shows it, so it is not repeated there).
   const hasSections = Array.isArray(last.sections) && last.sections.length > 0;
   body.innerHTML = `
-    ${studentLessonFullHtml(student, last, 'Asia/Karachi')}
+    ${studentLessonFullHtml(student, last, 'Asia/Karachi', { hideStars: true })}
     <div>
       <div class="mt-2">${renderDetailStars(last.rating || 0)}</div>
       

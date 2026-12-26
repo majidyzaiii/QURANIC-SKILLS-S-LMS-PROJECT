@@ -18771,7 +18771,17 @@ function libraryMushafLineHtml(line) {
 }
 
 
+function libraryRangeBounds(surah) {
+  if (!LibraryState.rangeFrom && !LibraryState.rangeTo) return null;
+  const total = surah ? surah.ayahs.length : 0;
+  const from = Math.max(1, LibraryState.rangeFrom || 1);
+  const to = Math.min(total || LibraryState.rangeTo || from, LibraryState.rangeTo || total || from);
+  return { from: from, to: Math.max(from, to) };
+}
 function libraryPlayFrom(startIdx) {
+  const _surah0 = LibraryState.data && LibraryState.data.surahs[LibraryState.surah - 1];
+  const _range = libraryRangeBounds(_surah0);
+  if (_range && (startIdx + 1 < _range.from || startIdx + 1 > _range.to)) return;
   if (!LibraryState.playing) {
     // Audio is off: tapping only highlights the ayah, it does not start recitation.
     LibraryState.playingKey = LibraryState.surah + ':' + (startIdx + 1);
@@ -19699,16 +19709,21 @@ function libraryPenFabPos() {
   } catch (e) {}
   return null;
 }
+function libraryPenFabQuranBar() { return !!document.querySelector('.qs-player-bar'); }
 function libraryPenFabStyle() {
   const z = libraryPenFabZoom(), pz = libraryPageZoom(), v = libraryVisualRect();
   const scale = 'transform:scale(' + (1 / z) + ')';
   const p = libraryPenFabPos();
+  // Quran reader (Majid 2026-12-26): pen sits clear above the player
+  // bar and Lesson button, never tucked under the pill.
+  const quran = libraryPenFabQuranBar();
   if (p) {
     const x = Math.max(4, Math.min(innerWidth * pz - 52, p.x));
-    const y = Math.max(4, Math.min(innerHeight * pz - 52, p.y));
+    const maxY = quran ? innerHeight * pz - 250 : innerHeight * pz - 52;
+    const y = Math.max(4, Math.min(maxY, p.y));
     return 'left:' + (v.x + x / z) + 'px;top:' + (v.y + y / z) + 'px;bottom:auto;transform-origin:top left;' + scale;
   }
-  return 'left:' + (v.x + 16 / z) + 'px;bottom:' + (innerHeight - (v.y + v.h) + 104 / z) + 'px;transform-origin:bottom left;' + scale;
+  return 'left:' + (v.x + 16 / z) + 'px;bottom:' + (innerHeight - (v.y + v.h) + (quran ? 202 : 104) / z) + 'px;transform-origin:bottom left;' + scale;
 }
 function libraryPenFabSync() {
   const b = document.getElementById('library-pen-fab');
@@ -19716,15 +19731,16 @@ function libraryPenFabSync() {
   const z = libraryPenFabZoom(), pz = libraryPageZoom(), v = libraryVisualRect();
   const p = libraryPenFabPos();
   b.style.transform = 'scale(' + (1 / z) + ')';
+  const quran = libraryPenFabQuranBar();
   if (p) {
     b.style.left = (v.x + Math.max(4, Math.min(innerWidth * pz - 52, p.x)) / z) + 'px';
-    b.style.top = (v.y + Math.max(4, Math.min(innerHeight * pz - 52, p.y)) / z) + 'px';
+    b.style.top = (v.y + Math.max(4, Math.min(quran ? innerHeight * pz - 250 : innerHeight * pz - 52, p.y)) / z) + 'px';
     b.style.bottom = 'auto';
     b.style.transformOrigin = 'top left';
   } else {
     b.style.left = (v.x + 16 / z) + 'px';
     b.style.top = 'auto';
-    b.style.bottom = (innerHeight - (v.y + v.h) + 104 / z) + 'px';
+    b.style.bottom = (innerHeight - (v.y + v.h) + (quran ? 202 : 104) / z) + 'px';
     b.style.transformOrigin = 'bottom left';
   }
 }
@@ -23650,7 +23666,7 @@ function renderQuranLibraryViewInner() {
     const actionBtn = (onclick, icon, label, extraCls) => `
       <button type="button" onclick="${onclick}" class="flex items-center gap-1.5 py-1 text-[12.5px] font-semibold cursor-pointer ${extraCls || 'text-[#8A948F]'}">${icon}<span>${label}</span></button>`;
     return `
-    <div id="library-ayah-${i}" class="library-noble-ayah ${LibraryState.playing && LibraryState.playingKey === surah.n + ':' + (i + 1) ? 'playing' : (LibraryState.rangeFrom && LibraryState.rangeTo && (i + 1) >= LibraryState.rangeFrom && (i + 1) <= LibraryState.rangeTo ? 'in-range' : '')}">
+    <div id="library-ayah-${i}" class="library-noble-ayah ${LibraryState.playing && LibraryState.playingKey === surah.n + ':' + (i + 1) ? 'playing' : ((LibraryState.rangeFrom || LibraryState.rangeTo) ? ((i + 1) >= (LibraryState.rangeFrom || 1) && (i + 1) <= (LibraryState.rangeTo || surah.ayahs.length) ? 'in-range' : 'out-range') : '')}">
       ${i === 0 ? libraryNobleHeaderHtml(surah) : ''}
       <div><span class="inline-block bg-[#E6F2EE] text-[#0E4D45] text-xs font-bold px-3.5 py-1 rounded-full">Ayah ${i + 1}</span></div>
       <div>
@@ -23671,9 +23687,10 @@ function renderQuranLibraryViewInner() {
       ${libraryNobleHeaderHtml(surah)}
       <div class="library-full-surah-flow" style="font-family:${libraryFontFamily()}">${surah.ayahs.map((a, i) => {
         const playing = LibraryState.playing && LibraryState.playingKey === surah.n + ':' + (i + 1);
-        const inRange = !playing && LibraryState.rangeFrom && LibraryState.rangeTo && (i + 1) >= LibraryState.rangeFrom && (i + 1) <= LibraryState.rangeTo;
+        const inRange = !playing && (LibraryState.rangeFrom || LibraryState.rangeTo) && (i + 1) >= (LibraryState.rangeFrom || 1) && (i + 1) <= (LibraryState.rangeTo || surah.ayahs.length);
+        const outRange = !playing && (LibraryState.rangeFrom || LibraryState.rangeTo) && !inRange;
         const words = libraryAyahHtml(a);
-        return '<span id="library-ayah-' + i + '" data-full-ayah="' + (i + 1) + '" onclick="libraryPlayFrom(' + i + ')" title="Tap to recite from here" class="library-full-ayah' + (playing ? ' playing' : '') + (inRange ? ' in-range' : '') + '">' + words + libraryAyahMarkerHtml(i + 1) + '</span> ';
+        return '<span id="library-ayah-' + i + '" data-full-ayah="' + (i + 1) + '" onclick="libraryPlayFrom(' + i + ')" title="Tap to recite from here" class="library-full-ayah' + (playing ? ' playing' : '') + (inRange ? ' in-range' : '') + (outRange ? ' out-range' : '') + '">' + words + libraryAyahMarkerHtml(i + 1) + '</span> ';
       }).join('')}</div>
       ${fullTranslation === 'off' ? '' : `<div class="library-full-trans"><h3>${fullTranslation === 'ur' ? 'ترجمہ' : 'Translation'}</h3>${surah.ayahs.map((a, i) => {
         const playing = LibraryState.playing && LibraryState.playingKey === surah.n + ':' + (i + 1);
@@ -23721,11 +23738,11 @@ function renderQuranLibraryViewInner() {
         </div>
       </div>
       <style>
-      .library-noble-scale{container-type:inline-size}.library-noble-page{background:#F9F8F5;border-radius:24px;padding:14px}.library-noble-head{margin:6px 0 18px}.library-noble-band{position:relative;width:100%}.library-noble-band>img{width:100%;display:block}.library-noble-cartouche{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:52%;height:80%;background:#E7F2E4;border:1.5px solid #7FA98A;display:flex;align-items:center;justify-content:center;clip-path:polygon(4% 0,96% 0,100% 50%,96% 100%,4% 100%,0 50%)}.library-noble-cartouche span{font-family:'Scheherazade New',serif;font-size:min(22px,3.85cqw);font-weight:700;color:#12241A;white-space:nowrap;line-height:1.3}.library-noble-bismillah{display:block;margin:26px auto 6px;width:min(46%,330px)}.library-noble-ayah{background:#fff;border:1px solid #E8E6DF;border-radius:20px;box-shadow:0 4px 18px rgba(14,77,69,.06);padding:18px 18px 14px;margin-bottom:14px;transition:background .3s,border-color .3s}.library-noble-ayah:last-child{margin-bottom:0}.library-noble-ayah.playing{background:#FFFBEB;border-color:#E9D9A6}.library-noble-ayah.in-range{background:#FFF8E1}.library-noble-full-card{background:#fff;border:1px solid #E8E6DF;border-radius:20px;box-shadow:0 4px 18px rgba(14,77,69,.06);padding:18px}.library-noble-ayah-text{font-size:min(36px,5.5cqw);line-height:2}.library-noble-ayah-text [data-library-word]{padding-left:.0625em;padding-right:.0625em}.library-noble-tafsir{background:#F7FAF7;border:1px solid #E8E6DF;border-radius:14px;padding:14px 16px;margin:8px 0 4px;font-size:14.5px;line-height:1.75;color:#37473F}.library-noble-tafsir h3{margin:0 0 8px;color:#0E4D45;font-size:14px}.library-noble-tafsir p{margin:0 0 10px}
+      .library-noble-scale{container-type:inline-size}.library-noble-page{background:#F9F8F5;border-radius:24px;padding:14px}.library-noble-head{margin:6px 0 18px}.library-noble-band{position:relative;width:100%}.library-noble-band>img{width:100%;display:block}.library-noble-cartouche{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:52%;height:80%;background:#E7F2E4;border:1.5px solid #7FA98A;display:flex;align-items:center;justify-content:center;clip-path:polygon(4% 0,96% 0,100% 50%,96% 100%,4% 100%,0 50%)}.library-noble-cartouche span{font-family:'Scheherazade New',serif;font-size:min(22px,3.85cqw);font-weight:700;color:#12241A;white-space:nowrap;line-height:1.3}.library-noble-bismillah{display:block;margin:26px auto 6px;width:min(46%,330px)}.library-noble-ayah{background:#fff;border:1px solid #E8E6DF;border-radius:20px;box-shadow:0 4px 18px rgba(14,77,69,.06);padding:18px 18px 14px;margin-bottom:14px;transition:background .3s,border-color .3s}.library-noble-ayah:last-child{margin-bottom:0}.library-noble-ayah.playing{background:#FFFBEB;border-color:#E9D9A6}.library-noble-ayah.in-range{background:#EAF4EF;border:2px solid #0E4D45;box-shadow:0 6px 22px rgba(14,77,69,.16)}.library-noble-ayah.out-range{opacity:.45}.library-noble-full-card{background:#fff;border:1px solid #E8E6DF;border-radius:20px;box-shadow:0 4px 18px rgba(14,77,69,.06);padding:18px}.library-noble-ayah-text{font-size:min(36px,5.5cqw);line-height:2}.library-noble-ayah-text [data-library-word]{padding-left:.0625em;padding-right:.0625em}.library-noble-tafsir{background:#F7FAF7;border:1px solid #E8E6DF;border-radius:14px;padding:14px 16px;margin:8px 0 4px;font-size:14.5px;line-height:1.75;color:#37473F}.library-noble-tafsir h3{margin:0 0 8px;color:#0E4D45;font-size:14px}.library-noble-tafsir p{margin:0 0 10px}
       .library-full-surah-flow{direction:rtl;text-align:justify;text-justify:inter-word;font-size:min(32px,4.7cqw);line-height:2.15;color:#1C2B27}
       .library-full-ayah{border-radius:8px;padding:2px 1px;transition:background .3s;cursor:pointer}
       .library-full-ayah.playing{background:#FBE9B7}
-      .library-full-ayah.in-range{background:#FFF8E1}
+      .library-full-ayah.in-range{background:#DDEEE5;border-radius:8px;box-shadow:inset 0 0 0 1.5px #0E4D45}.library-full-ayah.out-range{opacity:.4}
       .library-full-marker{position:relative;display:inline-flex;align-items:center;justify-content:center;height:min(60px,10.5cqw);margin:0 min(4px,.62cqw);color:#C62828;font-size:min(28px,4.9cqw);font-weight:700;line-height:1;vertical-align:middle;font-family:'Scheherazade New',serif}.library-full-marker svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.library-full-marker>span{position:relative;z-index:1;padding-top:3px;letter-spacing:1px;text-shadow:0 0 3px #fff,0 0 3px #fff}
       .library-full-trans{margin-top:22px;border-top:1px solid #E8E6DF;padding-top:14px}
       .library-full-trans h3{margin:0 0 10px;color:#0E4D45;font-size:15px}

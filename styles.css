@@ -3225,3 +3225,13 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
   .library-toolbar .qs-dd.qs-dd-plain.library-select-compact[aria-label="Select language"]{width:140px}
   .library-toolbar .qs-dd.qs-dd-plain.library-select-compact[aria-label="Select font"]{width:120px}
 }
+
+/* Two-pill toolbar (Majid 2026-12-26): Taleem-ul-Islam, Seerat and
+   Stories carry Search + Select language only, one row, both 44px. */
+.library-toolbar-2{flex-wrap:nowrap}
+.library-toolbar-2 .library-card-search{flex:1 1 0;width:0}
+.library-toolbar-2 label{flex:0 0 46%;max-width:190px}
+@media(min-width:640px){
+  .library-toolbar-2 label{flex:none;max-width:none}
+  .library-toolbar-2 .qs-dd.qs-dd-plain.library-select-compact{width:140px}
+}

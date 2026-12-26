@@ -3226,12 +3226,20 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
   .library-toolbar .qs-dd.qs-dd-plain.library-select-compact[aria-label="Select font"]{width:120px}
 }
 
-/* Two-pill toolbar (Majid 2026-12-26): Taleem-ul-Islam, Seerat and
-   Stories carry Search + Select language only, one row, both 44px. */
-.library-toolbar-2{flex-wrap:nowrap}
-.library-toolbar-2 .library-card-search{flex:1 1 0;width:0}
-.library-toolbar-2 label{flex:0 0 46%;max-width:190px}
+/* Three-pill toolbar (Majid 2026-12-26): Taleem-ul-Islam, Seerat and
+   Stories carry Search + Select language + Select voice, all 44px.
+   Mobile: Search full row, language + voice equal halves below. */
+.library-toolbar-2{flex-wrap:wrap}
+.library-toolbar-2 label{flex:1 1 40%}
 @media(min-width:640px){
+  .library-toolbar-2{flex-wrap:nowrap}
+  .library-toolbar-2 .library-card-search{flex:1 1 0;width:0}
   .library-toolbar-2 label{flex:none;max-width:none}
   .library-toolbar-2 .qs-dd.qs-dd-plain.library-select-compact{width:140px}
 }
+
+/* Speed pill inside Quran player + Listen row (Majid 2026-12-26):
+   compact, never widens or breaks the existing pills on mobile. */
+.audit-noble-pill .qs-dd-wrap{flex:none;width:62px}
+.audit-noble-pill .qs-dd{width:62px;height:36px;min-height:36px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;padding:0 6px 0 10px;font-size:11px;font-weight:700}
+.audit-noble-pill .qs-dd-name{white-space:nowrap}

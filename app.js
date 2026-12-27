@@ -17910,7 +17910,8 @@ function libraryRecordedAudioUrl(folder) {
   if (folder === 'prophet') { dir = 'stories'; id = (LIBRARY_PROPHETS[LibraryState.prophetStory] || LIBRARY_PROPHETS[0]).key; }
   else if (folder === 'seerat') id = LibraryState.seeratGrade + '-' + LibraryState.seeratTopic;
   else id = LibraryState.taleemGroup + '-' + LibraryState.taleemTopic;
-  return 'https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/audio/' + dir + '/v' + LibraryState.listenVoice + '/' + id + '.mp3';
+  const urAudio = LibraryState[folder + 'Lang'] === 'ur' && folder !== 'taleem';
+  return 'https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/audio/' + dir + '/v' + LibraryState.listenVoice + '/' + id + (urAudio ? '-ur' : '') + '.mp3';
 }
 window.libraryRecordedAudioUrl = libraryRecordedAudioUrl;
 let __libraryHoldAt = 0;
@@ -18025,7 +18026,7 @@ function libraryListenText(folder) {
   };
 }
 function libraryStartListen(folder) {
-  if (LibraryState[folder + 'Lang'] !== 'ur') {
+  if (LibraryState[folder + 'Lang'] !== 'ur' || folder !== 'taleem') {
     libraryStopListen(false);
     const audio = new Audio(libraryRecordedAudioUrl(folder));
     audio.playbackRate = LibraryState.audioSpeed;

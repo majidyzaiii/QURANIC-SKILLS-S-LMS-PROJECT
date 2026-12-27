@@ -15981,7 +15981,7 @@ function selectRoleFromDropdown(roleId) {
     // the demo name stays as the fallback when no real person is
     // resolved.
     const person = (typeof getShellPerson === 'function') ? getShellPerson() : null;
-    const displayName = person ? person.name : info.name;
+    const displayName = person ? person.name : (roleId === 'teacher' ? 'Teacher' : roleId === 'manager' ? 'Manager' : info.name);
     showToastNotification(`\u2713 Switched to ${info.badge} (${displayName})`);
   }
 }
@@ -15998,6 +15998,7 @@ function renderProfileDropdownContent() {
   // teacher list.
   const __person = (typeof getShellPerson === 'function') ? getShellPerson() : null;
   if (__person) current = { ...current, name: __person.name, title: __person.title, initials: teacherInitials(__person.name), photoUrl: __person.photoUrl || '' };
+  else if (AppState.currentRole === 'teacher' || AppState.currentRole === 'manager') current = { ...current, name: AppState.currentRole === 'teacher' ? 'Teacher' : 'Manager', title: '', initials: AppState.currentRole === 'teacher' ? 'T' : 'M', photoUrl: '' };
   // Admin photo (Majid 2026-12-10): getShellPerson() returns null for
   // the admin, so without this the popup header shows the initial
   // even though the photo is set. Same fallback as the top bar
@@ -17874,8 +17875,8 @@ function libraryFolderToolbar(folder) {
     + '<option value="ur" ' + (ur ? 'selected' : '') + '>' + (ur ? 'اردو' : 'Urdu') + '</option>'
     + '</select></label>'
     + '<label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">' + (ur ? 'آواز' : 'Voice') + '</span>'
-    + '<select aria-label="Select voice" data-voice-folder="' + folder + '" onchange="librarySetListenVoice(this.value)" class="library-select-compact w-[102px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">'
-    + (ur ? [[4,'پرسکون استاد'],[5,'کہانی گو'],[6,'نرم آواز'],[7,'دلنشین آواز']] : [[4,'Calm Teacher'],[5,'British Storyteller'],[6,'Soft Relaxed'],[7,'Warm Clear']]).map(([v,n]) => '<option value="' + v + '" ' + (LibraryState.listenVoice === v ? 'selected' : '') + '>' + n + '</option>').join('')
+    + '<select aria-label="Select voice" onchange="librarySetListenVoice(this.value)" class="library-select-compact w-[102px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">'
+    + [[4,'Calm Teacher'],[5,'British Storyteller'],[6,'Soft Relaxed'],[7,'Warm Clear']].map(([v,n]) => '<option value="' + v + '" ' + (LibraryState.listenVoice === v ? 'selected' : '') + '>' + n + '</option>').join('')
     + '</select></label></div>';
 }
 function librarySetListenVoice(v) {
@@ -17909,8 +17910,7 @@ function libraryRecordedAudioUrl(folder) {
   if (folder === 'prophet') { dir = 'stories'; id = (LIBRARY_PROPHETS[LibraryState.prophetStory] || LIBRARY_PROPHETS[0]).key; }
   else if (folder === 'seerat') id = LibraryState.seeratGrade + '-' + LibraryState.seeratTopic;
   else id = LibraryState.taleemGroup + '-' + LibraryState.taleemTopic;
-  const urAudio = LibraryState[folder + 'Lang'] === 'ur' && folder !== 'taleem';
-  return 'https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/audio/' + dir + '/v' + LibraryState.listenVoice + '/' + id + (urAudio ? '-ur' : '') + '.mp3';
+  return 'https://pub-5711d473c42a4a849ad90a10490fd357.r2.dev/audio/' + dir + '/v' + LibraryState.listenVoice + '/' + id + '.mp3';
 }
 window.libraryRecordedAudioUrl = libraryRecordedAudioUrl;
 let __libraryHoldAt = 0;
@@ -18025,7 +18025,7 @@ function libraryListenText(folder) {
   };
 }
 function libraryStartListen(folder) {
-  if (LibraryState[folder + 'Lang'] !== 'ur' || folder !== 'taleem') {
+  if (LibraryState[folder + 'Lang'] !== 'ur') {
     libraryStopListen(false);
     const audio = new Audio(libraryRecordedAudioUrl(folder));
     audio.playbackRate = LibraryState.audioSpeed;
@@ -40160,9 +40160,7 @@ document.addEventListener('click', e => {
       return { ph: urLang ? 'زبان چنیں' : 'Select language', plain: true, libraryChoice: 'lang' };
     }
     if (libOnchange.indexOf('librarySetListenVoice') !== -1) {
-      var vf = sel.getAttribute('data-voice-folder') || '';
-      var vUr = vf && window.LibraryState && window.LibraryState[vf + 'Lang'] === 'ur';
-      return { ph: vUr ? 'آواز چنیں' : 'Select voice', plain: true, libraryChoice: 'listenVoice' };
+      return { ph: 'Select voice', plain: true, libraryChoice: 'listenVoice' };
     }
     if (libOnchange.indexOf('librarySetAudioSpeed') !== -1) {
       return { ph: 'Speed', plain: true, libraryChoice: 'audioSpeed' };

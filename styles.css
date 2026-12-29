@@ -3749,3 +3749,35 @@ html.qs-dark .tp-lesson-arrow,html.qs-dark .settings-back-bar button,html.qs-dar
 html.qs-dark .qs-dd-list{background:#1B4038!important;color:#F2EFE6!important}
 html.qs-dark .student-progress-stats div{background:#122E29!important}
 html.qs-dark .modal-content .modal-section{background:#122E29!important}
+
+/* Dark card separation (2026-12-29, phone screenshot Fees page):
+   page panel and inner cards shared #1B4038, so card edges vanished.
+   Three clear levels now: page #0A1E1B, panel #16332C,
+   card #214A40, chip #2A5C4F, borders rgba(127,209,190,.32-.38)
+   plus a soft shadow. Text contrast: off-white 8.6:1 and sage
+   5.1:1 on card, bright mint #A9E6D5 5.5:1 on chip. */
+html.qs-dark .ts-card,html.qs-dark .uni-card{background:#16332C!important;border:1px solid rgba(127,209,190,.30)!important;box-shadow:0 12px 30px rgba(0,0,0,.38)!important}
+html.qs-dark .bg-white,html.qs-dark .bg-\[\#FFFFFF\],html.qs-dark .bg-\[\#F8F6F1\],html.qs-dark .bg-\[\#F9F8F5\],html.qs-dark .bg-\[\#F8FAF9\],html.qs-dark .bg-\[\#F4F7F5\],html.qs-dark .bg-\[\#F9FAFB\]{background-color:#214A40!important}
+html.qs-dark .ts-card .bg-white,html.qs-dark .uni-card .bg-white,html.qs-dark .modal-content .bg-white{background-color:#214A40!important;border-color:rgba(127,209,190,.38)!important;box-shadow:0 8px 22px rgba(0,0,0,.34)!important}
+html.qs-dark .bold-kpi,html.qs-dark .dashboard-bold-kpis .bold-kpi,html.qs-dark .teacher-kpis .bold-kpi{background:#214A40!important;border:1px solid rgba(127,209,190,.38)!important;box-shadow:0 10px 26px rgba(0,0,0,.36)!important}
+html.qs-dark .responsive-table-cards tbody tr{background:#214A40!important;border:1px solid rgba(127,209,190,.38)!important;box-shadow:0 8px 22px rgba(0,0,0,.34)!important}
+html.qs-dark .family-child-row{background:#214A40!important;border-color:rgba(127,209,190,.38)!important}
+html.qs-dark .family-child-row:hover{background:#2A5C4F!important}
+html.qs-dark .family-group-header{background:#16332C!important;border-color:rgba(127,209,190,.32)!important}
+html.qs-dark .ledger-clean-child{background:#214A40!important;border-top-color:rgba(127,209,190,.30)!important}
+html.qs-dark .ledger-family-header{border-bottom-color:rgba(127,209,190,.30)!important}
+html.qs-dark .uol-card,html.qs-dark .academy-clean-card,html.qs-dark .nt-card,html.qs-dark .al-card,html.qs-dark .tp-lesson-row,html.qs-dark .audit-sheet-panel,html.qs-dark .logger-opt-sec,html.qs-dark .lesson-clean-sec,html.qs-dark .student-day{background:#214A40!important;border:1px solid rgba(127,209,190,.38)!important;box-shadow:0 8px 22px rgba(0,0,0,.32)!important}
+html.qs-dark .modal-content,html.qs-dark .mobile-bottom-sheet-content,html.qs-dark #notifications-dropdown-menu.nt-menu,html.qs-dark .qs-dd-list{background:#1D443B!important;border:1px solid rgba(127,209,190,.38)!important;box-shadow:0 22px 48px rgba(0,0,0,.55)!important}
+html.qs-dark .modal-content .modal-section,html.qs-dark .academy-clean-detail,html.qs-dark .academy-clean-panel,html.qs-dark .student-progress-stats div{background:#16332C!important;border:1px solid rgba(127,209,190,.28)!important}
+html.qs-dark .library-folder-card{border:1px solid rgba(169,230,213,.42)!important;box-shadow:0 12px 28px rgba(0,0,0,.40)!important}
+/* Chips and pills: one level above card, readable mint text.
+   Includes the family ID pill (bg-[#EEF3F1]) missed before. */
+html.qs-dark .bg-\[\#EEF3F1\],html.qs-dark .bg-\[\#E8EFEE\],html.qs-dark .bg-\[\#E0F2F1\],html.qs-dark .bg-\[\#E6F2EE\],html.qs-dark .bg-\[\#ECEAE4\],html.qs-dark .bg-emerald-50,html.qs-dark .bg-slate-100,html.qs-dark .bg-gray-100,html.qs-dark .bg-gray-200{background-color:#2A5C4F!important;color:#A9E6D5!important}
+html.qs-dark .ledger-clean-fid{background:#2A5C4F!important;color:#A9E6D5!important;border:1px solid rgba(169,230,213,.35)!important}
+html.qs-dark .ledger-status-pill,html.qs-dark .fee-status-pill,html.qs-dark .bold-kpi-badge,html.qs-dark .library-count-pill{background:#2A5C4F!important;color:#A9E6D5!important;border:1px solid rgba(169,230,213,.32)!important}
+html.qs-dark .ledger-clean-btn{background:#2A5C4F!important;color:#F2EFE6!important;border-color:rgba(169,230,213,.38)!important}
+html.qs-dark .ledger-clean-btn-primary{background:#1E7263!important;color:#fff!important;border-color:#1E7263!important}
+html.qs-dark .ledger-month-cell{background:#16332C!important;border-color:rgba(127,209,190,.34)!important;color:#F2EFE6!important}
+html.qs-dark .month-cell.paid{background:#1E5B4A!important}
+html.qs-dark .month-cell.advance{background:#1B4A44!important}
+html.qs-dark .border-\[\#ECEAE4\],html.qs-dark .border-\[\#E8E6DF\],html.qs-dark .border-\[\#EEF2F0\],html.qs-dark .border-\[\#E5E7EB\]{border-color:rgba(127,209,190,.32)!important}

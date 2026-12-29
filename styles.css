@@ -3367,3 +3367,158 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
   .qs-player-settings{width:26px;flex:none}
   .library-lesson-btn{bottom:150px}
 }
+
+/* ============================================================
+   Dark mode (2026-12-29, approved preview v3)
+   Deep teal-tinted dark, never pure black. Everything is scoped
+   under html.qs-dark so light mode stays pixel-identical.
+   Palette: bg #0A1E1B, card #1B4038, chip #24554B,
+   border rgba(127,209,190,.20), hero #17685A>#0E4D45>#0A3A33,
+   text #F2EFE6, secondary #A8BFB6, mint #7FD1BE.
+   ============================================================ */
+html.qs-dark{color-scheme:dark}
+html.qs-dark body{background:#0A1E1B!important;color:#F2EFE6!important}
+html.qs-dark main,html.qs-dark footer{background:transparent}
+html.qs-dark ::selection{background:#24554B;color:#F2EFE6}
+
+/* Surfaces: white / cream utility backgrounds become card */
+html.qs-dark .bg-white,
+html.qs-dark .bg-\[\#FFFFFF\],
+html.qs-dark .bg-\[\#F8F6F1\],
+html.qs-dark .bg-\[\#F9F8F5\],
+html.qs-dark .bg-\[\#F8FAF9\],
+html.qs-dark .bg-\[\#F4F7F5\],
+html.qs-dark .bg-\[\#F9FAFB\]{background-color:#1B4038!important}
+/* Pale tint backgrounds become chip surface */
+html.qs-dark .bg-\[\#E8EFEE\],
+html.qs-dark .bg-\[\#E0F2F1\],
+html.qs-dark .bg-\[\#E6F2EE\],
+html.qs-dark .bg-\[\#ECEAE4\],
+html.qs-dark .bg-slate-100,
+html.qs-dark .bg-gray-100,
+html.qs-dark .bg-gray-200,
+html.qs-dark .bg-emerald-50{background-color:#24554B!important}
+html.qs-dark .bg-amber-50,html.qs-dark .bg-\[\#FEF3C7\]{background-color:#3A2E14!important}
+html.qs-dark .bg-red-50,html.qs-dark .bg-\[\#FEE2E2\],html.qs-dark .bg-\[\#FEF2F2\]{background-color:#3D1D1D!important}
+html.qs-dark .bg-\[\#E0F2FE\]{background-color:#17303D!important}
+
+/* Text */
+html.qs-dark .text-\[\#141F1E\],
+html.qs-dark .text-\[\#1C2B27\],
+html.qs-dark .text-gray-700,
+html.qs-dark .text-slate-700{color:#F2EFE6!important}
+html.qs-dark .text-\[\#7A8684\],
+html.qs-dark .text-\[\#5C6B66\],
+html.qs-dark .text-\[\#37473F\],
+html.qs-dark .text-\[\#334E4B\],
+html.qs-dark .text-\[\#94A3B8\],
+html.qs-dark .text-\[\#8A948F\],
+html.qs-dark .text-gray-400,
+html.qs-dark .text-gray-500,
+html.qs-dark .text-gray-600{color:#A8BFB6!important}
+html.qs-dark .text-\[\#0E4D45\]{color:#7FD1BE!important}
+html.qs-dark .text-\[\#991B1B\],html.qs-dark .text-\[\#B91C1C\],html.qs-dark .text-\[\#DC2626\],html.qs-dark .text-red-600,html.qs-dark .text-red-700{color:#F2A9A9!important}
+html.qs-dark .text-\[\#065F46\],html.qs-dark .text-emerald-600,html.qs-dark .text-emerald-700,html.qs-dark .text-emerald-800{color:#7FD1BE!important}
+html.qs-dark .text-\[\#92400E\],html.qs-dark .text-amber-700,html.qs-dark .text-amber-800{color:#EBCB8B!important}
+
+/* Borders */
+html.qs-dark .border-\[\#ECEAE4\],
+html.qs-dark .border-\[\#E8E6DF\],
+html.qs-dark .border-\[\#F8F6F1\],
+html.qs-dark .border-\[\#F1EFEA\],
+html.qs-dark .border-\[\#EEF2F0\],
+html.qs-dark .border-\[\#F4F2EB\],
+html.qs-dark .border-\[\#CFE0DC\],
+html.qs-dark .border-\[\#CBD5E1\],
+html.qs-dark .border-\[\#B2DFDB\],
+html.qs-dark .border-\[\#A7F3D0\]{border-color:rgba(127,209,190,.20)!important}
+html.qs-dark .border-\[\#0E4D45\]{border-color:#3E8C7A!important}
+html.qs-dark .divide-\[\#EEF2F0\]>:not([hidden])~:not([hidden]){border-color:rgba(127,209,190,.16)!important}
+
+/* Hovers on light surfaces */
+html.qs-dark .hover\:bg-\[\#F8F6F1\]:hover,
+html.qs-dark .hover\:bg-\[\#E8EFEE\]:hover,
+html.qs-dark .hover\:bg-white:hover{background-color:#24554B!important}
+html.qs-dark .hover\:text-\[\#0E4D45\]:hover{color:#7FD1BE!important}
+
+/* Inline-style surfaces and text (JS templates) */
+html.qs-dark [style*="background:#fff"],
+html.qs-dark [style*="background: #fff"],
+html.qs-dark [style*="background:#FFFFFF"],
+html.qs-dark [style*="background:#F9F8F5"],
+html.qs-dark [style*="background:#f9f8f5"],
+html.qs-dark [style*="background:#F8FAF9"]{background:#1B4038!important}
+html.qs-dark [style*="background:#E8EFEE"],
+html.qs-dark [style*="background:#E6F2EE"],
+html.qs-dark [style*="background:#EEF5F2"],
+html.qs-dark [style*="background:#DCE8E4"],
+html.qs-dark [style*="background:#f1f4f2"]{background:#24554B!important}
+html.qs-dark [style*="color:#141F1E"],
+html.qs-dark [style*="color:#17302b"],
+html.qs-dark [style*="color:#17302B"],
+html.qs-dark [style*="color:#1C2B27"],
+html.qs-dark [style*="color:#1c2921"],
+html.qs-dark [style*="color:#222"]{color:#F2EFE6!important}
+html.qs-dark [style*="color:#7A8684"],
+html.qs-dark [style*="color:#37473F"],
+html.qs-dark [style*="color:#5B6B67"],
+html.qs-dark [style*="color:#55625C"],
+html.qs-dark [style*="color:#5C6B66"],
+html.qs-dark [style*="color:#40534e"],
+html.qs-dark [style*="color:#40534E"],
+html.qs-dark [style*="color:#6B7A74"],
+html.qs-dark [style*="color:#555"]{color:#A8BFB6!important}
+html.qs-dark [style*="color:#0E4D45"],
+html.qs-dark [style*="color:#0e4d45"]{color:#7FD1BE!important}
+
+/* Header stays deep teal, slightly darker than light mode */
+html.qs-dark header{background:linear-gradient(135deg,#0E2A25 0%,#0C2420 100%)!important}
+
+/* Cards, modals, menus, dropdowns */
+html.qs-dark .modal-content{background:#1B4038!important;border-color:rgba(127,209,190,.20)!important;color:#F2EFE6!important;box-shadow:0 20px 40px -10px rgba(0,0,0,.5)!important}
+html.qs-dark .modal-backdrop{background:rgba(4,12,10,.72)!important}
+html.qs-dark #notifications-dropdown-menu.nt-menu{background:#1B4038!important;color:#F2EFE6!important;box-shadow:0 20px 48px rgba(0,0,0,.55)!important}
+html.qs-dark #notifications-dropdown-menu .nt-menu-foot{border-top-color:rgba(127,209,190,.16)!important}
+html.qs-dark .qs-dd-list{background:#1B4038!important;border-color:rgba(127,209,190,.20)!important;color:#F2EFE6!important;box-shadow:0 18px 44px rgba(0,0,0,.55)!important}
+html.qs-dark .qs-dd-item{color:#F2EFE6!important}
+html.qs-dark .qs-dd-item:hover,html.qs-dark .qs-dd-item.qs-dd-active{background:#24554B!important}
+html.qs-dark .qs-dd-sub,html.qs-dark .qs-dd-empty{color:#A8BFB6!important}
+html.qs-dark .qs-dd-search{background:#122E29!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.20)!important}
+html.qs-dark .ts-card,html.qs-dark .uni-card{background:#1B4038!important;color:#F2EFE6!important;box-shadow:none!important;border:1px solid rgba(127,209,190,.16)!important}
+
+/* Forms */
+html.qs-dark input,html.qs-dark select,html.qs-dark textarea{background-color:#122E29!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.25)!important}
+html.qs-dark input::placeholder,html.qs-dark textarea::placeholder{color:#8AA79C!important}
+html.qs-dark input[type="checkbox"],html.qs-dark input[type="radio"]{accent-color:#2E7D6B}
+html.qs-dark label{color:inherit}
+
+/* Tables */
+html.qs-dark table{color:#F2EFE6}
+html.qs-dark thead th{background:#122E29!important;color:#A8BFB6!important;border-color:rgba(127,209,190,.16)!important}
+html.qs-dark tbody td{border-color:rgba(127,209,190,.12)!important}
+html.qs-dark tbody tr:hover{background:#21493F!important}
+
+/* Skeleton (in-app) */
+html.qs-dark .sk,html.qs-dark .skeleton{background:linear-gradient(90deg,#1B4038,#24554B,#1B4038)!important;background-size:200% 100%!important}
+html.qs-dark .sk-welcome{background:linear-gradient(135deg,#17685A 0%,#0E4D45 45%,#0A3A33 100%)!important}
+
+/* Library reading surfaces */
+html.qs-dark body.library-full{background:#0A1E1B!important}
+html.qs-dark .library-card-search{background:#122E29!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.25)!important}
+html.qs-dark .library-select-compact{background:#122E29!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.25)!important}
+/* Editor toolbar dark variant */
+html.qs-dark .qs-editor-toolbar,html.qs-dark [class*="editor-toolbar"]{background:#122E29!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.20)!important}
+
+/* Theme switch icon swap */
+.qs-theme-sun{display:none}
+html.qs-dark .qs-theme-sun{display:block}
+html.qs-dark .qs-theme-moon{display:none}
+.qs-theme-btn:active{transform:scale(.92)}
+html.qs-dark [style*="background:#F4F7F5"],
+html.qs-dark [style*="background:#f4f7f5"],
+html.qs-dark [style*="background:#F3F5F4"],
+html.qs-dark [style*="background:#EEF3F1"],
+html.qs-dark [style*="background:#E3EFEA"]{background:#24554B!important}
+html.qs-dark [style*="background:#FBE9B7"],
+html.qs-dark [style*="background:#f3efe2"]{background:#3A2E14!important}
+html.qs-dark body.bg-\[\#F8F6F1\]{background-color:#0A1E1B!important}

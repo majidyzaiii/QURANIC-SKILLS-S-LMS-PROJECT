@@ -9,8 +9,18 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Quranic Skills">
+  <script>
+    /* Theme (2026-12-29): apply saved dark choice before first paint. */
+    try { if (localStorage.getItem('qs-theme') === 'dark') document.documentElement.classList.add('qs-dark'); } catch (e) {}
+    function toggleQsTheme() {
+      var dark = document.documentElement.classList.toggle('qs-dark');
+      try { localStorage.setItem('qs-theme', dark ? 'dark' : 'light'); } catch (e) {}
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', dark ? '#0A1E1B' : '#0E4D45');
+    }
+  </script>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="preload" as="script" href="app.js?v=b9c8c527e4">
+  <link rel="preload" as="script" href="app.js?v=79de49a2d3">
   <link rel="preload" as="script" href="firebase-app-compat.js">
   <link rel="preload" as="script" href="firebase-auth-compat.js">
   <link rel="preload" as="script" href="firebase-firestore-compat.js">
@@ -62,6 +72,10 @@
     #boot-skeleton .boot-kpi{background:#fff;border-radius:22px;height:118px;box-shadow:0 10px 26px rgba(20,40,35,.10)}
     #boot-skeleton .boot-sk{display:block;border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,.16),rgba(255,255,255,.34),rgba(255,255,255,.16));background-size:200% 100%;animation:boot-shimmer 1.4s infinite}
     @keyframes boot-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+    html.qs-dark,html.qs-dark body{background:#0A1E1B}
+    html.qs-dark #boot-skeleton .boot-head{background:linear-gradient(135deg,#0E2A25 0%,#0C2420 100%)}
+    html.qs-dark #boot-skeleton .boot-welcome{background:linear-gradient(135deg,#17685A 0%,#0E4D45 45%,#0A3A33 100%)}
+    html.qs-dark #boot-skeleton .boot-kpi{background:#1B4038;box-shadow:none}
   </style>
 
   <!-- Google Fonts: Plus Jakarta Sans & Inter -->
@@ -72,7 +86,7 @@
   
   
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=0a19e33117">
+  <link rel="stylesheet" href="styles.css?v=d7d7a15781">
   <!-- Nav guarantee (Majid 2026-12-23): on his PC the dashboard loaded
        with no nav bar at all at a shrunk window size. These rules sit
        AFTER styles.css so they win even if an older cached stylesheet
@@ -190,15 +204,11 @@
             </div>
           </div>
 
-          <!-- Settings Button Matching TalentSync (Hidden on mobile; a gear button shows on mobile instead) -->
-          <button onclick="openSettingsModal()" class="hidden sm:flex w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#14534B]/60 hover:bg-[#14534B] items-center justify-center text-[#A3C2BE] hover:text-white transition-colors cursor-pointer" title="Academy Settings & Global Policies">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-          </button>
+          <!-- Light/Dark switch (2026-12-29): replaces the header gear; Settings stays in the profile menu. -->
+          <button type="button" onclick="toggleQsTheme()" class="qs-theme-btn hidden sm:flex w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#14534B]/60 hover:bg-[#14534B] items-center justify-center text-[#A3C2BE] hover:text-white transition-colors cursor-pointer" title="Dark mode" aria-label="Toggle dark mode"><svg class="w-4 h-4 qs-theme-moon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M20.4 14.2A8.5 8.5 0 0 1 9.8 3.6a.6.6 0 0 0-.8-.8 10 10 0 1 0 12.2 12.2.6.6 0 0 0-.8-.8z"/></svg><svg class="w-4 h-4 qs-theme-sun" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke-width="1.7"/><path stroke-linecap="round" stroke-width="1.7" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5 5l1.6 1.6M17.4 17.4L19 19M19 5l-1.6 1.6M6.6 17.4L5 19"/></svg></button>
 
-          <!-- Mobile Settings Gear (Visible on mobile only; the drawer is gone — navigation lives in the bottom pill + command palette) -->
-          <button type="button" onclick="openSettingsModal()" class="md:hidden w-8 h-8 rounded-full bg-[#14534B]/70 hover:bg-[#14534B] flex items-center justify-center text-[#A3C2BE] hover:text-white transition-colors cursor-pointer" aria-label="Open Settings" title="Settings">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-          </button>
+          <!-- Mobile Light/Dark switch (2026-12-29): replaces the mobile gear. -->
+          <button type="button" onclick="toggleQsTheme()" class="qs-theme-btn md:hidden w-8 h-8 rounded-full bg-[#14534B]/70 hover:bg-[#14534B] flex items-center justify-center text-[#A3C2BE] hover:text-white transition-colors cursor-pointer" aria-label="Toggle dark mode" title="Dark mode"><svg class="w-4 h-4 qs-theme-moon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M20.4 14.2A8.5 8.5 0 0 1 9.8 3.6a.6.6 0 0 0-.8-.8 10 10 0 1 0 12.2 12.2.6.6 0 0 0-.8-.8z"/></svg><svg class="w-4 h-4 qs-theme-sun" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke-width="1.7"/><path stroke-linecap="round" stroke-width="1.7" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5 5l1.6 1.6M17.4 17.4L19 19M19 5l-1.6 1.6M6.6 17.4L5 19"/></svg></button>
 
           <!-- User Profile & Portal Switcher Dropdown -->
           <div class="relative pl-1 border-l border-[#236058]" id="profile-dropdown-container">
@@ -3732,14 +3742,14 @@
 
 
   <!-- Firebase Cloud Firestore SDK (Compat v10) -->
-  <script src="firebase-app-compat.js"></script>
-  <script src="firebase-auth-compat.js"></script>
-  <script src="firebase-firestore-compat.js"></script>
+  <script defer src="firebase-app-compat.js"></script>
+  <script defer src="firebase-auth-compat.js"></script>
+  <script defer src="firebase-firestore-compat.js"></script>
 
   <!-- Chart.js loads on demand (ensureChartJs in app.js): 210 KB off the first open. -->
 
   <!-- Application Logic -->
-  <script src="app.js?v=b9c8c527e4"></script>
+  <script defer src="app.js?v=79de49a2d3"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

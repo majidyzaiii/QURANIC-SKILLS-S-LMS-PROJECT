@@ -3705,3 +3705,47 @@ html.qs-dark input[type="date"],html.qs-dark input[type="time"],html.qs-dark inp
 html.qs-dark select option{background:#122E29;color:#F2EFE6}
 html.qs-dark [style*="background:#f1f4f2"],html.qs-dark [style*="background:#f3f5f4"],html.qs-dark [style*="background:#f4f7f5"],html.qs-dark [style*="background:#eef3f1"],html.qs-dark [style*="background:#e6f2ee"],html.qs-dark [style*="background:#e3efea"]{background:#24554B!important}
 html.qs-dark [style*="background:#f3efe2"]{background:#3A2E14!important}
+
+/* Dark fix 2026-12-29 (phone screenshots): custom card classes with
+   background:#fff in styles.css were not covered by utility overrides,
+   leaving white cards with cream text in dark mode. Cover every
+   remaining light custom surface + chart labels. */
+html.qs-dark .dashboard-bold-kpis .bold-kpi,html.qs-dark .teacher-kpis .bold-kpi,html.qs-dark .bold-kpi{background:#1B4038!important;color:#F2EFE6!important;box-shadow:none!important;border:1px solid rgba(127,209,190,.16)!important}
+html.qs-dark .bold-kpi>b{color:#F2EFE6!important}
+html.qs-dark .bold-kpi>small{color:#A8BFB6!important}
+html.qs-dark .bold-kpi-sub{color:#A8BFB6!important}
+html.qs-dark .library-folder-card{background:linear-gradient(150deg,#1B6E5D 0%,#0E4D45 60%,#0A3A33 100%)!important;color:#F2EFE6!important;box-shadow:none!important;border:1px solid rgba(127,209,190,.18)!important}
+html.qs-dark .library-folder-card:nth-child(2){background:linear-gradient(150deg,#17685A,#0B4238)!important}
+html.qs-dark .library-folder-card:nth-child(3){background:linear-gradient(150deg,#1E7263,#11594B)!important}
+html.qs-dark .library-folder-card:nth-child(4){background:linear-gradient(150deg,#155E52,#093D34)!important}
+html.qs-dark .library-folder-card:nth-child(5){background:linear-gradient(150deg,#1A6656,#0D4A3E)!important}
+html.qs-dark .library-folder-card:nth-child(6){background:linear-gradient(150deg,#20705F,#12584A)!important}
+html.qs-dark .library-folder-card .text-\[\#141F1E\]{color:#F2EFE6!important}
+html.qs-dark .library-folder-card .text-\[\#0E4D45\]{color:#CDE8DD!important}
+html.qs-dark .responsive-table-cards tbody tr{background:#1B4038!important;border-color:rgba(127,209,190,.18)!important;color:#F2EFE6!important;box-shadow:none!important}
+html.qs-dark .responsive-table-cards tbody td{border-bottom-color:rgba(127,209,190,.12)!important;color:#F2EFE6!important}
+html.qs-dark .responsive-table-cards tbody td[data-label]::before{color:#A8BFB6!important}
+html.qs-dark .ledger-clean-child{background:#1B4038!important;border-top-color:rgba(127,209,190,.14)!important}
+html.qs-dark .ledger-clean-name,html.qs-dark .ledger-clean-amount{color:#F2EFE6!important}
+html.qs-dark .ledger-clean-id,html.qs-dark .ledger-clean-per,html.qs-dark .ledger-clean-mlabel{color:#A8BFB6!important}
+html.qs-dark .ledger-clean-btn{background:#24554B!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.25)!important}
+html.qs-dark .ledger-clean-btn-primary{background:#17685A!important;color:#fff!important;border-color:#17685A!important}
+html.qs-dark .ledger-month-cell{background:#122E29!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.20)!important}
+html.qs-dark .ledger-status-pill,html.qs-dark .fee-status-pill{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .uni-card{background:#1B4038!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.16)!important;box-shadow:none!important}
+html.qs-dark .uni-card h3{color:#F2EFE6!important}
+html.qs-dark .uni-cap,html.qs-dark .uni-legend{color:#A8BFB6!important}
+html.qs-dark .uni-chart2-bar{background:#3E8C7A!important}
+html.qs-dark .uni-chart2-val{color:#F2EFE6!important}
+html.qs-dark .uni-chart2-lineval{color:#7FD1BE!important}
+html.qs-dark .uni-chart2-axis{color:#A8BFB6!important}
+html.qs-dark .uni-chart2-names span{color:#A8BFB6!important}
+html.qs-dark .uni-chart2-grid{border-top-color:rgba(127,209,190,.18)!important}
+html.qs-dark .uni-chart2-dot{background:#0A1E1B!important;border-color:#7FD1BE!important}
+html.qs-dark .uni-dot{background:#3E8C7A!important}
+html.qs-dark .uol-card,html.qs-dark .uol-empty,html.qs-dark .academy-clean-card,html.qs-dark .nt-card,html.qs-dark .al-card,html.qs-dark .tp-lesson-row,html.qs-dark .audit-sheet-panel,html.qs-dark .audit-summary-strip,html.qs-dark .logger-opt-sec,html.qs-dark .lesson-clean-sec,html.qs-dark .library-lesson-overlay,html.qs-dark .lesson-clean-head,html.qs-dark .lesson-clean-body,html.qs-dark .lesson-clean-foot{background:#1B4038!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.18)!important;box-shadow:none!important}
+html.qs-dark .audit-sheet-row,html.qs-dark .al-filterbar,html.qs-dark .al-foot,html.qs-dark .settings-back-bar{background:#122E29!important;color:#F2EFE6!important}
+html.qs-dark .tp-lesson-arrow,html.qs-dark .settings-back-bar button,html.qs-dark .uol-join.ghost,html.qs-dark .uol-mini-btn,html.qs-dark .qs-player-stop,html.qs-dark .qs-speed-cycle,html.qs-dark .qs-player-bar,html.qs-dark .qs-dd-compact .qs-dd,html.qs-dark .qs-dd-chev,html.qs-dark .lesson-clean-add{background:#24554B!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.25)!important}
+html.qs-dark .qs-dd-list{background:#1B4038!important;color:#F2EFE6!important}
+html.qs-dark .student-progress-stats div{background:#122E29!important}
+html.qs-dark .modal-content .modal-section{background:#122E29!important}

@@ -3522,3 +3522,186 @@ html.qs-dark [style*="background:#E3EFEA"]{background:#24554B!important}
 html.qs-dark [style*="background:#FBE9B7"],
 html.qs-dark [style*="background:#f3efe2"]{background:#3A2E14!important}
 html.qs-dark body.bg-\[\#F8F6F1\]{background-color:#0A1E1B!important}
+
+/* ============================================================
+   Dark mode har-kona audit (2026-12-29): every remaining light
+   surface found by colour audit across app/library/index/styles.
+   Scoped under html.qs-dark; light mode untouched.
+   ============================================================ */
+/* Scrollbars */
+html.qs-dark ::-webkit-scrollbar-track{background:#0A1E1B!important}
+html.qs-dark ::-webkit-scrollbar-thumb{background:#24554B!important}
+html.qs-dark .uni-chart-scroll::-webkit-scrollbar-thumb,html.qs-dark .qs-dd-items::-webkit-scrollbar-thumb{background:#24554B!important}
+html.qs-dark .mushaf-top-scroll:before{background:#24554B!important}
+html.qs-dark .mushaf-top-scroll-thumb{background:#3E8C7A!important}
+
+/* Remaining utility backgrounds */
+html.qs-dark .bg-\[\#F1F5F9\],html.qs-dark .bg-\[\#F3F4F6\],html.qs-dark .bg-\[\#FBF9F5\],html.qs-dark .bg-\[\#F1F4F3\],html.qs-dark .bg-\[\#F1F0EC\],html.qs-dark .bg-\[\#EFEDE6\],html.qs-dark .bg-\[\#EDEBE6\],html.qs-dark .bg-\[\#EAF0EE\],html.qs-dark .bg-\[\#EFF4F2\],html.qs-dark .bg-\[\#EEF3F2\],html.qs-dark .bg-\[\#F3F8F7\],html.qs-dark .bg-blue-50{background-color:#1B4038!important}
+html.qs-dark .bg-\[\#DDEEE8\],html.qs-dark .bg-\[\#C8ECE9\],html.qs-dark .bg-gray-300,html.qs-dark .bg-slate-400{background-color:#24554B!important}
+html.qs-dark .bg-\[\#FFFBEB\],html.qs-dark .bg-\[\#FDF6E0\],html.qs-dark .bg-\[\#FFF3C4\]{background-color:#3A2E14!important}
+html.qs-dark .bg-\[\#FDECEC\],html.qs-dark .bg-\[\#F3E8FF\]{background-color:#3D1D1D!important}
+html.qs-dark .hover\:bg-\[\#C8ECE9\]:hover,html.qs-dark .hover\:bg-\[\#F3F4F6\]:hover,html.qs-dark .hover\:bg-\[\#FBF9F5\]:hover{background-color:#24554B!important}
+/* Remaining utility text */
+html.qs-dark .text-\[\#66736F\],html.qs-dark .text-\[\#9CA3AF\],html.qs-dark .text-\[\#6B7280\],html.qs-dark .text-\[\#4B5563\],html.qs-dark .text-\[\#475569\],html.qs-dark .text-\[\#64748B\],html.qs-dark .text-gray-300{color:#A8BFB6!important}
+html.qs-dark .text-\[\#0369A1\],html.qs-dark .text-blue-800{color:#9FD8F2!important}
+html.qs-dark .text-\[\#B45309\],html.qs-dark .text-amber-500{color:#EBCB8B!important}
+html.qs-dark .text-\[\#EF4444\]{color:#F2A9A9!important}
+html.qs-dark .text-\[\#1B2A31\]{color:#F2EFE6!important}
+html.qs-dark .text-\[\#B7791F\]{color:#EBCB8B!important}
+/* Remaining utility borders */
+html.qs-dark .border-\[\#FECACA\],html.qs-dark .border-\[\#FDE68A\],html.qs-dark .border-\[\#F1F3F5\],html.qs-dark .border-\[\#E5E7EB\],html.qs-dark .border-\[\#BAE6FD\],html.qs-dark .border-\[\#D1D5DB\],html.qs-dark .border-\[\#D9DED9\],html.qs-dark .border-\[\#E8D9A8\],html.qs-dark .border-\[\#F2F5F3\],html.qs-dark .border-\[\#E5E2DA\],html.qs-dark .border-\[\#E9D5FF\],html.qs-dark .border-\[\#CBDCD8\],html.qs-dark .border-\[\#F5F3EE\],html.qs-dark .border-\[\#E3E0D8\],html.qs-dark .border-\[\#E2E8F0\],html.qs-dark .border-\[\#F3EEDF\],html.qs-dark .border-\[\#CFE0DA\],html.qs-dark .border-\[\#E3ECEA\]{border-color:rgba(127,209,190,.20)!important}
+
+/* Inline-style light backgrounds (all spacing/case variants) */
+html.qs-dark [style*="background:#F1F4F2"],html.qs-dark [style*="background:#F3F5F4"],html.qs-dark [style*="background:#F1EEE6"],html.qs-dark [style*="background:#F7F7F7"],html.qs-dark [style*="background:#F3EFE2"],html.qs-dark [style*="background:#F3F1EC"],html.qs-dark [style*="background:#F7FAF7"],html.qs-dark [style*="background:#E5E5E5"],html.qs-dark [style*="background:#E8E6DF"],html.qs-dark [style*="background:#EEF3EE"],html.qs-dark [style*="background:#F6F8F6"],html.qs-dark [style*="background-color:#fff"],html.qs-dark [style*="background-color: #fff"],html.qs-dark [style*="background-color:#FFFFFF"],html.qs-dark [style*="background: #FFFFFF"],html.qs-dark [style*="background:#ffffff"]{background:#1B4038!important}
+html.qs-dark [style*="background:#B9D2CB"],html.qs-dark [style*="background:#DDE3DD"],html.qs-dark [style*="background:#E7F2E4"],html.qs-dark [style*="background:#EAF4EF"],html.qs-dark [style*="background:#DDEEE5"],html.qs-dark [style*="background:#E6F2EF"],html.qs-dark [style*="background:#E7EFEC"],html.qs-dark [style*="background:#EEF5F2"]{background:#24554B!important}
+html.qs-dark [style*="background:#FDF4E4"],html.qs-dark [style*="background:#FFFBEB"]{background:#3A2E14!important}
+html.qs-dark [style*="background:#FDECEA"]{background:#3D1D1D!important}
+/* Inline-style dark text */
+html.qs-dark [style*="color:#0D4D2E"],html.qs-dark [style*="color:#07301D"],html.qs-dark [style*="color:#334E4B"],html.qs-dark [style*="color:#173F39"],html.qs-dark [style*="color:#1C2B28"],html.qs-dark [style*="color:#14312D"],html.qs-dark [style*="color:#33524C"],html.qs-dark [style*="color:#12241A"]{color:#F2EFE6!important}
+html.qs-dark [style*="color:#8A1F16"]{color:#F2A9A9!important}
+
+/* Fee month cells + ledger */
+html.qs-dark .month-cell.paid{background:#14332B!important}
+html.qs-dark .month-cell.paid:hover{background:#1B4038!important}
+html.qs-dark .month-cell.partial{background:#3A2E14!important}
+html.qs-dark .month-cell.partial:hover{background:#463815!important}
+html.qs-dark .month-cell.advance{background:#12312E!important}
+html.qs-dark .month-cell.advance:hover{background:#1B4038!important}
+html.qs-dark .month-cell.defaulter{background:#3D1D1D!important}
+html.qs-dark .month-cell.defaulter:hover{background:#4A2323!important}
+html.qs-dark .month-cell.upcoming:hover{background:#21493F!important}
+html.qs-dark .ledger-clean-child{background:#1B4038!important}
+html.qs-dark .ledger-clean-fid{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .ledger-month-cell{background:#122E29!important;color:#F2EFE6!important}
+
+/* Directory family rows, dots, segmented */
+html.qs-dark .family-group-header{background:#122E29!important;color:#F2EFE6!important}
+html.qs-dark .family-child-row{background:#1B4038!important}
+html.qs-dark .family-child-row:hover{background:#21493F!important}
+html.qs-dark .dot-empty{background:#24554B!important}
+html.qs-dark .segmented-bar{background:#24554B!important}
+
+/* Popups, sheets, drawer, command palette, pill choices */
+html.qs-dark .pill-choice{background:#122E29!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.25)!important}
+html.qs-dark .pill-choice:hover{background:#24554B!important}
+html.qs-dark .responsive-table-cards tbody tr{background:#1B4038!important}
+html.qs-dark .mobile-bottom-sheet-content{background:#1B4038!important;color:#F2EFE6!important}
+html.qs-dark .command-palette-item.selected{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark #mobile-drawer,html.qs-dark #mobile-drawer .drawer-scroll-body{background:#122E29!important;color:#F2EFE6!important}
+html.qs-dark .modal-content select,html.qs-dark .modal-content textarea,html.qs-dark .modal-content input{background:#122E29!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.25)!important}
+html.qs-dark .modal-content .modal-btn-secondary{background:#24554B!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.25)!important}
+html.qs-dark .modal-content .modal-btn-secondary:hover{background:#2C6657!important}
+html.qs-dark .modal-content .modal-btn-danger-outline{background:transparent!important;color:#F2A9A9!important}
+html.qs-dark .modal-content .modal-btn-danger-outline:hover{background:#3D1D1D!important}
+html.qs-dark .modal-content .modal-section{background:#122E29!important}
+html.qs-dark .modal-content .academy-clean-btn.modal-btn-secondary{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .modal-content .academy-clean-btn.modal-btn-secondary:hover{background:#2C6657!important}
+html.qs-dark .modal-content input.academy-clean-input{background:#122E29!important;color:#F2EFE6!important}
+
+/* Academy-clean panels/pills (settings, devices, audit) */
+html.qs-dark .academy-clean-pill-no{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .academy-clean-pill-yes{background:#14332B!important;color:#7FD1BE!important}
+html.qs-dark .academy-clean-pill-warn{background:#3A2E14!important;color:#EBCB8B!important}
+html.qs-dark .academy-clean-chev:hover{background:#24554B!important}
+html.qs-dark .academy-clean-chev-open{background:#24554B!important}
+html.qs-dark .academy-clean-pending{background:#3A2E14!important;color:#EBCB8B!important}
+html.qs-dark .academy-clean-detail,html.qs-dark .academy-clean-panel,html.qs-dark .academy-clean-empty,html.qs-dark .academy-clean-create-all{background:#122E29!important;color:#F2EFE6!important}
+html.qs-dark .academy-dev-ic{background:#24554B!important;color:#7FD1BE!important}
+html.qs-dark .audit-sheet-row.is-active{background:#24554B!important}
+html.qs-dark body.bold-portal:not(.library-full) .settings-menu button:hover{background:#24554B!important}
+html.qs-dark body.bold-portal:not(.library-full) main table tbody tr:hover{background:#21493F!important}
+html.qs-dark body.bold-portal:not(.library-full) .command-palette-item.selected{background:#24554B!important}
+
+/* Teacher progress modal */
+html.qs-dark .tp-lesson-arrow:active{background:#24554B!important}
+html.qs-dark #teacher-progress-modal .tp-lesson-select{background:#122E29!important;color:#F2EFE6!important}
+html.qs-dark .tp-lesson-row:hover{background:#21493F!important}
+html.qs-dark .tp-lesson-pill{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .tp-lesson-pill-absent{background:#3D1D1D!important;color:#F2A9A9!important}
+html.qs-dark .student-progress-stats div{background:#122E29!important;color:#F2EFE6!important}
+
+/* Sign-in */
+html.qs-dark #auth-screen-root > div.min-h-screen{background:#0A1E1B!important}
+html.qs-dark #auth-screen-root > div.min-h-screen > .w-full.max-w-md{background:#0A1E1B!important}
+html.qs-dark #auth-screen-root input[type="password"]{background:#122E29!important;color:#F2EFE6!important}
+
+/* Stepper, KPI badges, salary eye, manager/parent fronts */
+html.qs-dark .qs-stepper-btn:disabled,html.qs-dark .qs-stepper-btn:disabled:hover{background:#24554B!important;color:#8AA79C!important}
+html.qs-dark .bold-kpi-badge{background:#24554B!important;color:#7FD1BE!important}
+html.qs-dark .bold-kpi-badge.gold{background:#3A2E14!important;color:#EBCB8B!important}
+html.qs-dark .bold-kpi-arrow{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .salary-eye-btn{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .manager-front-btn.ghost{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .manager-front-badge.wait{background:#3A2E14!important;color:#EBCB8B!important}
+html.qs-dark .manager-front-badge.ok{background:#14332B!important;color:#7FD1BE!important}
+html.qs-dark .parent-fee-badge.grey{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .parent-fee-badge.green{background:#14332B!important;color:#7FD1BE!important}
+html.qs-dark .parent-fee-badge.red{background:#3D1D1D!important;color:#F2A9A9!important}
+html.qs-dark .parent-time-change-btn:hover{background:#24554B!important}
+html.qs-dark .student-day{background:#1B4038!important;color:#F2EFE6!important}
+
+/* Live classes timeline (uol) */
+html.qs-dark .uol-timeline::before{background:#24554B!important}
+html.qs-dark .uol-slot.done::before{background:#3E8C7A!important}
+html.qs-dark .uol-code{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .uol-badge.up{background:#3A2E14!important;color:#EBCB8B!important}
+html.qs-dark .uol-badge.live{background:#14332B!important;color:#7FD1BE!important}
+html.qs-dark .uol-badge.done{background:#24554B!important;color:#A8BFB6!important}
+html.qs-dark .uol-join.ghost:hover{background:#24554B!important}
+html.qs-dark .uol-mini-btn.danger:hover{background:#3D1D1D!important}
+html.qs-dark .uol-now-line{background:#8A3A3A!important}
+
+/* Notifications dropdown + Activity Log */
+html.qs-dark #notifications-dropdown-menu .nt-count{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark #notifications-dropdown-menu .nt-count-new{background:#24554B!important;color:#7FD1BE!important}
+html.qs-dark #notifications-dropdown-menu .nt-card.nt-unread{background:#21493F!important}
+html.qs-dark #notifications-dropdown-menu .nt-card-warn{background:#3A2E14!important}
+html.qs-dark #notifications-dropdown-menu .nt-icon{background:#24554B!important;color:#7FD1BE!important}
+html.qs-dark #notifications-dropdown-menu .nt-icon-warn{background:#3A2E14!important;color:#EBCB8B!important}
+html.qs-dark #notifications-dropdown-menu .nt-btn{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark #notifications-dropdown-menu .nt-btn:hover{background:#2C6657!important}
+html.qs-dark #notifications-dropdown-menu .nt-perm{background:#122E29!important;color:#F2EFE6!important}
+html.qs-dark #notifications-dropdown-menu .nt-perm-status-off{background:#24554B!important;color:#A8BFB6!important}
+html.qs-dark #notifications-dropdown-menu .nt-perm-status-blocked{background:#3D1D1D!important;color:#F2A9A9!important}
+html.qs-dark #notifications-dropdown-menu .nt-foot-btn:hover{background:#24554B!important}
+html.qs-dark #notifications-dropdown-menu .nt-empty-icon{background:#24554B!important;color:#7FD1BE!important}
+html.qs-dark #full-activity-log-modal .al-pill{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark #full-activity-log-modal .al-chip-amount{background:#24554B!important;color:#7FD1BE!important}
+html.qs-dark #full-activity-log-modal .al-chip-receipt{background:#122E29!important;color:#F2EFE6!important}
+html.qs-dark #full-activity-log-modal .al-empty-icon{background:#24554B!important;color:#7FD1BE!important}
+html.qs-dark #full-activity-log-modal .al-card>div:first-child{background:#24554B!important}
+
+/* Edit modals scroll area */
+html.qs-dark #edit-teacher-modal .overflow-y-auto,html.qs-dark #edit-manager-modal .overflow-y-auto{background:#122E29!important}
+
+/* Library: count pill, lesson logger, dropdown, player */
+html.qs-dark .library-count-pill{background:#24554B!important;color:#7FD1BE!important}
+html.qs-dark #sabaq-logger-modal .logger-opt-seg{background:#122E29!important;color:#F2EFE6!important}
+html.qs-dark .lesson-clean-x{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .lesson-clean-student{background:#122E29!important;color:#F2EFE6!important}
+html.qs-dark .lesson-clean-del:hover,html.qs-dark .lesson-clean-linedel:hover{background:#3D1D1D!important}
+html.qs-dark #sabaq-logger-modal details.lesson-clean-more{background:#122E29!important;color:#F2EFE6!important}
+html.qs-dark .qs-dd{background:#122E29!important;color:#F2EFE6!important;border-color:rgba(127,209,190,.25)!important}
+html.qs-dark .qs-dd-avatar{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .qs-dd-item:hover,html.qs-dark .qs-dd-item.hl{background:#24554B!important}
+html.qs-dark .qs-dd-item .qs-dd-avatar.soft{background:#24554B!important}
+html.qs-dark .qs-dd-item.sel{background:#21493F!important}
+html.qs-dark #receive-fee-modal .payment-details-grid .qs-dd{background:#122E29!important}
+html.qs-dark .qs-player-seek{background:#122E29!important;color:#F2EFE6!important}
+html.qs-dark .qs-player-seek:active{background:#24554B!important}
+html.qs-dark .qs-player-bar .qs-speed-cycle-quran,html.qs-dark .qs-player-bar .qs-range-chip{background:#24554B!important;color:#F2EFE6!important}
+html.qs-dark .qs-player-settings:active{background:#24554B!important}
+
+/* Charts (SVG line/area + bars) */
+html.qs-dark .uni-chart2-line polyline{stroke:#7FD1BE!important}
+html.qs-dark .uni-chart2-line path{fill:rgba(127,209,190,.14)!important}
+html.qs-dark .fee-chart-bar{background-color:#3E8C7A!important}
+
+/* Toasts */
+html.qs-dark #toast-container > div{background:#122E29!important;color:#F2EFE6!important;border:1px solid rgba(127,209,190,.25)!important}
+
+/* Native date/time inputs + select options */
+html.qs-dark input[type="date"],html.qs-dark input[type="time"],html.qs-dark input[type="month"]{color-scheme:dark}
+html.qs-dark select option{background:#122E29;color:#F2EFE6}
+html.qs-dark [style*="background:#f1f4f2"],html.qs-dark [style*="background:#f3f5f4"],html.qs-dark [style*="background:#f4f7f5"],html.qs-dark [style*="background:#eef3f1"],html.qs-dark [style*="background:#e6f2ee"],html.qs-dark [style*="background:#e3efea"]{background:#24554B!important}
+html.qs-dark [style*="background:#f3efe2"]{background:#3A2E14!important}

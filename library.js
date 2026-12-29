@@ -513,7 +513,7 @@ function libraryFolderToolbar(folder) {
     + '</select></label>'
     + '<label class="flex shrink-0 items-center gap-1.5 text-[13px] text-[#5C6B66]"><span class="hidden sm:inline">' + (ur ? 'آواز' : 'Voice') + '</span>'
     + '<select aria-label="Select voice" onchange="librarySetListenVoice(this.value)" class="library-select-compact w-[102px] sm:w-[140px] px-1 sm:px-2.5 py-2 border border-[#E8E6DF] rounded-lg text-[10.5px] sm:text-[13px] bg-white">'
-    + [[4,'Calm Teacher'],[5,'British Storyteller'],[6,'Soft Relaxed'],[7,'Warm Clear']].map(([v,n]) => '<option value="' + v + '" ' + (LibraryState.listenVoice === v ? 'selected' : '') + '>' + n + '</option>').join('')
+    + (ur ? [[4,'پرسکون استاد'],[5,'کہانی گو'],[6,'نرم آواز'],[7,'دلنشین آواز']] : [[4,'Calm Teacher'],[5,'British Storyteller'],[6,'Soft Relaxed'],[7,'Warm Clear']]).map(([v,n]) => '<option value="' + v + '" ' + (LibraryState.listenVoice === v ? 'selected' : '') + '>' + n + '</option>').join('')
     + '</select></label></div>';
 }
 function librarySetListenVoice(v) {

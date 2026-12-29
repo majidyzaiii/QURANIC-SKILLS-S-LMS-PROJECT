@@ -17374,7 +17374,7 @@ function handleKpiCardClick(type) {
 // its Library tab through renderQuranLibraryView() below; the real
 // function in library.js replaces this stub when it loads.
 // ==========================================
-const LIBRARY_JS_VERSION = '20261229-library-split';
+const LIBRARY_JS_VERSION = '20261229-urdu-voice-names';
 let __libraryLoadPromise = null;
 function ensureLibraryLoaded() {
   if (window.__libraryLoaded) return Promise.resolve(true);

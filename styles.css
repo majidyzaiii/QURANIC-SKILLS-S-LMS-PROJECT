@@ -3368,3 +3368,41 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
   .library-lesson-btn{bottom:150px}
 }
 
+
+/* Micro animations (approved 2026-12-29): filter pills slide,
+   checklist tick + gold sweep, Save fill -> tick, loading dots.
+   Transform/opacity only. */
+.qs-pill-group{position:relative}
+.qs-pill-ind{position:absolute;top:0;left:0;border-radius:999px;background:#0E4D45;box-shadow:0 4px 12px rgba(14,77,69,.28);transition:transform .45s cubic-bezier(.65,.05,.2,1.15),width .45s cubic-bezier(.65,.05,.2,1.15),height .45s ease;pointer-events:none;z-index:0}
+.qs-pill-group>*:not(.qs-pill-ind){position:relative;z-index:1}
+.qs-pill-group .qs-pill-active{background:transparent!important;box-shadow:none!important}
+.portal-switch .qs-pill-ind{background:#fff;box-shadow:0 3px 9px rgba(0,0,0,.18)}
+.logger-opt-seg .qs-pill-ind{background:#0E4D45}
+.qs-att-btn{position:relative;overflow:hidden}
+.qs-att-btn .qs-att-tick{display:inline-block;vertical-align:-2px;margin-right:3px}
+.qs-att-btn .qs-att-tick path{stroke-dasharray:20;stroke-dashoffset:20}
+.qs-att-new .qs-att-tick path{animation:qsTickDraw .4s ease .08s forwards}
+.qs-att-btn:not(.qs-att-new) .qs-att-tick path{stroke-dashoffset:0}
+.qs-att-new::after{content:"";position:absolute;left:8px;right:8px;bottom:3px;height:2px;border-radius:2px;background:#E3B34E;transform:scaleX(0);transform-origin:left;animation:qsSweep .5s ease .15s forwards}
+@keyframes qsTickDraw{to{stroke-dashoffset:0}}
+@keyframes qsSweep{to{transform:scaleX(1)}}
+button.btn-saving{position:relative;overflow:hidden}
+.qs-save-fill{position:absolute;inset:0;background:rgba(255,255,255,.22);transform:scaleX(0);transform-origin:left;animation:qsSaveFill 1.4s cubic-bezier(.5,.05,.3,1) forwards;pointer-events:none}
+@keyframes qsSaveFill{0%{transform:scaleX(0)}70%{transform:scaleX(.82)}100%{transform:scaleX(.92)}}
+.qs-save-label{position:relative;z-index:1}
+button.btn-saved{background:#17705F!important;color:#fff!important}
+.qs-save-tick{display:inline-grid;place-items:center}
+.qs-save-tick svg{width:20px;height:20px}
+.qs-save-tick path{stroke:#fff;stroke-width:3.2;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:26;stroke-dashoffset:26;animation:qsTickDraw .4s ease .1s forwards}
+.qs-load-dots{display:inline-flex;align-items:center;gap:5px;vertical-align:middle;margin-left:8px}
+.qs-load-dots i{width:7px;height:7px;border-radius:50%;background:#0E4D45;display:block;animation:qsTyping 1.15s ease-in-out infinite}
+.qs-load-dots i:nth-child(2){animation-delay:.16s}
+.qs-load-dots i:nth-child(3){animation-delay:.32s}
+@keyframes qsTyping{0%,55%,100%{transform:translateY(0);opacity:.4}28%{transform:translateY(-5px);opacity:1}}
+#toast-container .qs-toast-tick path{stroke-dasharray:20;stroke-dashoffset:20;animation:qsTickDraw .45s ease .1s forwards}
+@media (prefers-reduced-motion: reduce){
+ .qs-pill-ind{transition:none}
+ .qs-load-dots i,.qs-save-fill,.qs-att-new .qs-att-tick path,.qs-att-new::after,.qs-save-tick path,#toast-container .qs-toast-tick path{animation:none}
+ .qs-att-btn .qs-att-tick path,.qs-save-tick path{stroke-dashoffset:0}
+ .qs-att-new::after{transform:scaleX(1)}
+}

@@ -16,7 +16,7 @@
     document.documentElement.classList.remove('qs-dark');
   </script>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="preload" as="script" href="app.js?v=c8f174c46f">
+  <link rel="preload" as="script" href="app.js?v=57cffa340a">
   <link rel="preload" as="script" href="firebase-app-compat.js">
   <link rel="preload" as="script" href="firebase-auth-compat.js">
   <link rel="preload" as="script" href="firebase-firestore-compat.js">
@@ -91,7 +91,7 @@
   
   
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=6007dff4db">
+  <link rel="stylesheet" href="styles.css?v=028bac6776">
   <!-- Nav guarantee (Majid 2026-12-23): on his PC the dashboard loaded
        with no nav bar at all at a shrunk window size. These rules sit
        AFTER styles.css so they win even if an older cached stylesheet
@@ -3124,8 +3124,7 @@
     <div class="modal-content max-h-[94vh] flex flex-col overflow-hidden">
       <div class="px-6 py-5 border-b border-[#ECEAE4] flex items-center justify-between bg-white flex-shrink-0">
         <div>
-          <h3 class="text-base font-bold text-[#141F1E]">Teacher Logins — Passwords (Admin Record)</h3>
-          <p class="text-xs text-[#7A8684] mt-0.5">Shown once — copy or print. Give each teacher only his own.</p>
+          <h3 id="academy-temp-passwords-title" class="text-base font-bold text-[#141F1E]">Passwords</h3>
         </div>
         <button onclick="closeAcademyTempPasswordsModal()" class="modal-close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
@@ -3133,9 +3132,9 @@
         <div id="academy-temp-passwords-list"></div>
       </div>
       <div class="px-6 py-4 bg-[#F9F8F5] border-t border-[#E8E6DF] flex flex-wrap items-center justify-end gap-2 flex-shrink-0">
-        <button type="button" onclick="copyAcademyTempPasswords()" class="modal-btn-secondary">Copy list</button>
+        <button type="button" onclick="copyAcademyTempPasswords()" class="modal-btn-secondary">Copy</button>
         <button type="button" onclick="printAcademyTempPasswords()" class="modal-btn-secondary">Print</button>
-        <button type="button" onclick="closeAcademyTempPasswordsModal()" class="modal-btn-primary">Done — I have noted these</button>
+        <button type="button" onclick="closeAcademyTempPasswordsModal()" class="modal-btn-primary">Done</button>
       </div>
     </div>
   </div>
@@ -3760,7 +3759,7 @@
   <!-- Chart.js loads on demand (ensureChartJs in app.js): 210 KB off the first open. -->
 
   <!-- Application Logic -->
-  <script defer src="app.js?v=c8f174c46f"></script>
+  <script defer src="app.js?v=57cffa340a"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

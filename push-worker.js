@@ -92,7 +92,12 @@ function subscriptionMatchesAudience(sub, audience) {
   if (audience === 'manager') return role === 'manager';
   if (audience === 'parent' || audience === 'student' || audience === 'teacher') return role === audience;
   if (String(audience).indexOf('person:') === 0) {
-    return String(sub.identity || '') === String(audience).slice(7);
+    // Both hats (group 5, 34): a push addressed to the teacher id
+    // reaches the device registered under the manager id.
+    const wanted = String(audience).slice(7);
+    const ids = [String(sub.identity || '')].concat(
+      Array.isArray(sub.identities) ? sub.identities.map(String) : []);
+    return ids.includes(wanted);
   }
   const aud = String(audience || 'All Students & Parents');
   if (role === 'parent') return /parents/i.test(aud);
@@ -305,19 +310,20 @@ async function deleteSubscription(idToken, docName) {
 }
 
 
-async function listSystemNotifications(idToken) {
+async function listCollection(idToken, name, maxPages) {
   const items = [];
   let pageToken = '';
-  for (let page = 0; page < 4; page++) {
+  for (let page = 0; page < (maxPages || 4); page++) {
     const url = 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT
-      + '/databases/(default)/documents/system_notifications?pageSize=300'
+      + '/databases/(default)/documents/' + name + '?pageSize=300'
       + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
     const res = await fetch(url, { headers: { Authorization: 'Bearer ' + idToken } });
     if (!res.ok) break;
     const data = await res.json();
     (data.documents || []).forEach(doc => {
-      const out = {};
+      const out = { _id: String(doc.name || '').split('/').pop() };
       Object.keys(doc.fields || {}).forEach(k => { out[k] = fsValue(doc.fields[k]); });
+      if (!out.id) out.id = out._id;
       items.push(out);
     });
     pageToken = data.nextPageToken || '';
@@ -325,17 +331,86 @@ async function listSystemNotifications(idToken) {
   }
   return items;
 }
+function listSystemNotifications(idToken) {
+  return listCollection(idToken, 'system_notifications', 4);
+}
+// Group 5 (34): the closed-app badge must equal the bell unread
+// count. The bell counts, per person: unread system items for BOTH
+// hats (manager + teacher ids), unread academy notices for their
+// audience (read marks in notice_reads), and for the admin the
+// pending/unread device-login items. The old count looked only at
+// system items for the subscription's single role/id, so the badge
+// and the bell disagreed.
+function subIdentities(sub) {
+  return Array.from(new Set([String((sub && sub.identity) || '')]
+    .concat(Array.isArray(sub && sub.identities) ? sub.identities.map(String) : [])
+    .filter(Boolean)));
+}
+function subRoles(sub) {
+  const role = String((sub && sub.role) || '');
+  // One person, two hats: a manager subscription also wears teacher.
+  if (role === 'manager' || role === 'teacher') return ['teacher', 'manager'];
+  return role ? [role] : [];
+}
 function badgeCountForSubscription(sub, items) {
   const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const ids = subIdentities(sub);
+  const roles = subRoles(sub);
   return items.filter(n => {
     if (!n || n.unread === false || n.logOnly || n.bellHidden) return false;
     if (!n.keepUntilDecision && Number(n.timestamp || 0) < cutoff) return false;
     const rr = String(n.recipientRole || '');
     if (!rr) return sub.role === 'admin';
-    if (rr !== sub.role) return false;
+    if (!roles.includes(rr)) return false;
     const rid = String(n.recipientId || '');
-    return !rid || rid === String(sub.identity || '');
+    return !rid || ids.includes(rid);
   }).length;
+}
+function noticeVisibleForSub(notice, sub) {
+  const audience = String((notice && notice.audience) || 'All Students & Parents');
+  const role = String((sub && sub.role) || '');
+  if (role === 'parent') return /parents/i.test(audience);
+  if (role === 'teacher' || role === 'manager') return /teachers|faculty/i.test(audience);
+  if (role === 'student') {
+    if (/all students/i.test(audience)) return true;
+    const course = String(sub.course || '');
+    if (/qiraat/i.test(audience)) return /qiraat|tajweed|tilawat/i.test(course);
+    if (/hifz/i.test(audience)) return /hifz/i.test(course);
+    return false;
+  }
+  return false; // admin bell does not count notices
+}
+function unreadNoticeCountForSubscription(sub, notices, readIds) {
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const read = new Set((readIds || []).map(String));
+  return (notices || []).filter(n => {
+    if (!n || !noticeVisibleForSub(n, sub)) return false;
+    const ts = Date.parse(n.updatedAt || n.date || '');
+    if (!isNaN(ts) && ts < cutoff) return false;
+    const version = Number(n.version) || 1;
+    if (read.has(String(n.id) + '@v' + version)) return false;
+    if (version <= 1 && read.has(String(n.id))) return false;
+    return true;
+  }).length;
+}
+function adminLoginBadgeCount(loginEvents, loginDevices) {
+  const pendingDevices = new Set((loginDevices || [])
+    .filter(d => d && d.status === 'pending').map(d => String(d.id)));
+  return (loginEvents || []).filter(e => e && e.adminNotification
+    && (!e.adminRead || (e.deviceDocId && pendingDevices.has(String(e.deviceDocId))))).length;
+}
+// notice_reads doc id the app writes for this subscription's person.
+function noticeReadDocIdsForSub(sub) {
+  const clean = (v) => String(v).toLowerCase().replace(/[^a-z0-9@._-]+/gi, '_');
+  const out = [];
+  if (sub.role === 'admin') {
+    if (sub.email) out.push(clean('qs-notices-read-admin-' + String(sub.email).toLowerCase()));
+    return out;
+  }
+  subRoles(sub).forEach(role => {
+    subIdentities(sub).forEach(id => out.push(clean('qs-notices-read-' + role + '-' + id.toLowerCase())));
+  });
+  return Array.from(new Set(out));
 }
 
 // ---- Caller authorization (security audit 2026-12-31) ----
@@ -482,16 +557,38 @@ async function handlePushSend(request, env) {
   // set karna publish order ka hissa hai.
   const readToken = (await serviceAccountToken(env).catch(() => '')) || idToken;
   const subs = await listSubscriptions(readToken);
-  const sysItems = body.badgeCount == null ? await listSystemNotifications(readToken) : [];
   const targets = subs.filter(s =>
     subscriptionMatchesAudience(s, audience)
     && s.endpoint !== body.excludeEndpoint);
+  // Badge inputs (group 5, 34): system items + notices for everyone,
+  // device-login items only when an admin device is a target.
+  let sysItems = [], notices = [], loginBadge = 0;
+  if (body.badgeCount == null && targets.length) {
+    sysItems = await listSystemNotifications(readToken);
+    notices = await listCollection(readToken, 'notices', 2);
+    if (targets.some(t => t.role === 'admin')) {
+      const events = await listCollection(readToken, 'loginEvents', 2);
+      const devices = await listCollection(readToken, 'loginDevices', 2);
+      loginBadge = adminLoginBadgeCount(events, devices);
+    }
+  }
   let sent = 0, gone = 0, failed = 0;
   await Promise.all(targets.map(async sub => {
     try {
-      const badgeCount = body.badgeCount == null
-        ? Math.max(1, badgeCountForSubscription(sub, sysItems))
-        : Number(body.badgeCount) || 0;
+      let badgeCount;
+      if (body.badgeCount != null) {
+        badgeCount = Number(body.badgeCount) || 0;
+      } else {
+        let readIds = [];
+        for (const docId of noticeReadDocIdsForSub(sub)) {
+          const doc = await firestoreGetDoc(readToken, 'notice_reads', docId).catch(() => null);
+          if (doc && Array.isArray(doc.ids)) readIds = readIds.concat(doc.ids.map(String));
+        }
+        badgeCount = Math.max(1,
+          badgeCountForSubscription(sub, sysItems)
+          + unreadNoticeCountForSubscription(sub, notices, readIds)
+          + (sub.role === 'admin' ? loginBadge : 0));
+      }
       const status = await sendOnePush(env, sub, JSON.stringify(Object.assign({}, basePayload, { badgeCount })));
       if (status >= 200 && status < 300) sent++;
       else if (status === 404 || status === 410) { gone++; await deleteSubscription(readToken, sub._doc); }
@@ -517,4 +614,4 @@ export default {
 };
 
 // Exported for the local harness only; not reachable over HTTP.
-export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole, isAllowedPushEndpoint };
+export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole, isAllowedPushEndpoint, badgeCountForSubscription, unreadNoticeCountForSubscription, adminLoginBadgeCount, noticeReadDocIdsForSub };

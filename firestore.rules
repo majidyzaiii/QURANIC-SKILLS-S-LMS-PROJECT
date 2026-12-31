@@ -36,8 +36,9 @@
 //     are the mitigation until a server-side check exists.
 //
 // Reads are role-scoped (security group 1): no portal can read the
-// whole academy any more. Notices stay readable by every signed-in
-// account (broadcast announcements; audience filtering is in-app).
+// whole academy any more. Notices are audience-scoped (group 5): a
+// signed-in account reads only notices whose audienceKeys carry its
+// role (legacy notices match by their exact audience string).
 // There is deliberately NO catch-all match: unlisted = denied.
 rules_version = '2';
 service cloud.firestore {
@@ -244,10 +245,21 @@ service cloud.firestore {
         || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId());
     }
 
-    // Notices are broadcast announcements: every signed-in account
-    // reads, admin/manager publish. Trials are admin/manager only.
+    // Notices are audience-scoped (group 5): each role reads only
+    // its own audience. audienceKeys is written by the app on save
+    // and backfilled by the admin; legacy docs without it match by
+    // exact audience string. Admin/manager publish (manager reads
+    // the teachers audience; the admin reads all).
+    function noticeForMyRole() {
+      let keys = resource.data.get('audienceKeys', []);
+      let aud = resource.data.get('audience', '');
+      return (isTeacher() && ('teacher' in keys || aud == 'Teachers & Faculty Only'))
+        || (isManager() && ('manager' in keys || aud == 'Teachers & Faculty Only'))
+        || (isParent() && ('parent' in keys || aud in ['All Students & Parents', 'Parents Only']))
+        || (isStudent() && ('student' in keys || aud in ['All Students & Parents', 'Advanced Qiraat Students', 'Hifz Track Students']));
+    }
     match /notices/{docId} {
-      allow read: if signedIn() && (isAdmin() || hasRole(['teacher', 'manager', 'student', 'parent']));
+      allow read: if isAdmin() || isManager() || noticeForMyRole();
       allow create, update: if isAdmin() || (isManager() && deviceApproved());
       allow delete: if isAdmin();
     }

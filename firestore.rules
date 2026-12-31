@@ -81,6 +81,14 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // Deleted/renamed student IDs (audit 39): tombstones so an ID is
+    // never reused for a new child. Admin writes; signed-in read so
+    // the Add Student check can see them.
+    match /deleted_student_ids/{docId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
     // Students: admin/manager manage records. A teacher may only
     // write the lesson fields of a student doc (Lesson Logger), a
     // student only their own photo. Deletes are admin-only.

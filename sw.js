@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v136';
+const CACHE = 'qs-pwa-v137';
 const SHELL = [
   './',
   './index.html',
@@ -65,17 +65,12 @@ self.addEventListener('fetch', event => {
       }
     }
     try {
-      let fresh;
-      if (req.mode === 'navigate') {
-        // Slow network: show the saved shell after 2s instead of the
-        // browser error page; the fresh copy still updates the cache.
-        fresh = await Promise.race([
-          fetch(req),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("slow")), 800))
-        ]);
-      } else {
-        fresh = await fetch(req);
-      }
+      // Navigation is always network-first with no slow-network race:
+      // the old 800ms race served the stale shell and never updated
+      // the cache, so a PC could stay on old code (and an old login
+      // record path) indefinitely. The saved shell is offline-only,
+      // served from the catch below when the network truly fails.
+      const fresh = await fetch(req);
       if (fresh && fresh.ok) {
         const copy = fresh.clone();
         caches.open(CACHE).then(cache => cache.put(req, copy)).catch(() => {});

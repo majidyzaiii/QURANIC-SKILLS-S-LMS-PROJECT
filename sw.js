@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v142';
+const CACHE = 'qs-pwa-v143';
 // Static code/assets live in a cache that survives deploys
 // (2026-12-31 speed fix). Before this, every deploy bumped CACHE
 // and activate deleted the old cache, so the first open after
@@ -18,7 +18,6 @@ const CACHE = 'qs-pwa-v142';
 const STATIC_CACHE = 'qs-static-v1';
 const SHELL = [
   './',
-  './index.html',
   './manifest.webmanifest',
   './assets/icon.svg',
   './assets/icon-maskable.svg',
@@ -102,41 +101,21 @@ self.addEventListener('fetch', event => {
       }
       return fresh;
     }
-    // Navigation: network-first, but on a slow connection do not
-    // leave the user staring at a blank loading screen while the
-    // shell downloads. If the network has not answered in 1.8s and
-    // a saved shell exists, serve it at once; the network fetch
-    // still completes in the background and updates the saved
-    // shell, so the next open is current. (The old 800ms race
-    // never updated the cache, which is how a PC stayed on old
-    // code; this one always does. No forced reload: that looped.)
-    const network = (async () => {
-      const fresh = await fetch(req);
-      if (fresh && fresh.ok) {
-        const copy = fresh.clone();
-        caches.open(CACHE).then(cache => cache.put(req, copy)).catch(() => {});
-      }
-      return fresh;
-    })();
-    if (req.mode === 'navigate') {
-      const cachedShell = await caches.match('./index.html');
-      if (cachedShell) {
-        const winner = await Promise.race([
-          network.then(r => ({ fresh: r })).catch(() => ({ failed: true })),
-          new Promise(r => setTimeout(() => r({ slow: true }), 1800))
-        ]);
-        if (winner.fresh) return winner.fresh;
-        if (winner.slow) event.waitUntil(network.catch(() => {}));
-        return cachedShell;
-      }
-    }
+    // Navigation: network-first, cache only as offline fallback.
+    // The 1.8s slow-network race added 2026-12-31 served the saved
+    // './index.html' shell, but the host redirects /index.html to /
+    // so that cached response is a REDIRECTED response; returning
+    // it for a navigation fails with ERR_FAILED and the portal
+    // never opens on a slow connection (reproduced locally).
+    // No race, and the fallback shell is './' only, never
+    // './index.html'.
     try {
       return await network;
     } catch (e) {
       const cached = await caches.match(req, { ignoreSearch: true });
-      if (cached) return cached;
+      if (cached && !(req.mode === 'navigate' && cached.redirected)) return cached;
       if (req.mode === 'navigate') {
-        const shell = await caches.match('./index.html');
+        const shell = await caches.match('./');
         if (shell) return shell;
       }
       throw e;

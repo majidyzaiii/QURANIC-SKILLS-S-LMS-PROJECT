@@ -16,7 +16,7 @@
     document.documentElement.classList.remove('qs-dark');
   </script>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="preload" as="script" href="app.js?v=326c8ecf36">
+  <link rel="preload" as="script" href="app.js?v=714d0e6328">
   <link rel="preload" as="script" href="firebase-app-compat.js?v=1">
   <link rel="preload" as="script" href="firebase-auth-compat.js?v=1">
   <link rel="preload" as="script" href="firebase-firestore-compat.js?v=1">
@@ -500,6 +500,7 @@
             <h3 id="logger-modal-title">Log Lesson</h3><span id="logger-draft-dot" class="lesson-clean-dot" title="Unsaved draft" style="display:none"></span>
           </div>
           <p id="logger-date-label"></p>
+          <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;font-weight:700;color:#5C6B66">Lesson date <input type="date" id="logger-lesson-date" onchange="onLoggerLessonDateChange()" aria-label="Lesson date" style="height:40px;padding:0 10px;border:1px solid #E8E6DF;border-radius:10px;background:#fff;color:#141F1E;font-size:13px;font-weight:600"></label>
         </div>
         <button onclick="closeSabaqLoggerModal()" class="lesson-clean-x" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
@@ -3782,7 +3783,7 @@
   <!-- Chart.js loads on demand (ensureChartJs in app.js): 210 KB off the first open. -->
 
   <!-- Application Logic -->
-  <script defer src="app.js?v=326c8ecf36"></script>
+  <script defer src="app.js?v=714d0e6328"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

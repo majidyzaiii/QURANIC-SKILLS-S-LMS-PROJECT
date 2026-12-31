@@ -257,6 +257,103 @@ function badgeCountForSubscription(sub, items) {
   }).length;
 }
 
+// ---- Caller authorization (security audit 2026-12-31) ----
+// A verified Firebase token only proves SOME account signed in; it
+// does not prove the caller may notify the academy. The caller's
+// role is resolved server-side:
+//   admin   — the one verified admin email;
+//   teacher / manager — the academyLogins panel doc for the panel ID
+//             derived from the hidden internal email, and only when
+//             that doc's internalEmail is exactly the caller's;
+//   parent  — a student record carries this parentLoginEmail;
+//   anyone else (students, unknown accounts) may not send at all.
+// Audience rules: broadcast audiences (notice audiences such as
+// "All Students & Parents", "Teachers", "parent", "student",
+// "teacher") are admin-only, except the manager may also send the
+// single-person decision cards. Teachers and parents may only
+// notify the admin/manager (leave, advance, device approval, time
+// change requests). URLs must stay inside this LMS origin.
+const ADMIN_EMAIL = 'majidyzaiii@gmail.com';
+
+async function firestoreGetDoc(idToken, collection, docId) {
+  const url = 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT
+    + '/databases/(default)/documents/' + encodeURIComponent(collection)
+    + '/' + encodeURIComponent(docId);
+  const res = await fetch(url, { headers: { Authorization: 'Bearer ' + idToken } });
+  if (!res.ok) return null;
+  const doc = await res.json();
+  const out = {};
+  Object.keys(doc.fields || {}).forEach(k => { out[k] = fsValue(doc.fields[k]); });
+  return out;
+}
+
+async function firestoreQueryEquals(idToken, collection, field, value) {
+  const url = 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT
+    + '/databases/(default)/documents:runQuery';
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: collection }],
+        where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } },
+        limit: 1
+      }
+    })
+  });
+  if (!res.ok) return false;
+  const rows = await res.json();
+  return Array.isArray(rows) && rows.some(r => r && r.document);
+}
+
+async function resolveCallerRole(caller, idToken) {
+  const email = String(caller.email || '').trim().toLowerCase();
+  if (!email) return null;
+  if (email === ADMIN_EMAIL && caller.email_verified === true) return { role: 'admin', email };
+  const internal = /^(.+)\.qs[a-z0-9]{6,}@quranicskills\.com$/.exec(email);
+  if (internal) {
+    const panelId = internal[1] + '@quranicskills.com';
+    const doc = await firestoreGetDoc(idToken, 'academyLogins', encodeURIComponent(panelId));
+    if (doc && String(doc.internalEmail || '').trim().toLowerCase() === email
+        && (doc.role === 'teacher' || doc.role === 'manager')) {
+      return { role: doc.role, email, teacherId: String(doc.teacherId || '') };
+    }
+    return null;
+  }
+  if (email.endsWith('@quranicskills.com')) {
+    // Parent family login (direct Firebase account, no panel doc).
+    const isParent = await firestoreQueryEquals(idToken, 'students', 'parentLoginEmail', email);
+    if (isParent) return { role: 'parent', email };
+    return null; // student logins never send academy notifications
+  }
+  return null;
+}
+
+function audienceAllowedForRole(role, audience) {
+  const aud = String(audience || '');
+  if (role === 'admin') return true;
+  if (aud === 'admin' || aud === 'manager') {
+    return role === 'teacher' || role === 'manager' || role === 'parent';
+  }
+  if (aud.indexOf('person:') === 0) {
+    // Decision cards to one teacher/parent: manager (and admin) only.
+    return role === 'manager';
+  }
+  return false; // every broadcast audience is admin-only
+}
+
+// Only same-origin relative paths may ride a notification card, so a
+// card can never send a parent/teacher to an external site.
+function safeNotificationUrl(raw, requestUrl) {
+  const value = String(raw || './').trim().slice(0, 200);
+  try {
+    const origin = new URL(requestUrl).origin;
+    const u = new URL(value, origin + '/');
+    if (u.origin !== origin) return './';
+    return '.' + u.pathname + u.search + u.hash;
+  } catch (e) { return './'; }
+}
+
 async function handlePushSend(request, env) {
   if (!env.VAPID_PRIVATE_KEY || !env.VAPID_PUBLIC_KEY) {
     return Response.json({ ok: false, error: 'push not configured' }, { status: 503 });
@@ -265,15 +362,25 @@ async function handlePushSend(request, env) {
   const idToken = auth.replace(/^Bearer\s+/i, '');
   const caller = await verifyFirebaseToken(idToken);
   if (!caller) return Response.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+  const sender = await resolveCallerRole(caller, idToken);
+  if (!sender) return Response.json({ ok: false, error: 'forbidden' }, { status: 403 });
   let body;
   try { body = await request.json(); } catch (e) { body = {}; }
   const audience = String(body.audience || 'admin');
+  if (!audienceAllowedForRole(sender.role, audience)) {
+    return Response.json({ ok: false, error: 'audience not allowed for this account' }, { status: 403 });
+  }
   const basePayload = {
     title: String(body.title || 'Quranic Skills').slice(0, 120),
     body: String(body.body || '').slice(0, 300),
     tag: String(body.tag || 'qs-notification').slice(0, 80),
-    url: String(body.url || './').slice(0, 200),
-    openTarget: body.openTarget || null
+    url: safeNotificationUrl(body.url, request.url),
+    openTarget: (body.openTarget && typeof body.openTarget === 'object'
+      && ['login', 'notice', 'system', 'tab'].includes(String(body.openTarget.kind || '')))
+      ? { kind: String(body.openTarget.kind),
+          id: String(body.openTarget.id || '').slice(0, 120),
+          tab: String(body.openTarget.tab || '').slice(0, 60) }
+      : null
   };
   const subs = await listSubscriptions(idToken);
   const sysItems = body.badgeCount == null ? await listSystemNotifications(idToken) : [];
@@ -311,4 +418,4 @@ export default {
 };
 
 // Exported for the local harness only; not reachable over HTTP.
-export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url };
+export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole };

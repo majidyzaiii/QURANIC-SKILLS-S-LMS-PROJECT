@@ -84,6 +84,7 @@ function subscriptionMatchesAudience(sub, audience) {
   if (!role || sub.enabled === false) return false;
   if (audience === 'admin') return role === 'admin';
   if (audience === 'manager') return role === 'manager';
+  if (audience === 'parent' || audience === 'student' || audience === 'teacher') return role === audience;
   if (String(audience).indexOf('person:') === 0) {
     return String(sub.identity || '') === String(audience).slice(7);
   }
@@ -93,7 +94,7 @@ function subscriptionMatchesAudience(sub, audience) {
   if (role === 'student') {
     if (/all students/i.test(aud)) return true;
     const course = String(sub.course || '');
-    if (/qiraat/i.test(aud)) return /qiraat/i.test(course);
+    if (/qiraat/i.test(aud)) return /qiraat|tajweed|tilawat/i.test(course);
     if (/hifz/i.test(aud)) return /hifz/i.test(course);
     return false;
   }
@@ -165,7 +166,7 @@ async function sendOnePush(env, sub, payloadText) {
   const res = await fetch(sub.endpoint, {
     method: 'POST',
     headers: {
-      'TTL': '86400',
+      'TTL': '604800',
       'Urgency': 'high',
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
@@ -222,6 +223,40 @@ async function deleteSubscription(idToken, docName) {
   } catch (e) {}
 }
 
+
+async function listSystemNotifications(idToken) {
+  const items = [];
+  let pageToken = '';
+  for (let page = 0; page < 4; page++) {
+    const url = 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT
+      + '/databases/(default)/documents/system_notifications?pageSize=300'
+      + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+    const res = await fetch(url, { headers: { Authorization: 'Bearer ' + idToken } });
+    if (!res.ok) break;
+    const data = await res.json();
+    (data.documents || []).forEach(doc => {
+      const out = {};
+      Object.keys(doc.fields || {}).forEach(k => { out[k] = fsValue(doc.fields[k]); });
+      items.push(out);
+    });
+    pageToken = data.nextPageToken || '';
+    if (!pageToken) break;
+  }
+  return items;
+}
+function badgeCountForSubscription(sub, items) {
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  return items.filter(n => {
+    if (!n || n.unread === false || n.logOnly || n.bellHidden) return false;
+    if (!n.keepUntilDecision && Number(n.timestamp || 0) < cutoff) return false;
+    const rr = String(n.recipientRole || '');
+    if (!rr) return sub.role === 'admin';
+    if (rr !== sub.role) return false;
+    const rid = String(n.recipientId || '');
+    return !rid || rid === String(sub.identity || '');
+  }).length;
+}
+
 async function handlePushSend(request, env) {
   if (!env.VAPID_PRIVATE_KEY || !env.VAPID_PUBLIC_KEY) {
     return Response.json({ ok: false, error: 'push not configured' }, { status: 503 });
@@ -233,22 +268,25 @@ async function handlePushSend(request, env) {
   let body;
   try { body = await request.json(); } catch (e) { body = {}; }
   const audience = String(body.audience || 'admin');
-  const payloadText = JSON.stringify({
+  const basePayload = {
     title: String(body.title || 'Quranic Skills').slice(0, 120),
     body: String(body.body || '').slice(0, 300),
     tag: String(body.tag || 'qs-notification').slice(0, 80),
     url: String(body.url || './').slice(0, 200),
-    openTarget: body.openTarget || null,
-    badgeCount: (body.badgeCount == null ? null : Number(body.badgeCount) || 0)
-  });
+    openTarget: body.openTarget || null
+  };
   const subs = await listSubscriptions(idToken);
+  const sysItems = body.badgeCount == null ? await listSystemNotifications(idToken) : [];
   const targets = subs.filter(s =>
     subscriptionMatchesAudience(s, audience)
     && s.endpoint !== body.excludeEndpoint);
   let sent = 0, gone = 0, failed = 0;
   await Promise.all(targets.map(async sub => {
     try {
-      const status = await sendOnePush(env, sub, payloadText);
+      const badgeCount = body.badgeCount == null
+        ? Math.max(1, badgeCountForSubscription(sub, sysItems))
+        : Number(body.badgeCount) || 0;
+      const status = await sendOnePush(env, sub, JSON.stringify(Object.assign({}, basePayload, { badgeCount })));
       if (status >= 200 && status < 300) sent++;
       else if (status === 404 || status === 410) { gone++; await deleteSubscription(idToken, sub._doc); }
       else failed++;

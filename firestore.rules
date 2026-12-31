@@ -1,24 +1,62 @@
 // Firestore Security Rules — Quranic Skills LMS
 // Paste the whole file into Firebase Console -> Firestore Database -> Rules -> Publish.
-// Everything requires Firebase Authentication, with ONE exception:
+//
+// IMPORTANT: there is deliberately NO catch-all match /{document=**} rule.
+// Firestore rules are OR-ed across every matching path, so a catch-all
+// "allow read, write: if signed in" also grants write on academyLogins,
+// which would let any signed-in teacher change anyone's password.
+// Every collection the app uses is listed explicitly below instead.
+// A collection that is not listed here is denied by default — when the
+// app gains a new collection, add it to the list before publishing.
+//
 // academyLogins holds the admin-set teacher/manager login ID + salted
 // PBKDF2 password hash. The sign-in screen must read that single doc
 // before sign-in to check the password, so a single-doc get is public.
-// Listing the collection is never public, and only the verified admin
-// can create, change or delete a login — that is how the admin sets a
-// new password on the same ID when a teacher forgets it.
+// Listing the collection requires sign-in, and only the verified admin
+// can create, change or delete a login. Everything else requires
+// Firebase Authentication.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /academyLogins/{loginId} {
-      allow get: if true;
-      allow list: if request.auth != null;
-      allow create, update, delete: if request.auth != null
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isAdmin() {
+      return signedIn()
         && request.auth.token.email == 'majidyzaiii@gmail.com'
         && request.auth.token.email_verified == true;
     }
-    match /{document=**} {
-      allow read, write: if request.auth != null;
+
+    // Login IDs + password hashes: admin-only write.
+    match /academyLogins/{loginId} {
+      allow get: if true;
+      allow list: if signedIn();
+      allow create, update, delete: if isAdmin();
     }
+
+    // Every other collection the app uses: signed-in read/write.
+    match /students/{docId} { allow read, write: if signedIn(); }
+    match /teachers/{docId} { allow read, write: if signedIn(); }
+    match /managers/{docId} { allow read, write: if signedIn(); }
+    match /settings/{docId} { allow read, write: if signedIn(); }
+    match /payment_ledger/{docId} { allow read, write: if signedIn(); }
+    match /attendance_logs/{docId} { allow read, write: if signedIn(); }
+    match /class_sessions/{docId} { allow read, write: if signedIn(); }
+    match /live_classes/{docId} { allow read, write: if signedIn(); }
+    match /notices/{docId} { allow read, write: if signedIn(); }
+    match /notice_reads/{docId} { allow read, write: if signedIn(); }
+    match /system_notifications/{docId} { allow read, write: if signedIn(); }
+    match /trial_pipeline/{docId} { allow read, write: if signedIn(); }
+    match /leave_requests/{docId} { allow read, write: if signedIn(); }
+    match /advance_requests/{docId} { allow read, write: if signedIn(); }
+    match /schedule_overrides/{docId} { allow read, write: if signedIn(); }
+    match /time_change_requests/{docId} { allow read, write: if signedIn(); }
+    match /substitutions/{docId} { allow read, write: if signedIn(); }
+    match /student_joins/{docId} { allow read, write: if signedIn(); }
+    match /loginDevices/{docId} { allow read, write: if signedIn(); }
+    match /loginEvents/{docId} { allow read, write: if signedIn(); }
+    match /admin_sessions/{docId} { allow read, write: if signedIn(); }
+    match /pushSubscriptions/{docId} { allow read, write: if signedIn(); }
   }
 }

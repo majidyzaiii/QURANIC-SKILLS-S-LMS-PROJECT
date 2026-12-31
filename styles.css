@@ -3275,7 +3275,7 @@ body.library-full main [data-library-card]{box-shadow:0 14px 34px rgba(20,40,35,
 [data-library-card] .qs-player-seek svg{width:calc(29px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(29px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
 [data-library-card] .qs-player-play{width:calc(48px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(48px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));min-width:calc(48px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
 [data-library-card] .qs-player-play svg{width:calc(21px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(21px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
-[data-library-card] .qs-player-stop{width:calc(36px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(36px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));min-width:calc(36px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));border-width:calc(1.5px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
+[data-library-card] .qs-player-stop{width:calc(40px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(40px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));min-width:calc(40px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));border-width:calc(1.5px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
 [data-library-card] .qs-player-stop svg{width:calc(15px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(15px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
 [data-library-card] .qs-player-listen{min-height:calc(44px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));padding:0 calc(20px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));gap:calc(7px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));font-size:calc(14px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
 [data-library-card] .qs-player-listen svg{width:calc(17px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)));height:calc(17px / (min(768px, 100cqw) / 768px * var(--qs-card-zoom, 1)))}
@@ -3463,3 +3463,17 @@ button.btn-saved{background:#17705F!important;color:#fff!important}
 .qs-pw-saved-tick{width:30px;height:30px;vertical-align:-9px}
 .qs-pw-saved-tick svg{width:16px;height:16px}
 .qs-eye-btn[aria-pressed="true"]{color:#0E4D45}
+
+/* Desktop player targets at least 40px (audit Group 4): seek, stop,
+   speed, range and settings were 36-38px on PC. Mobile pill sizes
+   are unchanged. */
+@media(min-width:641px){
+  .qs-player-bar .qs-quran-seek{width:40px;min-width:40px;height:44px}
+  .qs-player-bar .qs-quran-stop{width:40px;min-width:40px;height:44px}
+  .qs-player-bar .qs-speed-cycle-quran{min-width:48px;height:40px}
+  .qs-player-bar .qs-range-chip{height:40px}
+  .qs-player-settings{width:40px;height:44px}
+  .qs-speed-cycle-quran{height:40px}
+  .qs-range-chip{height:40px}
+  .library-noble-actions button{min-height:40px}
+}

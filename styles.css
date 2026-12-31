@@ -3406,3 +3406,10 @@ button.btn-saved{background:#17705F!important;color:#fff!important}
  .qs-att-btn .qs-att-tick path,.qs-save-tick path{stroke-dashoffset:0}
  .qs-att-new::after{transform:scaleX(1)}
 }
+
+/* Toast fully visible on mobile: wrap, never truncate/clip (2026-12-31) */
+#toast-container{left:16px!important;right:16px!important;transform:none!important;width:auto!important;max-width:560px!important;margin:0 auto;box-sizing:border-box}
+#toast-container .qs-toast{width:fit-content;max-width:100%;box-sizing:border-box}
+#toast-container .qs-toast-text{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;word-break:break-word;line-height:1.45;text-align:left}
+.academy-clean-panel-error{flex:1 1 100%;margin:0;background:#FDECEC;border:1px solid #F3C2C2;color:#8B1E1E;border-radius:10px;padding:9px 12px;font-size:12.5px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+@media (max-width:640px){#toast-container{top:76px!important;left:12px!important;right:12px!important}#toast-container .qs-toast{width:100%}}

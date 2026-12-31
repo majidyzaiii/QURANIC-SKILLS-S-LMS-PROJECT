@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v143';
+const CACHE = 'qs-pwa-v144';
 // Static code/assets live in a cache that survives deploys
 // (2026-12-31 speed fix). Before this, every deploy bumped CACHE
 // and activate deleted the old cache, so the first open after
@@ -26,9 +26,21 @@ const SHELL = [
 
 self.addEventListener('install', event => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE).then(cache => cache.addAll(SHELL)).catch(() => {})
-  );
+  // Cache shell entries one by one: cache.addAll is atomic, so one
+  // failed asset used to leave NO shell cached at all, and then a
+  // failed navigation had no fallback and the portal never opened
+  // (2026-12-31 stuck-device incident).
+  event.waitUntil((async () => {
+    try {
+      const cache = await caches.open(CACHE);
+      await Promise.all(SHELL.map(async path => {
+        try {
+          const res = await fetch(path, { cache: 'reload' });
+          if (res && res.ok && !res.redirected) await cache.put(path, res);
+        } catch (e) {}
+      }));
+    } catch (e) {}
+  })());
 });
 
 self.addEventListener('activate', event => {
@@ -108,15 +120,22 @@ self.addEventListener('fetch', event => {
     // it for a navigation fails with ERR_FAILED and the portal
     // never opens on a slow connection (reproduced locally).
     // No race, and the fallback shell is './' only, never
-    // './index.html'.
+    // './index.html'. (v143 also shipped `await network` with
+    // `network` undefined, so every navigation threw and depended
+    // entirely on the cached shell; fixed in v144.)
     try {
-      return await network;
+      const fresh = await fetch(req);
+      if (req.mode === 'navigate' && fresh && fresh.ok && !fresh.redirected) {
+        const copy = fresh.clone();
+        caches.open(CACHE).then(cache => cache.put('./', copy)).catch(() => {});
+      }
+      return fresh;
     } catch (e) {
       const cached = await caches.match(req, { ignoreSearch: true });
-      if (cached && !(req.mode === 'navigate' && cached.redirected)) return cached;
+      if (cached && !cached.redirected) return cached;
       if (req.mode === 'navigate') {
         const shell = await caches.match('./');
-        if (shell) return shell;
+        if (shell && !shell.redirected) return shell;
       }
       throw e;
     }

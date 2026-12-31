@@ -34,10 +34,13 @@
       // Navigation is network-first in sw.js and code files carry
       // per-file version hashes, so a fresh open already gets the
       // new build without forcing a reload mid-load.
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
-          .catch(function () {});
-      });
+      // Register immediately, not on window load: on a slow phone
+      // load can take a long time, and until register() runs the
+      // browser does no hard update check, so a broken worker
+      // could stay in control. reg.update() forces that check.
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+        .then(function (reg) { if (reg) reg.update().catch(function () {}); })
+        .catch(function () {});
     }
   </script>
   <!-- Boot critical CSS (2026-12-21): inline and first, so the first paint

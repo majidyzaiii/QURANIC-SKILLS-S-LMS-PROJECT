@@ -267,10 +267,20 @@ service cloud.firestore {
         || (isStaff() && deviceApproved()
             && (request.resource.data.get('teacherId', '') == myTeacherId()
                 || request.resource.data.get('teacherId', '') == myManagerId()));
+      // Manager decides a TEACHER's pending leave only: never their
+      // own (either record id), never another manager person's leave
+      // (a manager record with that id exists), and only the
+      // Pending -> Approved/Declined transition. The app gate also
+      // catches a manager request filed under the teacher record id,
+      // which rules cannot resolve without a query.
       allow update: if isAdmin()
         || (isManager() && deviceApproved()
+            && resource.data.get('status', '') == 'Pending'
+            && request.resource.data.get('status', '') in ['Approved', 'Declined']
             && resource.data.get('teacherId', '') != myTeacherId()
             && resource.data.get('teacherId', '') != myManagerId()
+            && resource.data.get('teacherId', '') != ''
+            && !exists(/databases/$(database)/documents/managers/$(resource.data.get('teacherId', '')))
             && request.resource.data.get('teacherId', '') == resource.data.get('teacherId', ''));
       allow delete: if isAdmin();
     }

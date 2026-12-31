@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v144';
+const CACHE = 'qs-pwa-v145';
 // Static code/assets live in a cache that survives deploys
 // (2026-12-31 speed fix). Before this, every deploy bumped CACHE
 // and activate deleted the old cache, so the first open after
@@ -16,12 +16,15 @@ const CACHE = 'qs-pwa-v144';
 // the unversioned vendor scripts only change when STATIC_CACHE is
 // bumped together with them.
 const STATIC_CACHE = 'qs-static-v1';
+// Speed (2026-12-31): the two icon SVGs (103KB of embedded PNG) are
+// NOT precached any more. Install fetched them in competition with
+// app.js/Firebase on a fresh open after site-data clear, slowing the
+// first portal load; the manifest and notifications fetch the icon
+// when they actually need it.
 const SHELL = [
   './',
   './manifest.webmanifest',
-  './assets/icon.svg',
-  './assets/icon-maskable.svg',
-  './assets/logo.png'
+  './assets/logo.svg?v=2'
 ];
 
 self.addEventListener('install', event => {

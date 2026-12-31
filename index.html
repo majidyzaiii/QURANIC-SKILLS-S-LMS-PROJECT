@@ -28,8 +28,21 @@
   <link rel="apple-touch-icon" href="assets/icon.svg?v=20261229-urdu-voice-names">
   <script>
     if ('serviceWorker' in navigator) {
+      // A PC stayed on old code (old sign-in path, stale login hash)
+      // because nothing forced the waiting worker to take over and
+      // reload the page (Inzimam, 2026-12-31). Check for an update on
+      // every load and reload once when a new worker takes control.
+      var hadController = !!navigator.serviceWorker.controller;
+      var reloadedForUpdate = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!hadController || reloadedForUpdate) return;
+        reloadedForUpdate = true;
+        window.location.reload();
+      });
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {});
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+          .then(function (reg) { if (reg && reg.update) reg.update().catch(function () {}); })
+          .catch(function () {});
       });
     }
   </script>

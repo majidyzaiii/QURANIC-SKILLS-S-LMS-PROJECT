@@ -1,31 +1,44 @@
 // Firestore Security Rules — Quranic Skills LMS
 // Paste the whole file into Firebase Console -> Firestore Database -> Rules -> Publish.
 //
-// BEFORE PUBLISHING (security audit 2026-12-31):
-//   1. Push the app build that maintains the login index, then open
-//      the LMS once signed in as the admin. That writes one index
-//      doc per login account: settings/loginIndex_<auth email>.
-//   2. Only then publish these rules. The role checks below read
-//      that index; an account with no index entry can still sign in
-//      and read, but cannot write staff data.
+// PUBLISH ORDER (security group 1, 2027-01-01) — is tartib se:
+//   1. Pehle naya app build live ho (scoped queries + actor/device
+//      stamp). Purani rules par bhi ye build chalta hai.
+//   2. Admin (majidyzaiii@gmail.com) LMS aik dafa khole aur Dashboard
+//      load hone de. Is se login index (studentIds/notificationKeys
+//      ke saath), staffDirectory, payrollRates aur backfill
+//      (students.teacherIds, ledger familyTag, notification
+//      recipientKey) likh jata hai.
+//   3. Push worker ke liye Cloudflare secret FIREBASE_SERVICE_ACCOUNT
+//      set ho (warna closed-app push ruk jayegi, kyun ke
+//      pushSubscriptions ab sirf owner parh sakta hai; worker service
+//      account se parhta hai).
+//   4. Phir ye rules publish karein.
+//   5. Firebase Console -> Authentication -> Settings mein public
+//      sign-up band karein (manual step; app se nahi hota).
 //
 // How roles are decided here:
 //   - Admin: the one verified admin email below. Nobody else.
-//   - Teacher/manager/student/parent: the login-index doc the admin
-//     maintains (role + record id + active flag). Inactive or
-//     deleted accounts have active=false / no entry, so their old
-//     Firebase token stops granting writes immediately.
-//   - academyLogins (panel password hashes): single-doc get stays
-//     public because the sign-in screen must check the password
-//     before sign-in; listing is admin-only, writing admin-only.
+//   - Teacher/manager/student/parent: settings/loginIndex_<auth email>
+//     (role + record ids + studentIds + notificationKeys + active).
+//     Inactive/deleted accounts have active=false / no entry.
+//   - Staff writes additionally require an APPROVED device:
+//     loginDevices/<teacherId>__<actorDeviceHash> must be approved and
+//     the write must carry actorEmail/actorAccountKey/actorDeviceHash
+//     matching the signed-in account. Device registration and login
+//     events are exempt so first login still works; admin is exempt
+//     so the admin can never be locked out.
+//   - academyLogins: single-doc get stays public because the sign-in
+//     screen must check the panel password before sign-in (PBKDF2
+//     310k iterations; new passwords minimum 8). Listing/writing is
+//     admin-only. Residual: anyone who knows a login ID can fetch
+//     that one doc's hash and try offline guesses — strong passwords
+//     are the mitigation until a server-side check exists.
 //
-// Known remaining limit: reads of the main collections are still
-// "any signed-in account", because the app currently subscribes to
-// whole collections in every portal. Restricting reads per role
-// needs the app queries changed first (a later audit group); write
-// access, deletes, device approval and the login list are locked
-// down here. There is deliberately NO catch-all match rule: a
-// collection that is not listed is denied by default.
+// Reads are role-scoped (security group 1): no portal can read the
+// whole academy any more. Notices stay readable by every signed-in
+// account (broadcast announcements; audience filtering is in-app).
+// There is deliberately NO catch-all match: unlisted = denied.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -41,28 +54,65 @@ service cloud.firestore {
     function indexPath() {
       return /databases/$(database)/documents/settings/$('loginIndex_' + request.auth.token.email);
     }
+    function myIndex() {
+      return (signedIn() && exists(indexPath())) ? get(indexPath()).data : {};
+    }
     function hasRole(roles) {
+      let d = myIndex();
       return signedIn()
-        && exists(indexPath())
-        && get(indexPath()).data.get('active', false) == true
-        && get(indexPath()).data.get('role', '') in roles;
+        && d.get('active', false) == true
+        && d.get('role', '') in roles;
     }
-    function myTeacherId() {
-      return exists(indexPath()) ? get(indexPath()).data.get('teacherId', '') : '';
-    }
-    function myManagerId() {
-      return exists(indexPath()) ? get(indexPath()).data.get('managerId', '') : '';
-    }
-    function myStudentId() {
-      return exists(indexPath()) ? get(indexPath()).data.get('studentId', '') : '';
-    }
-    function myFamilyTag() {
-      return exists(indexPath()) ? get(indexPath()).data.get('familyTag', '') : '';
-    }
+    function myTeacherId() { return myIndex().get('teacherId', ''); }
+    function myManagerId() { return myIndex().get('managerId', ''); }
+    function myStudentId() { return myIndex().get('studentId', ''); }
+    function myFamilyTag() { return myIndex().get('familyTag', ''); }
+    function myStudentIds() { return myIndex().get('studentIds', []); }
+    function myNotificationKeys() { return myIndex().get('notificationKeys', []); }
     function isStaff() { return hasRole(['teacher', 'manager']); }
     function isManager() { return hasRole(['manager']); }
+    function isTeacher() { return hasRole(['teacher']); }
+    function isParent() { return hasRole(['parent']); }
+    function isStudent() { return hasRole(['student']); }
     function onlyChanged(fields) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+    function onlyChangedPlusActor(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(fields.concat(['actorEmail', 'actorAccountKey', 'actorDeviceHash']));
+    }
+    // Approved-device check for staff writes. The app stamps every
+    // staff write with actorEmail/actorAccountKey/actorDeviceHash;
+    // the device row must exist, belong to this teacher and be
+    // approved. Copying another teacher's stamp fails: accountKey
+    // must equal the caller's own teacherId from the login index.
+    function deviceApproved() {
+      let hash = request.resource.data.get('actorDeviceHash', '');
+      let devPath = /databases/$(database)/documents/loginDevices/$(myTeacherId() + '__' + hash);
+      return isAdmin()
+        || (isStaff()
+            && myTeacherId() != ''
+            && hash != ''
+            && request.resource.data.get('actorAccountKey', '') == myTeacherId()
+            && request.resource.data.get('actorEmail', '') == request.auth.token.email
+            && exists(devPath)
+            && get(devPath).data.get('status', '') == 'approved'
+            && get(devPath).data.get('accountKey', '') == myTeacherId());
+    }
+    function actorIsCaller() {
+      return request.resource.data.get('actorEmail', '') == request.auth.token.email;
+    }
+    function ownStudent(studentId) {
+      return studentId != '' && studentId in myStudentIds();
+    }
+    // Substitute cover: student doc par substituteTeacherIds mein
+    // naam hai to us student ki attendance/session likh sakta hai.
+    // (Sirf write paths par; read queries index studentIds se aati hain.)
+    function coversStudent(studentId) {
+      let stuPath = /databases/$(database)/documents/students/$(studentId);
+      return studentId != '' && exists(stuPath)
+        && (myTeacherId() in get(stuPath).data.get('teacherIds', [])
+            || myTeacherId() in get(stuPath).data.get('substituteTeacherIds', []));
     }
 
     // Login IDs + password hashes: admin-only list/write. The
@@ -73,148 +123,267 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
-    // Settings incl. payroll, currency, academy config, admin
-    // profile and the login index: everyone signed in may read
-    // (salary/config screens need it), only the admin writes.
+    // Settings, split by doc:
+    //  - currency/academy_config/academy_meta/staffDirectory: every
+    //    signed-in account (config + staff names/photos/meeting links)
+    //  - payrollRates: staff only (rates for own salary; no one's pay)
+    //  - payroll: admin only. admin_profile: admin + staff.
+    //  - loginIndex_<email>: only that account itself, or admin.
     match /settings/{docId} {
-      allow read: if signedIn();
+      allow get: if isAdmin()
+        || (signedIn() && docId in ['currency', 'academy_config', 'academy_meta', 'staffDirectory'])
+        || (isStaff() && docId in ['payrollRates', 'admin_profile'])
+        || (signedIn() && docId == 'loginIndex_' + request.auth.token.email);
+      allow list: if isAdmin();
       allow create, update, delete: if isAdmin();
     }
 
-    // Deleted/renamed student IDs (audit 39): tombstones so an ID is
-    // never reused for a new child. Admin writes; signed-in read so
-    // the Add Student check can see them.
+    // Deleted/renamed student IDs: admin only (Add Student is admin).
     match /deleted_student_ids/{docId} {
-      allow read: if signedIn();
-      allow create, update, delete: if isAdmin();
+      allow read, write: if isAdmin();
     }
 
-    // Students: admin/manager manage records. A teacher may only
-    // write the lesson fields of a student doc (Lesson Logger), a
-    // student only their own photo. Deletes are admin-only.
+    // Students: admin/manager all; teacher only own + substitute
+    // students (teacherIds/substituteTeacherIds denormalized);
+    // parent only own family; student only self.
     match /students/{docId} {
-      allow read: if signedIn();
-      allow create: if isAdmin() || isManager();
-      allow update: if isAdmin() || isManager()
-        || (hasRole(['teacher', 'manager']) && onlyChanged(['lastSabaq', 'sabaqHistory']))
-        || (hasRole(['student']) && myStudentId() == docId && onlyChanged(['avatar']));
+      allow read: if isAdmin() || isManager()
+        || (isTeacher() && (myTeacherId() in resource.data.get('teacherIds', [])
+                            || myTeacherId() in resource.data.get('substituteTeacherIds', [])))
+        || (isParent() && myFamilyTag() != ''
+            && (resource.data.get('familyTag', '') == myFamilyTag()
+                || resource.data.get('familyId', '') == myFamilyTag()))
+        || (isStudent() && (docId == myStudentId()
+                            || resource.data.get('loginEmail', '') == request.auth.token.email));
+      allow create: if isAdmin() || (isManager() && deviceApproved());
+      allow update: if isAdmin()
+        || (isManager() && deviceApproved())
+        || (isTeacher() && deviceApproved()
+            && (myTeacherId() in resource.data.get('teacherIds', [])
+                || myTeacherId() in resource.data.get('substituteTeacherIds', []))
+            && onlyChangedPlusActor(['lastSabaq', 'sabaqHistory']))
+        || (isStudent() && docId == myStudentId() && onlyChanged(['avatar']));
       allow delete: if isAdmin();
     }
 
-    // Teachers/managers: admin manages; a teacher/manager may only
-    // change their own phone, meeting link and photo.
+    // Teachers/managers: full records (salary, phone, CNIC) only for
+    // admin and the person themselves. Other portals use the
+    // staffDirectory stub. The academyInternalEmail branch lets a
+    // brand-new login discover its own record before the admin has
+    // synced its login index.
     match /teachers/{docId} {
-      allow read: if signedIn();
+      allow read: if isAdmin()
+        || (isStaff() && docId == myTeacherId())
+        || (signedIn() && resource.data.get('academyInternalEmail', '') != ''
+            && resource.data.get('academyInternalEmail', '') == request.auth.token.email);
       allow create: if isAdmin();
       allow update: if isAdmin()
-        || (isStaff() && myTeacherId() == docId
-            && onlyChanged(['phone', 'meetingLink', 'avatar']));
+        || (isStaff() && docId == myTeacherId() && deviceApproved()
+            && onlyChangedPlusActor(['phone', 'meetingLink', 'avatar']));
       allow delete: if isAdmin();
     }
     match /managers/{docId} {
-      allow read: if signedIn();
+      allow read: if isAdmin()
+        || (isManager() && docId == myManagerId())
+        || (signedIn() && resource.data.get('academyInternalEmail', '') != ''
+            && resource.data.get('academyInternalEmail', '') == request.auth.token.email);
       allow create: if isAdmin();
       allow update: if isAdmin()
-        || (isManager() && myManagerId() == docId
-            && onlyChanged(['phone', 'meetingLink', 'avatar']));
+        || (isManager() && docId == myManagerId() && deviceApproved()
+            && onlyChangedPlusActor(['phone', 'meetingLink', 'avatar']));
       allow delete: if isAdmin();
     }
 
-    // Money: fees/ledger are admin/manager work; deletes admin-only.
+    // Money: ledger is admin + the family it belongs to. Nobody else
+    // (manager included) reads fees.
     match /payment_ledger/{docId} {
-      allow read: if signedIn();
-      allow create, update: if isAdmin() || isManager();
+      allow read: if isAdmin()
+        || (isParent() && (ownStudent(resource.data.get('studentId', ''))
+                           || (myFamilyTag() != '' && resource.data.get('familyTag', '') == myFamilyTag())));
+      allow create, update: if isAdmin();
       allow delete: if isAdmin();
     }
 
-    // Class work: staff write lessons/attendance/live classes.
+    // Class work. Teacher reads own students' logs (studentIds from
+    // the index) or logs stamped with own teacherId; parent/student
+    // only own family/self. Writes need an approved device and the
+    // actor must be the teacher named on the record (admin/manager
+    // may record for others as part of their job).
     match /attendance_logs/{docId} {
-      allow read: if signedIn();
-      allow create, update: if isAdmin() || isStaff();
+      allow read: if isAdmin() || isManager()
+        || ((isTeacher() || isParent() || isStudent()) && ownStudent(resource.data.get('studentId', '')))
+        || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId() && myTeacherId() != '');
+      allow create, update: if isAdmin()
+        || (isManager() && deviceApproved())
+        || (isTeacher() && deviceApproved()
+            && (request.resource.data.get('teacherId', '') == myTeacherId()
+                || ownStudent(request.resource.data.get('studentId', ''))
+                || coversStudent(request.resource.data.get('studentId', ''))));
       allow delete: if isAdmin() || isManager();
     }
     match /class_sessions/{docId} {
-      allow read: if signedIn();
-      allow create, update: if isAdmin() || isStaff();
+      allow read: if isAdmin() || isManager()
+        || ((isTeacher() || isParent() || isStudent()) && ownStudent(resource.data.get('studentId', '')))
+        || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId() && myTeacherId() != '');
+      allow create, update: if isAdmin()
+        || (isManager() && deviceApproved())
+        || (isTeacher() && deviceApproved()
+            && request.resource.data.get('teacherId', '') == myTeacherId());
       allow delete: if isAdmin() || isManager();
     }
     match /live_classes/{docId} {
-      allow read: if signedIn();
-      allow create, update, delete: if isAdmin() || isStaff();
+      allow read: if isAdmin() || isManager()
+        || ((isTeacher() || isParent() || isStudent()) && ownStudent(resource.data.get('studentId', '')))
+        || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId() && myTeacherId() != '');
+      allow create, update: if isAdmin()
+        || (isManager() && deviceApproved())
+        || (isTeacher() && deviceApproved()
+            && (request.resource.data.get('teacherId', '') == myTeacherId()
+                || ownStudent(request.resource.data.get('studentId', ''))));
+      allow delete: if isAdmin() || isManager()
+        || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId());
     }
 
-    // Notices and trials: admin/manager publish and manage.
+    // Notices are broadcast announcements: every signed-in account
+    // reads, admin/manager publish. Trials are admin/manager only.
     match /notices/{docId} {
-      allow read: if signedIn();
-      allow create, update: if isAdmin() || isManager();
+      allow read: if signedIn() && (isAdmin() || hasRole(['teacher', 'manager', 'student', 'parent']));
+      allow create, update: if isAdmin() || (isManager() && deviceApproved());
       allow delete: if isAdmin();
     }
     match /trial_pipeline/{docId} {
-      allow read: if signedIn();
-      allow create, update: if isAdmin() || isManager();
+      allow read: if isAdmin() || isManager();
+      allow create, update: if isAdmin() || (isManager() && deviceApproved());
       allow delete: if isAdmin();
     }
 
-    // Requests: staff create their own leave/advance requests; only
-    // admin/manager decide them (a teacher cannot approve their own).
+    // Leave: teacher own, manager all (decides), admin all.
+    // Nobody decides their own leave: decider != requester in rules,
+    // not just in the UI. Manager's own leave is admin-only.
     match /leave_requests/{docId} {
-      allow read: if signedIn();
-      allow create: if isAdmin() || isStaff();
-      allow update: if isAdmin() || isManager();
+      allow read: if isAdmin() || isManager()
+        || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId());
+      allow create: if isAdmin()
+        || (isStaff() && deviceApproved()
+            && (request.resource.data.get('teacherId', '') == myTeacherId()
+                || request.resource.data.get('teacherId', '') == myManagerId()));
+      allow update: if isAdmin()
+        || (isManager() && deviceApproved()
+            && resource.data.get('teacherId', '') != myTeacherId()
+            && resource.data.get('teacherId', '') != myManagerId()
+            && request.resource.data.get('teacherId', '') == resource.data.get('teacherId', ''));
       allow delete: if isAdmin();
     }
+    // Advance/loan: own requests only; ONLY admin decides (manager
+    // included — his own advance is decided by admin like everyone).
     match /advance_requests/{docId} {
-      allow read: if signedIn();
-      allow create: if isAdmin() || isStaff();
-      allow update: if isAdmin() || isManager();
+      allow read: if isAdmin()
+        || (isTeacher() && resource.data.get('personId', '') == myTeacherId())
+        || (isManager() && resource.data.get('personId', '') == myManagerId());
+      allow create: if isAdmin()
+        || (isTeacher() && deviceApproved()
+            && request.resource.data.get('personId', '') == myTeacherId())
+        || (isManager() && deviceApproved()
+            && request.resource.data.get('personId', '') == myManagerId());
+      allow update: if isAdmin();
       allow delete: if isAdmin();
     }
-    // Class moves (incl. teacher family swaps) are staff work.
+    // Class moves: staff work, scoped reads like attendance.
     match /schedule_overrides/{docId} {
-      allow read: if signedIn();
-      allow create, update: if isAdmin() || isStaff();
-      allow delete: if isAdmin() || isManager();
+      allow read: if isAdmin() || isManager()
+        || ((isTeacher() || isParent() || isStudent()) && ownStudent(resource.data.get('studentId', '')))
+        || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId() && myTeacherId() != '');
+      allow create, update: if isAdmin()
+        || (isManager() && deviceApproved())
+        || (isTeacher() && deviceApproved()
+            && (request.resource.data.get('teacherId', '') == myTeacherId()
+                || ownStudent(request.resource.data.get('studentId', ''))));
+      allow delete: if isAdmin() || isManager()
+        || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId());
     }
-    // Parents request a time change; admin/manager decide.
+    // Parents request a time change for their own children only;
+    // admin/manager decide. A parent can never decide, and the
+    // requester fields cannot be rewritten by the decider.
     match /time_change_requests/{docId} {
-      allow read: if signedIn();
-      allow create: if isAdmin() || isManager() || hasRole(['parent']);
-      allow update: if isAdmin() || isManager();
+      allow read: if isAdmin() || isManager()
+        || (isParent() && (ownStudent(resource.data.get('studentId', ''))
+                           || (myFamilyTag() != '' && resource.data.get('familyTag', '') == myFamilyTag())))
+        || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId() && myTeacherId() != '');
+      allow create: if isAdmin()
+        || (isParent() && (ownStudent(request.resource.data.get('studentId', ''))
+                           || (myFamilyTag() != '' && request.resource.data.get('familyTag', '') == myFamilyTag())));
+      allow update: if isAdmin()
+        || (isManager() && deviceApproved()
+            && request.resource.data.get('studentId', '') == resource.data.get('studentId', ''));
       allow delete: if isAdmin();
     }
     match /substitutions/{docId} {
-      allow read: if signedIn();
-      allow create, update: if isAdmin() || isManager();
-      allow delete: if isAdmin();
+      allow read: if isAdmin() || isManager()
+        || ((isTeacher() || isParent() || isStudent()) && ownStudent(resource.data.get('studentId', '')))
+        || (isTeacher() && (resource.data.get('substituteTeacherId', '') == myTeacherId()
+                            || resource.data.get('teacherId', '') == myTeacherId())
+            && myTeacherId() != '');
+      allow create, update: if isAdmin() || (isManager() && deviceApproved());
+      allow delete: if isAdmin() || isManager();
     }
-    // A student/parent joining class; staff confirm swaps.
+    // A student joining class records only themselves; staff confirm.
     match /student_joins/{docId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && (isAdmin() || hasRole(['teacher', 'manager', 'student', 'parent']));
-      allow update: if isAdmin() || isStaff();
+      allow read: if isAdmin() || isManager()
+        || ((isTeacher() || isParent() || isStudent()) && ownStudent(resource.data.get('studentId', '')))
+        || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId() && myTeacherId() != '');
+      allow create: if isAdmin()
+        || (isStudent() && request.resource.data.get('studentId', '') == myStudentId())
+        || (isParent() && ownStudent(request.resource.data.get('studentId', '')));
+      allow update: if isAdmin()
+        || (isManager() && deviceApproved())
+        || (isTeacher() && deviceApproved()
+            && resource.data.get('teacherId', '') == myTeacherId());
       allow delete: if isAdmin();
     }
 
-    // Bell/activity items: every role creates items for others and
-    // marks its own read; only the admin deletes history.
+    // Bell/activity items: read only your own recipient keys (admin
+    // reads all for the Activity Log). Create must carry the
+    // caller's own actorEmail — nobody creates items in another
+    // person's name. Marking read: recipient or admin, read-fields
+    // only. Legacy items without recipientKey are admin-readable
+    // until the admin backfill stamps them.
     match /system_notifications/{docId} {
-      allow read: if signedIn();
-      allow create, update: if signedIn()
-        && (isAdmin() || hasRole(['teacher', 'manager', 'student', 'parent']));
+      allow read: if isAdmin()
+        || (hasRole(['teacher', 'manager', 'student', 'parent'])
+            && resource.data.get('recipientKey', '') in myNotificationKeys());
+      allow create: if signedIn()
+        && (isAdmin() || hasRole(['teacher', 'manager', 'student', 'parent'])
+            || request.resource.data.get('recipientKey', '') == 'admin:*')
+        && actorIsCaller()
+        && request.resource.data.get('recipientKey', '')
+           == request.resource.data.get('recipientRole', 'admin') + ':'
+              + (request.resource.data.get('recipientId', '') == ''
+                 ? '*' : request.resource.data.get('recipientId', ''));
+      allow update: if isAdmin()
+        || (hasRole(['teacher', 'manager', 'student', 'parent'])
+            && resource.data.get('recipientKey', '') in myNotificationKeys()
+            && onlyChanged(['unread', 'readAt', 'cloudSynced', 'recipientKey']))
+        || (signedIn() && actorIsCaller()
+            && resource.data.get('actorEmail', '') == request.auth.token.email
+            && onlyChanged(['unread', 'readAt', 'cloudSynced', 'recipientKey']));
       allow delete: if isAdmin();
     }
+    // Notice read marks: own doc only (ownerEmail stamped by app).
     match /notice_reads/{docId} {
-      allow read: if signedIn();
-      allow create, update: if signedIn()
-        && (isAdmin() || hasRole(['teacher', 'manager', 'student', 'parent']));
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.get('ownerEmail', '') == request.auth.token.email);
+      allow create: if signedIn()
+        && request.resource.data.get('ownerEmail', '') == request.auth.token.email;
+      allow update: if signedIn()
+        && request.resource.data.get('ownerEmail', '') == request.auth.token.email
+        && (resource.data.get('ownerEmail', '') == request.auth.token.email
+            || resource.data.get('ownerEmail', '') == '');
       allow delete: if isAdmin();
     }
 
     // Device approval: a teacher may create only their OWN pending
     // device row and may never change its status or identity fields;
-    // approve/reject/remove is admin-only. Copying an approved row
-    // to another account/device does not work: the row must belong
-    // to the signed-in teacher and keep its device id/hash.
+    // approve/reject/remove is admin-only.
     match /loginDevices/{docId} {
       allow get, list: if isAdmin()
         || (isStaff() && resource.data.get('accountKey', '') == myTeacherId());
@@ -244,15 +413,17 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // Push subscriptions: the worker lists them with the caller's
-    // token, so list stays signed-in; but a subscription may only
-    // be created/updated for the caller's own role and identity
-    // (a teacher cannot register as "admin"), and only its owner
-    // or the admin may delete it.
+    // Push subscriptions: own only. The worker reads them with a
+    // Firebase service account (bypasses rules), never with the
+    // caller's token, so endpoint/keys are no longer listable by
+    // every signed-in account. Create/update must match the
+    // caller's own role and identity.
     match /pushSubscriptions/{docId} {
-      allow read: if signedIn();
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.get('email', '') == request.auth.token.email);
       allow create, update: if
-        (isAdmin() && request.resource.data.get('role', '') == 'admin')
+        (isAdmin() && request.resource.data.get('role', '') == 'admin'
+            && request.resource.data.get('email', '') == request.auth.token.email)
         || (hasRole(['teacher'])
             && request.resource.data.get('role', '') == 'teacher'
             && request.resource.data.get('email', '') == request.auth.token.email

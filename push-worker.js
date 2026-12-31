@@ -9,9 +9,9 @@
 //
 // Flow: a signed-in LMS device that creates a notification (new
 // notice, system item, device-approval request) POSTs /api/push-send
-// with its Firebase ID token. The worker verifies the token, reads
-// the pushSubscriptions collection from Firestore with that same
-// token (Firestore rules already allow signed-in reads), keeps only
+// with its Firebase ID token. The worker verifies the token and the
+// caller's role (login index), reads pushSubscriptions with its
+// Firebase service account (rules are own-only), keeps only
 // the subscriptions whose role matches the audience, and sends each
 // an encrypted Web Push message signed with the VAPID key.
 //
@@ -19,6 +19,12 @@
 //   VAPID_PRIVATE_KEY  (secret) base64url P-256 private key
 //   VAPID_PUBLIC_KEY   (text)   base64url uncompressed public key
 //   VAPID_SUBJECT      (text)   e.g. mailto:admin@quranicskills.com
+//   FIREBASE_SERVICE_ACCOUNT (secret) service-account JSON
+//     ({client_email, private_key}) — security group 1: push
+//     subscriptions are own-only in Firestore rules, so the worker
+//     reads them with this service account, never with the caller's
+//     token. Without it the worker falls back to the caller token,
+//     which only works until the new rules are published.
 // The public key must match QS_VAPID_PUBLIC_KEY in app.js.
 
 const FIREBASE_PROJECT = 'quranic-skills-lms';
@@ -161,7 +167,29 @@ async function encryptPayload(subscription, plaintext) {
   return concatBytes([header, cipher]);
 }
 
+// Security group 1: sirf asal Web Push services ko POST hota hai.
+// Koi subscription doc mein arbitrary URL daal kar worker se kisi
+// aur server par POST nahi karwa sakta (SSRF / hijack band).
+const PUSH_ENDPOINT_HOSTS = [
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'web.push.apple.com'
+];
+function isAllowedPushEndpoint(endpoint) {
+  let u;
+  try { u = new URL(String(endpoint || '')); } catch (e) { return false; }
+  if (u.protocol !== 'https:') return false;
+  const host = u.hostname.toLowerCase();
+  if (PUSH_ENDPOINT_HOSTS.includes(host)) return true;
+  if (host === 'push.services.mozilla.com' || host.endsWith('.push.services.mozilla.com')) return true;
+  if (host.endsWith('.notify.windows.com')) return true;
+  return false;
+}
+
 async function sendOnePush(env, sub, payloadText) {
+  if (!isAllowedPushEndpoint(sub.endpoint)) {
+    throw new Error('push endpoint host not allowed');
+  }
   const body = await encryptPayload(sub, payloadText);
   const res = await fetch(sub.endpoint, {
     method: 'POST',
@@ -192,6 +220,59 @@ function fsValue(v) {
   }
   if ('arrayValue' in v) return ((v.arrayValue && v.arrayValue.values) || []).map(fsValue);
   return null;
+}
+
+// ---- Firebase service account (security group 1) ----
+// OAuth2 JWT-bearer flow: RS256 JWT signed with the service
+// account private key, exchanged for a datastore access token.
+// Cached in module memory until shortly before expiry.
+let serviceTokenCache = { token: '', exp: 0 };
+function pemToArrayBuffer(pem) {
+  const b64 = String(pem || '')
+    .replace(/-----BEGIN [^-]+-----/g, '')
+    .replace(/-----END [^-]+-----/g, '')
+    .replace(/\s+/g, '');
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
+async function serviceAccountToken(env) {
+  if (!env || !env.FIREBASE_SERVICE_ACCOUNT) return '';
+  if (serviceTokenCache.token && Date.now() < serviceTokenCache.exp - 60000) {
+    return serviceTokenCache.token;
+  }
+  let sa;
+  try { sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT); } catch (e) { return ''; }
+  if (!sa.client_email || !sa.private_key) return '';
+  const now = Math.floor(Date.now() / 1000);
+  const header = bytesToB64url(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+  const claims = bytesToB64url(new TextEncoder().encode(JSON.stringify({
+    iss: sa.client_email,
+    scope: 'https://www.googleapis.com/auth/datastore',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: now, exp: now + 3600
+  })));
+  const unsigned = header + '.' + claims;
+  const key = await crypto.subtle.importKey('pkcs8', pemToArrayBuffer(sa.private_key),
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key,
+    new TextEncoder().encode(unsigned));
+  const assertion = unsigned + '.' + bytesToB64url(new Uint8Array(sig));
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'grant_type=' + encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')
+      + '&assertion=' + encodeURIComponent(assertion)
+  });
+  if (!res.ok) return '';
+  const data = await res.json();
+  if (!data.access_token) return '';
+  serviceTokenCache = {
+    token: data.access_token,
+    exp: Date.now() + (Number(data.expires_in || 3600) * 1000)
+  };
+  return serviceTokenCache.token;
 }
 
 async function listSubscriptions(idToken) {
@@ -310,6 +391,18 @@ async function resolveCallerRole(caller, idToken) {
   const email = String(caller.email || '').trim().toLowerCase();
   if (!email) return null;
   if (email === ADMIN_EMAIL && caller.email_verified === true) return { role: 'admin', email };
+  // Security group 1: pehle apna login index (rules sirf apna doc
+  // parhne deti hain). Students kabhi academy notifications nahi
+  // bhejte. Index na mile to purana academyLogins/parent check
+  // fallback hai (admin sync se pehle ke naye accounts ke liye).
+  try {
+    const idx = await firestoreGetDoc(idToken, 'settings', 'loginIndex_' + email);
+    if (idx && idx.active !== false
+        && (idx.role === 'teacher' || idx.role === 'manager' || idx.role === 'parent')) {
+      return { role: idx.role, email, teacherId: String(idx.teacherId || '') };
+    }
+    if (idx && idx.role === 'student') return null;
+  } catch (e) {}
   const internal = /^(.+)\.qs[a-z0-9]{6,}@quranicskills\.com$/.exec(email);
   if (internal) {
     const panelId = internal[1] + '@quranicskills.com';
@@ -382,8 +475,14 @@ async function handlePushSend(request, env) {
           tab: String(body.openTarget.tab || '').slice(0, 60) }
       : null
   };
-  const subs = await listSubscriptions(idToken);
-  const sysItems = body.badgeCount == null ? await listSystemNotifications(idToken) : [];
+  // Security group 1: subscriptions/notifications service account
+  // se parhe jate hain (rules mein own-only hain). Service account
+  // set na ho to caller token fallback hai — nayi rules publish
+  // hone ke baad ye fallback khali list dega, is liye secret pehle
+  // set karna publish order ka hissa hai.
+  const readToken = (await serviceAccountToken(env).catch(() => '')) || idToken;
+  const subs = await listSubscriptions(readToken);
+  const sysItems = body.badgeCount == null ? await listSystemNotifications(readToken) : [];
   const targets = subs.filter(s =>
     subscriptionMatchesAudience(s, audience)
     && s.endpoint !== body.excludeEndpoint);
@@ -395,7 +494,7 @@ async function handlePushSend(request, env) {
         : Number(body.badgeCount) || 0;
       const status = await sendOnePush(env, sub, JSON.stringify(Object.assign({}, basePayload, { badgeCount })));
       if (status >= 200 && status < 300) sent++;
-      else if (status === 404 || status === 410) { gone++; await deleteSubscription(idToken, sub._doc); }
+      else if (status === 404 || status === 410) { gone++; await deleteSubscription(readToken, sub._doc); }
       else failed++;
     } catch (e) { failed++; }
   }));
@@ -409,7 +508,7 @@ export default {
       return handlePushSend(request, env);
     }
     if (url.pathname === '/api/push-health') {
-      return Response.json({ ok: true, configured: !!(env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY) });
+      return Response.json({ ok: true, configured: !!(env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY), serviceAccount: !!env.FIREBASE_SERVICE_ACCOUNT });
     }
     // Everything else is the LMS itself (static files).
     if (env.ASSETS) return env.ASSETS.fetch(request);
@@ -418,4 +517,4 @@ export default {
 };
 
 // Exported for the local harness only; not reachable over HTTP.
-export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole };
+export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole, isAllowedPushEndpoint };

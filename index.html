@@ -28,20 +28,14 @@
   <link rel="apple-touch-icon" href="assets/icon.svg?v=20261229-urdu-voice-names">
   <script>
     if ('serviceWorker' in navigator) {
-      // A PC stayed on old code (old sign-in path, stale login hash)
-      // because nothing forced the waiting worker to take over and
-      // reload the page (Inzimam, 2026-12-31). Check for an update on
-      // every load and reload once when a new worker takes control.
-      var hadController = !!navigator.serviceWorker.controller;
-      var reloadedForUpdate = false;
-      navigator.serviceWorker.addEventListener('controllerchange', function () {
-        if (!hadController || reloadedForUpdate) return;
-        reloadedForUpdate = true;
-        window.location.reload();
-      });
+      // No auto-reload on worker change: with several deploys in a
+      // row the reload-on-controllerchange added 2026-12-31 made the
+      // portal sit loading / reload repeatedly on the user's device.
+      // Navigation is network-first in sw.js and code files carry
+      // per-file version hashes, so a fresh open already gets the
+      // new build without forcing a reload mid-load.
       window.addEventListener('load', function () {
         navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
-          .then(function (reg) { if (reg && reg.update) reg.update().catch(function () {}); })
           .catch(function () {});
       });
     }

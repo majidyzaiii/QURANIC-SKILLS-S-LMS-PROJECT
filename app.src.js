@@ -12501,7 +12501,27 @@ const LEGACY_TZ_LABEL_TO_IANA = {
 // noon-of-date offset is wrong on transition nights: a 1:00 AM class
 // before the spring jump and an 11:00 PM class the night before both
 // keep the OLD offset, while noon already reads the new one.
+const _zonedWallCache = new Map();
+function _zonedFormatter(timeZone) {
+  let f = _ianaFormatterCache[timeZone + '|wall'];
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', { timeZone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    _ianaFormatterCache[timeZone + '|wall'] = f;
+  }
+  return f;
+}
 function zonedWallTimeToUtcMs(timeZone, dateIso, minutes) {
+  // December hang: absent-day payroll converts every slot of every
+  // student for every day of a past month; constructing Intl
+  // formatters per conversion froze the phone for tens of seconds.
+  const cacheKey = timeZone + '|' + dateIso + '|' + minutes;
+  if (_zonedWallCache.has(cacheKey)) return _zonedWallCache.get(cacheKey);
+  const result = computeZonedWallTimeToUtcMs(timeZone, dateIso, minutes);
+  if (_zonedWallCache.size >= 4000) _zonedWallCache.delete(_zonedWallCache.keys().next().value);
+  _zonedWallCache.set(cacheKey, result);
+  return result;
+}
+function computeZonedWallTimeToUtcMs(timeZone, dateIso, minutes) {
   const base = Date.parse(String(dateIso) + 'T00:00:00Z');
   if (!isFinite(base) || !isFinite(minutes)) return null;
   const wallAsUtc = base + minutes * 60000;
@@ -12520,7 +12540,7 @@ function zonedWallTimeToUtcMs(timeZone, dateIso, minutes) {
   // not exist) the class happens at the first real time after the gap;
   // in the autumn overlap the first occurrence is used.
   try {
-    const parts = new Intl.DateTimeFormat('en-US', { timeZone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(utc));
+    const parts = _zonedFormatter(timeZone).formatToParts(new Date(utc));
     const get = (t) => Number(parts.find(x => x.type === t).value);
     const shown = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'));
     if (shown < wallAsUtc) utc += (wallAsUtc - shown);
@@ -12530,7 +12550,7 @@ function zonedWallTimeToUtcMs(timeZone, dateIso, minutes) {
       // to resolve to the second, GMT, occurrence). An earlier
       // instant showing the same wall time proves the overlap.
       const wallOf = (ms) => {
-        const pp = new Intl.DateTimeFormat('en-US', { timeZone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms));
+        const pp = _zonedFormatter(timeZone).formatToParts(new Date(ms));
         const gg = (t) => Number(pp.find(x => x.type === t).value);
         return Date.UTC(gg('year'), gg('month') - 1, gg('day'), gg('hour') % 24, gg('minute'));
       };
@@ -12540,7 +12560,7 @@ function zonedWallTimeToUtcMs(timeZone, dateIso, minutes) {
     }
     else if (shown > wallAsUtc) {
       const earlier = utc - (shown - wallAsUtc);
-      const parts2 = new Intl.DateTimeFormat('en-US', { timeZone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(earlier));
+      const parts2 = _zonedFormatter(timeZone).formatToParts(new Date(earlier));
       const get2 = (t) => Number(parts2.find(x => x.type === t).value);
       const shown2 = Date.UTC(get2('year'), get2('month') - 1, get2('day'), get2('hour') % 24, get2('minute'));
       if (shown2 === wallAsUtc) utc = earlier;
@@ -12549,11 +12569,15 @@ function zonedWallTimeToUtcMs(timeZone, dateIso, minutes) {
   return utc;
 }
 window.zonedWallTimeToUtcMs = zonedWallTimeToUtcMs;
+const _ianaZoneCache = {};
 function ianaZoneOf(tzStr) {
   const raw = String(tzStr || '').trim();
-  if (LEGACY_TZ_LABEL_TO_IANA[raw]) return LEGACY_TZ_LABEL_TO_IANA[raw];
-  if (raw.includes('/') && getIanaOffsetHours(raw) !== null) return raw;
-  return '';
+  if (raw in _ianaZoneCache) return _ianaZoneCache[raw];
+  let zone = '';
+  if (LEGACY_TZ_LABEL_TO_IANA[raw]) zone = LEGACY_TZ_LABEL_TO_IANA[raw];
+  else if (raw.includes('/') && getIanaOffsetHours(raw) !== null) zone = raw;
+  _ianaZoneCache[raw] = zone;
+  return zone;
 }
 function parseTimezoneOffset(tzStr, refDate) {
   if (!tzStr) return 5;
@@ -12850,29 +12874,36 @@ function getStudentScheduleSlots(student, refDateIso) {
   // for slots thousands of times per dashboard render and taps queued
   // behind it. Same schedule/history objects + same teacher/timezone
   // means the same slots; edits replace those objects.
-  const hit0 = _scheduleSlotsCache.get(student);
+  // December hang (Majid 2027-01-01): absent-day payroll walks every
+  // day of a past month for every teacher. A one-date cache thrashed:
+  // each new date evicted the last, so 8 teachers x 31 days x 153
+  // students rebuilt timezone-converted slots and the phone froze.
+  // Keep one entry per reference date (bounded), validated by refs.
+  let byDate = _scheduleSlotsCache.get(student);
+  if (!byDate) { byDate = new Map(); _scheduleSlotsCache.set(student, byDate); }
+  const dateKey = refDateIso || '';
+  const hit0 = byDate.get(dateKey);
   if (hit0 && hit0.scheduleRef === (student.weeklySchedule || null)
       && hit0.historyRef === (student.unitHistory || null)
       && hit0.teacherId === (student.teacherId || '')
       && hit0.timezone === (student.timezone || '')
-      && hit0.country === (student.country || '')
-      && hit0.refDateIso === (refDateIso || '')) return hit0.slots;
+      && hit0.country === (student.country || '')) return hit0.slots;
   let signature = '';
   try {
     signature = (student.timezone || '') + '|' + (student.country || '') + '|' + (student.teacherId || '') + '|' +
-      (refDateIso || '') + '|' + JSON.stringify(student.weeklySchedule || null) + '|' +
+      dateKey + '|' + JSON.stringify(student.weeklySchedule || null) + '|' +
       JSON.stringify(student.unitHistory || null);
   } catch (e) { signature = ''; }
   if (signature && hit0 && hit0.signature === signature) return hit0.slots;
   const slots = computeStudentScheduleSlots(student, refDateIso);
-  _scheduleSlotsCache.set(student, {
+  if (byDate.size >= 48) byDate.delete(byDate.keys().next().value);
+  byDate.set(dateKey, {
     signature, slots,
     scheduleRef: student.weeklySchedule || null,
     historyRef: student.unitHistory || null,
     teacherId: student.teacherId || '',
     timezone: student.timezone || '',
-    country: student.country || '',
-    refDateIso: refDateIso || ''
+    country: student.country || ''
   });
   return slots;
 }
@@ -31073,6 +31104,7 @@ function formatPayrollCount(value, singular, plural) {
 // class with no session and no attendance log is simply untaught.
 // "Today" is the PKT date (getPktTodayIso), as for the schedule itself.
 const _absentDaysCache = {};
+const _absentFingerprintCache = new WeakMap();
 function getTeacherAbsentDays(teacherId, monthKey) {
   if (!teacherId || !monthKey) return 0;
   // Smoothness fix (Majid 2026-12-19): this scans every day of the
@@ -31080,12 +31112,22 @@ function getTeacherAbsentDays(teacherId, monthKey) {
   // twice per teacher (desktop table + mobile cards) on every render.
   // Cache it; the key changes when logs, sessions, leave, cover or
   // the student list change, and entries expire after a minute.
-  const fingerprint = (list, fields) => (list || []).reduce((h, x) => {
-    const str = fields.map(f => String((x && x[f]) || '')).join(':');
-    let v = h;
-    for (let i = 0; i < str.length; i++) v = ((v * 31) + str.charCodeAt(i)) >>> 0;
-    return v;
-  }, (list || []).length);
+  // Fingerprint once per list object: snapshots replace these arrays,
+  // and a same-array push changes the length. Re-hashing thousands of
+  // logs on every payroll call was part of the December hang.
+  const fingerprint = (list, fields) => {
+    const arr = list || [];
+    const cached = _absentFingerprintCache.get(arr);
+    if (cached && cached.len === arr.length && cached.fields === fields.join(',')) return cached.value;
+    const value = arr.reduce((h, x) => {
+      const str = fields.map(f => String((x && x[f]) || '')).join(':');
+      let v = h;
+      for (let i = 0; i < str.length; i++) v = ((v * 31) + str.charCodeAt(i)) >>> 0;
+      return v;
+    }, arr.length);
+    _absentFingerprintCache.set(arr, { len: arr.length, fields: fields.join(','), value });
+    return value;
+  };
   const cacheKey = teacherId + '|' + monthKey + '|' +
     fingerprint(AppState.students, ['id', 'teacherId', 'timezone', 'country']) + '|' +
     fingerprint(AppState.attendanceLogs, ['id', 'studentId', 'teacherId', 'date', 'scheduledStart', 'status', 'timestamp']) + '|' +

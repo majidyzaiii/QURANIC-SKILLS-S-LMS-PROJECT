@@ -7755,7 +7755,7 @@ function libraryLessonSetResume(studentId) {
   const all = libraryLessonResumeMap();
   if (studentId) all[ownerId] = studentId;
   else delete all[ownerId];
-  if (ownerId.indexOf('admin:') === 0) delete all.admin;
+  libraryLessonDraftOwnerKeys(ownerId).forEach(k => { if (k !== ownerId) delete all[k]; });
   try { localStorage.setItem(LIBRARY_LESSON_RESUME_KEY, JSON.stringify(all)); } catch (e) {}
 }
 // Selecting a student is itself resume state (Majid 2026-12-25):
@@ -7799,14 +7799,21 @@ function libraryLessonDraftOwnerId() {
     return 'admin';
   }
   const teacher = libraryLessonTeacher();
-  return teacher ? teacher.id : null;
+  // Junaid's two hats are one person (group 3): manager record and
+  // teacher record share one draft bucket, never two.
+  return teacher ? (typeof canonicalTeacherId === 'function'
+    ? canonicalTeacherId(teacher) : teacher.id) : null;
 }
 // Drafts saved before the per-admin owner existed live under the
 // plain 'admin' key; that admin still reads and clears his own
 // legacy bucket, and nobody else's.
 function libraryLessonDraftOwnerKeys(ownerId) {
   if (!ownerId) return [];
-  return ownerId.indexOf('admin:') === 0 ? [ownerId, 'admin'] : [ownerId];
+  if (ownerId.indexOf('admin:') === 0) return [ownerId, 'admin'];
+  // Legacy buckets under either hat's record id still read/clear.
+  const ids = (typeof personTeacherIds === 'function')
+    ? [...personTeacherIds(ownerId)] : [ownerId];
+  return [...new Set([ownerId].concat(ids))];
 }
 function libraryLessonResumeFor(ownerId) {
   const map = libraryLessonResumeMap();
@@ -7995,7 +8002,11 @@ function libraryLessonCloneSections(sections) {
 function libraryLessonBlankFields() {
   return {
     sections: [{ kind: 'kv', heading: '', lines: [{ label: '', value: '', isNew: false }] }],
-    stars: 0, remarks: '', note: '', style: libraryLessonDefaultStyle()
+    stars: 0, remarks: '', note: '', style: libraryLessonDefaultStyle(),
+    // The PKT date this lesson belongs to, stamped when the form
+    // opens (group 3 midnight): saving after midnight still logs
+    // the class date, not the next day.
+    lessonDate: (typeof getPktTodayIso === 'function') ? getPktTodayIso() : ''
   };
 }
 function libraryLessonFieldsOf(lesson, context) {
@@ -8006,6 +8017,7 @@ function libraryLessonFieldsOf(lesson, context) {
   const d = libraryLessonDefaultStyle();
   return {
     sections,
+    lessonDate: (typeof getPktTodayIso === 'function') ? getPktTodayIso() : (lesson.date || ''),
     stars: Number(lesson.rating) || 0,
     remarks: (lesson.tags || []).join(', '),
     note: lesson.teacherNote || '',
@@ -8024,6 +8036,9 @@ function libraryLessonNormalizeDraft(draft, baseline) {
   if (Array.isArray(draft.sections)) {
     return {
       sections: libraryLessonCloneSections(draft.sections),
+      lessonDate: /^\d{4}-\d{2}-\d{2}$/.test(String(draft.lessonDate || ''))
+        ? draft.lessonDate
+        : (baseline && baseline.lessonDate) || '',
       stars: Number(draft.stars) || 0,
       remarks: String(draft.remarks || ''), note: String(draft.note || ''),
       style: { ...libraryLessonDefaultStyle(), ...(draft.style || {}) }
@@ -8247,6 +8262,11 @@ function libraryLessonSetDraft(studentId, fields) {
   const data = libraryLessonWindowData();
   const entry = data.students.find(s => s.id === studentId);
   const clean = libraryLessonNormalizeDraft(fields, entry ? entry.baseline : libraryLessonFieldsOf(null, data.context));
+  if (!clean.lessonDate) {
+    const existingDraft = libraryLessonTeacherDrafts()[studentId];
+    clean.lessonDate = (existingDraft && existingDraft.lessonDate)
+      || (typeof getPktTodayIso === 'function' ? getPktTodayIso() : '');
+  }
   const all = libraryLessonDrafts();
   if (!all[ownerId] || typeof all[ownerId] !== 'object') all[ownerId] = {};
   const isDraft = !(entry && libraryLessonCanonicalFields(clean) === libraryLessonCanonicalFields(entry.baseline));
@@ -8255,10 +8275,12 @@ function libraryLessonSetDraft(studentId, fields) {
   // one-line lesson for a student with no saved lesson yet is
   // never mistaken for an old untouched Library prefill.
   else all[ownerId][studentId] = { ...clean, v: 2 };
-  if (ownerId.indexOf('admin:') === 0 && all.admin && typeof all.admin === 'object') {
-    delete all.admin[studentId];
-    if (!Object.keys(all.admin).length) delete all.admin;
-  }
+  libraryLessonDraftOwnerKeys(ownerId).forEach(k => {
+    if (k !== ownerId && all[k] && typeof all[k] === 'object') {
+      delete all[k][studentId];
+      if (!Object.keys(all[k]).length) delete all[k];
+    }
+  });
   if (!Object.keys(all[ownerId]).length) delete all[ownerId];
   try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
   // The last edited draft is the one reopening resumes. Editing
@@ -8437,14 +8459,25 @@ async function libraryLessonSaveFromWindowOnce(studentId, fields) {
   if ((!teacher && !libraryLessonIsAdmin()) || !student || !fields || !ownerId) return { ok: false, error: 'Student not found.' };
   const windowEntry = libraryLessonWindowData().students.find(s => s.id === studentId);
   if (!windowEntry) return { ok: false, error: 'This student is not assigned to you.' };
+  const lessonDate = /^\d{4}-\d{2}-\d{2}$/.test(String(fields.lessonDate || ''))
+      && fields.lessonDate <= getPktTodayIso()
+    ? fields.lessonDate : getPktTodayIso();
   if (windowEntry.canSave === false) {
-    return { ok: false, error: 'The cover for this student has ended, so this draft cannot be saved to them. The draft text stays here - copy it to the assigned teacher or admin.' };
+    // Midnight cover (group 3): a draft stamped with the cover date
+    // still saves after midnight, while that cover was theirs.
+    const coveredThatDay = teacher && typeof getActiveSubstitutions === 'function'
+      && getActiveSubstitutions().some(sub => sub.studentId === studentId
+        && sameTeacherPerson(sub.substituteTeacherId, teacher)
+        && effectiveSubstitutionDate(sub) === lessonDate);
+    if (!coveredThatDay) {
+      return { ok: false, error: 'The cover for this student has ended, so this draft cannot be saved to them. The draft text stays here - copy it to the assigned teacher or admin.' };
+    }
   }
   const sections = libraryLessonCollectSections(fields.sections);
   if (!sections.length) return { ok: false, error: 'Add a heading and lesson detail.' };
   const list = getStudentLessonList(student);
   const latest = list.length ? list[0] : (student.lastSabaq || null);
-  const todayIso = getPktTodayIso();
+  const todayIso = lessonDate;
   const sessionStart = (typeof lessonSessionStartFor === 'function')
     ? lessonSessionStartFor(student, todayIso) : null;
   const marked = sessionStart !== null
@@ -8481,10 +8514,12 @@ async function libraryLessonSaveFromWindowOnce(studentId, fields) {
   // Cloud first, on a clone: the live record (and its local cache)
   // changes only after the cloud confirms, so a failed save leaves
   // no half-applied lesson for a retry to duplicate.
-  const clone = JSON.parse(JSON.stringify(student));
-  libraryLessonUpsertEntry(clone, entry, sameDayEdit ? sabaqLessonKey(latest) : null);
   let savedOk = false;
-  const write = Promise.resolve().then(() => dbSaveStudent(clone, { deferLocal: true }));
+  // Transaction merge (group 3): another device's lesson for this
+  // student is never overwritten by this save.
+  const write = Promise.resolve().then(() => (typeof dbSaveStudentLesson === 'function'
+    ? dbSaveStudentLesson(student, entry, sameDayEdit ? sabaqLessonKey(latest) : null)
+    : dbSaveStudent(student)));
   const raced = await Promise.race([
     write.then(v => ({ settled: true, ok: !!v }), () => ({ settled: true, ok: false })),
     new Promise(resolve => setTimeout(() => resolve({ settled: false }), 12000))
@@ -8499,9 +8534,6 @@ async function libraryLessonSaveFromWindowOnce(studentId, fields) {
   // any other change that landed while the save was in flight.
   const live = (AppState.students || []).find(s => s.id === studentId) || student;
   libraryLessonUpsertEntry(live, entry, sameDayEdit ? sabaqLessonKey(latest) : null);
-  ['teacherIds', 'familyTag', 'substituteTeacherIds'].forEach(k => {
-    if (clone[k] !== undefined) live[k] = clone[k];
-  });
   saveToStorage('lms_students', AppState.students);
   libraryLessonClearPendingSave(ownerId, student.id);
   if (!marked && typeof dbSaveAttendanceLog === 'function') {

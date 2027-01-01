@@ -1600,14 +1600,21 @@ function notificationKeysForIndex(idx) {
   if (!idx) return [];
   const keys = [];
   const add = (role, id) => { const k = notificationRecipientKey(role, id); if (!keys.includes(k)) keys.push(k); };
-  if (idx.role === 'teacher') { add('teacher', idx.teacherId); add('teacher', ''); }
+  const addOwn = (role, id) => { if (String(id || '').trim()) add(role, String(id).trim()); };
+  // Group 4 (29): parent/student/teacher are many-person roles. An
+  // empty recipient id there matches NOBODY, never everybody: the old
+  // 'parent:*' broadcast key sent a family-less child's class-move
+  // card to every parent. Only the single-person admin/manager
+  // roles keep a whole-role key.
+  if (idx.role === 'teacher') { addOwn('teacher', idx.teacherId); }
   else if (idx.role === 'manager') {
-    add('manager', idx.managerId); add('manager', '');
-    add('teacher', idx.teacherId); add('teacher', idx.managerId); add('teacher', '');
-  } else if (idx.role === 'parent') { add('parent', idx.familyTag); add('parent', ''); }
-  else if (idx.role === 'student') { add('student', idx.studentId); add('student', ''); }
+    addOwn('manager', idx.managerId); add('manager', '');
+    addOwn('teacher', idx.teacherId); addOwn('teacher', idx.managerId);
+  } else if (idx.role === 'parent') { addOwn('parent', idx.familyTag); }
+  else if (idx.role === 'student') { addOwn('student', idx.studentId); }
   return keys;
 }
+window.notificationKeysForIndex = notificationKeysForIndex;
 
 // All teacher ids that make up one student: main teacher + har slot
 // ka teacher (weekday/weekend alag ho sakte hain). Denormalized on
@@ -1650,6 +1657,10 @@ function portalScope() {
       notificationKeys: Array.from(new Set(
         (Array.isArray(idx.notificationKeys) ? idx.notificationKeys.map(String) : [])
           .concat(notificationKeysForIndex(idx))))
+        // Group 4 (29): an index written before the empty-family fix
+        // still carries parent:*/student:*/teacher:* — never subscribe
+        // to a many-person broadcast key again.
+        .filter(k => !/^(parent|student|teacher):\*$/.test(k))
     };
   }
   // Index abhi nahi mila (naya account, admin sync pending): role
@@ -1775,7 +1786,20 @@ function scopedQueriesFor(name) {
     if (name === 'attendance_logs' || name === 'class_sessions') {
       return [col().where('date', '>=', attendanceLogsCutoffISO())];
     }
-    if (name === 'system_notifications') return [col().orderBy('timestamp', 'desc').limit(1000)];
+    if (name === 'system_notifications') {
+      // Group 4 (27): the newest-1000 window alone evicted pending
+      // leave/advance cards (attendance log entries alone run ~150 a
+      // day). Pending approvals and the admin's own unread items are
+      // queried separately with no cap, so they can never be pushed
+      // out; the capped window only feeds the Activity Log, which
+      // pages older entries in on demand (loadMoreActivityLog).
+      return [
+        col().orderBy('timestamp', 'desc').limit(1000),
+        col().where('keepUntilDecision', '==', true),
+        col().where('recipientKey', '==', 'admin:*').where('unread', '==', true),
+        col().where('recipientKey', '==', 'admin:admin').where('unread', '==', true)
+      ];
+    }
     return [col()];
   }
   if (scope.role === 'unmatched') return null;
@@ -1787,10 +1811,19 @@ function scopedQueriesFor(name) {
         col().where('teacherIds', 'array-contains', scope.teacherId),
         col().where('substituteTeacherIds', 'array-contains', scope.teacherId)
       ];
-      if (scope.role === 'parent') return [
-        col().where('familyTag', '==', scope.familyTag),
-        col().where('familyId', '==', scope.familyTag)
-      ];
+      if (scope.role === 'parent') {
+        // Group 4 (29): an empty family tag matches nobody. The old
+        // familyTag == '' query returned EVERY family-less student to
+        // a parent whose login had no tag. Own children come from the
+        // login index studentIds; the family queries run only with a
+        // real, non-empty tag.
+        const qs = inChunks(firebase.firestore.FieldPath.documentId(), scope.studentIds);
+        if (String(scope.familyTag || '').trim()) {
+          qs.push(col().where('familyTag', '==', scope.familyTag));
+          qs.push(col().where('familyId', '==', scope.familyTag));
+        }
+        return qs;
+      }
       if (scope.role === 'student') return [col().where('loginEmail', '==', scope.email)];
       return null;
     case 'teachers':
@@ -1862,8 +1895,18 @@ function scopedQueriesFor(name) {
       return qs.length ? qs : null;
     }
     case 'system_notifications': {
-      const keys = scope.notificationKeys || [];
-      return keys.length ? inChunks('recipientKey', keys) : null;
+      // Group 4 (27): bell scope is recipient + unread, plus pending
+      // approvals pinned separately — read history is the admin
+      // Activity Log's job, so a teacher/parent device no longer
+      // downloads every card ever sent to them.
+      const keys = (scope.notificationKeys || []).filter(Boolean);
+      if (!keys.length) return null;
+      const qs = [];
+      keys.forEach(k => {
+        qs.push(col().where('recipientKey', '==', k).where('unread', '==', true));
+        qs.push(col().where('recipientKey', '==', k).where('keepUntilDecision', '==', true));
+      });
+      return qs;
     }
     default:
       return null;
@@ -1875,7 +1918,10 @@ window.scopedQueriesFor = scopedQueriesFor;
 function scopedOnSnapshot(name, onNext, onError) {
   const queries = scopedQueriesFor(name);
   const emptySnap = () => ({
-    empty: true, size: 0, docs: [], metadata: { fromCache: false },
+    // Group 4 (28): no scope = nothing proven about the server.
+    // fromCache:true keeps handlers from treating this as a
+    // server-authoritative empty and wiping the local list.
+    empty: true, size: 0, docs: [], metadata: { fromCache: true, hasPendingWrites: false },
     forEach: function () {}, docChanges: function () { return [{ type: 'modified' }]; }
   });
   if (!queries || !queries.length) {
@@ -1883,7 +1929,9 @@ function scopedOnSnapshot(name, onNext, onError) {
     return function () { clearTimeout(t); };
   }
   const perQuery = queries.map(() => null);
+  const perQueryMeta = queries.map(() => ({ fromCache: true, hasPendingWrites: false, errored: false }));
   let delivered = false;
+  let lastServerSize = -1;
   // Group 5 (35): report REAL changes. This used to claim
   // docChanges=[{modified}] on every emit, so snapshotHasChanges()
   // was always true and every reconnect/own-write ack reprocessed
@@ -1895,11 +1943,35 @@ function scopedOnSnapshot(name, onNext, onError) {
     const byId = {};
     perQuery.forEach(list => list.forEach(doc => { byId[doc.id] = doc; }));
     const docs = Object.values(byId);
+    // Group 4 (28): carry the REAL snapshot metadata through. This
+    // used to hard-code fromCache:false, so an offline cache-empty
+    // snapshot looked server-authoritative and wiped non-empty
+    // lists. The merged snapshot is from cache when ANY part is
+    // (a denied/errored part proves nothing either); it is a server
+    // snapshot only when every query answered from the server.
+    const fromCache = perQueryMeta.some(m => m.fromCache || m.errored);
+    const hasPendingWrites = perQueryMeta.some(m => m.hasPendingWrites);
+    // A cache snapshot smaller than the last server snapshot is a
+    // partial offline view: keep the last known fuller list on
+    // screen (stale indicator below) instead of shrinking it.
+    if (fromCache && !hasPendingWrites && lastServerSize >= 0
+        && docs.length < lastServerSize) {
+      if (typeof updateCloudSyncUI === 'function') {
+        updateCloudSyncUI('fallback', 'Offline — showing saved data');
+      }
+      return;
+    }
+    if (!fromCache) lastServerSize = docs.length;
     delivered = true;
+    if (typeof updateCloudSyncUI === 'function'
+        && typeof firestoreSyncStatus !== 'undefined') {
+      if (fromCache) updateCloudSyncUI('fallback', 'Offline — showing saved data');
+      else if (firestoreSyncStatus === 'fallback') updateCloudSyncUI('connected', 'Firestore Live');
+    }
     try {
       onNext({
         empty: docs.length === 0, size: docs.length, docs,
-        metadata: { fromCache: false },
+        metadata: { fromCache, hasPendingWrites },
         forEach: function (cb) { docs.forEach(cb); },
         docChanges: function () { return lastChanged ? [{ type: 'modified' }] : []; }
       });
@@ -1909,14 +1981,24 @@ function scopedOnSnapshot(name, onNext, onError) {
     const list = [];
     snapshot.forEach(doc => list.push(doc));
     perQuery[i] = list;
+    const meta = (snapshot && snapshot.metadata) || {};
+    perQueryMeta[i] = {
+      fromCache: !!meta.fromCache,
+      hasPendingWrites: !!meta.hasPendingWrites,
+      errored: false
+    };
     try { lastChanged = !delivered || snapshot.docChanges().length > 0; }
     catch (e) { lastChanged = true; }
     emit();
   }, (err) => {
     // Ek query deny ho jaye (purana data, index stale) to baqi scope
-    // phir bhi chale; poora portal band na ho.
+    // phir bhi chale; poora portal band na ho. The errored part is
+    // marked fromCache/errored so the merged empty is never treated
+    // as server-authoritative (group 4, 28).
     console.warn('[ScopedListener] ' + name + ' query denied:', err && err.code, err && err.message);
+    perQueryMeta[i] = { fromCache: true, hasPendingWrites: false, errored: true };
     if (perQuery[i] === null) perQuery[i] = [];
+    lastChanged = true;
     if (!delivered && perQuery.every(x => x !== null)) emit();
     else if (onError && !delivered) { /* handler settle karega empty se */ }
   }));
@@ -5838,6 +5920,24 @@ async function dbDeleteStudent(studentId) {
         console.warn('[Firestore] Error cascading class delete:', clsErr.message);
       }
 
+      // D2. Group 4 (30b): pending operational records for the
+      // deleted child go too — a pending time-change/substitution/
+      // override/join for a child who no longer exists could still
+      // be approved into a ghost class. Attendance/session history
+      // and the payment ledger are preserved (family records).
+      for (const col of ['schedule_overrides', 'substitutions',
+          'time_change_requests', 'student_joins']) {
+        try {
+          const snap = await db.collection(col)
+            .where('studentId', '==', targetId).get();
+          const dels = [];
+          snap.forEach(d => dels.push(d.ref.delete()));
+          await Promise.all(dels);
+        } catch (e) {
+          console.warn('[Firestore] Error cascading ' + col + ' delete:', e.message);
+        }
+      }
+
       // D. Update assigned teacher activeStudents in Firestore
       if (student && student.teacherId) {
         try {
@@ -5922,6 +6022,30 @@ async function dbDeleteStudent(studentId) {
       if (!siblingKeeps) await deleteLoginIndexEntry(student.parentLoginEmail);
     }
   } catch (e) {}
+  // Group 4 (30b): local operational cascades (mirror of cloud).
+  const cascadeLists = [
+    ['scheduleOverrides', 'lms_schedule_overrides'],
+    ['substitutions', 'lms_substitutions'],
+    ['timeChangeRequests', 'lms_time_change_requests'],
+    ['studentJoins', 'lms_student_joins']
+  ];
+  cascadeLists.forEach(([field, cacheKey]) => {
+    if (Array.isArray(AppState[field])) {
+      AppState[field] = AppState[field].filter(r => r && String(r.studentId || '') !== String(targetId));
+      saveCache(cacheKey, AppState[field]);
+    }
+  });
+  // Package re-split: the remaining children share the SAME flat
+  // total from next month; deleting one child must not silently
+  // drop the family total by that child's share.
+  try {
+    const famTag = student ? String(student.familyTag || student.familyId || '').trim() : '';
+    if (famTag && typeof getFamilyPackage === 'function'
+        && getFamilyPackage(famTag)
+        && typeof recalcFamilyPackage === 'function') {
+      await recalcFamilyPackage(famTag);
+    }
+  } catch (e) { console.warn('[Delete package re-split]', e && e.message); }
   reconcileStudentsWithPaymentLedger();
   if (typeof refreshLoginIndexSoon === 'function') refreshLoginIndexSoon();
   renderApp();
@@ -6616,6 +6740,14 @@ function snapshotIsAuthoritativeEmpty(snapshot) {
     && !(snapshot.metadata && snapshot.metadata.fromCache));
 }
 window.snapshotIsAuthoritativeEmpty = snapshotIsAuthoritativeEmpty;
+// Group 4 (medium): a changed snapshot refreshes every screen that
+// shows that data, not only the one or two navs first wired up
+// (a ledger change never refreshed the parent ledger; a live-class
+// change never refreshed Manager Radar).
+function refreshIfNavIn(navs) {
+  if (navs.includes(AppState.activeNav)) scheduleRenderApp();
+}
+window.refreshIfNavIn = refreshIfNavIn;
 function setupFirestoreRealtimeListeners(deferredPhase) {
   // Listeners attach only after a verified admin signs in, and only once.
   if (!isPortalUnlocked()) return;
@@ -6636,8 +6768,10 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
   if (!deferredPhase) {
   // 1. STUDENTS COLLECTION REAL-TIME SYNC
   firestoreUnsubscribers.push(scopedOnSnapshot('students', (snapshot) => {
-    isFirestoreConnected = true;
-    updateCloudSyncUI('connected', 'Firestore Live');
+    const fromCacheSnap = !!(snapshot.metadata && snapshot.metadata.fromCache);
+    isFirestoreConnected = !fromCacheSnap;
+    updateCloudSyncUI(fromCacheSnap ? 'fallback' : 'connected',
+      fromCacheSnap ? 'Offline — showing saved data' : 'Firestore Live');
     if (!snapshot.empty) {
       const liveList = [];
       snapshot.forEach(doc => {
@@ -6819,8 +6953,9 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       if (AppState.authRole === 'admin' && typeof adminSecurityBackfill === 'function') adminSecurityBackfill().catch(() => {});
       reconcileStudentsWithPaymentLedger();
       if (!AuthState.awaitingRoleData || isRoleDataKnown()) {
-        if (AppState.activeNav === 'fee-matrix') scheduleRenderApp();
-        else if (AppState.activeNav === 'dashboard') scheduleRenderApp();
+        refreshIfNavIn(['fee-matrix', 'dashboard', 'students',
+          'parent-portal', 'parent-ledger', 'parent-receipts',
+          'student-portal', 'manager-students']);
       }
     } else {
       console.warn('[Firestore] Ledger snapshot empty from cache; keeping local data.');
@@ -6844,7 +6979,8 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       });
       saveCache('lms_notices', ACADEMY_NOTICES);
       if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
-      if (AppState.activeNav === 'trials-notices' || AppState.currentRole === 'parent') scheduleRenderApp();
+      refreshIfNavIn(['trials-notices', 'dashboard', 'parent-portal',
+        'student-portal', 'teacher-schedule', 'manager-radar']);
     } else {
       console.warn('[Firestore] Notices snapshot empty from cache; keeping local data.');
     }
@@ -6864,7 +7000,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
         TRIAL_PIPELINE.push(item);
       });
       saveCache('lms_trial_pipeline', TRIAL_PIPELINE);
-      if (AppState.activeNav === 'trials-notices' || AppState.activeNav === 'dashboard' || AppState.activeNav === 'manager-trials' || AppState.activeNav === 'manager-radar') scheduleRenderApp();
+      refreshIfNavIn(['trials-notices', 'dashboard', 'manager-trials', 'manager-radar']);
     }
   }, (err) => {
     console.warn('[Firestore] Trial pipeline listener warning:', err.code, err.message);
@@ -6895,7 +7031,9 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       AppState.attendanceLogs = liveLogs;
       RoleDataDelivered.attendance = true;
       saveCache('lms_attendance_logs', liveLogs);
-      if (AppState.activeNav === 'dashboard') scheduleRenderApp();
+      refreshIfNavIn(['dashboard', 'teacher-schedule', 'teacher-salary',
+        'teachers', 'manager-salary', 'manager-radar', 'student-portal',
+        'student-progress', 'parent-portal', 'teacher-my-students']);
       if (typeof updateAttendanceVsPassChartSmoothly === 'function') {
         updateAttendanceVsPassChartSmoothly();
       }
@@ -6915,9 +7053,9 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       snapshot.forEach(doc => liveSessions.push(doc.data()));
       AppState.classSessions = liveSessions;
       saveCache('lms_class_sessions', liveSessions);
-      if (AppState.activeNav === 'teacher-schedule') {
-        scheduleRenderApp();
-      }
+      refreshIfNavIn(['teacher-schedule', 'dashboard', 'manager-radar',
+        'teacher-salary', 'teachers', 'manager-salary', 'student-portal',
+        'student-progress', 'parent-portal']);
     }
   }, (err) => {
     console.warn('[Firestore] Class sessions listener warning:', err.code, err.message);
@@ -6935,9 +7073,8 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       snapshot.forEach(doc => liveReqs.push(doc.data()));
       AppState.leaveRequests = liveReqs;
       saveCache('lms_leave_requests', liveReqs);
-      if (AppState.activeNav === 'teacher-leave' || AppState.activeNav === 'manager-substitute' || AppState.activeNav === 'dashboard') {
-        scheduleRenderApp();
-      }
+      refreshIfNavIn(['teacher-leave', 'manager-substitute', 'dashboard',
+        'manager-radar', 'teachers', 'teacher-salary', 'manager-salary']);
     }
   }, (err) => {
     console.warn('[Firestore] Leave requests listener warning:', err.code, err.message);
@@ -6952,9 +7089,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       snapshot.forEach(doc => liveReqs.push(doc.data()));
       AppState.advanceRequests = liveReqs;
       saveCache('lms_advance_requests', liveReqs);
-      if (AppState.activeNav === 'teacher-salary' || AppState.activeNav === 'teachers') {
-        scheduleRenderApp();
-      }
+      refreshIfNavIn(['teacher-salary', 'teachers', 'dashboard', 'manager-salary']);
     }
   }, (err) => {
     console.warn('[Firestore] Advance requests listener warning:', err.code, err.message);
@@ -6969,9 +7104,8 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       snapshot.forEach(doc => liveList.push(doc.data()));
       AppState.liveClasses = liveList;
       saveCache('lms_live_classes', liveList);
-      if (AppState.activeNav === 'dashboard') {
-        scheduleRenderApp();
-      }
+      refreshIfNavIn(['dashboard', 'manager-radar', 'teacher-schedule',
+        'student-portal', 'student-timetable', 'parent-portal']);
     }
   }, (err) => {
     console.warn('[Firestore] Live classes listener warning:', err.code, err.message);
@@ -6986,9 +7120,9 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       snapshot.forEach(doc => liveList.push(doc.data()));
       AppState.scheduleOverrides = liveList;
       saveCache('lms_schedule_overrides', liveList);
-      if (AppState.activeNav === 'teacher-schedule' || AppState.activeNav === 'dashboard') {
-        scheduleRenderApp();
-      }
+      refreshIfNavIn(['teacher-schedule', 'dashboard', 'manager-radar',
+        'manager-substitute', 'parent-portal', 'student-portal',
+        'student-timetable', 'students']);
     }
   }, (err) => {
     console.warn('[Firestore] Schedule overrides listener warning:', err.code, err.message);
@@ -7004,9 +7138,8 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       snapshot.forEach(doc => liveList.push(doc.data()));
       AppState.studentJoins = liveList;
       saveCache('lms_student_joins', liveList);
-      if (AppState.activeNav === 'teacher-schedule') {
-        scheduleRenderApp();
-      }
+      refreshIfNavIn(['teacher-schedule', 'dashboard', 'manager-radar',
+        'parent-portal', 'student-portal']);
     }
   }, (err) => {
     console.warn('[Firestore] Student joins listener warning:', err.code, err.message);
@@ -7021,9 +7154,8 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       snapshot.forEach(doc => liveList.push(doc.data()));
       AppState.timeChangeRequests = liveList;
       saveCache('lms_time_change_requests', liveList);
-      if (AppState.activeNav === 'manager-substitute' || AppState.activeNav === 'dashboard') {
-        scheduleRenderApp();
-      }
+      refreshIfNavIn(['manager-substitute', 'dashboard', 'manager-radar',
+        'teacher-schedule', 'parent-portal', 'students']);
     }
   }, (err) => {
     console.warn('[Firestore] Time change requests listener warning:', err.code, err.message);
@@ -7056,9 +7188,9 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       _substitutionsDelivered = true;
       if (typeof pruneExpiredSubstituteAccess === 'function') pruneExpiredSubstituteAccess();
       saveCache('lms_substitutions', liveList);
-      if (AppState.activeNav === 'teacher-schedule' || AppState.activeNav === 'dashboard') {
-        scheduleRenderApp();
-      }
+      refreshIfNavIn(['teacher-schedule', 'dashboard', 'manager-radar',
+        'manager-substitute', 'parent-portal', 'student-portal',
+        'student-timetable']);
     }
   }, (err) => {
     console.warn('[Firestore] Substitutions listener warning:', err.code, err.message);
@@ -10088,7 +10220,29 @@ function openSharedConfirmationModal({
 window.openSharedConfirmationModal = openSharedConfirmationModal;
 
 // 8. Command Palette Controller (Ctrl+K / Cmd+K)
+// Group 4 (30d): the palette opens only for a signed-in, unlocked
+// portal, and only in a portal that account may actually view.
+// Before this, Ctrl+K on the login screen (or an unmatched login)
+// opened the ADMIN palette — student names, guardian phones and
+// admin actions included — because the role defaulted to admin.
+function commandPaletteAllowedRole() {
+  try {
+    if (!AuthState.user || !isPortalUnlocked()) return '';
+    const auth = AppState.authRole || '';
+    const view = AppState.currentRole || '';
+    const allowed = {
+      admin: ['admin', 'manager', 'teacher', 'parent', 'student'],
+      manager: ['manager', 'teacher'],
+      teacher: ['teacher'],
+      parent: ['parent'],
+      student: ['student']
+    }[auth] || [];
+    return allowed.includes(view) ? view : '';
+  } catch (e) { return ''; }
+}
+window.commandPaletteAllowedRole = commandPaletteAllowedRole;
 function openCommandPalette() {
+  if (!commandPaletteAllowedRole()) return;
   const modal = document.getElementById('command-palette');
   if (!modal) return;
   modal.classList.add('active');
@@ -10146,6 +10300,11 @@ let _commandPaletteItems = [];
 function renderCommandPaletteResults(query) {
   const container = document.getElementById('command-palette-results');
   if (!container) return;
+  if (!commandPaletteAllowedRole()) {
+    _commandPaletteItems = [];
+    container.innerHTML = '';
+    return;
+  }
 
   const q = (query || '').trim().toLowerCase();
   _commandPaletteItems = [];
@@ -10159,7 +10318,7 @@ function renderCommandPaletteResults(query) {
   // portal being viewed (for a signed-in teacher or manager it is always
   // their own portal — switchRole guards that); when it is missing it
   // defaults to the admin palette.
-  const paletteRole = AppState.currentRole || 'admin';
+  const paletteRole = commandPaletteAllowedRole();
   const forRole = (item) => (item.roles || ['admin']).includes(paletteRole);
 
   const navItems = [
@@ -10238,7 +10397,7 @@ function renderCommandPaletteResults(query) {
   if (matched.length === 0) {
     container.innerHTML = `
       <div class="py-8 text-center text-[#7A8684]">
-        <p class="text-xs font-semibold text-[#141F1E]">No matches found for "${query}"</p>
+        <p class="text-xs font-semibold text-[#141F1E]">No matches found for "${escapeHtmlText(query || '')}"</p>
         <p class="text-[11px] mt-1">Try searching for a student name, course, teacher, or page.</p>
       </div>
     `;
@@ -10268,8 +10427,8 @@ function renderCommandPaletteResults(query) {
               <svg class="w-5 h-5 shrink-0 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">${PALETTE_ICONS[item.icon] || PALETTE_ICONS.default}</svg>
             `}
             <div class="truncate">
-              <div class="font-semibold text-xs leading-tight">${item.label}</div>
-              ${item.subLabel ? `<div class="text-[10px] text-[#7A8684] truncate">${item.subLabel}</div>` : ''}
+              <div class="font-semibold text-xs leading-tight">${escapeHtmlText(item.label)}</div>
+              ${item.subLabel ? `<div class="text-[10px] text-[#7A8684] truncate">${escapeHtmlText(item.subLabel)}</div>` : ''}
             </div>
           </div>
         </div>
@@ -10304,6 +10463,7 @@ function handleCommandPaletteKeydown(event) {
 window.handleCommandPaletteKeydown = handleCommandPaletteKeydown;
 
 function executeCommandPaletteItem(index) {
+  if (!commandPaletteAllowedRole()) { closeCommandPalette(); return; }
   if (_commandPaletteItems[index] && typeof _commandPaletteItems[index].action === 'function') {
     closeCommandPalette();
     _commandPaletteItems[index].action();
@@ -16087,6 +16247,18 @@ async function handleSaveEditSchedule() {
   // child that is no longer theirs. Empty strings clear the old login
   // in Firestore (a deleted key would survive a merge write).
   const prevFamilyId = student.familyId || student.familyTag || '';
+  // Group 4 (30b): package state of BOTH families before the move.
+  // The moved child carries familyPackage flags with them; judging
+  // the new family after the move mistook the child's own flag for
+  // a package on the whole new family.
+  const familyChanged = String(prevFamilyId || '') !== String(familyId || '');
+  const oldFamilyHadPackage = !!(prevFamilyId
+    && typeof getFamilyPackage === 'function' && getFamilyPackage(prevFamilyId));
+  const newFamilySiblingPackage = familyId
+    ? (AppState.students || []).find(x => String(x.id) !== String(student.id)
+        && (x.familyId === familyId || x.familyTag === familyId)
+        && x.familyPackage === true && Number(x.familyPackageFee) > 0)
+    : null;
   student.familyId = familyId;
   // Audit 39: familyTag is the same family key under its other name.
   // Updating only familyId left the child in BOTH families, because
@@ -16119,11 +16291,59 @@ async function handleSaveEditSchedule() {
   saveToStorage('lms_students', AppState.students);
   saveToStorage('lms_teachers', AppState.teachers);
   const savedOk = await dbSaveStudent(student);
+  // Group 4 (30b): family move cascade.
+  if (familyChanged) {
+    // Ledger + time-change rows carry a denormalized familyTag the
+    // parent scope queries by: left stale, the OLD family's parent
+    // kept reading the moved child's payments/requests.
+    const movedIds = new Set([String(student.id), String(originalId)]);
+    if (typeof PAYMENT_LEDGER !== 'undefined' && Array.isArray(PAYMENT_LEDGER)) {
+      PAYMENT_LEDGER.forEach(tx => {
+        if (tx && movedIds.has(String(tx.studentId || ''))) tx.familyTag = familyId || '';
+      });
+      saveCache('lms_payment_ledger', PAYMENT_LEDGER);
+    }
+    (AppState.timeChangeRequests || []).forEach(r => {
+      if (r && movedIds.has(String(r.studentId || ''))) r.familyTag = familyId || '';
+    });
+    if (typeof db !== 'undefined' && db) {
+      for (const col of ['payment_ledger', 'time_change_requests']) {
+        try {
+          const snap = await db.collection(col)
+            .where('studentId', '==', String(student.id)).get();
+          const writes = [];
+          snap.forEach(doc => writes.push(doc.ref.set(
+            { familyTag: familyId || '' }, { merge: true })));
+          await Promise.all(writes);
+        } catch (e) { console.warn('[Family move]', col, e && e.message); }
+      }
+    }
+    if (!newFamilySiblingPackage && student.familyPackage) {
+      // Moved OUT of a package into a family with none: the package
+      // flag must not follow the child. Restore the pre-package fee
+      // from next month (current month keeps its billed share).
+      const restoreFee = (student.prePackageFee !== undefined
+          && student.prePackageFee !== null)
+        ? Number(student.prePackageFee) || 0 : monthlyFee;
+      student.familyPackage = false;
+      student.familyPackageFee = null;
+      recordStudentFeeChange(student, restoreFee,
+        addMonthsToKey(academyMonthKey(), 1));
+      await dbSaveStudent(student);
+    }
+    if (typeof refreshLoginIndexSoon === 'function') refreshLoginIndexSoon();
+  }
   // Family/status edits can change package membership: re-split the
-  // flat total among Active children of the old and new family.
-  const pkgFamilies = [...new Set([student.familyId || student.familyTag, prevFamilyId].filter(Boolean))];
-  for (const famId of pkgFamilies) {
-    if (getFamilyPackage(famId)) await recalcFamilyPackage(famId);
+  // flat total among Active children of the old and new family,
+  // effective next month (recalcFamilyPackage records it so).
+  if (oldFamilyHadPackage && prevFamilyId
+      && String(prevFamilyId) !== String(familyId || '')) {
+    await recalcFamilyPackage(prevFamilyId);
+  }
+  const currentFamId = student.familyId || student.familyTag;
+  if (currentFamId && (newFamilySiblingPackage || !familyChanged)
+      && getFamilyPackage(currentFamId)) {
+    await recalcFamilyPackage(currentFamId);
   }
 
   // Audit 39: an ID change is a MOVE. The old Firestore doc must go,
@@ -17473,8 +17693,66 @@ function validateTeacherIdValue(val, excludeId) {
   if ((AppState.managers || []).some(m => m && String(m.id).trim().toLowerCase() === lower)) {
     return `Teacher ID "${id}" is already used by a manager! Please choose a unique ID.`;
   }
+  // Group 4 (30a): a renamed-away / deleted teacher ID is tombstoned
+  // and never handed to a new teacher (old salary, device and
+  // notification history still points at it).
+  if (typeof deletedStudentIdList === 'function'
+      && deletedStudentIdList().some(x => String(x.id || x).trim().toLowerCase() === lower)) {
+    return `Teacher ID "${id}" belonged to a previous teacher and cannot be reused. Please choose a unique ID.`;
+  }
   return null;
 }
+
+// Group 4 (30a): every teacher reference ON a student record — main
+// teacher, each weekly slot (weekday/weekend teachers differ),
+// extra slots, the denormalized teacherIds/substituteTeacherIds
+// scope arrays, and unit-history schedule strings. Mutates the
+// record passed in; returns true when anything pointed at oldId.
+function rewriteStudentTeacherRefs(student, oldId, newId, newName) {
+  if (!student) return false;
+  const old = String(oldId);
+  let changed = false;
+  const fix = (holder, field) => {
+    if (holder && String(holder[field] || '') === old) {
+      holder[field] = newId; changed = true;
+    }
+  };
+  if (String(student.teacherId || '') === old) {
+    student.teacherId = newId; changed = true;
+    if (newName) { student.teacherName = newName; student.assignedTeacher = newName; }
+  }
+  const sched = student.weeklySchedule;
+  if (Array.isArray(sched)) {
+    sched.forEach(slot => { fix(slot, 'teacherId'); });
+  } else if (sched && typeof sched === 'object') {
+    Object.keys(sched).forEach(day => {
+      const d = sched[day] || {};
+      fix(d, 'teacherId');
+      (Array.isArray(d.extraSlots) ? d.extraSlots : []).forEach(x => fix(x, 'teacherId'));
+    });
+  }
+  ['teacherIds', 'substituteTeacherIds'].forEach(field => {
+    if (Array.isArray(student[field])
+        && student[field].map(String).includes(old)) {
+      student[field] = Array.from(new Set(
+        student[field].map(v => String(v) === old ? newId : String(v))));
+      changed = true;
+    }
+  });
+  (Array.isArray(student.unitHistory) ? student.unitHistory : []).forEach(entry => {
+    if (!entry) return;
+    fix(entry, 'teacherId');
+    if (typeof entry.schedule === 'string' && entry.schedule.includes('|' + old)) {
+      entry.schedule = entry.schedule.split(';').map(part => {
+        const bits = part.split('|');
+        if (bits[3] === old) { bits[3] = newId; changed = true; }
+        return bits.join('|');
+      }).join(';');
+    }
+  });
+  return changed;
+}
+window.rewriteStudentTeacherRefs = rewriteStudentTeacherRefs;
 
 // Every record that points at a teacher by ID. Core writes are the ones
 // the app follows to work: the teacher document itself, the students
@@ -17494,11 +17772,20 @@ function buildTeacherRenamePlan(oldId, newId, teacher, edits, nameChanged) {
   // everything else on the record travel with it.
   coreWrites.push({ collection: 'teachers', docId: String(newId), data: { ...teacher, ...edits, id: newId } });
   (AppState.students || []).forEach(s => {
-    if (!s || String(s.teacherId) !== old) return;
-    const data = { ...s, teacherId: newId };
-    if (nameChanged) { data.teacherName = edits.name; data.assignedTeacher = edits.name; }
+    if (!s) return;
+    // Group 4 (30a): slot-only teachers count too — a weekend slot
+    // pointing at the old ID kept the student in the old teacher's
+    // scope (and out of the renamed teacher's) forever.
+    const data = JSON.parse(JSON.stringify(s));
+    if (!rewriteStudentTeacherRefs(data, old, newId, nameChanged ? edits.name : '')) return;
     coreWrites.push({ collection: 'students', docId: String(s.id), data });
     counts.students++;
+  });
+  (AppState.managers || []).forEach(m => {
+    if (!m || String(m.teacherRecordId || '') !== old) return;
+    coreWrites.push({ collection: 'managers', docId: String(m.id),
+      data: { ...m, teacherRecordId: newId } });
+    counts.managers = (counts.managers || 0) + 1;
   });
   (AppState.liveClasses || []).forEach(c => {
     if (!c || String(c.teacherId) !== old) return;
@@ -17510,6 +17797,8 @@ function buildTeacherRenamePlan(oldId, newId, teacher, edits, nameChanged) {
     const patch = {};
     if (String(r.teacherId) === old) patch.teacherId = newId;
     if (String(r.preferredSubstituteId) === old) patch.preferredSubstituteId = newId;
+    if (String(r.substituteId || '') === old) patch.substituteId = newId;
+    if (String(r.substituteTeacherId || '') === old) patch.substituteTeacherId = newId;
     if (Object.keys(patch).length) {
       coreWrites.push({ collection: 'leave_requests', docId: String(r.id), data: { ...r, ...patch } });
       counts.leaveRequests++;
@@ -17569,11 +17858,11 @@ async function performTeacherIdRename(teacher, oldId, newId, edits, nameChanged)
     return;
   }
   const plan = buildTeacherRenamePlan(oldId, newId, teacher, edits, nameChanged);
-  if (plan.coreWrites.length + 1 > TEACHER_RENAME_BATCH_LIMIT) {
+  if (plan.coreWrites.length + 30 > TEACHER_RENAME_BATCH_LIMIT) {
     showToastNotification('This teacher has too many linked records to rename safely in one step.', 'error');
     return;
   }
-  const includeHistory = plan.coreWrites.length + plan.historyWrites.length + 1 <= TEACHER_RENAME_BATCH_LIMIT;
+  const includeHistory = plan.coreWrites.length + plan.historyWrites.length + 30 <= TEACHER_RENAME_BATCH_LIMIT;
   // Confirm in the app's own modal: old ID, new ID, and how many students
   // will be re-linked. Nothing is written until Confirm is tapped.
   const n = plan.counts.students;
@@ -17586,12 +17875,50 @@ async function performTeacherIdRename(teacher, oldId, newId, edits, nameChanged)
 
 async function executeTeacherIdRename(teacher, oldId, newId, plan, edits, nameChanged, includeHistory) {
   const writes = includeHistory ? plan.coreWrites.concat(plan.historyWrites) : plan.coreWrites;
+  // Group 4 (30a): panel-login identity, approved devices and the
+  // old-ID tombstone join the same atomic batch. The scoped
+  // panelLogin doc is patched only when it exists (a merge-create
+  // stub with no hash could break worker sign-in).
+  const extraWrites = [];
+  try {
+    const loginId = String(teacher.academyLoginEmail || teacher.email || '').trim().toLowerCase();
+    if (loginId.endsWith('@quranicskills.com')) {
+      const panelRef = db.collection('settings')
+        .doc('panelLogin_' + academyPanelDocId(loginId));
+      const panelSnap = await panelRef.get().catch(() => null);
+      if (panelSnap && panelSnap.exists) {
+        extraWrites.push({ ref: panelRef, data: { teacherId: String(newId) } });
+      }
+      const legacyRef = db.collection('academyLogins').doc(academyPanelDocId(loginId));
+      const legacySnap = await legacyRef.get().catch(() => null);
+      if (legacySnap && legacySnap.exists
+          && String((legacySnap.data() || {}).teacherId || '') === String(oldId)) {
+        extraWrites.push({ ref: legacyRef, data: { teacherId: String(newId) } });
+      }
+    }
+    const devSnap = await db.collection('loginDevices')
+      .where('teacherId', '==', String(oldId)).get().catch(() => null);
+    if (devSnap) devSnap.forEach(doc => {
+      const d = doc.data() || {};
+      const patch = { teacherId: String(newId) };
+      if (String(d.accountKey || '') === String(oldId)) patch.accountKey = String(newId);
+      extraWrites.push({ ref: doc.ref, data: patch });
+    });
+  } catch (e) { /* core rename still proceeds; index sync below repairs scope */ }
   try {
     const batch = db.batch();
     writes.forEach(w => {
       batch.set(db.collection(w.collection).doc(String(w.docId)), w.data, { merge: true });
     });
+    extraWrites.forEach(w => batch.set(w.ref, w.data, { merge: true }));
+    // Old ID tombstoned in the same batch: never reusable.
+    batch.set(db.collection('deleted_student_ids').doc(String(oldId)), {
+      id: String(oldId), kind: 'staff', reason: 'teacher-id-renamed',
+      renamedTo: String(newId), at: new Date().toISOString()
+    });
     batch.delete(db.collection('teachers').doc(String(oldId)));
+    // Old scoped meeting-link doc must not keep serving the old ID.
+    batch.delete(db.collection('settings').doc('meetingLink_' + String(oldId)));
     await batch.commit();
   } catch (e) {
     firestoreSyncError = (e && e.message) || 'The Teacher ID could not be changed.';
@@ -17601,6 +17928,34 @@ async function executeTeacherIdRename(teacher, oldId, newId, plan, edits, nameCh
   // The cloud confirmed the rename — only now is the local state changed.
   Object.assign(teacher, edits);
   applyTeacherRenameLocally(teacher, oldId, newId, nameChanged, includeHistory);
+  if (typeof rememberDeletedStudentId === 'function') {
+    rememberDeletedStudentId(oldId, 'teacher-id-renamed');
+  }
+  // Attendance/sessions older than the loaded 90-day window still
+  // carry the old ID in Firestore: re-point them by query, in
+  // batches, without blocking the rename result.
+  (async () => {
+    for (const col of ['attendance_logs', 'class_sessions']) {
+      try {
+        const snap = await db.collection(col).where('teacherId', '==', String(oldId)).get();
+        const docs = [];
+        snap.forEach(doc => docs.push(doc));
+        for (let i = 0; i < docs.length; i += 400) {
+          const b = db.batch();
+          docs.slice(i, i + 400).forEach(doc => b.set(doc.ref,
+            { teacherId: String(newId) }, { merge: true }));
+          await b.commit();
+        }
+      } catch (e) { console.warn('[Teacher rename history]', col, e && e.message); }
+    }
+  })();
+  // Login index (teacher/parent/student entries + notification
+  // keys) and staff directory rebuilt from the renamed records.
+  try {
+    _loginIndexSyncDone = false;
+    if (window.__qsLoginIndexWritten) window.__qsLoginIndexWritten = {};
+    await syncLoginIndexFromRecords();
+  } catch (e) {}
   const n = plan.counts.students;
   const historyNote = includeHistory ? '' : ' Older session records still show the old ID.';
   addSystemNotification({
@@ -17620,9 +17975,10 @@ function applyTeacherRenameLocally(teacher, oldId, newId, nameChanged, includeHi
   // sees the new ID too.
   teacher.id = newId;
   (AppState.students || []).forEach(s => {
-    if (!s || String(s.teacherId) !== old) return;
-    s.teacherId = newId;
-    if (nameChanged) { s.teacherName = teacher.name; s.assignedTeacher = teacher.name; }
+    rewriteStudentTeacherRefs(s, old, newId, nameChanged ? teacher.name : '');
+  });
+  (AppState.managers || []).forEach(m => {
+    if (m && String(m.teacherRecordId || '') === old) m.teacherRecordId = newId;
   });
   (AppState.liveClasses || []).forEach(c => { if (c && String(c.teacherId) === old) c.teacherId = newId; });
   if (includeHistory) {
@@ -17633,6 +17989,8 @@ function applyTeacherRenameLocally(teacher, oldId, newId, nameChanged, includeHi
     if (!r) return;
     if (String(r.teacherId) === old) r.teacherId = newId;
     if (String(r.preferredSubstituteId) === old) r.preferredSubstituteId = newId;
+    if (String(r.substituteId || '') === old) r.substituteId = newId;
+    if (String(r.substituteTeacherId || '') === old) r.substituteTeacherId = newId;
   });
   (AppState.substitutions || []).forEach(sub => {
     if (!sub) return;
@@ -19338,10 +19696,12 @@ function notificationForBell(n, role) {
     // is one of this person's own ids, never anyone else's.
     const staffHat = (role === 'teacher' || role === 'manager') && (rr === 'teacher' || rr === 'manager');
     if (!staffHat) return false;
-    if (!rid) return true; // addressed to the whole other hat (one person)
+    if (!rid) return rr === 'manager'; // whole-manager card = this one person; empty teacher = nobody
     return myIds.has(rid);
   }
-  if (!rid) return true;
+  // Group 4 (29): empty recipient on a many-person role matches
+  // nobody (a family-less child's card must not reach every parent).
+  if (!rid) return rr === 'admin' || rr === 'manager';
   return myIds.has(rid);
 }
 window.notificationForBell = notificationForBell;
@@ -19353,7 +19713,9 @@ function userBellNotifications() {
     .filter(n => n && n.unread !== false && !readIds.has(String(n.id))
       && (n.keepUntilDecision || notificationTimestamp(n) >= cutoff)
       && notificationForBell(n))
-    .sort((a, b) => notificationTimestamp(b) - notificationTimestamp(a));
+    // Group 4 (27): pending approvals pinned at the top of the bell.
+    .sort((a, b) => ((b.keepUntilDecision ? 1 : 0) - (a.keepUntilDecision ? 1 : 0))
+      || notificationTimestamp(b) - notificationTimestamp(a));
 }
 window.userBellNotifications = userBellNotifications;
 function bellSystemNotifications() {
@@ -19362,7 +19724,8 @@ function bellSystemNotifications() {
   const readIds = new Set(systemReadNotificationIds());
   return (Array.isArray(SYSTEM_NOTIFICATIONS) ? SYSTEM_NOTIFICATIONS : [])
     .filter(n => n && n.unread !== false && !readIds.has(String(n.id)) && (n.keepUntilDecision || notificationTimestamp(n) >= cutoff) && notificationForBell(n, 'admin'))
-    .sort((a, b) => notificationTimestamp(b) - notificationTimestamp(a));
+    .sort((a, b) => ((b.keepUntilDecision ? 1 : 0) - (a.keepUntilDecision ? 1 : 0))
+      || notificationTimestamp(b) - notificationTimestamp(a));
 }
 window.bellSystemNotifications = bellSystemNotifications;
 function startSystemNotificationsListener() {
@@ -19406,6 +19769,10 @@ function startSystemNotificationsListener() {
           const key = n.recipientKey || notificationRecipientKey(n.recipientRole || 'admin', n.recipientId || '');
           if (AppState.authRole !== 'admin' && !myKeys.includes(key)) return;
           if (!n.cloudSynced) { merged.push(n); toPersist.push(n.id); }
+          // Group 4 (27): a pending approval already on this device
+          // is never evicted by a snapshot that does not carry it
+          // (capped window, denied pinned query, offline cache).
+          else if (n.keepUntilDecision && n.unread !== false) merged.push(n);
         });
         SYSTEM_NOTIFICATIONS = merged;
         SystemNotificationsCloudLoaded = true;
@@ -19464,6 +19831,17 @@ window.notificationRecipientIsSender = notificationRecipientIsSender;
 
 function addSystemNotification(item) {
   if (!Array.isArray(SYSTEM_NOTIFICATIONS)) SYSTEM_NOTIFICATIONS = [];
+  // Group 4 (29): a card for a parent/student/teacher with no
+  // recipient id (e.g. a student with no family tag) matches nobody.
+  // It becomes an admin Activity Log entry only — never a broadcast
+  // to every parent/teacher, and never a push.
+  if (item && ['parent', 'student', 'teacher'].includes(String(item.recipientRole || ''))
+      && !String(item.recipientId || '').trim()) {
+    item = Object.assign({}, item, {
+      recipientRole: 'admin', recipientId: '', logOnly: true,
+      bellHidden: true, noPush: true, keepUntilDecision: false
+    });
+  }
   const notif = {
     id: item.id || ('NOTIF-' + Date.now() + '-' + Math.floor(Math.random() * 100000)),
     title: String(item.title || '').slice(0, 160),
@@ -19574,6 +19952,7 @@ function openFullActivityLogModal() {
   }
   currentActivityFilter = 'all';
   currentActivitySearch = '';
+  window.__qsActivityShown = 200;
   const searchInput = document.getElementById('activity-log-search-input');
   if (searchInput) searchInput.value = '';
   setActivityLogFilter('all');
@@ -19587,11 +19966,87 @@ function closeFullActivityLogModal() {
 }
 window.closeFullActivityLogModal = closeFullActivityLogModal;
 
+// Group 4 (27): Activity Log pages older than the newest-1000
+// listener window in on demand, by timestamp cursor. Paged entries
+// live apart from SYSTEM_NOTIFICATIONS so a listener snapshot can
+// never evict them; the render unions the two by id.
+let ActivityLogPagedItems = [];
+let ActivityLogHasMore = null; // null = unknown yet
+let ActivityLogLoadingMore = false;
+let ActivityLogCursorTs = null;
+function activityLogAllItems() {
+  const byId = {};
+  (Array.isArray(SYSTEM_NOTIFICATIONS) ? SYSTEM_NOTIFICATIONS : []).forEach(n => {
+    if (n && n.id) byId[String(n.id)] = n;
+  });
+  ActivityLogPagedItems.forEach(n => {
+    if (n && n.id && !byId[String(n.id)]) byId[String(n.id)] = n;
+  });
+  return Object.values(byId)
+    .sort((a, b) => notificationTimestamp(b) - notificationTimestamp(a));
+}
+window.activityLogAllItems = activityLogAllItems;
+async function loadMoreActivityLog() {
+  if (ActivityLogLoadingMore || AppState.authRole !== 'admin') return 0;
+  if (typeof db === 'undefined' || !db) return 0;
+  const all = activityLogAllItems();
+  // Cursor = the oldest entry of the newest-1000 window, NOT the
+  // oldest loaded entry: a pinned pending card can be far older
+  // than the window, and paging from it would skip everything
+  // between it and the window.
+  const oldest = ActivityLogCursorTs
+    || (all.length ? notificationTimestamp(all[Math.min(999, all.length - 1)]) : 0);
+  if (!oldest) { ActivityLogHasMore = false; return 0; }
+  ActivityLogLoadingMore = true;
+  renderFullActivityLogContent();
+  try {
+    const known = new Set(all.map(n => String(n.id)));
+    const fresh = [];
+    const collect = (snap) => {
+      snap.forEach(doc => {
+        if (known.has(String(doc.id))) return;
+        const item = normalizeSystemNotification(
+          Object.assign({}, doc.data() || {}, { id: doc.id }));
+        if (item) { item.cloudSynced = true; fresh.push(item); known.add(String(doc.id)); }
+      });
+    };
+    // Same-timestamp ties at the cursor first, then strictly older.
+    collect(await db.collection('system_notifications')
+      .where('timestamp', '==', oldest).get());
+    const page = await db.collection('system_notifications')
+      .orderBy('timestamp', 'desc').startAfter(oldest).limit(500).get();
+    collect(page);
+    ActivityLogPagedItems = ActivityLogPagedItems.concat(fresh);
+    const pageDocs = [];
+    page.forEach(doc => pageDocs.push(doc));
+    if (pageDocs.length) {
+      ActivityLogCursorTs = notificationTimestamp(
+        Object.assign({}, pageDocs[pageDocs.length - 1].data() || {}));
+    }
+    ActivityLogHasMore = page.size >= 500;
+    window.__qsActivityShown = (window.__qsActivityShown || 200) + 500;
+    return fresh.length;
+  } catch (e) {
+    console.warn('[ActivityLog] Load more failed:', e && e.message);
+    if (typeof showToastNotification === 'function') {
+      showToastNotification('Older activity could not be loaded. Check the connection and try again.', 'error');
+    }
+    return 0;
+  } finally {
+    ActivityLogLoadingMore = false;
+    renderFullActivityLogContent();
+  }
+}
+window.loadMoreActivityLog = loadMoreActivityLog;
+
 function renderFullActivityLogContent() {
   const container = document.getElementById('full-activity-log-body');
   if (!container) return;
 
-  const notifs = Array.isArray(SYSTEM_NOTIFICATIONS) ? SYSTEM_NOTIFICATIONS : [];
+  const notifs = activityLogAllItems();
+  if (ActivityLogHasMore === null) {
+    ActivityLogHasMore = notifs.length >= 1000;
+  }
 
   // Count by categories
   const countAll = notifs.length;
@@ -19696,7 +20151,11 @@ function renderFullActivityLogContent() {
         `;
       }).join('')}
     </div>
-    ${filtered.length > shownCount ? `<button type="button" class="nt-btn" style="margin:12px auto;display:block" onclick="window.__qsActivityShown=(window.__qsActivityShown||200)+200;renderFullActivityLogContent()">Load more (${filtered.length - shownCount} more)</button>` : ''}
+    ${filtered.length > shownCount
+      ? `<button type="button" class="nt-btn" style="margin:12px auto;display:block" onclick="window.__qsActivityShown=(window.__qsActivityShown||200)+200;renderFullActivityLogContent()">Load more (${filtered.length - shownCount} more)</button>`
+      : (ActivityLogHasMore
+        ? `<button type="button" class="nt-btn" style="margin:12px auto;display:block" ${ActivityLogLoadingMore ? 'disabled' : ''} onclick="loadMoreActivityLog()">${ActivityLogLoadingMore ? 'Loading older activity…' : 'Load older activity'}</button>`
+        : '')}
   `;
 }
 window.renderFullActivityLogContent = renderFullActivityLogContent;
@@ -20878,7 +21337,15 @@ async function fetchRoleDataOnce() {
         });
       });
       const liveList = Object.values(byId);
-      if (liveList.length) {
+      // Group 4 (28): a partial cache answer must not shrink a
+      // fuller local list; the live listener delivers the truth.
+      const fromCache = snaps.some(snap => !snap
+        || (snap.metadata && snap.metadata.fromCache));
+      const currentList = c.state === 'ledger' ? PAYMENT_LEDGER
+        : c.state === 'attendance' ? AppState.attendanceLogs
+        : AppState[c.state];
+      const currentLen = Array.isArray(currentList) ? currentList.length : 0;
+      if (liveList.length && !(fromCache && liveList.length < currentLen)) {
         if (c.state === 'teachers') AppState.teachers = mergeStaffDirectory('teachers', liveList);
         else if (c.apply) c.apply(liveList);
         else AppState[c.state] = liveList;
@@ -22196,7 +22663,7 @@ function handleKpiCardClick(type) {
 // its Library tab through renderQuranLibraryView() below; the real
 // function in library.js replaces this stub when it loads.
 // ==========================================
-const LIBRARY_JS_VERSION = '29ecce45';
+const LIBRARY_JS_VERSION = '89900f87';
 let __libraryLoadPromise = null;
 let __libraryLoadFailed = false;
 function ensureLibraryLoaded() {
@@ -24668,7 +25135,7 @@ function ensureChartJs() {
   if (_chartJsPromise) return _chartJsPromise;
   _chartJsPromise = new Promise(function (resolve, reject) {
     const script = document.createElement('script');
-    script.src = 'chart.min.js';
+    script.src = 'chart.min.js?v=80f3acdd96'; // group 4: versioned, never stale-cached
     script.onload = function () { resolve(); };
     script.onerror = function () { _chartJsPromise = null; reject(new Error('chart load failed')); };
     document.head.appendChild(script);
@@ -38419,10 +38886,28 @@ async function downloadFullBackupInner() {
     let docs = null;
     if (typeof db !== 'undefined' && db) {
       try {
-        const snap = await db.collection(name).get();
+        // Group 4 (30c): server-confirmed reads only. A plain get()
+        // is served from the offline cache when disconnected and
+        // still "succeeded", so an offline backup wore the full
+        // success tick with stale/partial data.
+        const snap = await db.collection(name).get({ source: 'server' });
+        if (snap.metadata && snap.metadata.fromCache) {
+          throw new Error('Only the offline cache answered; the server did not confirm this collection.');
+        }
         docs = [];
-        snap.forEach(doc => docs.push(Object.assign({}, doc.data() || {}, { _docId: doc.id })));
-        sources[name] = 'firestore';
+        snap.forEach(doc => {
+          // Credential-bearing settings docs never enter a backup
+          // file (panel-login hashes, login index), even though the
+          // settings collection itself is backed up.
+          if (name === 'settings'
+              && /^(panelLogin_|loginIndex_)/.test(String(doc.id))) return;
+          docs.push(Object.assign({}, doc.data() || {}, { _docId: doc.id }));
+        });
+        sources[name] = 'firestore-server';
+        if (snap.metadata && snap.metadata.hasPendingWrites) {
+          sources[name] = 'firestore-server (this device has unsynced writes)';
+          errors[name] = 'Unsynced local writes were not on the server yet.';
+        }
       } catch (e) {
         errors[name] = String((e && e.message) || e);
       }
@@ -38434,15 +38919,20 @@ async function downloadFullBackupInner() {
     collections[name] = docs;
     counts[name] = docs.length;
   }
+  const incompleteCollections = FULL_BACKUP_COLLECTIONS
+    .filter(name => sources[name] !== 'firestore-server');
   const backup = {
     app: 'Quranic Skills LMS',
-    backupVersion: 2,
+    backupVersion: 3,
+    complete: incompleteCollections.length === 0,
+    incompleteCollections: incompleteCollections,
     exportedAt: new Date().toISOString(),
     academyName: (AppState.settings && AppState.settings.academyName) || 'Quranic Skills Academy',
     counts: counts,
     sources: sources,
     errors: errors,
-    excludedCollections: FULL_BACKUP_EXCLUDED,
+    excludedCollections: FULL_BACKUP_EXCLUDED.concat(
+      ['settings/panelLogin_*', 'settings/loginIndex_*']),
     excludedReason: 'Credential/device-secret collections are never written into a backup file.',
     academySettings: AppState.settings || {},
     payrollSettings: getPayrollSettings(),
@@ -38459,21 +38949,22 @@ async function downloadFullBackupInner() {
   const stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'quranic-skills-full-backup-' + stamp + '.json';
+  link.download = 'quranic-skills-' + (backup.complete ? 'full' : 'PARTIAL')
+    + '-backup-' + stamp + '.json';
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const failed = Object.keys(errors).length;
-  const fromMemory = Object.values(sources).filter(v => v !== 'firestore').length;
+  const fromMemory = incompleteCollections.length;
   // Group 5: honest result. A backup that fell back to device memory
   // (or could not read the cloud at all) is NOT a full backup and
   // must not wear the success tick.
   if (failed || fromMemory) {
     showToastNotification('Partial backup downloaded (' + total + ' records; '
       + fromMemory + ' of ' + FULL_BACKUP_COLLECTIONS.length
-      + ' collections came from this device, not the cloud — see errors in the file). '
+      + ' collections were not confirmed by the server — see incompleteCollections in the file). '
       + 'Check the connection and download again for a full backup.', 'error');
   } else {
     showToastNotification('\u2713 Full backup downloaded (' + total + ' records in ' + FULL_BACKUP_COLLECTIONS.length + ' collections)');
@@ -38736,8 +39227,12 @@ async function runStaffCleanup20261219() {
     // device stops showing the deleted dummy records.
     let changed = false;
     const clearIfEmpty = async function (col, apply) {
-      const snap = await db.collection(col).get();
-      if (snap.empty) { apply(); changed = true; }
+      // Group 4 (28): only a server-confirmed empty clears local
+      // data; an offline cache-empty proves nothing.
+      const snap = await db.collection(col).get({ source: 'server' });
+      if (snap.empty && !(snap.metadata && snap.metadata.fromCache)) {
+        apply(); changed = true;
+      }
     };
     await clearIfEmpty('teachers', function () { AppState.teachers = []; saveCache('lms_teachers', []); });
     await clearIfEmpty('managers', function () { AppState.managers = []; saveCache('lms_managers', []); });

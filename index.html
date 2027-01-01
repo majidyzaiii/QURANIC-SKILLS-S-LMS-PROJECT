@@ -16,7 +16,7 @@
     document.documentElement.classList.remove('qs-dark');
   </script>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="preload" as="script" href="app.js?v=67ecf24b46">
+  <link rel="preload" as="script" href="app.js?v=b837d2ef74">
   <link rel="preload" as="script" href="firebase-app-compat.js?v=6d523983cf">
   <link rel="preload" as="script" href="firebase-auth-compat.js?v=9d92ee2b10">
   <link rel="preload" as="script" href="firebase-firestore-compat.js?v=4ae31206f0">
@@ -105,7 +105,7 @@
   
   
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="styles.css?v=1c58a453af">
+  <link rel="stylesheet" href="styles.css?v=135de95b6e">
   <!-- Nav guarantee (Majid 2026-12-23): on his PC the dashboard loaded
        with no nav bar at all at a shrunk window size. These rules sit
        AFTER styles.css so they win even if an older cached stylesheet
@@ -3647,57 +3647,40 @@
        MOBILE FEE LEDGER FILTER BOTTOM SHEET (STRIPE AESTHETIC)
        ========================================================================== -->
   <div id="fee-filter-bottom-sheet" class="mobile-bottom-sheet-backdrop" style="display:none" onclick="handleFeeFilterBackdropClick(event)">
-    <div class="mobile-bottom-sheet-content" onclick="event.stopPropagation()">
-      <!-- Header: plain title, no icon tile, no close button -->
-      <div class="pb-2 mb-3 border-b border-[#ECEAE4]">
-        <h3 class="text-base font-bold text-[#141F1E]">Filters</h3>
+    <div class="mobile-bottom-sheet-content fee-filter-sheet" onclick="event.stopPropagation()">
+      <div class="fee-filter-panel-head">
+        <h3>Filter Ledger</h3>
+        <div class="fee-filter-head-actions">
+          <button type="button" onclick="resetFeeFilters(); updateFeeFilterBottomSheetUI();" class="fee-filter-reset">Reset</button>
+          <button type="button" onclick="closeFeeFilterBottomSheet()" class="fee-filter-close" title="Close Filters" aria-label="Close filter">✕</button>
+        </div>
       </div>
 
-      <div class="space-y-3 text-xs">
-        <!-- 1. Fee Status Filter Pills -->
+      <div class="fee-sheet-sections">
         <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Payment Status</label>
-          <div class="flex flex-wrap gap-2" id="bottom-sheet-status-filters">
-            <!-- Dynamically populated -->
+          <span class="fee-filter-label">Payment Status</span>
+          <div class="fee-sheet-grid" id="bottom-sheet-status-filters"></div>
+        </div>
+
+        <div>
+          <span class="fee-filter-label">Family Group</span>
+          <button type="button" role="switch" id="bottom-sheet-family-toggle" onclick="toggleGroupByFamily(); updateFeeFilterBottomSheetUI();" class="fee-family-row"></button>
+        </div>
+
+        <div>
+          <span class="fee-filter-label">Currency</span>
+          <select id="bottom-sheet-currency-select" onchange="setCurrencyFilter(this.value); updateFeeFilterBottomSheetUI();" class="fee-filter-select" aria-label="Currency"></select>
+        </div>
+
+        <div>
+          <span class="fee-filter-label">Active Ledger Month</span>
+          <div class="fee-month-stepper">
+            <button type="button" onclick="stepAcademicMonth(-1); updateFeeFilterBottomSheetUI();" aria-label="Previous month">‹</button>
+            <span id="bottom-sheet-month-label"></span>
+            <button type="button" onclick="stepAcademicMonth(1); updateFeeFilterBottomSheetUI();" aria-label="Next month">›</button>
           </div>
         </div>
 
-        <!-- 2. Family Group Toggle -->
-        <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Family Group</label>
-          <div class="flex items-center justify-between h-9">
-            <span class="text-[11px] text-gray-500">Group siblings</span>
-          <button 
-            type="button" 
-            role="switch" 
-            id="bottom-sheet-family-toggle"
-            onclick="toggleGroupByFamily(); updateFeeFilterBottomSheetUI();" 
-            class="flex items-center gap-2 cursor-pointer"
-          >
-            <!-- Dynamically populated -->
-          </button>
-          </div>
-        </div>
-
-        <!-- 3. Currency Filter -->
-        <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Currency</label>
-          <div class="flex flex-wrap gap-2" id="bottom-sheet-currency-filters">
-            <!-- Dynamically populated -->
-          </div>
-        </div>
-
-        <!-- 4. Month Stepper / Selector -->
-        <div>
-          <label class="block text-xs font-semibold text-[#141F1E] mb-1.5">Active Ledger Month</label>
-          <div class="flex items-center justify-between p-1.5 rounded-lg border border-[#ECEAE4] bg-white shadow-2xs">
-            <button type="button" onclick="stepAcademicMonth(-1); updateFeeFilterBottomSheetUI();" class="w-8 h-8 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] flex items-center justify-center font-bold text-gray-600 hover:text-[#0E4D45] cursor-pointer">‹</button>
-            <span id="bottom-sheet-month-label" class="text-xs font-bold text-[#141F1E]"></span>
-            <button type="button" onclick="stepAcademicMonth(1); updateFeeFilterBottomSheetUI();" class="w-8 h-8 rounded-full border border-[#ECEAE4] bg-[#F8F6F1] flex items-center justify-center font-bold text-gray-600 hover:text-[#0E4D45] cursor-pointer">›</button>
-          </div>
-        </div>
-
-        <!-- 5. Legend: one compact line, no heading -->
         <div class="flex flex-wrap items-center gap-3 text-[11px] text-[#7A8684] py-1">
           <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Paid</span>
           <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Partial</span>
@@ -3707,10 +3690,8 @@
         </div>
       </div>
 
-      <!-- Footer: Clear all text + one solid teal button -->
-      <div class="flex items-center justify-between gap-3 pt-3 mt-3 border-t border-[#ECEAE4]">
-        <button type="button" onclick="resetFeeFilters(); updateFeeFilterBottomSheetUI();" class="text-xs font-bold text-[#141F1E] cursor-pointer">Clear all</button>
-        <button type="button" onclick="closeFeeFilterBottomSheet()" class="h-10 px-5 rounded-lg bg-[#0E4D45] text-white text-xs font-bold cursor-pointer">Apply Filters</button>
+      <div class="pt-4 mt-4 border-t border-[#ECEAE4]">
+        <button type="button" onclick="closeFeeFilterBottomSheet()" class="fee-apply-btn">Apply Filters</button>
       </div>
     </div>
   </div>
@@ -3802,7 +3783,7 @@
   <!-- Chart.js loads on demand (ensureChartJs in app.js): 210 KB off the first open. -->
 
   <!-- Application Logic -->
-  <script defer src="app.js?v=67ecf24b46"></script>
+  <script defer src="app.js?v=b837d2ef74"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

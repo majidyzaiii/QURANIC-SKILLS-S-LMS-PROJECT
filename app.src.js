@@ -28812,6 +28812,20 @@ function setOverdueFilterValue(field, value) {
   f.showAll = false;
   renderApp();
 }
+function setOverdueFilterPart(field, part, value) {
+  const f = getOverdueFilterState();
+  if (field === 'year') { f.year = Number(value); }
+  else {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(f[field] || ''));
+    let year = m ? Number(m[1]) : academyCurrentPeriod().year;
+    let monthIndex = m ? Number(m[2]) - 1 : 0;
+    if (part === 'year') year = Number(value);
+    else monthIndex = Number(value);
+    f[field] = overduePeriodKey(year, monthIndex);
+  }
+  f.showAll = false;
+  renderApp();
+}
 function clearOverdueFilter() {
   const f = getOverdueFilterState();
   f.mode = 'all';
@@ -28826,6 +28840,7 @@ function toggleOverdueShowAll() {
 window.toggleOverdueFilterPanel = toggleOverdueFilterPanel;
 window.setOverdueFilterMode = setOverdueFilterMode;
 window.setOverdueFilterValue = setOverdueFilterValue;
+window.setOverdueFilterPart = setOverdueFilterPart;
 window.clearOverdueFilter = clearOverdueFilter;
 window.toggleOverdueShowAll = toggleOverdueShowAll;
 
@@ -28844,43 +28859,50 @@ function renderOverdueSection() {
   const periodMonths = range ? (range.toOrd - range.fromOrd + 1) : sum.months;
   const shownMonths = f.mode === 'year' ? sum.months : periodMonths;
 
-  // Selectable months/years: earliest overdue month to last month.
-  let minOrd = actualOrd - 1;
-  allEntries.forEach(e => { if (e.ord < minOrd) minOrd = e.ord; });
-  minOrd = Math.max(minOrd, actualOrd - 60);
-  const monthOptions = [];
-  for (let ord = actualOrd - 1; ord >= minOrd; ord--) {
-    monthOptions.push({
-      key: overduePeriodKey(Math.floor(ord / 12), ord - Math.floor(ord / 12) * 12),
-      label: overdueOrdLabel(ord, true),
-      short: overdueOrdLabel(ord, false)
-    });
-  }
+  // Custom month/year selects (preview v2): month and year are
+  // separate selects and the year list never depends on existing
+  // overdue records — at least six years back, older selected or
+  // recorded years included, so any past period can be chosen
+  // even when fees are not set yet.
   const maxYear = Math.floor((actualOrd - 1) / 12);
-  const minYear = Math.floor(minOrd / 12);
+  let minYear = maxYear - 5;
+  allEntries.forEach(e => { if (e.year < minYear) minYear = e.year; });
+  [f.year,
+   Math.floor((overdueKeyToOrd(f.month) || actualOrd) / 12),
+   Math.floor((overdueKeyToOrd(f.from) || actualOrd) / 12),
+   Math.floor((overdueKeyToOrd(f.to) || actualOrd) / 12)
+  ].forEach(y => { if (Number(y) < minYear) minYear = Number(y); });
   const yearOptions = [];
   for (let y = maxYear; y >= minYear; y--) yearOptions.push(y);
-  const monthSelect = (field, value) => `
-    <select class="ovd-select" onchange="setOverdueFilterValue('${field}', this.value)" aria-label="${field === 'month' ? 'Month' : (field === 'from' ? 'From month' : 'To month')}">
-      ${monthOptions.map(o => `<option value="${o.key}" ${o.key === value ? 'selected' : ''}>${escapeHtmlText(typeof isMobileViewport === 'function' && isMobileViewport() ? o.short : o.label)}</option>`).join('')}
+  const keyParts = key => {
+    const ord = overdueKeyToOrd(key);
+    return ord === null
+      ? { year: maxYear, monthIndex: 11 }
+      : { year: Math.floor(ord / 12), monthIndex: ord - Math.floor(ord / 12) * 12 };
+  };
+  const monthPartSelect = (field, key, label) => `
+    <select class="fee-filter-select" onchange="setOverdueFilterPart('${field}', 'month', this.value)" aria-label="${label}">
+      ${FULL_MONTHS_LIST.map((name, i) => `<option value="${i}" ${i === keyParts(key).monthIndex ? 'selected' : ''}>${escapeHtmlText(name)}</option>`).join('')}
     </select>`;
+  const yearPartSelect = (field, year, label) => `
+    <select class="fee-filter-select" onchange="setOverdueFilterPart('${field}', 'year', this.value)" aria-label="${label}">
+      ${yearOptions.map(y => `<option value="${y}" ${y === Number(year) ? 'selected' : ''}>${y}</option>`).join('')}
+    </select>`;
+  const monthYearPair = (field, key, label) => `
+    <div class="ovd-pair">${monthPartSelect(field, key, label + ' month')}${yearPartSelect(field, keyParts(key).year, label + ' year')}</div>`;
 
   let panelFields = '';
   if (f.mode === 'month') {
-    panelFields = `<div class="ovd-range"><div class="ovd-field"><label>Month</label>${monthSelect('month', f.month)}</div><div class="ovd-clear" onclick="clearOverdueFilter()">Clear</div></div>`;
+    panelFields = `<div class="ovd-range"><div class="ovd-field-group"><span class="fee-filter-label">Month</span>${monthYearPair('month', f.month, 'Month')}</div></div>`;
   } else if (f.mode === 'year') {
-    panelFields = `<div class="ovd-range"><div class="ovd-field"><label>Year</label>
-      <select class="ovd-select" onchange="setOverdueFilterValue('year', this.value)" aria-label="Year">
-        ${yearOptions.map(y => `<option value="${y}" ${y === Number(f.year) ? 'selected' : ''}>${y}</option>`).join('')}
-      </select></div><div class="ovd-clear" onclick="clearOverdueFilter()">Clear</div></div>`;
+    panelFields = `<div class="ovd-range"><div class="ovd-field"><span class="fee-filter-label">Year</span>${yearPartSelect('year', f.year, 'Year')}</div></div>`;
   } else if (f.mode === 'range' && range) {
     const count = range.toOrd - range.fromOrd + 1;
     panelFields = `<div class="ovd-range">
-      <div class="ovd-field"><label>From</label>${monthSelect('from', f.from)}</div>
+      <div class="ovd-field-group"><span class="fee-filter-label">From</span>${monthYearPair('from', f.from, 'From')}</div>
       <div class="ovd-arrow">→</div>
-      <div class="ovd-field"><label>To</label>${monthSelect('to', f.to)}</div>
+      <div class="ovd-field-group"><span class="fee-filter-label">To</span>${monthYearPair('to', f.to, 'To')}</div>
       <div class="ovd-months-count">${count} month${count === 1 ? '' : 's'}</div>
-      <div class="ovd-clear" onclick="clearOverdueFilter()">Clear</div>
     </div>`;
   }
 
@@ -28929,16 +28951,22 @@ function renderOverdueSection() {
         ${filterActive ? `<span class="ovd-period">${escapeHtmlText(periodLabel)}</span>` : ''}
         <button type="button" class="ovd-fbtn ${f.open || filterActive ? 'on' : ''}" onclick="toggleOverdueFilterPanel()" aria-label="Filter overdue" title="Filter">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z"/></svg>
-          ${filterActive ? '<span class="ovd-badge"></span>' : ''}
+          ${filterActive ? '<span class="fee-filter-dot ovd-dot-pos"></span>' : ''}
         </button>
       </div>
     </div>
     ${f.open ? `
-    <div class="ovd-panel">
-      <div class="ovd-panel-head"><h3>Filter overdue</h3><span>Tap the filter icon again to close</span></div>
-      <div class="ovd-seg">
+    <div class="fee-filter-panel ovd-panel">
+      <div class="fee-filter-panel-head"><h3>Filter overdue</h3>
+        <div class="fee-filter-head-actions">
+          <button type="button" class="fee-filter-reset" onclick="clearOverdueFilter()">Clear</button>
+          <button type="button" class="fee-filter-close" onclick="toggleOverdueFilterPanel()" aria-label="Close filter" title="Close">✕</button>
+        </div>
+      </div>
+      <span class="fee-filter-label">Period</span>
+      <div class="fee-filter-pills ovd-period-pills">
         ${[['all', 'All months'], ['month', 'One month'], ['year', 'One year'], ['range', 'Month range']]
-          .map(([id, label]) => `<button type="button" class="${f.mode === id ? 'on' : ''}" onclick="setOverdueFilterMode('${id}')">${label}</button>`).join('')}
+          .map(([id, label]) => `<button type="button" class="fee-filter-pill ${f.mode === id ? 'on' : ''}" onclick="setOverdueFilterMode('${id}')">${label}</button>`).join('')}
       </div>
       ${panelFields}
     </div>` : ''}
@@ -29151,70 +29179,54 @@ function renderAdminFeeMatrixView() {
 
       ${renderOverdueSection()}
 
-      <!-- PART 2: DESKTOP LINEAR GRID TOOLBAR (Consolidated to ONE Single Row below Title) -->
+      <!-- Desktop toolbar: search, Filter pill, period pill (preview v2) -->
       <div class="hidden md:flex items-center justify-between gap-3 mb-3 pb-3 border-b border-[#ECEAE4]">
-        
-        <!-- Left: Search Box with Inline Filter Button -->
-        <div class="flex items-center gap-2 flex-1 max-w-md relative" id="desktop-fee-filter-container">
-          
-          <!-- Search Input -->
+        <div class="flex items-center gap-3 flex-1 max-w-xl relative" id="desktop-fee-filter-container">
           <div class="relative flex-1">
-            <input 
-              type="text" 
+            <input
+              type="text"
               id="fee-matrix-search-input"
-              placeholder="Search student..." 
-              oninput="setSearchQuery(this.value)" 
+              placeholder="Search student..."
+              oninput="setSearchQuery(this.value)"
               onkeyup="setSearchQuery(this.value)"
-              value="${escapeHtmlText(AppState.searchQuery)}" 
-              class="h-9 w-full text-xs bg-white border border-[#ECEAE4] rounded-xl pl-8 pr-7 text-[#141F1E] outline-none focus:border-[#0E4D45] shadow-2xs font-medium transition-colors"
+              value="${escapeHtmlText(AppState.searchQuery)}"
+              class="fee-search-input"
             />
-            <svg class="w-3.5 h-3.5 text-[#7A8684] absolute left-2.5 top-3 pointer-events-none" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+            <svg class="w-4 h-4 text-[#7A8684] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
             </svg>
             ${AppState.searchQuery ? `
-              <button onclick="setSearchQuery('')" class="absolute right-2 top-2.5 text-[#7A8684] hover:text-[#141F1E] text-xs font-bold cursor-pointer" title="Clear search">✕</button>
+              <button onclick="setSearchQuery('')" class="absolute right-3 top-1/2 -translate-y-1/2 text-[#7A8684] hover:text-[#141F1E] text-xs font-bold cursor-pointer" title="Clear search">✕</button>
             ` : ''}
           </div>
-
-          <!-- Inline Filter Button -->
-          <button 
-            type="button" 
+          <button
+            type="button"
             id="fee-filter-dropdown-btn"
-            onclick="toggleFeeFilterDropdown(event)" 
-            class="relative h-9 px-3 rounded-xl border border-[#ECEAE4] bg-white hover:bg-[#F8F6F1] flex items-center justify-center gap-1.5 text-xs font-semibold text-[#141F1E] shadow-2xs shrink-0 cursor-pointer transition-colors"
+            onclick="toggleFeeFilterDropdown(event)"
+            class="fee-filter-btn"
             title="Filter Ledger (Status, Family Group, Currency)"
           >
-            <svg class="w-3.5 h-3.5 text-[#0E4D45]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg>
             <span>Filter</span>
-            ${(AppState.selectedFilter !== 'all' || AppState.selectedCurrency !== 'all' || !AppState.groupByFamily) ? `
-              <span class="w-2 h-2 rounded-full bg-[#0E4D45]"></span>
-            ` : ''}
+            ${(AppState.selectedFilter !== 'all' || AppState.selectedCurrency !== 'all' || !AppState.groupByFamily) ? '<span class="fee-filter-dot"></span>' : ''}
           </button>
         </div>
-
-        <!-- Right: Active Academic Period Display (Clean label without duplicate Previous/Next steppers) -->
-        <div class="inline-flex items-center h-9 rounded-xl border border-[#ECEAE4] bg-white px-3 shadow-2xs">
-          <span class="text-xs font-bold text-[#141F1E] whitespace-nowrap">${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}</span>
-        </div>
+        <div class="fee-period-pill">${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}</div>
       </div>
 
-      <!-- Collapsible Desktop Filter Panel (Does NOT cover table headers or legend) -->
-      <div id="fee-filter-dropdown-menu" class="${AppState.isFeeFilterOpen ? '' : 'hidden'} mb-4 p-4 bg-[#F8F6F1] rounded-2xl border border-[#ECEAE4] transition-all text-[#141F1E]">
-        <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#ECEAE4]">
-          <span class="text-xs font-bold text-[#141F1E]">Filter Ledger</span>
-          <div class="flex items-center gap-3">
-            ${(AppState.selectedFilter !== 'all' || AppState.selectedCurrency !== 'all' || !AppState.groupByFamily) ? `
-              <button type="button" onclick="resetFeeFilters();" class="text-[11px] font-semibold text-[#0E4D45] hover:underline cursor-pointer">Reset Filters</button>
-            ` : ''}
-            <button type="button" onclick="closeFeeFilterDropdown();" class="text-[#7A8684] hover:text-[#141F1E] text-xs font-bold cursor-pointer" title="Close Filters">✕</button>
+      <!-- Collapsible Desktop Filter Panel: same look as Filter overdue -->
+      <div id="fee-filter-dropdown-menu" class="${AppState.isFeeFilterOpen ? 'fee-panel-open' : 'hidden'} fee-filter-panel mb-4">
+        <div class="fee-filter-panel-head">
+          <h3>Filter Ledger</h3>
+          <div class="fee-filter-head-actions">
+            <button type="button" onclick="resetFeeFilters();" class="fee-filter-reset">Reset</button>
+            <button type="button" onclick="closeFeeFilterDropdown();" class="fee-filter-close" title="Close Filters" aria-label="Close filter">✕</button>
           </div>
         </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          <!-- Status Filter Pills -->
+        <div class="fee-ledger-grid">
           <div>
-            <span class="text-xs font-semibold text-[#141F1E] block mb-1.5">Payment Status</span>
-            <div class="flex gap-1.5">
+            <span class="fee-filter-label">Payment Status</span>
+            <div class="fee-filter-pills">
               ${[
                 { id: 'all', label: `All (${studentsVisibleInPeriod(AppState.students || []).length})` },
                 { id: 'paid', label: 'Paid' },
@@ -29222,44 +29234,20 @@ function renderAdminFeeMatrixView() {
                 { id: 'advance', label: 'Advance' },
                 { id: 'defaulter', label: 'Overdue' }
               ].map(s => `
-                <button 
-                  type="button" 
-                  onclick="setFeeFilter('${jsArgAttr(s.id)}')" 
-                  class="flex-1 min-w-0 h-9 px-1 rounded-xl text-xs font-semibold transition-all cursor-pointer border flex items-center justify-center whitespace-nowrap ${AppState.selectedFilter === s.id ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
-                >
-                  ${escapeHtmlText(s.label)}
-                </button>
+                <button type="button" onclick="setFeeFilter('${jsArgAttr(s.id)}')" class="fee-filter-pill ${AppState.selectedFilter === s.id ? 'on' : ''}">${escapeHtmlText(s.label)}</button>
               `).join('')}
             </div>
           </div>
-
-          <!-- Family Group Toggle -->
           <div>
-            <span class="text-xs font-semibold text-[#141F1E] block mb-1.5">Family Group</span>
-            <div class="flex items-center justify-between h-9">
-              <span class="text-[10px] text-gray-500">Group siblings</span>
-              <button 
-                type="button" 
-                role="switch" 
-                aria-checked="${isFamilyGrouped ? 'true' : 'false'}" 
-                onclick="toggleGroupByFamily()" 
-                class="flex items-center gap-2 cursor-pointer shrink-0"
-              >
-                <div class="transition-colors relative" style="width: 28px; height: 16px; border-radius: 9999px; background-color: ${isFamilyGrouped ? '#0E4D45' : '#CBD5E1'}; position: relative;">
-                  <div class="transition-all shadow-xs" style="width: 12px; height: 12px; border-radius: 9999px; background-color: #FFFFFF; position: absolute; top: 2px; left: ${isFamilyGrouped ? '14px' : '2px'};"></div>
-                </div>
-                <span class="text-[11px] font-bold ${isFamilyGrouped ? 'text-[#0E4D45]' : 'text-gray-400'}">${isFamilyGrouped ? 'ON' : 'OFF'}</span>
-              </button>
-            </div>
+            <span class="fee-filter-label">Family Group</span>
+            <button type="button" role="switch" aria-checked="${isFamilyGrouped ? 'true' : 'false'}" onclick="toggleGroupByFamily()" class="fee-family-row">
+              <span class="fee-toggle ${isFamilyGrouped ? 'on' : ''}"><i></i></span>
+              <span>Group siblings</span>
+            </button>
           </div>
-
-          <!-- Currency Filter -->
           <div>
-            <span class="text-xs font-semibold text-[#141F1E] block mb-1.5">Currency</span>
-            <select 
-              onchange="setCurrencyFilter(this.value)" 
-              class="h-9 w-full text-xs bg-white border border-[#ECEAE4] rounded-xl px-2.5 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] cursor-pointer shadow-2xs"
-            >
+            <span class="fee-filter-label">Currency</span>
+            <select onchange="setCurrencyFilter(this.value)" class="fee-filter-select" aria-label="Currency">
               <option value="all" ${AppState.selectedCurrency === 'all' ? 'selected' : ''}>All Currencies</option>
               ${ledgerCurrencyFilterCodes().map(c => `<option value="${escapeHtmlText(c)}" ${AppState.selectedCurrency === c ? 'selected' : ''}>${escapeHtmlText(getCurrencySymbol(c))} ${escapeHtmlText(c)}</option>`).join('')}
             </select>
@@ -29289,46 +29277,37 @@ function renderAdminFeeMatrixView() {
         </div>
       </div>
 
-      <!-- PART 3: MOBILE STACKED TOOLBAR (Requirements 1, 2, 3) -->
-      <div class="md:hidden space-y-2.5 mb-3">
-        <!-- Search field + inline Filter ⚙️ button -->
-        <div class="flex items-center gap-2 w-full">
-          <div class="relative flex-1 min-w-0">
-            <input 
-              type="text" 
-              id="fee-matrix-mobile-search-input"
-              placeholder="Search student or ID..." 
-              oninput="setSearchQuery(this.value)" 
-              onkeyup="setSearchQuery(this.value)"
-              value="${escapeHtmlText(AppState.searchQuery)}" 
-              class="h-10 w-full min-w-0 text-xs bg-white border border-[#ECEAE4] rounded-xl pl-8 pr-7 text-[#141F1E] outline-none focus:border-[#0E4D45] shadow-2xs font-medium"
-            />
-            <svg class="w-3.5 h-3.5 text-[#7A8684] absolute left-2.5 top-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-            </svg>
-            ${AppState.searchQuery ? `
-              <button onclick="setSearchQuery('')" class="absolute right-2.5 top-2.5 text-[#7A8684] hover:text-[#141F1E] text-xs font-bold cursor-pointer" title="Clear search">✕</button>
-            ` : ''}
-          </div>
-
-          <!-- Inline Filter Icon Button -->
-          <button 
-            type="button" 
-            onclick="openFeeFilterBottomSheet()" 
-            class="relative h-10 px-3 rounded-xl border border-[#ECEAE4] bg-white hover:bg-[#F8F6F1] flex items-center justify-center gap-1.5 text-xs font-semibold text-[#141F1E] shadow-2xs shrink-0 cursor-pointer transition-colors"
+      <!-- Mobile toolbar: Filter pill + period pill, search below (preview v2) -->
+      <div class="md:hidden space-y-3 mb-3">
+        <div class="flex items-center justify-between gap-3 w-full">
+          <button
+            type="button"
+            onclick="openFeeFilterBottomSheet()"
+            class="fee-filter-btn"
             title="Open Filter Sheet"
           >
-            <svg class="w-4 h-4 text-[#0E4D45] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg>
-            <span class="text-xs">Filter</span>
-            ${(AppState.selectedFilter !== 'all' || AppState.selectedCurrency !== 'all' || !AppState.groupByFamily) ? `
-              <span class="w-1.5 h-1.5 rounded-full bg-[#0E4D45]"></span>
-            ` : ''}
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg>
+            <span>Filter</span>
+            ${(AppState.selectedFilter !== 'all' || AppState.selectedCurrency !== 'all' || !AppState.groupByFamily) ? '<span class="fee-filter-dot"></span>' : ''}
           </button>
+          <div class="fee-period-pill">${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}</div>
         </div>
-
-        <!-- Active Period Label (Clean label without duplicate Previous/Next steppers) -->
-        <div class="flex items-center justify-center w-full h-8 px-3 rounded-xl bg-white border border-[#ECEAE4] shadow-2xs">
-          <span class="text-xs font-bold text-[#141F1E] tracking-tight">${FULL_MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}</span>
+        <div class="relative w-full">
+          <input
+            type="text"
+            id="fee-matrix-mobile-search-input"
+            placeholder="Search student..."
+            oninput="setSearchQuery(this.value)"
+            onkeyup="setSearchQuery(this.value)"
+            value="${escapeHtmlText(AppState.searchQuery)}"
+            class="fee-search-input"
+          />
+          <svg class="w-4 h-4 text-[#7A8684] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+          </svg>
+          ${AppState.searchQuery ? `
+            <button onclick="setSearchQuery('')" class="absolute right-3 top-1/2 -translate-y-1/2 text-[#7A8684] hover:text-[#141F1E] text-xs font-bold cursor-pointer" title="Clear search">✕</button>
+          ` : ''}
         </div>
       </div>
 
@@ -29631,7 +29610,7 @@ function clearDirectorySheetFilters() {
 function updateFeeFilterBottomSheetUI() {
   const statusContainer = document.getElementById('bottom-sheet-status-filters');
   const familyToggle = document.getElementById('bottom-sheet-family-toggle');
-  const currencyContainer = document.getElementById('bottom-sheet-currency-filters');
+  const currencySelect = document.getElementById('bottom-sheet-currency-select');
   const monthLabel = document.getElementById('bottom-sheet-month-label');
 
   if (monthLabel) {
@@ -29649,13 +29628,7 @@ function updateFeeFilterBottomSheetUI() {
     statusContainer.innerHTML = statuses.map((s) => {
       const active = AppState.selectedFilter === s.id;
       return `
-        <button 
-          type="button" 
-          onclick="setFeeFilter('${jsArgAttr(s.id)}'); updateFeeFilterBottomSheetUI();" 
-          class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border text-center whitespace-nowrap ${active ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
-        >
-          ${escapeHtmlText(s.label)}
-        </button>
+        <button type="button" onclick="setFeeFilter('${jsArgAttr(s.id)}'); updateFeeFilterBottomSheetUI();" class="fee-filter-pill ${active ? 'on' : ''}">${escapeHtmlText(s.label)}</button>
       `;
     }).join('');
   }
@@ -29663,30 +29636,14 @@ function updateFeeFilterBottomSheetUI() {
   if (familyToggle) {
     const isGrouped = Boolean(AppState.groupByFamily || AppState.selectedFilter === 'family');
     familyToggle.setAttribute('aria-checked', isGrouped ? 'true' : 'false');
-    familyToggle.innerHTML = `
-      <div class="transition-colors relative" style="width: 28px; height: 16px; border-radius: 9999px; background-color: ${isGrouped ? '#0E4D45' : '#CBD5E1'}; position: relative;">
-        <div class="transition-all shadow-xs" style="width: 12px; height: 12px; border-radius: 9999px; background-color: #FFFFFF; position: absolute; top: 2px; left: ${isGrouped ? '14px' : '2px'};"></div>
-      </div>
-      <span class="text-xs font-bold ${isGrouped ? 'text-[#0E4D45]' : 'text-gray-400'}">${isGrouped ? 'ON' : 'OFF'}</span>
-    `;
+    familyToggle.innerHTML = `<span class="fee-toggle ${isGrouped ? 'on' : ''}"><i></i></span><span>Group siblings</span>`;
   }
 
-  if (currencyContainer) {
-    const currencies = [{ id: 'all', label: 'All' }].concat(
-      ledgerCurrencyFilterCodes().map(c => ({ id: c, label: getCurrencySymbol(c) + ' ' + c }))
-    );
-    currencyContainer.innerHTML = currencies.map(c => {
-      const active = AppState.selectedCurrency === c.id;
-      return `
-        <button 
-          type="button" 
-          onclick="setCurrencyFilter('${jsArgAttr(c.id)}'); updateFeeFilterBottomSheetUI();" 
-          class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border text-center whitespace-nowrap ${active ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
-        >
-          ${escapeHtmlText(c.label)}
-        </button>
-      `;
-    }).join('');
+  if (currencySelect) {
+    currencySelect.innerHTML = '<option value="all"' + (AppState.selectedCurrency === 'all' ? ' selected' : '') + '>All Currencies</option>' +
+      ledgerCurrencyFilterCodes().map(c =>
+        `<option value="${escapeHtmlText(c)}" ${AppState.selectedCurrency === c ? 'selected' : ''}>${escapeHtmlText(getCurrencySymbol(c))} ${escapeHtmlText(c)}</option>`
+      ).join('');
   }
 }
 

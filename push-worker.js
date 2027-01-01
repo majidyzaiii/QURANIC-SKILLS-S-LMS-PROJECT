@@ -477,6 +477,7 @@ async function resolveCallerRole(caller, idToken, env) {
   // fallback hai (admin sync se pehle ke naye accounts ke liye).
   try {
     const idx = await firestoreGetDoc(idToken, 'settings', 'loginIndex_' + email);
+    if (idx && idx.active === false) return null; // inactive/revoked: no push, no fallback
     if (idx && idx.active !== false
         && (idx.role === 'teacher' || idx.role === 'manager' || idx.role === 'parent')) {
       return { role: idx.role, email, teacherId: String(idx.teacherId || '') };
@@ -496,6 +497,14 @@ async function resolveCallerRole(caller, idToken, env) {
     if (!doc) doc = await firestoreGetDoc(idToken, 'academyLogins', encodeURIComponent(panelId));
     if (doc && String(doc.internalEmail || '').trim().toLowerCase() === email
         && (doc.role === 'teacher' || doc.role === 'manager')) {
+      // An Inactive (or deleted) teacher/manager cannot send push
+      // even if their index entry has not been refreshed yet.
+      if (saToken && doc.teacherId) {
+        const rec = await firestoreGetDoc(saToken,
+          doc.managerId ? 'managers' : 'teachers',
+          String(doc.managerId || doc.teacherId)).catch(() => null);
+        if (!rec || rec.inactive === true || /^inactive$/i.test(String(rec.status || ''))) return null;
+      }
       return { role: doc.role, email, teacherId: String(doc.teacherId || '') };
     }
     return null;
@@ -574,7 +583,7 @@ function safeNotificationUrl(raw, requestUrl) {
 // speed bump against a runaway/forged sender, not a hard quota.
 const pushRateBuckets = new Map();
 const pushDedupeSeen = new Map();
-function pushRateAllowed(senderEmail, audience, tag) {
+function pushRateAllowed(senderEmail, audience, tag, senderRole) {
   const now = Date.now();
   if (pushRateBuckets.size > 500) {
     for (const [k, v] of pushRateBuckets) if (now - v.start > 120000) pushRateBuckets.delete(k);
@@ -592,7 +601,8 @@ function pushRateAllowed(senderEmail, audience, tag) {
     pushRateBuckets.set(senderEmail, bucket);
   }
   bucket.count++;
-  if (bucket.count > 60) return { ok: false, deduped: false };
+  const limit = senderRole === 'admin' ? 60 : 20;
+  if (bucket.count > limit) return { ok: false, deduped: false };
   if (tag) pushDedupeSeen.set(dedupeKey, now);
   return { ok: true, deduped: false };
 }
@@ -639,7 +649,24 @@ async function handlePushSend(request, env) {
   if (!pushTitleAllowed(sender.role, audience, body.title)) {
     return Response.json({ ok: false, error: 'notification type not allowed for this account' }, { status: 403 });
   }
-  const rate = pushRateAllowed(sender.email, audience, String(body.tag || ''));
+  // A device-approval card is system-generated: it is only sent
+  // when this sender really has a pending/rejected device row
+  // waiting. A teacher cannot fabricate the alert (or spam it)
+  // without an actual blocked sign-in behind it.
+  if (String(body.title || '') === 'Device approval needed' && sender.role !== 'admin') {
+    const saCheck = await serviceAccountToken(env).catch(() => '');
+    let genuine = false;
+    if (saCheck && sender.teacherId) {
+      const devices = await listCollection(saCheck, 'loginDevices', 2).catch(() => []);
+      genuine = devices.some(d => d
+        && String(d.accountKey || d.teacherId || '') === String(sender.teacherId)
+        && (d.status === 'pending' || d.status === 'rejected'));
+    }
+    if (!genuine) {
+      return Response.json({ ok: false, error: 'no pending device for this account' }, { status: 403 });
+    }
+  }
+  const rate = pushRateAllowed(sender.email, audience, String(body.tag || ''), sender.role);
   if (!rate.ok) {
     return Response.json({ ok: true, targets: 0, sent: 0, gone: 0, failed: 0,
       deduped: !!rate.deduped, rateLimited: !rate.deduped }, { status: 200 });
@@ -677,7 +704,9 @@ async function handlePushSend(request, env) {
   // Badge inputs (group 5, 34): system items + notices for everyone,
   // device-login items only when an admin device is a target.
   let sysItems = [], notices = [], loginBadge = 0;
-  if (body.badgeCount == null && targets.length) {
+  // The badge count is always computed here from the real bell
+  // data. A client-supplied badgeCount (e.g. 9999) is ignored.
+  if (targets.length) {
     sysItems = await listSystemNotifications(readToken);
     notices = await listCollection(readToken, 'notices', 2);
     if (targets.some(t => t.role === 'admin')) {
@@ -689,20 +718,15 @@ async function handlePushSend(request, env) {
   let sent = 0, gone = 0, failed = 0;
   await Promise.all(targets.map(async sub => {
     try {
-      let badgeCount;
-      if (body.badgeCount != null) {
-        badgeCount = Number(body.badgeCount) || 0;
-      } else {
-        let readIds = [];
-        for (const docId of noticeReadDocIdsForSub(sub)) {
-          const doc = await firestoreGetDoc(readToken, 'notice_reads', docId).catch(() => null);
-          if (doc && Array.isArray(doc.ids)) readIds = readIds.concat(doc.ids.map(String));
-        }
-        badgeCount = Math.max(1,
-          badgeCountForSubscription(sub, sysItems)
-          + unreadNoticeCountForSubscription(sub, notices, readIds)
-          + (sub.role === 'admin' ? loginBadge : 0));
+      let readIds = [];
+      for (const docId of noticeReadDocIdsForSub(sub)) {
+        const doc = await firestoreGetDoc(readToken, 'notice_reads', docId).catch(() => null);
+        if (doc && Array.isArray(doc.ids)) readIds = readIds.concat(doc.ids.map(String));
       }
+      const badgeCount = Math.min(9999, Math.max(1,
+        badgeCountForSubscription(sub, sysItems)
+        + unreadNoticeCountForSubscription(sub, notices, readIds)
+        + (sub.role === 'admin' ? loginBadge : 0)));
       const status = await sendOnePush(env, sub, JSON.stringify(Object.assign({}, basePayload, { badgeCount })));
       if (status >= 200 && status < 300) sent++;
       else if (status === 404 || status === 410) { gone++; await deleteSubscription(readToken, sub._doc); }
@@ -839,6 +863,20 @@ async function handlePanelLoginVerify(request, env) {
   if (!doc || !doc.passwordHash || !doc.salt || !doc.internalEmail) {
     return Response.json({ ok: true, found: false });
   }
+  // A deleted or Inactive teacher/manager never authenticates,
+  // even if an orphaned scoped doc has not been pruned yet.
+  if (doc.teacherId || doc.managerId) {
+    const rec = await firestoreGetDoc(saToken,
+      doc.managerId ? 'managers' : 'teachers',
+      String(doc.managerId || doc.teacherId)).catch(() => null);
+    if (!rec || rec.inactive === true || /^inactive$/i.test(String(rec.status || ''))) {
+      return Response.json({ ok: true, found: false });
+    }
+    const recLogin = String(rec.academyLoginEmail || '').trim().toLowerCase();
+    if (recLogin && recLogin !== loginId) {
+      return Response.json({ ok: true, found: false });
+    }
+  }
   try {
     const material = await crypto.subtle.importKey('raw',
       new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
@@ -865,6 +903,31 @@ async function handlePanelLoginVerify(request, env) {
   }
 }
 
+// Session recheck: is the caller's hidden account still the one
+// stored for this panel login? Used after a password reset to end
+// the old session. Authenticated; answers only about the caller.
+async function handlePanelLoginStatus(request, env) {
+  const auth = request.headers.get('Authorization') || '';
+  const caller = await verifyFirebaseToken(auth.replace(/^Bearer\s+/i, ''));
+  if (!caller || !caller.email) {
+    return Response.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+  }
+  let body;
+  try { body = await request.json(); } catch (e) { body = {}; }
+  const loginId = String(body.loginId || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(loginId)) {
+    return Response.json({ ok: false, found: false }, { status: 400 });
+  }
+  const saToken = await serviceAccountToken(env).catch(() => '');
+  if (!saToken) return Response.json({ ok: false, error: 'service account not configured' }, { status: 503 });
+  const doc = await firestoreGetDoc(saToken, 'settings',
+    'panelLogin_' + encodeURIComponent(loginId)).catch(() => null);
+  if (!doc || !doc.internalEmail) return Response.json({ ok: true, found: false });
+  return Response.json({ ok: true, found: true,
+    current: String(doc.internalEmail).trim().toLowerCase()
+      === String(caller.email).trim().toLowerCase() });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -876,6 +939,9 @@ export default {
     }
     if (url.pathname === '/api/panel-login-verify' && request.method === 'POST') {
       return handlePanelLoginVerify(request, env);
+    }
+    if (url.pathname === '/api/panel-login-status' && request.method === 'POST') {
+      return handlePanelLoginStatus(request, env);
     }
     if (url.pathname === '/api/push-health') {
       return Response.json({ ok: true, configured: !!(env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY), serviceAccount: !!env.FIREBASE_SERVICE_ACCOUNT, adminCreateLogin: !!env.FIREBASE_SERVICE_ACCOUNT, panelLoginVerify: !!env.FIREBASE_SERVICE_ACCOUNT });

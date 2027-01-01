@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v163';
+const CACHE = 'qs-pwa-v164';
 // Static code/assets live in a cache that survives deploys
 // (2026-12-31 speed fix). Before this, every deploy bumped CACHE
 // and activate deleted the old cache, so the first open after
@@ -187,8 +187,8 @@ self.addEventListener('push', event => {
       // Only touch the icon badge when the sender supplied a count;
       // a push without one must not clear the unread badge.
       if (data.badgeCount != null) {
-        const n = Number(data.badgeCount);
-        if (!isNaN(n) && n > 0 && self.navigator && self.navigator.setAppBadge) await self.navigator.setAppBadge(n);
+        const n = Math.min(9999, Math.max(0, Math.floor(Number(data.badgeCount) || 0)));
+        if (n > 0 && self.navigator && self.navigator.setAppBadge) await self.navigator.setAppBadge(n);
         else if (n === 0 && self.navigator && self.navigator.clearAppBadge) await self.navigator.clearAppBadge();
       }
     } catch (e) {}

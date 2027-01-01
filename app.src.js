@@ -836,6 +836,20 @@ function safeHttpUrl(value) {
   } catch (e) { return ''; }
 }
 window.safeHttpUrl = safeHttpUrl;
+// Meeting links may only point at the academy's meeting providers.
+// A stored link to any other host (phishing page dressed as a class
+// room) is refused at save time and again when opened.
+const MEETING_LINK_HOSTS = ['zoom.us', 'teams.microsoft.com', 'teams.live.com', 'meet.google.com'];
+function safeMeetingUrl(value) {
+  const url = safeHttpUrl(value);
+  if (!url) return '';
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    const ok = MEETING_LINK_HOSTS.some(h => host === h || host.endsWith('.' + h));
+    return ok ? url : '';
+  } catch (e) { return ''; }
+}
+window.safeMeetingUrl = safeMeetingUrl;
 function panelBytesToB64(bytes) {
   let bin = '';
   bytes.forEach(b => { bin += String.fromCharCode(b); });
@@ -1024,11 +1038,12 @@ async function setAcademyPanelLogin(entry, loginId, password) {
     const cipher = await window.crypto.subtle.encrypt(
       { name: 'AES-GCM', iv }, key, new TextEncoder().encode(internalPassword));
     const previousId = academyAccountEffectiveEmail(entry);
-    // Third audit group 1 (item 11): the public doc keeps only what
-    // the legacy sign-in fallback needs (hash + hidden account). The
-    // identity fields (teacherId/managerId/role/loginId) moved to
-    // the scoped settings/panelLogin_<id> doc, which only the admin
-    // and the worker service account can read.
+    // Fourth audit group 1: the scoped settings/panelLogin_<id> doc
+    // (admin + worker service account only) is the ONLY copy of the
+    // hash/salt/hidden account. The public academyLogins doc becomes
+    // a secret-free tombstone, so knowing a login ID no longer hands
+    // anyone a hash for offline guessing. Sign-in verifies through
+    // the worker endpoint.
     const panelDoc = {
       algo: 'PBKDF2-SHA256',
       iterations: ACADEMY_PANEL_ITERATIONS,
@@ -1039,27 +1054,50 @@ async function setAcademyPanelLogin(entry, loginId, password) {
       internalCipher: panelBytesToB64(new Uint8Array(cipher)),
       updatedAt: new Date().toISOString()
     };
-    await saveAcademyLoginDoc(clean, panelDoc);
-    try {
-      await db.collection('settings').doc('panelLogin_' + academyPanelDocId(clean)).set(
-        Object.assign({}, panelDoc, {
-          loginId: clean,
-          teacherId: String(entry.teacherId || ''),
-          managerId: String(entry.managerId || ''),
-          role: entry.isManager ? 'manager' : 'teacher'
-        }));
-    } catch (e) { /* scoped copy is best-effort; public doc still works */ }
-    // Read the saved login back fresh and check it against the panel
+    await db.collection('settings').doc('panelLogin_' + academyPanelDocId(clean)).set(
+      Object.assign({}, panelDoc, {
+        loginId: clean,
+        teacherId: String(entry.teacherId || ''),
+        managerId: String(entry.managerId || ''),
+        role: entry.isManager ? 'manager' : 'teacher'
+      }));
+    // Read the scoped doc back and check it against the panel
     // password before success is shown — a save that cannot be read
     // back must never look like a working password.
-    const back = await fetchAcademyLoginDocFresh(clean);
-    const backData = back && back.data;
+    const backSnap = await db.collection('settings')
+      .doc('panelLogin_' + academyPanelDocId(clean)).get({ source: 'server' });
+    const backData = backSnap && backSnap.exists ? (backSnap.data() || {}) : null;
     if (!backData || backData.internalEmail !== internalEmail
         || !panelHashEqual(String(backData.passwordHash || ''), panelBytesToB64(derived.hash))) {
       return { status: 'failed', message: 'The login was saved but could not be verified. Press Set new password once more. Nothing was changed for sign-in yet.' };
     }
+    // Prove the worker path with the real password. A definitive
+    // wrong/not-found answer fails the save; a network/503 answer
+    // does not (the scoped doc above is already verified, and the
+    // worker reads that same doc when it is reachable again).
+    try {
+      const vres = await fetch('/api/panel-login-verify', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ loginId: clean, password: panelPassword })
+      });
+      if (vres.ok) {
+        const vdata = await vres.json().catch(() => null);
+        if (vdata && (!vdata.found || !vdata.correct)) {
+          return { status: 'failed', message: 'The login was saved but the sign-in check did not accept it. Press Set new password once more.' };
+        }
+      }
+    } catch (e) { /* worker unreachable: scoped read-back already passed */ }
+    // Strip the public doc to a tombstone. This must succeed: a
+    // leftover public hash would keep the OLD password working
+    // through the legacy fallback and stay guessable offline.
+    await saveAcademyLoginDoc(clean, {
+      algo: 'worker-verify', updatedAt: new Date().toISOString()
+    });
     if (previousId && previousId !== clean) {
+      // Renamed login ID: BOTH docs for the old ID go, or the worker
+      // would keep accepting the old ID + password.
       try { await db.collection('academyLogins').doc(academyPanelDocId(previousId)).delete(); } catch (e) {}
+      try { await db.collection('settings').doc('panelLogin_' + academyPanelDocId(previousId)).delete(); } catch (e) {}
     }
   } catch (e) {
     return { status: 'failed', message: 'The login could not be saved: ' + ((e && e.message) || 'unknown error') };
@@ -1139,7 +1177,12 @@ async function verifyAcademyPanelLogin(loginId, password) {
       return { found: true, ok: false, readError: true };
     }
   }
-  if (!data.passwordHash || !data.salt || !data.internalEmail) return null;
+  if (!data.passwordHash || !data.salt || !data.internalEmail) {
+    // Secret-free tombstone: this ID exists but only the worker can
+    // verify it, and the worker just failed above. Never fall
+    // through to a legacy sign-in with the panel ID itself.
+    return { found: true, ok: false, readError: true };
+  }
   try {
     const derived = await panelDerive(password, panelB64ToBytes(data.salt),
       Number(data.iterations) || ACADEMY_PANEL_ITERATIONS);
@@ -1167,42 +1210,67 @@ async function verifyAcademyPanelLogin(loginId, password) {
 }
 window.verifyAcademyPanelLogin = verifyAcademyPanelLogin;
 
-// Admin one-time migration (item 11): copy every academyLogins doc
-// into its scoped settings/panelLogin_<id> doc and strip the
-// identity fields from the public doc. internalEmail + hash stay in
-// the public doc until a teacher sign-in through the worker verify
-// endpoint is confirmed on a real device; pass { stripPublic: true }
-// only after that confirmation to remove them too (sign-in then
-// depends on the worker alone). Run from the admin session.
+// Admin migration (fourth audit group 1): every panel login's
+// secret copy lives only in settings/panelLogin_<id>; the public
+// academyLogins doc is stripped to a tombstone. Scoped/public docs
+// whose login ID no longer belongs to any teacher/manager record
+// (deleted or renamed-away logins) are deleted, so an old ID +
+// password can never authenticate through the worker again. Runs
+// once per admin session; idempotent.
 async function migratePanelLoginsToWorker(opts) {
   if (!db || AppState.authRole !== 'admin') return { ok: false, error: 'admin only' };
-  const stripPublic = !!(opts && opts.stripPublic);
+  const currentIds = new Set();
+  (AppState.teachers || []).concat(AppState.managers || []).forEach(r => {
+    [r && r.academyLoginEmail, r && r.email].forEach(v => {
+      const id = String(v || '').trim().toLowerCase();
+      if (id.endsWith('@quranicskills.com') && !isAcademyInternalLoginEmail(id)) currentIds.add(id);
+    });
+  });
+  // Safety floor: never prune against a partial record load.
+  const canPrune = currentIds.size >= 3;
   const snap = await db.collection('academyLogins').get();
-  let copied = 0, stripped = 0;
-  const deleteField = (firebase.firestore && firebase.firestore.FieldValue)
-    ? firebase.firestore.FieldValue.delete() : null;
+  let copied = 0, stripped = 0, pruned = 0, broken = 0;
   for (const doc of snap.docs) {
     const data = doc.data() || {};
-    const loginId = String(data.loginId || decodeURIComponent(doc.id)).trim().toLowerCase();
+    let loginId = String(data.loginId || '').trim().toLowerCase();
+    if (!loginId) { try { loginId = decodeURIComponent(doc.id).trim().toLowerCase(); } catch (e) {} }
     if (!loginId) continue;
-    await db.collection('settings').doc('panelLogin_' + academyPanelDocId(loginId))
-      .set(Object.assign({}, data, { loginId }), { merge: true });
-    copied++;
-    if (deleteField) {
-      const patch = { loginId: deleteField, teacherId: deleteField,
-        managerId: deleteField, role: deleteField };
-      if (stripPublic) {
-        patch.internalEmail = deleteField;
-        patch.passwordHash = deleteField;
-        patch.salt = deleteField;
-        patch.internalIv = deleteField;
-        patch.internalCipher = deleteField;
-      }
-      await doc.ref.set(patch, { merge: true });
+    if (canPrune && !currentIds.has(loginId)) {
+      try { await doc.ref.delete(); } catch (e) {}
+      try { await db.collection('settings').doc('panelLogin_' + academyPanelDocId(loginId)).delete(); } catch (e) {}
+      pruned++;
+      continue;
+    }
+    if (data.passwordHash && data.salt && data.internalEmail) {
+      await db.collection('settings').doc('panelLogin_' + academyPanelDocId(loginId))
+        .set(Object.assign({}, data, { loginId }), { merge: true });
+      copied++;
+      await doc.ref.set({ algo: 'worker-verify', updatedAt: new Date().toISOString() });
       stripped++;
+    } else {
+      // Already a tombstone: the scoped doc must carry the secret.
+      try {
+        const scoped = await db.collection('settings')
+          .doc('panelLogin_' + academyPanelDocId(loginId)).get();
+        if (!scoped || !scoped.exists || !(scoped.data() || {}).passwordHash) broken++;
+      } catch (e) { broken++; }
     }
   }
-  return { ok: true, copied, stripped, stripPublic };
+  if (canPrune) {
+    try {
+      const settingsSnap = await db.collection('settings').get();
+      for (const doc of settingsSnap.docs) {
+        if (doc.id.indexOf('panelLogin_') !== 0) continue;
+        let loginId = '';
+        try { loginId = decodeURIComponent(doc.id.slice('panelLogin_'.length)).trim().toLowerCase(); } catch (e) {}
+        if (loginId && !currentIds.has(loginId)) {
+          try { await doc.ref.delete(); pruned++; } catch (e) {}
+        }
+      }
+    } catch (e) { /* settings list unavailable: public-doc prune above still ran */ }
+  }
+  if (broken) console.warn('[PanelLogin] ' + broken + ' login(s) have a tombstone but no scoped secret copy; set a new password for them from Settings.');
+  return { ok: true, copied, stripped, pruned, broken };
 }
 window.migratePanelLoginsToWorker = migratePanelLoginsToWorker;
 
@@ -1263,6 +1331,7 @@ async function revokeLoginDevicesForTeacher(teacherId, reason) {
       await Promise.all(writes);
     } catch (e) {}
   }
+  if (count && typeof refreshLoginIndexSoon === 'function') refreshLoginIndexSoon();
   return count;
 }
 window.revokeLoginDevicesForTeacher = revokeLoginDevicesForTeacher;
@@ -1275,7 +1344,10 @@ async function revokeStaffLoginCompletely(record, teacherIdForDevices) {
   try {
     const loginId = String(record.academyLoginEmail || record.email || '').trim().toLowerCase();
     if (db && loginId.endsWith('@quranicskills.com')) {
+      // Both docs: leaving the scoped copy would keep the deleted
+      // teacher's ID + password working through the worker verify.
       try { await db.collection('academyLogins').doc(academyPanelDocId(loginId)).delete(); } catch (e) {}
+      try { await db.collection('settings').doc('panelLogin_' + academyPanelDocId(loginId)).delete(); } catch (e) {}
     }
     for (const em of [record.academyInternalEmail, record.academyLoginEmail, record.email]) {
       if (em) await deleteLoginIndexEntry(String(em).trim().toLowerCase());
@@ -1302,6 +1374,22 @@ async function syncLoginIndexFromRecords() {
   // notificationKeys bhi — rules aur scoped queries inhi se chalte hain.
   const studentsByTeacher = {};
   const studentsByFamily = {};
+  // Approved devices per teacher, copied into the login index so
+  // the rules can gate staff READS on the account holding at least
+  // one approved device (a fully revoked teacher reads nothing).
+  // Firestore reads carry no device identity, so this cannot prove
+  // THIS device is the approved one — writes still prove that via
+  // the actor stamp; see the audit report for the full limit.
+  const approvedDevicesByTeacher = {};
+  try {
+    const devSnap = await db.collection('loginDevices').where('status', '==', 'approved').get();
+    devSnap.forEach(doc => {
+      const d = doc.data() || {};
+      const key = String(d.accountKey || d.teacherId || '');
+      if (!key || !d.deviceHash) return;
+      (approvedDevicesByTeacher[key] = approvedDevicesByTeacher[key] || []).push(String(d.deviceHash));
+    });
+  } catch (e) { /* index writes without the field; next admin sync retries */ }
   (AppState.students || []).forEach(st => {
     studentTeacherIdsFor(st).forEach(tid => {
       (studentsByTeacher[tid] = studentsByTeacher[tid] || []).push(String(st.id));
@@ -1312,13 +1400,13 @@ async function syncLoginIndexFromRecords() {
   (AppState.managers || []).forEach(m => {
     const email = String(m.academyInternalEmail || m.academyLoginEmail || m.email || '').trim().toLowerCase();
     if (!email) return;
-    entries.push({ email, role: 'manager', managerId: String(m.id || ''), teacherId: String(m.teacherRecordId || m.id || ''), studentId: '', familyTag: '', loginId: String(m.academyLoginEmail || m.email || ''), active: !isTeacherInactive(m), studentIds: studentsByTeacher[String(m.teacherRecordId || m.id || '')] || [], teacherIds: [String(m.teacherRecordId || m.id || '')].filter(Boolean) });
+    entries.push({ email, role: 'manager', managerId: String(m.id || ''), teacherId: String(m.teacherRecordId || m.id || ''), studentId: '', familyTag: '', loginId: String(m.academyLoginEmail || m.email || ''), active: !isTeacherInactive(m), studentIds: studentsByTeacher[String(m.teacherRecordId || m.id || '')] || [], teacherIds: [String(m.teacherRecordId || m.id || '')].filter(Boolean), approvedDeviceHashes: approvedDevicesByTeacher[String(m.teacherRecordId || m.id || '')] || [] });
   });
   (AppState.teachers || []).forEach(t => {
     if (managerByTeacher[String(t.id)]) return; // manager entry covers Junaid
     const email = String(t.academyInternalEmail || t.academyLoginEmail || t.email || '').trim().toLowerCase();
     if (!email || !email.endsWith('@quranicskills.com')) return;
-    entries.push({ email, role: 'teacher', teacherId: String(t.id || ''), managerId: '', studentId: '', familyTag: '', loginId: String(t.academyLoginEmail || t.email || ''), active: !isTeacherInactive(t), studentIds: studentsByTeacher[String(t.id || '')] || [], teacherIds: [String(t.id || '')].filter(Boolean) });
+    entries.push({ email, role: 'teacher', teacherId: String(t.id || ''), managerId: '', studentId: '', familyTag: '', loginId: String(t.academyLoginEmail || t.email || ''), active: !isTeacherInactive(t), studentIds: studentsByTeacher[String(t.id || '')] || [], teacherIds: [String(t.id || '')].filter(Boolean), approvedDeviceHashes: approvedDevicesByTeacher[String(t.id || '')] || [] });
   });
   // Third audit group 1 (item 7): an Inactive student's own login is
   // revoked in the index (rules + portal), and a parent login stays
@@ -1445,10 +1533,9 @@ async function syncLoginIndexFromRecords() {
     saveCache('lms_staff_directory', directory);
     await db.collection('settings').doc('staffDirectory').set(directory);
   } catch (e) {}
-  // Item 11: scoped panelLogin copies + strip identity fields from
-  // the public academyLogins docs, once per admin session. Hash and
-  // internalEmail stay until worker sign-in is confirmed (see
-  // migratePanelLoginsToWorker).
+  // Fourth audit group 1: scoped panelLogin copies, public docs
+  // stripped to tombstones, orphaned (deleted/renamed) login docs
+  // pruned — once per admin session (migratePanelLoginsToWorker).
   try {
     if (!window.__qsPanelLoginMigrated && typeof migratePanelLoginsToWorker === 'function') {
       window.__qsPanelLoginMigrated = true;
@@ -1844,7 +1931,9 @@ function scopedQueriesFor(name) {
     case 'notices': {
       // Scoped by audience (group 5): own role key, plus the exact
       // legacy audience strings for notices saved before audienceKeys.
-      if (scope.role === 'manager') return [col()]; // operational role, like students/leave
+      // The manager is NOT exempt: a whole-collection query is denied
+      // outright once a Parents Only notice exists (rules are not
+      // filters), which emptied the manager's whole notice list.
       const qs = [col().where('audienceKeys', 'array-contains', scope.role)];
       noticeAudiencesForRole(scope.role).forEach(a => qs.push(col().where('audience', '==', a)));
       return qs;
@@ -1999,8 +2088,17 @@ function scopedOnSnapshot(name, onNext, onError) {
     perQueryMeta[i] = { fromCache: true, hasPendingWrites: false, errored: true };
     if (perQuery[i] === null) perQuery[i] = [];
     lastChanged = true;
+    // A denied query is never swallowed silently: the handler's
+    // onError runs (once) so the portal can say the list could not
+    // load instead of showing a convincing empty list.
+    if (onError && !scopedOnSnapshot._errReported) {
+      scopedOnSnapshot._errReported = {};
+    }
+    if (onError && !(scopedOnSnapshot._errReported || {})[name]) {
+      scopedOnSnapshot._errReported[name] = true;
+      try { onError(err); } catch (e) {}
+    }
     if (!delivered && perQuery.every(x => x !== null)) emit();
-    else if (onError && !delivered) { /* handler settle karega empty se */ }
   }));
   return function () { unsubs.forEach(fn => { try { fn(); } catch (e) {} }); };
 }
@@ -2091,9 +2189,20 @@ window.installActorStamp = installActorStamp;
 // kabhi src mein nahi jata.
 function safeAvatarUrl(value, fallbackName) {
   const raw = String(value || '').trim();
-  if (/^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,]/i.test(raw)) return raw;
+  // Tracking-pixel guard: an avatar may only be an inline image, a
+  // same-origin file, or the academy's own R2 bucket. Any other
+  // remote URL would report every viewer's IP/device to its host.
+  if (/^data:image\/(png|jpe?g|gif|webp)[;,]/i.test(raw)) return raw;
+  if (/^data:image\/svg\+xml[;,]/i.test(raw)) return raw; // generated letter avatar
   const ok = (typeof safeHttpUrl === 'function') ? safeHttpUrl(raw) : '';
-  if (ok) return ok;
+  if (ok) {
+    try {
+      const u = new URL(ok);
+      const sameOrigin = (typeof window !== 'undefined' && window.location
+        && u.origin === window.location.origin);
+      if (sameOrigin || u.hostname.toLowerCase() === 'pub-5711d473c42a4a849ad90a10490fd357.r2.dev') return ok;
+    } catch (e) {}
+  }
   if (fallbackName === '') return '';
   return (typeof getAvatarUrl === 'function') ? getAvatarUrl(fallbackName || 'Student') : '';
 }
@@ -3269,6 +3378,7 @@ async function updateLoginDeviceStatus(deviceDocId, status, extra) {
     return false;
   }
   await markLoginEventsRead(e => String(e.deviceDocId) === String(deviceDocId));
+  if (typeof refreshLoginIndexSoon === 'function') refreshLoginIndexSoon();
   refreshAcademyAccountsIfOpen();
   if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
   return true;
@@ -3365,7 +3475,7 @@ const STUDENT_JOIN_EARLY_LATE_MINUTES = 5;
 
 function studentFullName(student) {
   if (!student) return '';
-  return `${student.firstName || ''} ${student.lastName || ''}`.trim();
+  return `${escapeHtmlText(student.firstName || '')} ${escapeHtmlText(student.lastName || '')}`.trim();
 }
 function studentFirstName(student) {
   return String((student && student.firstName) || '').trim();
@@ -4193,7 +4303,7 @@ function familySwapControlHtml(student, startMinutes, dateIso, teacher) {
     const nominalSib = getStudentNominalStartToday(o.sibling, o.siblingStart, dateIso);
     const swapped = isFamilyPairSwapped(student, nominalMine, o.sibling, nominalSib, dateIso);
     const label = `${escapeHtmlText(studentFullName(o.sibling))} \u00b7 ${formatMinutesTo12h(o.siblingStart)}${swapped ? ' (usual order)' : ''}`;
-    return `<option value="${o.sibling.id}|${o.siblingStart}">${label}</option>`;
+    return `<option value="${escapeHtmlText(o.sibling.id)}|${o.siblingStart}">${label}</option>`;
   }).join('');
   return `<label class="flex items-center gap-1.5 text-[10px] font-bold text-[#0E4D45] whitespace-nowrap w-full">Swap with <select aria-label="Swap with" onchange="handleFamilySwapSelect(this, '${jsArgAttr(student.id)}', '${jsArgAttr(startMinutes)}', '${jsArgAttr(dateIso)}')" class="px-2.5 py-1 text-[11px] font-bold rounded-full border bg-white border-[#ECEAE4] text-[#0E4D45] hover:border-[#0E4D45] transition-colors cursor-pointer flex-1 min-w-0"><option value="">Select student</option>${opts}</select></label>`;
 }
@@ -4363,9 +4473,9 @@ async function joinStudentClass(studentId, pktTime) {
 window.joinStudentClass = joinStudentClass;
 
 function openStudentJoinLink(link) {
-  const url = safeHttpUrl(link);
+  const url = safeMeetingUrl(link);
   if (!url) {
-    showToastNotification('The meeting link for this class is not a valid web address — ask the admin to fix it.', 'error');
+    showToastNotification('The meeting link for this class is not a Zoom, Teams or Meet link — ask the admin to fix it.', 'error');
     return;
   }
   window.open(url, '_blank', 'noopener');
@@ -5361,8 +5471,7 @@ function getAdminInitials(name) {
 
 function getAdminPhotoUrl() {
   const raw = (getAdminProfile().photoUrl || '').trim();
-  if (/^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,]/i.test(raw)) return raw;
-  return safeHttpUrl(raw);
+  return safeAvatarUrl(raw, '');
 }
 
 async function loadAdminProfile() {
@@ -9973,6 +10082,9 @@ function validateUrlValue(value) {
   } catch (e) {
     return 'Meeting link must be a valid web address (e.g. https://zoom.us/j/...).';
   }
+  if (!safeMeetingUrl(v)) {
+    return 'Meeting link must be a Zoom, Microsoft Teams or Google Meet link.';
+  }
   return null;
 }
 function formatMoneyInput(el) {
@@ -12010,9 +12122,9 @@ function joinClassRoom(studentId, pktTime) {
     showToastNotification('No meeting link set for this class — ask the admin to add it in Settings, Edit Teacher or Edit Student.', 'error');
     return;
   }
-  const url = safeHttpUrl(link);
+  const url = safeMeetingUrl(link);
   if (!url) {
-    showToastNotification('The meeting link for this class is not a valid web address — ask the admin to fix it.', 'error');
+    showToastNotification('The meeting link for this class is not a Zoom, Teams or Meet link — ask the admin to fix it.', 'error');
     return;
   }
   window.open(url, '_blank', 'noopener');
@@ -12360,7 +12472,7 @@ function renderUolScheduleHeader(days, selIso, todayIso, counts, pickFn) {
     const count = counts[d.label] || 0;
     const sel = d.iso === selIso;
     const isTodayCell = d.iso === todayIso;
-    return `<button type="button" data-schedule-day="${d.iso}" aria-pressed="${sel ? 'true' : 'false'}" aria-label="${d.label} ${d.dateNum}${isTodayCell ? ' (today)' : ''}, ${count} class${count === 1 ? '' : 'es'}" onclick="${pickFn}('${jsArgAttr(d.iso)}')" class="uol-day${sel ? ' sel' : ''}${isTodayCell ? ' today' : ''}${count === 0 ? ' none' : ''}"><span class="uol-dow">${d.label}</span><span class="uol-num">${d.dateNum}</span><span class="uol-dot"></span></button>`;
+    return `<button type="button" data-schedule-day="${d.iso}" aria-pressed="${sel ? 'true' : 'false'}" aria-label="${escapeHtmlText(d.label)} ${d.dateNum}${isTodayCell ? ' (today)' : ''}, ${count} class${count === 1 ? '' : 'es'}" onclick="${pickFn}('${jsArgAttr(d.iso)}')" class="uol-day${sel ? ' sel' : ''}${isTodayCell ? ' today' : ''}${count === 0 ? ' none' : ''}"><span class="uol-dow">${escapeHtmlText(d.label)}</span><span class="uol-num">${d.dateNum}</span><span class="uol-dot"></span></button>`;
   }).join('');
   return `
     <section class="uol-sched-head" aria-label="Schedule">
@@ -12743,7 +12855,7 @@ function renderTeacherSalaryTab(teacher) {
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold text-[#141F1E]">${formatPayrollMonthKey(h.monthKey)}</span>
               <span class="flex items-center gap-2">
-                <span class="ts-badge ${h.status === 'Paid' ? 'ts-badge-paid' : 'ts-badge-partial'}">${h.status}</span>
+                <span class="ts-badge ${h.status === 'Paid' ? 'ts-badge-paid' : 'ts-badge-partial'}">${escapeHtmlText(h.status)}</span>
                 <span class="text-xs font-bold text-[#0E4D45] tabular-nums">${formatPKR(h.net)}</span>
               </span>
             </div>
@@ -12837,7 +12949,7 @@ function renderManagerSalaryTab(manager) {
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold text-[#141F1E]">${formatPayrollMonthKey(h.monthKey)}</span>
               <span class="flex items-center gap-2">
-                <span class="ts-badge ${h.status === 'Paid' ? 'ts-badge-paid' : 'ts-badge-partial'}">${h.status}</span>
+                <span class="ts-badge ${h.status === 'Paid' ? 'ts-badge-paid' : 'ts-badge-partial'}">${escapeHtmlText(h.status)}</span>
                 <span class="text-xs font-bold text-[#0E4D45] tabular-nums">${formatPKR(h.net)}</span>
               </span>
             </div>
@@ -13301,7 +13413,7 @@ function renderTeacherProgressLessons(student, allLessons) {
       <div class="tp-lesson-msel">
         <button type="button" class="tp-lesson-arrow" onclick="stepTeacherProgressLessonMonth(-1)" aria-label="Previous month">‹</button>
         <select class="tp-lesson-select" onchange="setTeacherProgressLessonMonth(this.value)" aria-label="Select month and year">
-          ${options.map(o => `<option value="${o.key}" ${o.key === selected ? 'selected' : ''}>${o.label}</option>`).join('')}
+          ${options.map(o => `<option value="${o.key}" ${o.key === selected ? 'selected' : ''}>${escapeHtmlText(o.label)}</option>`).join('')}
         </select>
         <button type="button" class="tp-lesson-arrow" onclick="stepTeacherProgressLessonMonth(1)" aria-label="Next month">›</button>
       </div>
@@ -13310,7 +13422,7 @@ function renderTeacherProgressLessons(student, allLessons) {
       ${rows.length === 0 ? `<div class="tp-lesson-empty">No lessons in this month.</div>` : rows.map(r => `
       <button type="button" onclick="openSabaqDetailModal('${jsArgAttr(student.id)}', ${r.lessonIndex})" class="tp-lesson-row" aria-label="Open lesson from ${formatFullDate(r.e.date)}">
         <span class="tp-lesson-date">${fullDate(r.e.date)}</span>
-        ${r.e.status ? `<span class="tp-lesson-pill ${isAttendedStatus(r.e.status) ? '' : 'tp-lesson-pill-absent'}">${r.e.status}</span>` : ''}
+        ${r.e.status ? `<span class="tp-lesson-pill ${isAttendedStatus(r.e.status) ? '' : 'tp-lesson-pill-absent'}">${escapeHtmlText(r.e.status)}</span>` : ''}
         <span class="tp-lesson-chev" aria-hidden="true">›</span>
       </button>`).join('')}
     </div>`;
@@ -13363,8 +13475,8 @@ function openTeacherProgressModal(studentId) {
     <div class="flex items-center gap-3">
       <div class="w-11 h-11 rounded-full bg-[#E8EFEE] text-[#0E4D45] flex items-center justify-center font-bold text-sm shrink-0">${escapeHtmlText(disp.initials || 'S')}</div>
       <div class="min-w-0 flex-1">
-        <p class="text-[13px] font-bold text-[#0E4D45] whitespace-nowrap">${student.id}</p>
-        <h3 class="text-[17px] font-bold text-[#141F1E] break-words">${escapeHtmlText(student.firstName || '')}${student.country ? ` (${student.country})` : ''}</h3>
+        <p class="text-[13px] font-bold text-[#0E4D45] whitespace-nowrap">${escapeHtmlText(student.id)}</p>
+        <h3 class="text-[17px] font-bold text-[#141F1E] break-words">${escapeHtmlText(student.firstName || '')}${student.country ? ` (${escapeHtmlText(student.country)})` : ''}</h3>
         <p class="text-[13px] text-[#334E4B]">${escapeHtmlText(student.course || '')} • ${monthLabel}</p>
       </div>
     </div>
@@ -13385,7 +13497,7 @@ function openTeacherProgressModal(studentId) {
     </div>
     <div>
       <p class="text-[13px] font-semibold text-[#141F1E] mb-1">Last Sabaq</p>
-      <p class="text-sm font-semibold text-[#141F1E]">${p.lastSabaq ? `${lessonDisplayTitle(p.lastSabaq)} <span class="text-[#334E4B] font-medium">• ${fmtDate(p.lastSabaq.date)} • ${p.lastSabaq.status || ''}</span>` : 'No sabaq logged yet'}</p>
+      <p class="text-sm font-semibold text-[#141F1E]">${p.lastSabaq ? `${escapeHtmlText(lessonDisplayTitle(p.lastSabaq))} <span class="text-[#334E4B] font-medium">• ${fmtDate(p.lastSabaq.date)} • ${escapeHtmlText(p.lastSabaq.status || '')}</span>` : 'No sabaq logged yet'}</p>
     </div>
     ${isHifz ? `
     <div>
@@ -13619,7 +13731,7 @@ function getAllLeaveRequests() {
 
 function leaveStatusBadge(status) {
   const cls = status === 'Approved' ? 'ts-badge-paid' : status === 'Declined' ? 'ts-badge-defaulter' : 'ts-badge-partial';
-  return `<span class="ts-badge ${cls} shrink-0">${status}</span>`;
+  return `<span class="ts-badge ${cls} shrink-0">${escapeHtmlText(status || '')}</span>`;
 }
 
 function leaveSubstituteName(req) {
@@ -13668,7 +13780,7 @@ function renderTeacherLeaveTab(teacher) {
             <label class="text-[11px] font-bold text-[#7A8684]">Preferred Substitute (optional)</label>
             <select id="leave-substitute" class="mt-1 w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3 py-2.5 text-xs font-semibold text-[#141F1E] outline-none focus:border-[#0E4D45] focus:bg-white cursor-pointer">
               <option value="">None — let the Manager decide</option>
-              ${others.map(t => `<option value="${t.id}">${escapeHtmlText(t.name)}</option>`).join('')}
+              ${others.map(t => `<option value="${escapeHtmlText(t.id)}">${escapeHtmlText(t.name)}</option>`).join('')}
             </select>
           </div>
           <div class="sm:col-span-2">
@@ -13929,9 +14041,9 @@ function renderManagerLeaveRequests() {
       ${r.status === 'Pending' && AppState.authRole === 'manager' && (AppState.managers || []).some(m => sameTeacherPerson(m, r.teacherId)) ? `
       <p class="text-[11px] text-[#7A8684] mt-2 font-semibold">Manager request — waiting for the Admin's decision.</p>` : r.status === 'Pending' && (AppState.authRole === 'admin' || AppState.authRole === 'manager') ? `
       <div class="flex flex-wrap items-center gap-2 mt-3">
-        <select id="leave-sub-${r.id}" class="text-xs bg-white border border-[#ECEAE4] rounded-full px-3 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer">
+        <select id="leave-sub-${escapeHtmlText(r.id)}" class="text-xs bg-white border border-[#ECEAE4] rounded-full px-3 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer">
           <option value="">Choose a substitute (optional)</option>
-          ${others.map(t => `<option value="${t.id}" ${r.preferredSubstituteId === t.id ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('')}
+          ${others.map(t => `<option value="${escapeHtmlText(t.id)}" ${r.preferredSubstituteId === t.id ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('')}
         </select>
         <button onclick="handleLeaveRequestDecision('${jsArgAttr(r.id)}', 'Approved')" class="px-4 py-2 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Approve</button>
         <button onclick="handleLeaveRequestDecision('${jsArgAttr(r.id)}', 'Declined')" class="px-4 py-2 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Decline</button>
@@ -13979,7 +14091,7 @@ function getAllAdvanceRequests() {
 
 function advanceStatusBadge(status) {
   const cls = status === 'Approved' ? 'ts-badge-paid' : status === 'Declined' ? 'ts-badge-defaulter' : 'ts-badge-partial';
-  return `<span class="ts-badge ${cls} shrink-0">${status}</span>`;
+  return `<span class="ts-badge ${cls} shrink-0">${escapeHtmlText(status || '')}</span>`;
 }
 
 // Requested (or approved) repayment plan in words: 1 month is full
@@ -14200,7 +14312,7 @@ function renderAdvanceRequestsAdminCard() {
             <button onclick="handleAdvanceRequestDecision('${jsArgAttr(r.id)}', 'Approved')" class="px-4 py-2 text-[11px] font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Approve</button>
             <button onclick="handleAdvanceRequestDecision('${jsArgAttr(r.id)}', 'Declined')" class="px-4 py-2 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer">Decline</button>
           </div>
-          <p id="adv-review-preview-${r.id}" class="text-[11px] text-[#7A8684] mt-1.5">${advancePreviewText(Number(r.amount) || 0, (Number(r.repayMonths) || 1) <= 1 ? 'full' : 'installments', Number(r.repayMonths) || 1)}</p>` : ''}
+          <p id="adv-review-preview-${escapeHtmlText(r.id)}" class="text-[11px] text-[#7A8684] mt-1.5">${advancePreviewText(Number(r.amount) || 0, (Number(r.repayMonths) || 1) <= 1 ? 'full' : 'installments', Number(r.repayMonths) || 1)}</p>` : ''}
         </div>`;
         }).join('')}
       </div>`}
@@ -14593,7 +14705,7 @@ function renderManagerTimeChangeRequests() {
           <p class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(r.studentName || 'Student')} <span class="text-[#7A8684] font-medium">• ${r.requestedByRole === 'parent' ? 'Parent' : 'Teacher'} request</span></p>
           <p class="text-[11px] text-[#7A8684] mt-0.5">${formatShortDate(r.originalDate)}, ${formatMinutesTo12h(r.originalPktStart)} → ${formatShortDate(r.newDate)}, ${formatMinutesTo12h(r.newPktStart)}</p>
           ${r.reason ? `<p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(r.reason)}</p>` : ''}
-          ${r.status !== 'Pending' ? `<p class="text-[11px] font-semibold mt-0.5 ${r.status === 'Approved' ? 'text-[#065F46]' : 'text-[#991B1B]'}">${r.status}${r.decidedBy ? ' by ' + r.decidedBy : ''}</p>` : ''}
+          ${r.status !== 'Pending' ? `<p class="text-[11px] font-semibold mt-0.5 ${r.status === 'Approved' ? 'text-[#065F46]' : 'text-[#991B1B]'}">${escapeHtmlText(r.status)}${r.decidedBy ? ' by ' + escapeHtmlText(r.decidedBy) : ''}</p>` : ''}
         </div>
         ${leaveStatusBadge(r.status)}
       </div>
@@ -14756,7 +14868,7 @@ function getEditScheduleMainTeacherId() {
 function editScheduleTeacherOptions(selectedId) {
   const staff = getTeachingStaff();
   const opts = [`<option value="__qs_placeholder__" ${!selectedId ? 'selected' : ''}>Select teacher</option>`, `<option value="">Unassigned</option>`];
-  staff.forEach(t => { opts.push(`<option value="${t.id}" ${String(t.id) === String(selectedId || '') ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`); });
+  staff.forEach(t => { opts.push(`<option value="${escapeHtmlText(t.id)}" ${String(t.id) === String(selectedId || '') ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`); });
   return opts.join('');
 }
 
@@ -14852,7 +14964,7 @@ function renderWeeklyMatrixEditor(containerId, scheduleData, studentTz) {
                 ${extras.map(x => `
                   <div class="flex flex-col gap-1.5" data-extra-row="${dayKey}">
                     <div class="relative flex items-center gap-1.5">
-                      <input type="text" data-extra-day="${dayKey}" data-duration="${escapeHtmlText(x.duration || '')}" value="${x.time}" placeholder="10:00 AM - 10:45 AM" class="w-full bg-white border border-[#E8E6DF] rounded-xl pl-3 pr-3 py-1.5 text-xs text-[#141F1E] font-medium outline-none transition-all focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]">
+                      <input type="text" data-extra-day="${dayKey}" data-duration="${escapeHtmlText(x.duration || '')}" value="${escapeHtmlText(x.time)}" placeholder="10:00 AM - 10:45 AM" class="w-full bg-white border border-[#E8E6DF] rounded-xl pl-3 pr-3 py-1.5 text-xs text-[#141F1E] font-medium outline-none transition-all focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45]">
                       <button type="button" onclick="removeMatrixExtraSlot(this)" title="Remove this class" class="w-6 h-6 shrink-0 rounded-full text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] text-sm leading-none cursor-pointer">&times;</button>
                     </div>
                     ${EditScheduleDifferentTeachers ? `
@@ -15082,7 +15194,7 @@ function renderWeeklyTimetableHtml(student) {
                   ${daySlots.length ? daySlots.map(x => `<div>${escapeHtmlText(timetableSlotTeacherName(student, x.teacherId))}</div>`).join('') : `<span class="text-[#94A3B8]">\u2014</span>`}
                 </td>
                 <td class="py-3 px-3 font-medium text-[#141F1E]" data-label="Student Time">
-                  ${daySlots.length ? daySlots.map(x => `<div class="flex items-center gap-1.5 font-bold text-[#141F1E]"><svg class="w-3.5 h-3.5 text-[#0E4D45] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span>${x.time}</span></div>`).join('') : `<span class="text-[#94A3B8]">\u2014</span>`}
+                  ${daySlots.length ? daySlots.map(x => `<div class="flex items-center gap-1.5 font-bold text-[#141F1E]"><svg class="w-3.5 h-3.5 text-[#0E4D45] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span>${escapeHtmlText(x.time)}</span></div>`).join('') : `<span class="text-[#94A3B8]">\u2014</span>`}
                 </td>
                 <td class="py-3 px-3" data-label="Pakistan Time">
                   ${daySlots.length ? daySlots.map(x => `<div><span class="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md bg-[#E8EFEE] text-[#0E4D45] font-semibold text-[10.5px] border border-[#E8E6DF]"><span>${convertStudentTimeToPkt(x.time, studentTimezoneValue(student), getPktTodayIso())}</span></span></div>`).join('') : `<span class="text-[#94A3B8]">\u2014</span>`}
@@ -15172,7 +15284,7 @@ function openViewWeeklyScheduleModal(studentId) {
         <div>
           <div class="flex items-center gap-2 flex-wrap">
             <h3 class="text-base font-bold text-[#141F1E]">${escapeHtmlText(student.firstName)} ${escapeHtmlText(student.lastName)}</h3>
-            <span class="text-[11px] font-mono text-[#7A8684]">${student.id}</span>
+            <span class="text-[11px] font-mono text-[#7A8684]">${escapeHtmlText(student.id)}</span>
             <span class="text-[11px] font-mono text-[#7A8684]">${escapeHtmlText(student.familyId)}</span>
             ${renderStudentStatusPill(student.academicStatus)}
           </div>
@@ -15888,7 +16000,7 @@ function openEditStudentModal(studentId) {
         const isMatch = matchedTeacher && (matchedTeacher.id === t.id);
         const awayLabel = isTeacherInactive(t) ? 'Inactive' : (isTeacherOnLeave(t) ? 'On Leave' : '');
         return `
-          <option value="${t.id}" ${isMatch ? 'selected' : ''} ${awayLabel && !isMatch ? 'disabled' : ''}>
+          <option value="${escapeHtmlText(t.id)}" ${isMatch ? 'selected' : ''} ${awayLabel && !isMatch ? 'disabled' : ''}>
             ${escapeHtmlText(t.name)}${awayLabel ? ' (' + awayLabel + ')' : ''}
           </option>
         `;
@@ -16703,7 +16815,7 @@ function openAddStudentModal() {
   const teacherSelect = document.getElementById('add-student-teacher');
   if (teacherSelect) {
     teacherSelect.innerHTML = `<option value="__qs_placeholder__" selected>Select teacher</option><option value="">Unassigned</option>` +
-      getAssignableTeachingStaff().map(t => `<option value="${t.id}">${escapeHtmlText(t.name)}</option>`).join('');
+      getAssignableTeachingStaff().map(t => `<option value="${escapeHtmlText(t.id)}">${escapeHtmlText(t.name)}</option>`).join('');
   }
 
   // Currency - neutral blank selection
@@ -18564,8 +18676,8 @@ function approveTrialToStudent(trialId) {
   // never creates a second student, however often Approve is tapped.
   if (trial.enrolledStudentId || trial.status === 'Enrolled ✓') {
     showToastNotification(trial.enrolledStudentId
-      ? `${trial.studentName} is already enrolled as ${trial.enrolledStudentId}.`
-      : `${trial.studentName} is already enrolled.`);
+      ? `${escapeHtmlText(trial.studentName)} is already enrolled as ${trial.enrolledStudentId}.`
+      : `${escapeHtmlText(trial.studentName)} is already enrolled.`);
     return;
   }
   if (AppState._trialEnrollInFlight === trialId) return;
@@ -18591,7 +18703,11 @@ function enrollTrialAsStudent(trialId) {
     // Unique IDs from the real record lists (the old length-based
     // QA-/FAM- ids collided with existing students and families).
     const newId = nextAutoRecordId('QSK-STU-', [AppState.students]);
-    const familyId = nextAutoRecordId('QSK-FM-', [(AppState.students || []).map(x => ({ id: x.familyTag || x.familyId || '' }))]);
+    // A manager-enrolled student gets NO family tag: joining a
+    // family (and its package) is the admin's decision, and the
+    // rules refuse a manager-created student carrying one.
+    const familyId = AppState.authRole === 'manager' ? ''
+      : nextAutoRecordId('QSK-FM-', [(AppState.students || []).map(x => ({ id: x.familyTag || x.familyId || '' }))]);
     const nameParts = String(trial.studentName || '').trim().split(/\s+/).filter(Boolean);
     const firstName = nameParts[0] || '';
     const lastName = nameParts.slice(1).join(' ');
@@ -18672,7 +18788,7 @@ function openPublishNoticeModal(editNoticeId = null) {
       if (submitBtn) submitBtn.innerHTML = '<span>✓</span><span>Save Changes</span>';
       if (titleInput) titleInput.value = notice.title || '';
       if (audienceSelect) audienceSelect.value = notice.audience || 'All Students & Parents';
-      if (authorInput) authorInput.value = notice.author || getAdminShortName();
+      if (authorInput) authorInput.value = notice.author || noticeAuthorDefault();
       if (contentInput) contentInput.value = notice.content || '';
     }
   } else {
@@ -18681,7 +18797,7 @@ function openPublishNoticeModal(editNoticeId = null) {
     if (submitBtn) submitBtn.innerHTML = '<svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg><span>Publish Notice</span>';
     if (titleInput) titleInput.value = '';
     if (audienceSelect) audienceSelect.value = '__qs_placeholder__';
-    if (authorInput) authorInput.value = getAdminShortName();
+    if (authorInput) authorInput.value = noticeAuthorDefault();
     if (contentInput) contentInput.value = '';
     clearAllFormErrors(modal);
     initFormDraftAutoSave('new_notice', ['notice-title-input', 'notice-audience-select', 'notice-content-input']);
@@ -18701,6 +18817,13 @@ function closePublishNoticeModal() {
   if (modal) modal.classList.remove('active');
 }
 
+function noticeAuthorDefault() {
+  if (AppState.authRole === 'manager') {
+    const mgr = (typeof getCurrentManager === 'function') ? getCurrentManager() : null;
+    return (mgr && mgr.name) || 'Manager';
+  }
+  return getAdminShortName();
+}
 function handleSaveNotice() {
   const idInput = document.getElementById('notice-edit-id');
   const titleInput = document.getElementById('notice-title-input');
@@ -18711,7 +18834,7 @@ function handleSaveNotice() {
   const editId = idInput ? idInput.value.trim() : '';
   const title = titleInput ? titleInput.value.trim() : '';
   const audience = audienceSelect ? audienceSelect.value : '';
-  const author = (authorInput && authorInput.value.trim()) ? authorInput.value.trim() : getAdminShortName();
+  const author = (authorInput && authorInput.value.trim()) ? authorInput.value.trim() : noticeAuthorDefault();
   const content = contentInput ? contentInput.value.trim() : '';
 
   const modalContainer = document.getElementById('publish-notice-modal') || document.body;
@@ -19330,24 +19453,26 @@ function getStudentDisplay(student, role = AppState.currentRole) {
 
   return {
     ...student,
-    displayName: isPrivilegedAdmin 
-      ? `${student.firstName} ${student.lastName}` 
-      : `${student.id} • ${student.firstName} (${student.country})`,
+    // displayName is plain text: every HTML caller escapes it, and
+    // text callers (notifications, textContent) must not see entities.
+    displayName: isPrivilegedAdmin
+      ? `${student.firstName || ''} ${student.lastName || ''}`.trim()
+      : `${student.id || ''} \u2022 ${student.firstName || ''} (${student.country || ''})`,
     maskedFullName: `${student.firstName} ${student.lastName.charAt(0)}.`,
     guardianDisplay: isPrivilegedAdmin 
-      ? student.guardianName 
+      ? escapeHtmlText(student.guardianName || '')
       : '<span class="inline-flex items-center gap-1 text-[11px] text-[#7A8684]"><svg class="w-3 h-3 text-[#A3C2BE]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Hidden by Admin</span>',
     phoneDisplay: isPrivilegedAdmin 
-      ? student.phone 
+      ? escapeHtmlText(student.phone || '')
       : '<span class="inline-flex items-center gap-1 text-[11px] text-[#7A8684]"><svg class="w-3 h-3 text-[#A3C2BE]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Hidden by Admin</span>',
     whatsappDisplay: isPrivilegedAdmin 
-      ? student.whatsapp 
+      ? escapeHtmlText(student.whatsapp || '')
       : '<span class="inline-flex items-center gap-1 text-[11px] text-[#7A8684]"><svg class="w-3 h-3 text-[#A3C2BE]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Hidden by Admin</span>',
     emailDisplay: isPrivilegedAdmin 
-      ? student.email 
+      ? escapeHtmlText(student.email || '')
       : '<span class="inline-flex items-center gap-1 text-[11px] text-[#7A8684]"><svg class="w-3 h-3 text-[#A3C2BE]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Hidden by Admin</span>',
     addressDisplay: isPrivilegedAdmin 
-      ? student.address 
+      ? escapeHtmlText(student.address || '')
       : '<span class="inline-flex items-center gap-1 text-[11px] text-[#7A8684]"><svg class="w-3 h-3 text-[#A3C2BE]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Hidden by Admin</span>',
     isMasked: !isPrivilegedAdmin
   };
@@ -19837,8 +19962,30 @@ function notificationRecipientIsSender(notif) {
 }
 window.notificationRecipientIsSender = notificationRecipientIsSender;
 
+const SYSTEM_PIN_TITLES = ['Leave request', 'Advance / Loan request', 'Time change requested'];
+let _notifRateWindow = [];
 function addSystemNotification(item) {
   if (!Array.isArray(SYSTEM_NOTIFICATIONS)) SYSTEM_NOTIFICATIONS = [];
+  // Permanent pin is for system request cards only (leave / advance
+  // / time-change awaiting a decision, addressed to admin/manager
+  // with a related record). Anything else claiming keepUntilDecision
+  // is unpinned here and refused by the rules.
+  if (item && item.keepUntilDecision
+      && !(SYSTEM_PIN_TITLES.includes(String(item.title || ''))
+           && ['admin', 'manager'].includes(String(item.recipientRole || 'admin'))
+           && String(item.relatedId || '').trim())) {
+    item = Object.assign({}, item, { keepUntilDecision: false });
+  }
+  // Client-side spam brake for non-admin senders (the worker and
+  // rules enforce their own limits server-side): past 20 cards a
+  // minute the card stays local-only and no push is sent.
+  let rateLimited = false;
+  if (AppState.authRole !== 'admin') {
+    const nowMs = Date.now();
+    _notifRateWindow = _notifRateWindow.filter(t => nowMs - t < 60000);
+    _notifRateWindow.push(nowMs);
+    rateLimited = _notifRateWindow.length > 20;
+  }
   // Group 4 (29): a card for a parent/student/teacher with no
   // recipient id (e.g. a student with no family tag) matches nobody.
   // It becomes an admin Activity Log entry only — never a broadcast
@@ -19876,9 +20023,9 @@ function addSystemNotification(item) {
     try { notif.openTarget = notificationTargetForSystem(notif); } catch (e) {}
   }
   SYSTEM_NOTIFICATIONS.unshift(notif);
-  persistSystemNotifications([notif.id]);
+  if (!rateLimited) persistSystemNotifications([notif.id]);
   renderNotificationsDropdownContent();
-  if (!item.noPush && !notificationRecipientIsSender(notif) && typeof sendServerPush === 'function') {
+  if (!rateLimited && !item.noPush && !notificationRecipientIsSender(notif) && typeof sendServerPush === 'function') {
     const target = notif.openTarget || { kind: 'system', id: String(notif.id) };
     const audience = item.pushAudience
       || (notif.recipientId ? 'person:' + notif.recipientId
@@ -20320,7 +20467,7 @@ function phoneNotificationState() {
 }
 window.phoneNotificationState = phoneNotificationState;
 function syncAppIconBadge(count) {
-  const n = phoneNotificationsOptedOut() ? 0 : Math.max(0, Number(count) || 0);
+  const n = phoneNotificationsOptedOut() ? 0 : Math.min(9999, Math.max(0, Math.floor(Number(count) || 0)));
   window.__qsAppBadgeCount = n;
   try {
     if (n > 0 && navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {});
@@ -21150,7 +21297,7 @@ function renderProfileDropdownContent() {
       <button type="button" onclick="selectRoleFromDropdown('${jsArgAttr(r.id)}')"
         class="w-full text-left px-3.5 py-3 rounded-lg flex items-center gap-2.5 cursor-pointer ${isActive ? 'bg-[#EAF0EE] text-[#0A3D36]' : 'text-[#141F1E] hover:bg-[#F8F6F1]'}"
         ${isActive ? 'style="box-shadow: inset 3px 0 0 #0A3D36; border-top-left-radius: 0; border-bottom-left-radius: 0;"' : ''}>
-        <span class="text-[15px] leading-tight ${isActive ? 'font-bold' : 'font-medium'}">${PORTAL_ROW_NAMES[rKey] || r.name.split(':')[0]}</span>
+        <span class="text-[15px] leading-tight ${isActive ? 'font-bold' : 'font-medium'}">${escapeHtmlText(PORTAL_ROW_NAMES[rKey] || String(r.name || '').split(':')[0])}</span>
       </button>
     `;
   }).join('');
@@ -21162,7 +21309,7 @@ function renderProfileDropdownContent() {
     <div class="px-3.5 pt-3.5 pb-3 border-b border-[#ECEAE4]">
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-full bg-[#0A3D36] text-white font-bold text-sm flex items-center justify-center flex-shrink-0 overflow-hidden">
-          ${current.photoUrl ? `<img src="${escapeHtmlText(safeAvatarUrl(current.photoUrl))}" alt="" class="w-full h-full rounded-full object-cover" data-i="${escapeHtmlText(current.initials)}" onerror="this.replaceWith(document.createTextNode(this.dataset.i))">` : current.initials}
+          ${current.photoUrl ? `<img src="${escapeHtmlText(safeAvatarUrl(current.photoUrl))}" alt="" class="w-full h-full rounded-full object-cover" data-i="${escapeHtmlText(current.initials)}" onerror="this.replaceWith(document.createTextNode(this.dataset.i))">` : escapeHtmlText(current.initials || '')}
         </div>
         <div class="min-w-0">
           <div class="text-[15px] font-semibold text-[#141F1E] truncate">${escapeHtmlText(current.name)}</div>
@@ -21444,10 +21591,32 @@ async function recheckOwnSessionStillValid() {
   const account = (typeof currentLoginAccount === 'function') ? currentLoginAccount() : null;
   if (!account || !account.email) return;
   try {
-    const fresh = await fetchAcademyLoginDocFresh(account.email);
-    if (fresh.missing) return; // legacy login without a panel doc
-    const internal = String((fresh.data || {}).internalEmail || '').trim().toLowerCase();
     const mine = String(AuthState.user.email || '').trim().toLowerCase();
+    let internal = '';
+    // The public doc no longer carries internalEmail; ask the
+    // worker (it reads the scoped doc) whether this session's
+    // hidden account is still the current one.
+    try {
+      const auth = getAuth();
+      const token = auth && auth.currentUser ? await auth.currentUser.getIdToken() : '';
+      if (token) {
+        const res = await fetch('/api/panel-login-status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ loginId: account.email })
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data && data.found && data.current === false) internal = 'replaced';
+          else if (data && data.found && data.current) return;
+        }
+      }
+    } catch (e) { /* fall through to the legacy public-doc check */ }
+    if (!internal) {
+      const fresh = await fetchAcademyLoginDocFresh(account.email);
+      if (fresh.missing) return; // legacy login without a panel doc
+      internal = String((fresh.data || {}).internalEmail || '').trim().toLowerCase();
+    }
     if (internal && internal !== mine) {
       _matchedAuthIdentity = mine;
       AppState.authRole = 'unmatched';
@@ -22435,7 +22604,7 @@ function renderNavLinks() {
       return `
         <button type="button" onclick="setNavTab('${jsArgAttr(link.id)}')" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs whitespace-nowrap flex-shrink-0 cursor-pointer transition-all ${activeClasses}">
           <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="${link.icon}"></path></svg>
-          <span>${link.label}</span>
+          <span>${escapeHtmlText(link.label)}</span>
         </button>
       `;
     }).join('');
@@ -22497,13 +22666,13 @@ function renderNavLinks() {
           const label = link.shortLabel || link.label.split(' ')[0];
           if (isActive) {
             return `
-          <button type="button" data-tab="${link.id}" onpointerdown="navTabPointerDown(event, '${jsArgAttr(link.id)}')" onclick="navTabClick('${jsArgAttr(link.id)}')" aria-label="${link.label}" class="flex items-center gap-1.5 rounded-full bg-white text-[#0E4D45] px-3.5 h-11 text-xs font-bold whitespace-nowrap transition-all cursor-pointer active:scale-95">
+          <button type="button" data-tab="${escapeHtmlText(link.id)}" onpointerdown="navTabPointerDown(event, '${jsArgAttr(link.id)}')" onclick="navTabClick('${jsArgAttr(link.id)}')" aria-label="${escapeHtmlText(link.label)}" class="flex items-center gap-1.5 rounded-full bg-white text-[#0E4D45] px-3.5 h-11 text-xs font-bold whitespace-nowrap transition-all cursor-pointer active:scale-95">
             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${link.icon}"></path></svg>
             <span>${label}</span>
           </button>`;
           }
           return `
-          <button type="button" data-tab="${link.id}" onpointerdown="navTabPointerDown(event, '${jsArgAttr(link.id)}')" onclick="navTabClick('${jsArgAttr(link.id)}')" aria-label="${link.label}" title="${link.label}" class="flex items-center justify-center w-11 h-11 rounded-full text-white/70 hover:text-white transition-all cursor-pointer active:scale-95 active:bg-white/10">
+          <button type="button" data-tab="${escapeHtmlText(link.id)}" onpointerdown="navTabPointerDown(event, '${jsArgAttr(link.id)}')" onclick="navTabClick('${jsArgAttr(link.id)}')" aria-label="${escapeHtmlText(link.label)}" title="${escapeHtmlText(link.label)}" class="flex items-center justify-center w-11 h-11 rounded-full text-white/70 hover:text-white transition-all cursor-pointer active:scale-95 active:bg-white/10">
             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="${link.icon}"></path></svg>
           </button>`;
         }).join('')}
@@ -23032,14 +23201,14 @@ function renderRecentPaymentsWidgetMarkup() {
     const avatarImg = `<img src="${escapeHtmlText(safeAvatarUrl(avatarUrl))}" alt="" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${jsArgAttr(getAvatarUrl(avatarName))}';" />`;
     let amountHtml;
     if (typeof p.pkrAmount === 'number') {
-      amountHtml = `<p class="text-xs font-bold text-[#141F1E]">${formatPKRAmount(p.pkrAmount)}</p><p class="text-[11px] text-[#7A8684] mt-0.5">${p.currency || ''}${p.amount}</p>`;
+      amountHtml = `<p class="text-xs font-bold text-[#141F1E]">${formatPKRAmount(p.pkrAmount)}</p><p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(p.currency || '')}${p.amount}</p>`;
     } else {
       // Old docs stored only a symbol — resolve the code through the
       // student / family so the PKR rate is found.
       const conv = convertToPKR(p.amount, getPaymentCurrencyCode(p));
       amountHtml = conv.hasRate
-        ? `<p class="text-xs font-bold text-[#141F1E]">${formatPKRAmount(conv.pkr)}</p><p class="text-[11px] text-[#7A8684] mt-0.5">${p.currency || ''}${p.amount}</p>`
-        : `<p class="text-xs font-bold text-[#141F1E]">${p.currency || ''}${p.amount}</p><p class="text-[11px] text-[#7A8684] mt-0.5">No PKR rate</p>`;
+        ? `<p class="text-xs font-bold text-[#141F1E]">${formatPKRAmount(conv.pkr)}</p><p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(p.currency || '')}${p.amount}</p>`
+        : `<p class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(p.currency || '')}${p.amount}</p><p class="text-[11px] text-[#7A8684] mt-0.5">No PKR rate</p>`;
     }
     return `
       <div class="flex items-center gap-3 py-3 border-b border-[#ECEAE4] last:border-0">
@@ -23474,9 +23643,9 @@ function renderAdminDashboardView() {
             <div class="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#F8F6F1] transition-colors">
               <div class="min-w-0 pr-3">
                 <h4 class="text-xs font-bold text-[#141F1E] truncate">${escapeHtmlText(cls.title)}</h4>
-                <p class="text-[11px] text-[#7A8684] truncate mt-0.5">${cls.teacher} • ${cls.duration} • ${cls.room}</p>
+                <p class="text-[11px] text-[#7A8684] truncate mt-0.5">${escapeHtmlText(cls.teacher)} • ${escapeHtmlText(cls.duration)} • ${escapeHtmlText(cls.room)}</p>
               </div>
-              <button type="button" onclick="showToast('Connecting to Live Session: ${escapeHtmlText(cls.title)}...', 'info')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E0F2F1] text-[#0E4D45] hover:bg-[#C8ECE9] border border-[#B2DFDB]/60 transition-all cursor-pointer shadow-2xs shrink-0" title="Join Live Class">
+              <button type="button" onclick="showToast('Connecting to Live Session: ${jsArgAttr(cls.title || '')}...', 'info')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E0F2F1] text-[#0E4D45] hover:bg-[#C8ECE9] border border-[#B2DFDB]/60 transition-all cursor-pointer shadow-2xs shrink-0" title="Join Live Class">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
                 <span>Live • Join</span>
               </button>
@@ -23526,7 +23695,7 @@ function renderAdminDashboardView() {
                   />
                   <div>
                     <h4 class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(session.name)}</h4>
-                    <p class="text-[11px] text-[#7A8684]">${session.lesson}</p>
+                    <p class="text-[11px] text-[#7A8684]">${escapeHtmlText(session.lesson)}</p>
                   </div>
                 </div>
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#E8EFEE] text-[#334E4B]">
@@ -23907,7 +24076,7 @@ function openAddLiveClassModal() {
     let opts = '<option value="" disabled selected>Select student</option>';
     students.forEach(st => {
       const name = (st.firstName + ' ' + (st.lastName || '')).trim() || st.name || st.id;
-      opts += `<option value="${st.id}">${escapeHtmlText(name)} (${st.id})</option>`;
+      opts += `<option value="${escapeHtmlText(st.id)}">${escapeHtmlText(name)} (${escapeHtmlText(st.id)})</option>`;
     });
     studentSelect.innerHTML = opts;
   }
@@ -24478,13 +24647,13 @@ function renderLiveClassMonitoringMarkup() {
                       ${cls.studentAvatar && !isGeneratedAvatar(cls.studentAvatar) ? `<img src="${escapeHtmlText(safeAvatarUrl(cls.studentAvatar))}" alt="${escapeHtmlText(cls.studentName)}" class="w-7 h-7 rounded-full object-cover shrink-0" onerror="this.style.display='none'">` : `<span class="w-7 h-7 rounded-full bg-[#0E4D45] text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">${escapeHtmlText(firstLetterOfName(cls.studentName))}</span>`}
                       <div class="min-w-0">
                         <span class="font-medium text-[#141F1E] block truncate">${escapeHtmlText(cls.studentName)}</span>
-                        <span class="text-[10px] text-[#7A8684] block">${escapeHtmlText(cls.country || 'Global')} · ${cls.type} (${cls.duration})</span>
+                        <span class="text-[10px] text-[#7A8684] block">${escapeHtmlText(cls.country || 'Global')} · ${escapeHtmlText(cls.type)} (${escapeHtmlText(cls.duration)})</span>
                       </div>
                     </div>
                   </td>
                   <td class="py-3 text-[#141F1E] font-medium whitespace-nowrap">${escapeHtmlText(cls.teacherName)}</td>
                   <td class="py-3 whitespace-nowrap">
-                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold border whitespace-nowrap ${badge.class}">${badge.label}</span>
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold border whitespace-nowrap ${badge.class}">${escapeHtmlText(badge.label)}</span>
                   </td>
                   <td class="py-3 text-right whitespace-nowrap">
                     <div class="flex items-center justify-end gap-1.5">
@@ -24523,7 +24692,7 @@ function renderLiveClassMonitoringMarkup() {
                     <p class="text-[11px] text-[#7A8684] truncate">${escapeHtmlText(cls.teacherName)} · <span class="text-[#334E4B]">${escapeHtmlText(cls.country || 'Global')}</span></p>
                   </div>
                 </div>
-                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold border whitespace-nowrap ${badge.class} shrink-0">${badge.label}</span>
+                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold border whitespace-nowrap ${badge.class} shrink-0">${escapeHtmlText(badge.label)}</span>
               </div>
 
               <!-- 3-Column Time Grid -->
@@ -24544,7 +24713,7 @@ function renderLiveClassMonitoringMarkup() {
 
               <!-- Card Footer: Type & Actions -->
               <div class="flex items-center justify-between pt-1">
-                <span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-white text-[#7A8684] whitespace-nowrap">${cls.type} (${cls.duration})</span>
+                <span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-white text-[#7A8684] whitespace-nowrap">${escapeHtmlText(cls.type)} (${escapeHtmlText(cls.duration)})</span>
                 <div class="flex items-center gap-2">
                   <select onchange="markLiveClassStatus('${jsArgAttr(cls.id)}', this.value)" class="text-xs font-semibold bg-[#F8F6F1] text-[#0E4D45] border border-[#ECEAE4] rounded-lg px-2 py-1 outline-none cursor-pointer">
                     <option value="" disabled selected>Update</option>
@@ -24799,7 +24968,7 @@ function renderAtRiskStudentsWidgetMarkup() {
                 `}
                 <div class="min-w-0">
                   <h4 class="text-xs sm:text-sm font-semibold text-[#141F1E] truncate">${escapeHtmlText(studentName)}</h4>
-                  <p class="text-[11px] text-[#7A8684] truncate">${courseName}</p>
+                  <p class="text-[11px] text-[#7A8684] truncate">${escapeHtmlText(courseName)}</p>
                 </div>
               </div>
 
@@ -24807,7 +24976,7 @@ function renderAtRiskStudentsWidgetMarkup() {
               <div class="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
                 <!-- Warning Badge -->
                 <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium ${badgeClass} whitespace-nowrap shadow-2xs" title="${escapeHtmlText(item.description)}">
-                  ${badge}
+                  ${escapeHtmlText(badge)}
                 </span>
 
                 <!-- Minimalist Ghost Action Button: Contact Guardian -->
@@ -25086,7 +25255,7 @@ function renderAttendanceVsPassCardMarkup() {
           <svg class="w-3.5 h-3.5 text-[#7A8684]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/>
           </svg>
-          <span id="attendance-selected-timeframe-label">${selectedTf.label}</span>
+          <span id="attendance-selected-timeframe-label">${escapeHtmlText(selectedTf.label)}</span>
           <svg class="w-3 h-3 text-[#7A8684] transition-transform duration-200" id="attendance-timeframe-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
           </svg>
@@ -25098,7 +25267,7 @@ function renderAttendanceVsPassCardMarkup() {
             return `
               <button type="button" onclick="selectAttendanceTimeframe('${jsArgAttr(tf.id)}', event)" class="w-full text-left px-3.5 py-2 flex items-center justify-between transition-colors ${isSelected ? 'font-bold text-[#0E4D45] bg-[#E8EFEE]/60' : 'text-[#4B5563] hover:bg-[#F8F6F1] font-medium'}">
                 <div class="flex flex-col">
-                  <span class="text-xs ${isSelected ? 'font-bold text-[#0E4D45]' : 'text-[#141F1E]'}">${tf.label}</span>
+                  <span class="text-xs ${isSelected ? 'font-bold text-[#0E4D45]' : 'text-[#141F1E]'}">${escapeHtmlText(tf.label)}</span>
                   <span class="text-[10px] text-[#7A8684]">${tf.sub}</span>
                 </div>
                 ${isSelected ? '<span class="text-[#0E4D45] font-bold text-sm">✓</span>' : ''}
@@ -25274,11 +25443,11 @@ function initAttendanceVsPassChart() {
               if (!item) return '';
               const tf = AppState.attendanceTimeframe || 'month';
               if (tf === 'week') {
-                return `${item.label} (This Week)`;
+                return `${escapeHtmlText(item.label)} (This Week)`;
               } else if (tf === 'month') {
-                return `${item.label} ${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
+                return `${escapeHtmlText(item.label)} ${MONTHS_LIST[CURRENT_MONTH_INDEX]} ${CURRENT_YEAR}`;
               } else {
-                return `${item.label} ${CURRENT_YEAR}`;
+                return `${escapeHtmlText(item.label)} ${CURRENT_YEAR}`;
               }
             }
           }
@@ -25378,7 +25547,7 @@ function updateAttendanceVsPassChartSmoothly() {
       return `
         <button type="button" onclick="selectAttendanceTimeframe('${jsArgAttr(tf.id)}', event)" class="w-full text-left px-3.5 py-2 flex items-center justify-between transition-colors ${isSelected ? 'font-bold text-[#0E4D45] bg-[#E8EFEE]/60' : 'text-[#4B5563] hover:bg-[#F8F6F1] font-medium'}">
           <div class="flex flex-col">
-            <span class="text-xs ${isSelected ? 'font-bold text-[#0E4D45]' : 'text-[#141F1E]'}">${tf.label}</span>
+            <span class="text-xs ${isSelected ? 'font-bold text-[#0E4D45]' : 'text-[#141F1E]'}">${escapeHtmlText(tf.label)}</span>
             <span class="text-[10px] text-[#7A8684]">${tf.sub}</span>
           </div>
           ${isSelected ? '<span class="text-[#0E4D45] font-bold text-sm">✓</span>' : ''}
@@ -25863,10 +26032,10 @@ function renderLedgerCleanStudentCard(student, isChildOfFamily = false) {
   return `
   <div class="ledger-clean-child ${isChildOfFamily ? 'ledger-clean-child-family' : ''}">
     <div class="ledger-clean-head">
-      <img src="${escapeHtmlText(safeAvatarUrl(student.avatar && !isGeneratedAvatar(student.avatar) ? student.avatar : '', `${student.firstName} ${student.lastName || ''}`))}" alt="${escapeHtmlText(student.firstName)}" class="ledger-clean-avatar" onerror="this.onerror=null; this.src='${jsArgAttr(getAvatarUrl(`${student.firstName} ${student.lastName || ''}`))}';">
+      <img src="${escapeHtmlText(safeAvatarUrl(student.avatar && !isGeneratedAvatar(student.avatar) ? student.avatar : '', `${escapeHtmlText(student.firstName)} ${escapeHtmlText(student.lastName || '')}`))}" alt="${escapeHtmlText(student.firstName)}" class="ledger-clean-avatar" onerror="this.onerror=null; this.src='${jsArgAttr(getAvatarUrl(`${escapeHtmlText(student.firstName)} ${escapeHtmlText(student.lastName || '')}`))}';">
       <div class="ledger-clean-who">
         <div class="ledger-clean-name">${escapeHtmlText(student.firstName)} ${escapeHtmlText(student.lastName || '')}</div>
-        <div class="ledger-clean-id">ID: ${student.id}${(student.familyId || student.familyTag) ? `<br><span class="ledger-clean-fid">${escapeHtmlText(student.familyId || student.familyTag)}</span>` : ''} ${student.course ? `<span class="ledger-clean-course">${escapeHtmlText(student.course)}</span>` : ''}</div>
+        <div class="ledger-clean-id">ID: ${escapeHtmlText(student.id)}${(student.familyId || student.familyTag) ? `<br><span class="ledger-clean-fid">${escapeHtmlText(student.familyId || student.familyTag)}</span>` : ''} ${student.course ? `<span class="ledger-clean-course">${escapeHtmlText(student.course)}</span>` : ''}</div>
       </div>
       <div class="ledger-clean-fee">
         ${feeAmount > 0 ? `<span class="ledger-clean-amount">${feeMain}</span><span class="ledger-clean-per">${feeSub}</span>` : ''}
@@ -25957,7 +26126,7 @@ function renderLedgerStudentRowContent(student, isChildOfFamily = false) {
         <div class="min-w-0">
           <div class="font-bold text-xs text-[#141F1E] flex items-center gap-1.5">
             <span class="truncate">${escapeHtmlText(student.firstName)} ${escapeHtmlText(student.lastName || '')}</span>
-            <span class="text-[10px] text-gray-400 font-normal shrink-0">(${student.id})</span>
+            <span class="text-[10px] text-gray-400 font-normal shrink-0">(${escapeHtmlText(student.id)})</span>
             ${!isChildOfFamily && (student.familyId || student.familyTag) ? `
               <button type="button" onclick="filterByFamilyTag('${jsArgAttr(student.familyId || student.familyTag)}', event)"
                 class="text-[9px] px-1.5 py-0.5 rounded-md bg-gray-100 hover:bg-[#0E4D45] hover:text-white text-gray-500 font-medium transition-all cursor-pointer shrink-0"
@@ -26524,7 +26693,7 @@ function renderMobileFamilyLedgerGroup(fam) {
         </button>
         <span class="font-bold text-[15px] text-[#141F1E] min-w-0 ledger-guardian-name">${escapeHtmlText(fam.guardianName)}</span>
         <span class="px-2 py-[3px] rounded-full bg-[#EEF3F1] text-[#0E4D45] text-[11px] font-bold whitespace-nowrap shrink-0">${escapeHtmlText(fam.familyId)}</span>
-        <span class="text-[12.5px] text-[#7A8684] ledger-family-meta">${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote}${fam.totalMonthlyFee > 0 ? ` · ${fam.currency}${formatFeeAmount(fam.totalMonthlyFee)}/mo` : ''}</span>
+        <span class="text-[12.5px] text-[#7A8684] ledger-family-meta">${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote}${fam.totalMonthlyFee > 0 ? ` · ${escapeHtmlText(fam.currency)}${formatFeeAmount(fam.totalMonthlyFee)}/mo` : ''}</span>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
         ${renderFamilyLedgerStatus(fam)}
@@ -27191,7 +27360,7 @@ function renderStudentDirectoryRows(students) {
               <span class="student-cell-name font-semibold text-xs text-[#141F1E] whitespace-normal break-words">${escapeHtmlText(s.firstName)} ${escapeHtmlText(s.lastName)}</span>
             </div>
             <div class="student-cell-subline flex items-center gap-1.5 flex-wrap min-w-0">
-            <span class="student-cell-id text-[10px] font-semibold text-[#7A8684]">${s.id}</span>
+            <span class="student-cell-id text-[10px] font-semibold text-[#7A8684]">${escapeHtmlText(s.id)}</span>
             ${(s.familyId || s.familyTag) ? `
             <button type="button" onclick="filterByFamilyTag('${jsArgAttr(s.familyId || s.familyTag)}', event)" 
               class="student-cell-family px-2 py-0.5 rounded-full bg-[#E8EFEE] hover:bg-[#0E4D45] hover:text-white text-[10px] font-bold text-[#0E4D45] transition-all cursor-pointer shadow-2xs" 
@@ -27343,8 +27512,8 @@ function renderStudentDirectoryRows(students) {
                     <div class="flex items-center justify-between py-2 text-[11px]">
                       <div class="flex items-center gap-1.5">
                         <span class="w-8 font-bold text-xs text-[#0E4D45]">${slot.day}</span>
-                        <span class="font-bold text-[#141F1E]">${slot.time}</span>
-                        <span class="text-[10px] text-[#7A8684]">(${slot.duration})</span>
+                        <span class="font-bold text-[#141F1E]">${escapeHtmlText(slot.time)}</span>
+                        <span class="text-[10px] text-[#7A8684]">(${escapeHtmlText(slot.duration)})</span>
                       </div>
                       <div class="text-right">
                         <span class="text-[10px] font-medium text-[#7A8684]">
@@ -27396,7 +27565,7 @@ function renderStudentDirectoryRows(students) {
                 <span>Edit Student</span>
               </button>
               <!-- Toggle Status with 3-Option Sub-Menu -->
-              <div class="relative group/status" id="status-menu-group-${s.id}">
+              <div class="relative group/status" id="status-menu-group-${escapeHtmlText(s.id)}">
                 <button 
                   type="button" 
                   onclick="toggleStatusSubmenu('${jsArgAttr(s.id)}', event)" 
@@ -27953,7 +28122,7 @@ function renderAdminStudentsDirectory() {
                     : 'text-[#7A8684] hover:text-[#141F1E] hover:bg-white/60 font-medium'
                 }"
               >
-                <span>${tab.label}</span>
+                <span>${escapeHtmlText(tab.label)}</span>
                 <span class="text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-[#ECEAE4] text-[#7A8684]'} font-bold">
                   ${tab.count}
                 </span>
@@ -32125,7 +32294,7 @@ function renderPayrollUnitsDetail(person, kind, calc, monthKey, adminView) {
         : `<span class="px-2.5 py-1 text-[11px] font-bold rounded-full ${cls}">${label}</span>`;
     };
     const customInput = editable && mode === 'custom'
-      ? renderStepperInput({ id: `custom-units-${person.id}-${s.id}`, value: formatPayrollUnits(paidUnits), min: 0, max: formatPayrollUnits(baseUnits), step: 0.05, onchange: `${customFn}('${person.id}', '${s.id}', this.value)`, ariaLabel: `Custom units for ${escapePayrollText(name)}`, inputClass: 'w-16 px-2 py-1 text-[11px] font-bold text-center text-[#141F1E] bg-white border border-[#ECEAE4] rounded-full outline-none focus:border-[#0E4D45]' }) + ' <span class="text-[11px] font-bold text-[#7A8684]">units</span>'
+      ? renderStepperInput({ id: `custom-units-${escapeHtmlText(person.id)}-${escapeHtmlText(s.id)}`, value: formatPayrollUnits(paidUnits), min: 0, max: formatPayrollUnits(baseUnits), step: 0.05, onchange: `${customFn}('${escapeHtmlText(person.id)}', '${escapeHtmlText(s.id)}', this.value)`, ariaLabel: `Custom units for ${escapePayrollText(name)}`, inputClass: 'w-16 px-2 py-1 text-[11px] font-bold text-center text-[#141F1E] bg-white border border-[#ECEAE4] rounded-full outline-none focus:border-[#0E4D45]' }) + ' <span class="text-[11px] font-bold text-[#7A8684]">units</span>'
       : '';
     return `
       <div class="flex flex-col sm:flex-row sm:items-center gap-2 py-2.5 border-b border-[#F8F6F1] last:border-0">
@@ -33003,7 +33172,7 @@ function renderAdminTrialsAndNoticesView() {
                         </div>
                         <div>
                           <span class="font-bold text-[#141F1E] text-xs block leading-snug">${escapeHtmlText(trial.studentName)}</span>
-                          <span class="text-[10px] text-[#7A8684] font-mono mt-0.5 block">${trial.id} • ${trial.date}</span>
+                          <span class="text-[10px] text-[#7A8684] font-mono mt-0.5 block">${escapeHtmlText(trial.id)} • ${escapeHtmlText(trial.date)}</span>
                         </div>
                       </div>
                     </td>
@@ -33128,7 +33297,7 @@ function renderAdminTrialsAndNoticesView() {
                     <div class="text-[11px] text-[#7A8684] flex items-center gap-1.5 whitespace-nowrap">
                       <span class="font-medium text-[#141F1E]">${escapeHtmlText(notice.author)}</span>
                       <span>•</span>
-                      <span>${notice.date}</span>
+                      <span>${escapeHtmlText(notice.date)}</span>
                     </div>
 
                     <!-- Inline Action Buttons (Clean & Sleek) -->
@@ -33249,7 +33418,7 @@ function renderManagerClassesToCover() {
   const filterOptions = [
     `<option value="leave" ${filter === 'leave' ? 'selected' : ''}>Teachers on leave today${onLeaveNames.length ? ` (${onLeaveNames.length})` : ''}</option>`,
     `<option value="all" ${filter === 'all' ? 'selected' : ''}>All teachers</option>`,
-    ...staff.map(t => `<option value="${t.id}" ${filter === t.id ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`)
+    ...staff.map(t => `<option value="${escapeHtmlText(t.id)}" ${filter === t.id ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`)
   ].join('');
   const rowsHtml = rows.length === 0 ? `
         <div class="py-8 text-center">
@@ -33481,7 +33650,7 @@ function renderManagerFrontView() {
       <div class="teacher-week-bar ${d.isToday ? 'today' : ''}">
         <b>${d.count}</b>
         <i style="height:${Math.max(4, Math.round(d.count / maxWeek * 104))}px"></i>
-        <span>${d.label}</span>
+        <span>${escapeHtmlText(d.label)}</span>
       </div>`).join('');
 
   return `
@@ -33647,7 +33816,7 @@ function renderManagerPortalView() {
                         </div>
                         <div>
                           <span class="font-bold text-[#141F1E] text-xs block leading-snug">${escapeHtmlText(trial.studentName)}</span>
-                          <span class="text-[10px] text-[#7A8684] font-mono mt-0.5 block">${trial.id} • ${trial.date}</span>
+                          <span class="text-[10px] text-[#7A8684] font-mono mt-0.5 block">${escapeHtmlText(trial.id)} • ${escapeHtmlText(trial.date)}</span>
                         </div>
                       </div>
                     </td>
@@ -33918,7 +34087,7 @@ function renderTeacherFrontWelcomeKpis(teacher, front) {
       <label>Preview as
         <select onchange="setPreviewTeacher(this.value)">
           <option value="__qs_placeholder__" ${!AppState.previewTeacherId ? 'selected' : ''}>Select teacher</option>
-          ${getTeachingStaff().map(t => `<option value="${t.id}" data-photo="${escapeHtmlText(safeAvatarUrl(t.avatar || t.photo || '', ''))}" ${AppState.previewTeacherId && String(t.id) === String(teacher.id) ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('')}
+          ${getTeachingStaff().map(t => `<option value="${escapeHtmlText(t.id)}" data-photo="${escapeHtmlText(safeAvatarUrl(t.avatar || t.photo || '', ''))}" ${AppState.previewTeacherId && String(t.id) === String(teacher.id) ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('')}
         </select>
       </label>
     </div>` : ''}
@@ -33937,7 +34106,7 @@ function renderTeacherFrontCharts(teacher, front) {
       <div class="teacher-week-bar ${d.isToday ? 'today' : ''}">
         <b>${d.count}</b>
         <i style="height:${Math.max(4, Math.round(d.count / maxWeek * 104))}px"></i>
-        <span>${d.label}</span>
+        <span>${escapeHtmlText(d.label)}</span>
       </div>`).join('');
   return `
     <div class="teacher-front-grid teacher-front-grid-2 teacher-charts-grid">
@@ -33998,7 +34167,7 @@ function renderTeacherPortalView() {
       <label class="block text-left text-[11px] font-bold text-[#7A8684]">Preview as
         <select onchange="setPreviewTeacher(this.value)" class="mt-2 w-full text-sm bg-white border border-[#ECEAE4] rounded-full px-4 py-3 text-[#0E4D45] font-bold outline-none cursor-pointer shadow-sm">
           <option value="__qs_placeholder__" selected>Select teacher</option>
-          ${getTeachingStaff().map(t => `<option value="${t.id}" data-photo="${escapeHtmlText(safeAvatarUrl(t.avatar || t.photo || '', ''))}">${escapeHtmlText(t.name)}</option>`).join('')}
+          ${getTeachingStaff().map(t => `<option value="${escapeHtmlText(t.id)}" data-photo="${escapeHtmlText(safeAvatarUrl(t.avatar || t.photo || '', ''))}">${escapeHtmlText(t.name)}</option>`).join('')}
         </select>
       </label>
     </div>`;
@@ -34046,7 +34215,7 @@ function renderTeacherPortalView() {
         Preview as
         <select onchange="setPreviewTeacher(this.value)" class="text-xs bg-white border border-[#ECEAE4] rounded-full px-3 py-2 text-[#0E4D45] font-bold outline-none cursor-pointer shadow-sm">
           <option value="__qs_placeholder__" ${!AppState.previewTeacherId ? 'selected' : ''}>Select teacher</option>
-          ${getTeachingStaff().map(t => `<option value="${t.id}" data-photo="${escapeHtmlText(safeAvatarUrl(t.avatar || t.photo || '', ''))}" ${AppState.previewTeacherId && currentTeacher && t.id === currentTeacher.id ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('')}
+          ${getTeachingStaff().map(t => `<option value="${escapeHtmlText(t.id)}" data-photo="${escapeHtmlText(safeAvatarUrl(t.avatar || t.photo || '', ''))}" ${AppState.previewTeacherId && currentTeacher && t.id === currentTeacher.id ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('')}
         </select>
       </label>
     </div>
@@ -34567,11 +34736,11 @@ function renderStudentParentPortalView() {
             <tbody class="divide-y divide-[#ECEAE4] text-xs">
               ${displayReceipts.length === 0 ? '<tr><td colspan="7" class="py-8 text-center text-xs text-[#7A8684]">No receipts yet</td></tr>' : displayReceipts.map(rc => `
                 <tr class="hover:bg-[#F8F6F1]/50 transition-colors">
-                  <td class="py-3.5 font-bold text-[#141F1E]" data-label="Receipt #">${rc.id}</td>
-                  <td class="py-3.5 text-[#7A8684]" data-label="Date">${rc.date}</td>
+                  <td class="py-3.5 font-bold text-[#141F1E]" data-label="Receipt #">${escapeHtmlText(rc.id)}</td>
+                  <td class="py-3.5 text-[#7A8684]" data-label="Date">${escapeHtmlText(rc.date)}</td>
                   <td class="py-3.5 text-[#334E4B] font-medium" data-label="Allocated Session">${rc.allocatedTo}</td>
                   <td class="py-3.5 text-[#7A8684]" data-label="Method">${rc.method}</td>
-                  <td class="py-3.5 text-right font-bold text-[#0E4D45]" data-label="Amount Paid">${rc.currency}${rc.amount}</td>
+                  <td class="py-3.5 text-right font-bold text-[#0E4D45]" data-label="Amount Paid">${escapeHtmlText(rc.currency)}${rc.amount}</td>
                   <td class="py-3.5 text-center" data-label="Status">
                     <span class="ts-badge ${isPaymentVoided(rc) ? 'ts-badge-defaulter' : 'ts-badge-paid'}">${escapeHtmlText(rc.status || 'Completed')}</span>
                   </td>
@@ -34686,11 +34855,11 @@ function renderFamilyFeesHtml(activeStudent, familyStudents) {
   const credit = (typeof getFamilyFeeCredit === 'function') ? getFamilyFeeCredit(counted) : 0;
   const count = counted.length;
   const childWord = count === 1 ? 'child' : 'children';
-  const big = count === 0 ? 'Nothing due' : (s.monthlyFee <= 0 ? 'Fee not set yet' : (balance > 0 ? `${s.currency}${balance} due` : 'Nothing due'));
+  const big = count === 0 ? 'Nothing due' : (s.monthlyFee <= 0 ? 'Fee not set yet' : (balance > 0 ? `${escapeHtmlText(s.currency)}${balance} due` : 'Nothing due'));
   const fees = counted.map(st => studentMonthFee(st));
   const uniform = fees.length > 0 && fees.every(f => f === fees[0]);
   const perChild = uniform ? fees[0] : null;
-  const feePhraseDesktop = s.monthlyFee <= 0 ? 'The academy has not set the fee yet.' : `The family fee is ${s.monthlyFeeLabel} a month${perChild !== null ? ` — ${s.currency}${perChild} per child for ${count} ${childWord}` : ` for ${count} ${childWord}`}.`;
+  const feePhraseDesktop = s.monthlyFee <= 0 ? 'The academy has not set the fee yet.' : `The family fee is ${s.monthlyFeeLabel} a month${perChild !== null ? ` — ${escapeHtmlText(s.currency)}${perChild} per child for ${count} ${childWord}` : ` for ${count} ${childWord}`}.`;
   const feePhraseMobile = s.monthlyFee <= 0 ? 'Fee not set yet.' : `${s.monthlyFeeLabel} a month for ${count} ${childWord}.`;
   const paidLine = (s.paidThroughLabel ? `Paid up to ${s.paidThroughLabel}. ` : (balance > 0 ? `${s.currency}${balance} outstanding. ` : ''))
     + (credit > 0 ? `Advance credit ${s.currency}${credit} carried forward. ` : '');
@@ -34709,8 +34878,8 @@ function renderFamilyFeesHtml(activeStudent, familyStudents) {
       })()
     : getFamilyMonthSummary(familyStudents, MONTHS_LIST[prevIdx]);
   const miniRows = `
-    <div class="flex justify-between gap-3 py-[7px] border-b border-[#ECEAE4] text-xs"><span class="text-[#334E4B]">${formatPortalMonthLong(CURRENT_YEAR, curIdx)}</span><b class="font-semibold text-[#141F1E]">${cur.fee > 0 ? s.currency + cur.fee + ' · ' + cur.status : 'Fee not set yet'}</b></div>
-    <div class="flex justify-between gap-3 py-[7px] border-b border-[#ECEAE4] text-xs"><span class="text-[#334E4B]">${formatPortalMonthLong(prevYear, prevIdx)}</span><b class="font-semibold text-[#141F1E]">${prev.fee > 0 ? s.currency + prev.fee + ' · ' + prev.status : 'Fee not set yet'}</b></div>
+    <div class="flex justify-between gap-3 py-[7px] border-b border-[#ECEAE4] text-xs"><span class="text-[#334E4B]">${formatPortalMonthLong(CURRENT_YEAR, curIdx)}</span><b class="font-semibold text-[#141F1E]">${cur.fee > 0 ? escapeHtmlText(s.currency || '') + cur.fee + ' \u00b7 ' + escapeHtmlText(cur.status || '') : 'Fee not set yet'}</b></div>
+    <div class="flex justify-between gap-3 py-[7px] border-b border-[#ECEAE4] text-xs"><span class="text-[#334E4B]">${formatPortalMonthLong(prevYear, prevIdx)}</span><b class="font-semibold text-[#141F1E]">${prev.fee > 0 ? escapeHtmlText(s.currency || '') + prev.fee + ' \u00b7 ' + escapeHtmlText(prev.status || '') : 'Fee not set yet'}</b></div>
     <div class="flex justify-between gap-3 py-[7px] text-xs"><span class="text-[#334E4B]">Next payment</span><b class="font-semibold text-[#141F1E]">${s.monthlyFee > 0 ? s.nextDue + ' · ' + s.monthlyFeeLabel : 'Fee not set yet'}</b></div>`;
   return `
     <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4 sm:p-5">
@@ -35088,7 +35257,7 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
       <div class="teacher-week-bar ${i === front.currentWeekIdx ? 'today' : ''}">
         <b>${w.count}</b>
         <i style="height:${Math.max(4, Math.round(w.count / maxWeek * 104))}px"></i>
-        <span>${w.label}</span>
+        <span>${escapeHtmlText(w.label)}</span>
       </div>`).join('');
 
   const noticesHtml = notices.length === 0 ? '<p class="manager-front-empty">No academy notices yet.</p>' : notices.map(n => `
@@ -35143,7 +35312,7 @@ function renderParentOverviewTab(activeStudent, familyStudents) {
         ${front.fee.monthlyFee <= 0
           ? '<p class="parent-fee-big">Fee not set yet</p>'
           : `<p class="parent-fee-big">${escapeHtmlText(front.fee.currency)}${front.fee.monthlyFee} ${feeBadge}</p>
-        <p class="parent-card-note">${front.monthSummary.status} for ${front.monthLabel}. Next payment ${front.fee.nextDue}.</p>`}
+        <p class="parent-card-note">${escapeHtmlText(front.monthSummary.status)} for ${front.monthLabel}. Next payment ${front.fee.nextDue}.</p>`}
         <div class="parent-fee-actions">
           <button type="button" class="manager-front-btn" onclick="setNavTab('parent-ledger')">View tuition ledger</button>
           <button type="button" class="manager-front-btn ghost parent-time-change-btn" onclick="setNavTab('parent-receipts')">View fee history</button>
@@ -35354,7 +35523,7 @@ function renderStudentFrontTab(student, todayIso) {
       <div class="teacher-week-bar ${i === front.currentWeekIdx ? 'today' : ''}">
         <b>${w.count}</b>
         <i style="height:${Math.max(4, Math.round(w.count / maxWeek * 104))}px"></i>
-        <span>${w.label}</span>
+        <span>${escapeHtmlText(w.label)}</span>
       </div>`).join('');
 
   const attendanceNum = front.attendancePct === null ? 'No data' : front.attendancePct + '%';
@@ -35757,7 +35926,7 @@ function openReceiveFeeModal(preselectedTarget = null) {
       const bal = getStudentBalanceDue(s);
       const balText = bal > 0 ? ` • -${s.currency}${bal} Due` : (Number(s.monthlyFee) > 0 ? ' • Clear' : ' • Fee not set');
       return `
-        <option value="${s.id}" ${s.id === preselectedTarget ? 'selected' : ''}>
+        <option value="${escapeHtmlText(s.id)}" ${s.id === preselectedTarget ? 'selected' : ''}>
           ${s.id} - ${escapeHtmlText(s.firstName)} ${escapeHtmlText(s.lastName)}${escapeHtmlText((s.familyId || s.familyTag) ? ' (' + (s.familyId || s.familyTag) + ')' : '')}${Number(s.monthlyFee)>0 ? ' • '+s.currency+s.monthlyFee+'/mo' : ''}${balText}
         </option>
       `;
@@ -35970,18 +36139,18 @@ function updateFIFOPreview() {
         <tbody class="divide-y divide-[#ECEAE4]">
           ${result.allocations.map(a => `
             <tr class="hover:bg-[#F8F6F1]/50">
-              <td class="p-2.5 font-bold text-[#141F1E]" data-label="Month">${a.month} ${a.year || CURRENT_YEAR}</td>
-              ${isFamily ? `<td class="p-2.5 font-medium text-[#0E4D45]" data-label="Student">${a.studentName.split(' ')[0]}</td>` : ''}
-              <td class="p-2.5 text-[#7A8684]" data-label="Monthly Fee">${a.currency}${a.feeDue}</td>
-              <td class="p-2.5 font-bold text-[#0E4D45]" data-label="Allocated">+${a.currency}${a.allocatedAmount}</td>
-              <td class="p-2.5" data-label="Previous Status"><span class="text-[10px] font-semibold text-[#7A8684]">${a.prevStatus}</span></td>
+              <td class="p-2.5 font-bold text-[#141F1E]" data-label="Month">${escapeHtmlText(a.month || '')} ${a.year || CURRENT_YEAR}</td>
+              ${isFamily ? `<td class="p-2.5 font-medium text-[#0E4D45]" data-label="Student">${escapeHtmlText(String(a.studentName || '').split(' ')[0])}</td>` : ''}
+              <td class="p-2.5 text-[#7A8684]" data-label="Monthly Fee">${escapeHtmlText(a.currency)}${a.feeDue}</td>
+              <td class="p-2.5 font-bold text-[#0E4D45]" data-label="Allocated">+${escapeHtmlText(a.currency)}${a.allocatedAmount}</td>
+              <td class="p-2.5" data-label="Previous Status"><span class="text-[10px] font-semibold text-[#7A8684]">${escapeHtmlText(a.prevStatus || '')}</span></td>
               <td class="p-2.5" data-label="New Status">
                 <span class="ts-badge ${a.newStatus === 'paid' ? 'ts-badge-paid' : (a.newStatus === 'advance' ? 'ts-badge-advance' : 'ts-badge-partial')}">
                   ${a.newStatus.charAt(0).toUpperCase() + a.newStatus.slice(1)}
                 </span>
               </td>
               <td class="p-2.5 text-right font-bold ${a.newRemainingDue > 0 ? 'text-[#991B1B]' : 'text-[#0E4D45]'}" data-label="Remaining Due">
-                ${a.newRemainingDue > 0 ? `-${a.currency}${a.newRemainingDue}` : 'Settled ✓'}
+                ${a.newRemainingDue > 0 ? `-${escapeHtmlText(a.currency || '')}${a.newRemainingDue}` : 'Settled \u2713'}
               </td>
             </tr>
           `).join('')}
@@ -36286,7 +36455,7 @@ function openMonthDetailModal(studentId, monthIndex) {
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2 flex-wrap">
               <h3 class="text-base font-bold text-[#141F1E] leading-snug">${escapeHtmlText(student.firstName)} ${escapeHtmlText(student.lastName)}</h3>
-              <span class="px-2 py-0.5 rounded-full bg-[#E8EFEE] text-[10px] font-bold text-[#0E4D45] shrink-0">${student.id}</span>
+              <span class="px-2 py-0.5 rounded-full bg-[#E8EFEE] text-[10px] font-bold text-[#0E4D45] shrink-0">${escapeHtmlText(student.id)}</span>
             </div>
             <p class="text-xs text-[#7A8684] mt-0.5 truncate">${escapeHtmlText(student.course || 'Quran Studies')} • ${escapeHtmlText(student.country)} • Family: <span class="font-semibold text-[#141F1E]">${escapeHtmlText(student.familyId)}</span></p>
           </div>
@@ -36315,11 +36484,11 @@ function openMonthDetailModal(studentId, monthIndex) {
         <div class="grid grid-cols-3 gap-3 mb-4">
           <div>
             <span class="text-[11px] text-[#7A8684] font-medium block">Tuition Fee</span>
-            <span class="text-base font-extrabold text-[#141F1E] mt-0.5 block">${student.currency}${m.feeDue}</span>
+            <span class="text-base font-extrabold text-[#141F1E] mt-0.5 block">${escapeHtmlText(student.currency)}${m.feeDue}</span>
           </div>
           <div>
             <span class="text-[11px] text-[#7A8684] font-medium block">Amount Settled</span>
-            <span class="text-base font-extrabold text-[#0E4D45] mt-0.5 block">${student.currency}${m.amountPaid}</span>
+            <span class="text-base font-extrabold text-[#0E4D45] mt-0.5 block">${escapeHtmlText(student.currency)}${m.amountPaid}</span>
           </div>
           <div>
             <span class="text-[11px] text-[#7A8684] font-medium block">Balance Due</span>
@@ -36344,7 +36513,7 @@ function openMonthDetailModal(studentId, monthIndex) {
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
                 <span class="text-[10px] text-[#7A8684] uppercase font-semibold block">Payment Date</span>
-                <span class="font-semibold text-[#141F1E] mt-0.5 block">${matchedPayment.date}</span>
+                <span class="font-semibold text-[#141F1E] mt-0.5 block">${escapeHtmlText(matchedPayment.date)}</span>
               </div>
               <div>
                 <span class="text-[10px] text-[#7A8684] uppercase font-semibold block">Payment Method</span>
@@ -36352,7 +36521,7 @@ function openMonthDetailModal(studentId, monthIndex) {
               </div>
               <div>
                 <span class="text-[10px] text-[#7A8684] uppercase font-semibold block">Settled Amount</span>
-                <span class="font-bold text-[#0E4D45] mt-0.5 block">${matchedPayment.currency || student.currency}${settledDisplayAmount}</span>
+                <span class="font-bold text-[#0E4D45] mt-0.5 block">${escapeHtmlText(matchedPayment.currency || student.currency)}${settledDisplayAmount}</span>
               </div>
             </div>
           </div>
@@ -36550,7 +36719,7 @@ function sabaqStatusBadge(last) {
   if (last.type === 'Initial Enrollment') {
     return `<span class="ts-badge ts-badge-sage"><span class="w-1.5 h-1.5 rounded-full bg-[#9AA5A2] shrink-0"></span>Enrolled</span>`;
   }
-  return `<span class="ts-badge ts-badge-sage">${last.type}</span>`;
+  return `<span class="ts-badge ts-badge-sage">${escapeHtmlText(last.type)}</span>`;
 }
 
 // ---------- Edit an existing Sabaq log (Edit Log) ----------
@@ -36854,7 +37023,7 @@ function openSabaqLoggerModal(preselectedStudentId = null, pktStart, dateIso) {
     const visibleStudents = AppState.authRole === 'teacher' ? getLoggerStudents(null, currentLoggerSessionDate || undefined) : AppState.students;
     const hasPreselected = preselectedStudentId && visibleStudents.some(s => s.id === preselectedStudentId);
     select.innerHTML = '<option value=""' + (hasPreselected ? '' : ' selected') + '>Select student</option>'
-      + visibleStudents.map(s => `<option value="${s.id}" ${s.id === preselectedStudentId ? 'selected' : ''}>${escapeHtmlText(studentFullName(s))}</option>`).join('');
+      + visibleStudents.map(s => `<option value="${escapeHtmlText(s.id)}" ${s.id === preselectedStudentId ? 'selected' : ''}>${escapeHtmlText(studentFullName(s))}</option>`).join('');
   }
   syncLoggerCopyButton();
 
@@ -37037,7 +37206,7 @@ function openStudentDetailModal(studentId, event) {
           <h3 class="text-base font-bold text-[#141F1E]">${escapeHtmlText(display.displayName)}</h3>
           ${ledgerStatusPillHtml(studentLedgerStatusCode(student))}
         </div>
-        <p class="text-xs text-[#7A8684] mt-0.5">${escapeHtmlText(student.course || 'Quran Class')} · ${student.id}</p>
+        <p class="text-xs text-[#7A8684] mt-0.5">${escapeHtmlText(student.course || 'Quran Class')} · ${escapeHtmlText(student.id)}</p>
       </div>
     </div>
     ${AppState.authRole === 'admin' ? `<div class="flex flex-wrap gap-2">
@@ -37100,7 +37269,7 @@ function receiveFeeFromDetail() {
 
 // Information tab: label-above-value, only fields the LMS actually holds.
 function renderStudentDetailInfoTab(student) {
-  const row = (label, value) => value ? `<div class="min-w-0"><span class="modal-detail-label">${label}</span><p class="modal-detail-value">${value}</p></div>` : '';
+  const row = (label, value, isHtml) => value ? `<div class="min-w-0"><span class="modal-detail-label">${escapeHtmlText(label)}</span><p class="modal-detail-value">${isHtml ? value : escapeHtmlText(value)}</p></div>` : '';
   const fee = (Number(student.monthlyFee)||0) > 0 ? (student.currency || '$') + formatFeeAmount(student.monthlyFee || 0) + ' / month' : 'Fee not set';
   const enrolled = (() => { try { return formatFullDate(student.enrollmentDate); } catch (e) { return student.enrollmentDate || ''; } })();
   return `<div class="grid grid-cols-2 gap-x-3 gap-y-4">
@@ -37109,7 +37278,7 @@ function renderStudentDetailInfoTab(student) {
     ${row('Email', student.email)}
     ${row('Country', student.country)}
     ${row('Course', student.course)}
-    ${row('Teacher', getStudentDirectoryTeacherViews(student).map(v => escapeHtmlText(v.name) + (v.scope ? ` (${escapeHtmlText(v.scope)}${v.isMain ? ', Main' : ''})` : '')).join('<br>') || student.teacherName)}
+    ${row('Teacher', getStudentDirectoryTeacherViews(student).map(v => escapeHtmlText(v.name) + (v.scope ? ` (${escapeHtmlText(v.scope)}${v.isMain ? ', Main' : ''})` : '')).join('<br>') || escapeHtmlText(student.teacherName || ''), true)}
     ${row('Monthly Fee', fee)}
     ${row('Enrolled', enrolled)}
     ${row('Family', student.familyId || student.familyTag)}
@@ -37152,8 +37321,8 @@ function renderStudentDetailResultTab(student) {
     ${last ? `
     <div>
       <span class="modal-detail-label">Last Sabaq</span>
-      <p class="modal-detail-value">${lessonDisplayTitle(last)}</p>
-      <p class="text-xs text-[#7A8684] mt-1">${fmtDate(last.date)} \u2022 ${last.type || ''}</p>
+      <p class="modal-detail-value">${escapeHtmlText(lessonDisplayTitle(last))}</p>
+      <p class="text-xs text-[#7A8684] mt-1">${fmtDate(last.date)} \u2022 ${escapeHtmlText(last.type || '')}</p>
       <div class="flex items-center gap-2 mt-2">${sabaqStatusBadge(last)}${renderStars(last.rating || 0)}</div>
       ${(last.tags || []).length ? `<div class="flex flex-wrap gap-1.5 mt-2">${last.tags.map((t) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${t}</span>`).join('')}</div>` : ''}
       ${last.teacherNote ? `<p class="text-xs text-[#334E4B] italic mt-2">"${escapeHtmlText(last.teacherNote)}"</p>` : ''}
@@ -37162,7 +37331,7 @@ function renderStudentDetailResultTab(student) {
     <div>
       <span class="modal-detail-label">Recent lessons</span>
       <div class="divide-y divide-[#F1EFEA] mt-1">
-        ${p.recentHistory.slice(0, 10).map((e) => `<div class="flex items-center justify-between gap-2 py-2"><span class="text-xs text-[#141F1E] font-semibold truncate">${lessonDisplayTitle(e)}</span><span class="text-[11px] text-[#7A8684] whitespace-nowrap">${fmtDate(e.date)} \u2022 ${e.type || ''}</span></div>`).join('')}
+        ${p.recentHistory.slice(0, 10).map((e) => `<div class="flex items-center justify-between gap-2 py-2"><span class="text-xs text-[#141F1E] font-semibold truncate">${escapeHtmlText(lessonDisplayTitle(e))}</span><span class="text-[11px] text-[#7A8684] whitespace-nowrap">${fmtDate(e.date)} \u2022 ${escapeHtmlText(e.type || '')}</span></div>`).join('')}
       </div>
     </div>` : ''}
     ${isHifz && (p.distinctSurahs || []).length ? `
@@ -37694,11 +37863,11 @@ function openSubstituteModal() {
     const origSelect = document.getElementById('substitute-original-teacher');
     const targetSelect = document.getElementById('substitute-target-teacher');
     if (origSelect && AppState.teachers && AppState.teachers.length > 0) {
-      origSelect.innerHTML = `<option value="__qs_placeholder__" selected>Select teacher</option>` + getAssignableTeachingStaff().map(t => `<option value="${t.id}">${escapeHtmlText(t.name)}</option>`).join('');
+      origSelect.innerHTML = `<option value="__qs_placeholder__" selected>Select teacher</option>` + getAssignableTeachingStaff().map(t => `<option value="${escapeHtmlText(t.id)}">${escapeHtmlText(t.name)}</option>`).join('');
       origSelect.disabled = false;
     }
     if (targetSelect && getAssignableTeachingStaff().length > 0) {
-      targetSelect.innerHTML = `<option value="__qs_placeholder__" selected>Select teacher</option>` + getAssignableTeachingStaff().map(t => `<option value="${t.id}">${escapeHtmlText(t.name)} (${t.status || 'Available'})</option>`).join('');
+      targetSelect.innerHTML = `<option value="__qs_placeholder__" selected>Select teacher</option>` + getAssignableTeachingStaff().map(t => `<option value="${escapeHtmlText(t.id)}">${escapeHtmlText(t.name)} (${escapeHtmlText(t.status || 'Available')})</option>`).join('');
     }
     modal.classList.add('active');
   }
@@ -37729,12 +37898,12 @@ function openClassSubstituteModal(studentId, dateIso, pktTime) {
   const targetSelect = document.getElementById('substitute-target-teacher');
   const staff = getTeachingStaff();
   if (origSelect) {
-    origSelect.innerHTML = staff.map(t => `<option value="${t.id}" ${teacher && t.id === teacher.id ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('');
+    origSelect.innerHTML = staff.map(t => `<option value="${escapeHtmlText(t.id)}" ${teacher && t.id === teacher.id ? 'selected' : ''}>${escapeHtmlText(t.name)}</option>`).join('');
     if (teacher) origSelect.value = teacher.id;
     origSelect.disabled = true;
   }
   if (targetSelect) {
-    targetSelect.innerHTML = `<option value="__qs_placeholder__" selected>Select teacher</option>` + staff.filter(t => (!teacher || !sameTeacherPerson(t, teacher)) && !isTeacherInactive(t) && !teacherOnApprovedLeave(t, dateIso)).map(t => `<option value="${t.id}">${escapeHtmlText(t.name)} (${t.status || 'Available'})</option>`).join('');
+    targetSelect.innerHTML = `<option value="__qs_placeholder__" selected>Select teacher</option>` + staff.filter(t => (!teacher || !sameTeacherPerson(t, teacher)) && !isTeacherInactive(t) && !teacherOnApprovedLeave(t, dateIso)).map(t => `<option value="${escapeHtmlText(t.id)}">${escapeHtmlText(t.name)} (${escapeHtmlText(t.status || 'Available')})</option>`).join('');
   }
   // The combined move starts OFF every time the modal opens, with the
   // new date and time prefilled from this class's current slot.
@@ -37996,8 +38165,8 @@ function openReceiptModal(txnId = 'TXN-9021') {
         </div>
         <div class="text-right">
           <span class="text-xs font-bold text-[#0E4D45] uppercase tracking-wider">Fee Receipt</span>
-          <p class="text-lg font-bold text-[#141F1E] mt-0.5">${txn.id}</p>
-          <p class="text-xs text-[#7A8684]">Date: ${txn.date}</p>
+          <p class="text-lg font-bold text-[#141F1E] mt-0.5">${escapeHtmlText(txn.id)}</p>
+          <p class="text-xs text-[#7A8684]">Date: ${escapeHtmlText(txn.date)}</p>
         </div>
       </div>
 
@@ -38023,9 +38192,9 @@ function openReceiptModal(txnId = 'TXN-9021') {
             <span>Total</span>
           </div>
           <div class="flex justify-between text-xs py-2 text-[#334E4B]">
-            <span>${txn.type}</span>
+            <span>${escapeHtmlText(txn.type)}</span>
             <span>${txn.allocatedTo}</span>
-            <span class="font-bold text-[#141F1E]">${txn.currency}${txn.amount}</span>
+            <span class="font-bold text-[#141F1E]">${escapeHtmlText(txn.currency)}${txn.amount}</span>
           </div>
         </div>
 
@@ -38038,12 +38207,12 @@ function openReceiptModal(txnId = 'TXN-9021') {
         <div class="flex justify-between text-xs py-2 text-[#334E4B]">
           <span>Advance credit carried forward</span>
           <span></span>
-          <span class="font-bold text-[#0E4D45]">${txn.currency}${credit}</span>
+          <span class="font-bold text-[#0E4D45]">${escapeHtmlText(txn.currency)}${credit}</span>
         </div>` : '';
         })()}
         <div class="flex justify-between items-center text-sm font-bold text-[#141F1E] pt-2">
           <span>Total</span>
-          <span class="text-xl text-[#0E4D45]">${txn.currency}${txn.amount}</span>
+          <span class="text-xl text-[#0E4D45]">${escapeHtmlText(txn.currency)}${txn.amount}</span>
         </div>
       </div>
 
@@ -39334,7 +39503,7 @@ function openNotificationsModal() {
             <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-bold text-[#141F1E] text-xs">${escapeHtmlText(n.title)}</span>
-                <span class="text-[10px] text-[#7A8684] shrink-0 font-medium">${n.time || ''}</span>
+                <span class="text-[10px] text-[#7A8684] shrink-0 font-medium">${escapeHtmlText(n.time || '')}</span>
               </div>
               <p class="text-[11px] text-[#7A8684] mt-1 leading-snug">${escapeHtmlText(n.desc)}</p>
               ${(n.amount || n.receiptNo) ? `

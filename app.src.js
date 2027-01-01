@@ -7004,6 +7004,10 @@ async function dbSavePaymentTransaction(tx) {
   const existingIdx = PAYMENT_LEDGER.findIndex(p => p && String(p.id) === String(txId));
   if (existingIdx >= 0) PAYMENT_LEDGER[existingIdx] = tx;
   else PAYMENT_LEDGER.unshift(tx);
+  // Pending from the first moment (final money audit): until the
+  // cloud write confirms, the payment is device-only and must read
+  // as pending everywhere, never as a final receipt.
+  tx.pendingSync = true;
   saveCache('lms_payment_ledger', PAYMENT_LEDGER);
 
   if (!db) {
@@ -8812,15 +8816,15 @@ function studentFeeExemptReason(student, year, monthIndex) {
   if (isMonthWaived(student, year, monthIndex)) return 'waived';
   const st = studentStatusInPeriod(student, year, monthIndex);
   if (st === 'Inactive' || st === 'On Leave') {
-    // Leaving month prorates to the leaving date: marked Inactive on
-    // the 30th, the student was present most of the month and owes
-    // that part (studentMonthlyFeeForPeriod prorates). Only a period
-    // that started in an earlier month, or on the 1st, exempts fully.
-    // Legacy periods carry no fromDate and keep the old behaviour.
-    const per = studentAwayPeriodFor(student, year, monthIndex);
-    const fromDate = per && /^\d{4}-\d{2}-\d{2}$/.test(String(per.fromDate || '')) ? String(per.fromDate) : '';
-    if (fromDate && fromDate.slice(0, 7) === periodKeyOf(year, monthIndex)
-        && Number(fromDate.slice(8, 10)) > 1) return null;
+    // Present days decide, both ways (final money audit): leaving
+    // mid-month owes the days before leaving, returning mid-month
+    // owes the days after returning, and leave-and-return inside one
+    // month owes both present parts. Only a month with no present
+    // day exempts fully. Legacy month-only periods have no dates, so
+    // their months still have no present day and keep old behaviour.
+    const presentDays = studentPresentIntervals(student, year, monthIndex)
+      .reduce((sum, [a, b]) => sum + (b - a + 1), 0);
+    if (presentDays > 0) return null;
     return st === 'Inactive' ? 'inactive' : 'on_leave';
   }
   return null;
@@ -8916,16 +8920,21 @@ function setTeacherStatus(teacherId, target, event) {
   const assignedNote = assignedCount ? ' ' + assignedCount + ' student(s) are still assigned and will show an ' + target + ' badge until you assign them to another teacher.' : ' No students are assigned to this teacher.';
   let message;
   if (target === 'Inactive') {
-    const fundSummary = (typeof getFundDeductionSummary === 'function')
-      ? getFundDeductionSummary(teacher, currentYearMonthKey(), 0, false)
-      : { totalCollected: 0, countTotal: 0 };
-    const fundTotal = fundSummary.totalCollected
+    const settlement = (typeof computeInactiveFundSettlement === 'function')
+      ? computeInactiveFundSettlement(teacher, currentYearMonthKey())
+      : { total: 0, count: 0, currentDeduction: 0, advanceRemainingAfterFinal: 0, netSettlement: 0 };
+    const fundTotal = settlement.total
       || Number(teacher.fundTotalDeduction || teacher.totalMonthlyDeduction || teacher.fundBalance || 0);
-    const fundCount = fundSummary.countTotal
+    const fundCount = settlement.count
       || Number(teacher.fundDeductionCount || teacher.monthlyDeductionCount || 0);
-    const fundNote = fundTotal > 0
-      ? ' Total monthly deduction to pay out: Rs. ' + fundTotal.toLocaleString('en-PK') + (fundCount > 0 ? ' (' + fundCount + ' deductions)' : '') + '.'
-      : ' The total monthly deduction will be paid out to the teacher.';
+    const fundNote = (fundTotal > 0
+      ? ' Total monthly deduction to pay out: Rs. ' + fundTotal.toLocaleString('en-PK') + (fundCount > 0 ? ' (' + fundCount + ' deductions' + (settlement.currentDeduction > 0 ? ', including this month\'s Rs. ' + settlement.currentDeduction.toLocaleString('en-PK') : '') + ')' : '') + '.'
+      : ' The total monthly deduction will be paid out to the teacher.')
+      + (settlement.advanceRemainingAfterFinal > 0
+        ? ' Advance/Loan still owed after the final salary: Rs. ' + settlement.advanceRemainingAfterFinal.toLocaleString('en-PK') + ', so the net settlement is Rs. ' + settlement.netSettlement.toLocaleString('en-PK') + '.'
+        : (settlement.advanceRemainingBefore > 0
+          ? ' The remaining Advance/Loan will be settled from the final salary.'
+          : ''));
     message = 'Mark ' + teacher.name + ' as Inactive? This means the teacher has left permanently. The record will be kept, not deleted. Salary will stop from this month (past months stay as they are), the login will be blocked, and new students cannot be assigned to this teacher.' + fundNote + ' If the teacher returns later, the monthly deduction count will restart from the beginning.' + assignedNote;
   } else if (target === 'On Leave') {
     message = 'Mark ' + teacher.name + ' as On Leave? This is temporary leave. The record will be kept, and the monthly deduction stays here, it is not paid out. Salary and the monthly deduction will pause from this month until the teacher is marked Active again (past months stay as they are), and the deduction count will resume from where it paused. The login will still work, but new students cannot be assigned to this teacher.' + assignedNote;
@@ -8963,34 +8972,43 @@ function setTeacherStatus(teacherId, target, event) {
         teacher.status = 'Inactive';
         teacher.inactiveSince = ym;
         teacher.inactiveSinceDate = academyTodayYMD();
+        if (!teacher.inactivePeriods.some(per => per && !per.to)) {
+          teacher.inactivePeriods.push({ from: ym, fromDate: academyTodayYMD(), to: null });
+        }
         teacher.fundSettledAt = ym;
         teacher.fundDeductionRestartPending = true;
-        // Fund settlement record (money audit 2026-12-31): the total
-        // monthly deduction collected is paid out on leaving; record
-        // the amount and count, then restart the cycle from zero so
-        // a returning teacher starts at the 1st deduction again.
-        const settleSummary = (typeof getFundDeductionSummary === 'function')
-          ? getFundDeductionSummary(teacher, ym, 0, false)
-          : { totalCollected: 0, countTotal: 0 };
-        teacher.fundSettledAmount = settleSummary.totalCollected;
-        teacher.fundSettledCount = settleSummary.countTotal;
-        if (!Array.isArray(teacher.fundSettlements)) teacher.fundSettlements = [];
-        teacher.fundSettlements.push({ settledAt: ym, count: settleSummary.countTotal, total: settleSummary.totalCollected });
-        teacher.fundPastCount = 0;
-        teacher.fundPastTotal = 0;
-        teacher.fundSettledThroughMonthKey = ym;
-        teacher.fundCycleStartMonthKey = addMonthsToKey(ym, 1);
+        // Fund settlement (final money audit): payout includes the
+        // leaving month's partial deduction and nets any Advance
+        // still owed after the final salary. Record the preview so
+        // paying/unpaying the final month can adjust it to actuals,
+        // then restart the cycle from zero.
+        const settlement = computeInactiveFundSettlement(teacher, ym);
+        const settlementEntry = {
+          ...settlement,
+          countPreview: settlement.count,
+          totalPreview: settlement.total,
+          currentDeductionPreview: settlement.currentDeduction,
+          currentFundAppliedPreview: settlement.currentFundApplied,
+          advanceRemainingPreview: settlement.advanceRemainingAfterFinal,
+          netSettlementPreview: settlement.netSettlement
+        };
+        const applySettlement = (rec) => {
+          rec.fundSettledAt = ym;
+          rec.fundSettledAmount = settlement.total;
+          rec.fundSettledCount = settlement.count;
+          rec.fundAdvanceRemainingAtSettlement = settlement.advanceRemainingAfterFinal;
+          rec.fundNetSettlementAmount = settlement.netSettlement;
+          if (!Array.isArray(rec.fundSettlements)) rec.fundSettlements = [];
+          rec.fundSettlements.push({ ...settlementEntry });
+          rec.fundPastCount = 0;
+          rec.fundPastTotal = 0;
+          rec.fundSettledThroughMonthKey = ym;
+          rec.fundCycleStartMonthKey = addMonthsToKey(ym, 1);
+        };
+        applySettlement(teacher);
         const linkedMgrSettle = (typeof linkedManagerForTeacher === 'function') ? linkedManagerForTeacher(teacher) : null;
         if (linkedMgrSettle) {
-          linkedMgrSettle.fundSettledAt = ym;
-          linkedMgrSettle.fundSettledAmount = settleSummary.totalCollected;
-          linkedMgrSettle.fundSettledCount = settleSummary.countTotal;
-          if (!Array.isArray(linkedMgrSettle.fundSettlements)) linkedMgrSettle.fundSettlements = [];
-          linkedMgrSettle.fundSettlements.push({ settledAt: ym, count: settleSummary.countTotal, total: settleSummary.totalCollected });
-          linkedMgrSettle.fundPastCount = 0;
-          linkedMgrSettle.fundPastTotal = 0;
-          linkedMgrSettle.fundSettledThroughMonthKey = ym;
-          linkedMgrSettle.fundCycleStartMonthKey = addMonthsToKey(ym, 1);
+          applySettlement(linkedMgrSettle);
           saveCache('lms_managers', AppState.managers);
           dbSaveManager(linkedMgrSettle).catch(() => {});
         }
@@ -9199,8 +9217,53 @@ function paymentDuplicateSignature(p) {
   // signature the re-payment was deduped away after reload.
   return [String(p.studentId || '').trim().toLowerCase(), Number(p.amount) || 0,
     p.date || '', p.method || '', allocs,
-    isPaymentVoided(p) ? 'voided' : 'active'].join('#');
+    isPaymentVoided(p) ? 'voided' : 'active',
+    Number(p.refundedAmount) || 0].join('#');
 }
+
+// Partial refund (final money audit): refundedAmount is cash given
+// back from a payment that otherwise stands. Every money calculation
+// reads the EFFECTIVE payment: amount reduced by the refund, surplus
+// credit reduced first, then allocations trimmed newest-first (the
+// last month settled is the first unsettled). The stored record
+// keeps the original amount and allocations as the audit trail.
+function effectivePayment(pay) {
+  const refunded = Math.max(0, Number(pay && pay.refundedAmount) || 0);
+  if (!pay || !(refunded > 0) || isPaymentVoided(pay)) return pay;
+  const amount = Math.max(0, Number(pay.amount) || 0);
+  const effectiveAmount = roundCents(Math.max(0, amount - refunded));
+  const out = { ...pay, amount: effectiveAmount, originalAmount: amount };
+  if (typeof pay.pkrAmount === 'number' && amount > 0) {
+    out.pkrAmount = Math.round(pay.pkrAmount * effectiveAmount / amount);
+  }
+  let refundLeft = roundCents(Math.min(refunded, amount));
+  if (Number(pay.surplusCredit) > 0) {
+    const take = Math.min(refundLeft, Number(pay.surplusCredit));
+    out.surplusCredit = roundCents(Number(pay.surplusCredit) - take);
+    refundLeft = roundCents(refundLeft - take);
+  }
+  if (Array.isArray(pay.allocations) && pay.allocations.length) {
+    const allocs = pay.allocations.map(a => ({ ...a }));
+    for (let i = allocs.length - 1; i >= 0 && refundLeft > 0; i--) {
+      const a = allocs[i];
+      const paidUnits = (typeof a.paidAmount === 'number' && isFinite(a.paidAmount))
+        ? a.paidAmount : (Number(a.allocatedAmount) || 0);
+      if (!(paidUnits > 0)) continue;
+      const trim = Math.min(refundLeft, paidUnits);
+      const ratio = paidUnits > 0 ? (paidUnits - trim) / paidUnits : 0;
+      if (typeof a.paidAmount === 'number') {
+        a.paidAmount = roundCents(a.paidAmount * ratio);
+      }
+      a.allocatedAmount = roundCents((Number(a.allocatedAmount) || 0) * ratio);
+      refundLeft = roundCents(refundLeft - trim);
+    }
+    out.allocations = allocs.filter(a =>
+      (Number(a.allocatedAmount) || 0) > 0
+      || (typeof a.paidAmount === 'number' && a.paidAmount > 0));
+  }
+  return out;
+}
+window.effectivePayment = effectivePayment;
 function dedupedPaymentLedger() {
   const seenIds = new Set();
   const seenSigs = new Set();
@@ -9225,7 +9288,9 @@ window.dedupedPaymentLedger = dedupedPaymentLedger;
 // The ledger every money calculation reads: deduped, voided/refunded
 // payments excluded (they remain visible as audit records only).
 function activePaymentLedger() {
-  return dedupedPaymentLedger().filter(pay => !isPaymentVoided(pay));
+  return dedupedPaymentLedger()
+    .filter(pay => !isPaymentVoided(pay))
+    .map(pay => effectivePayment(pay));
 }
 window.activePaymentLedger = activePaymentLedger;
 function dedupePaymentLedgerInPlace() {
@@ -9264,30 +9329,95 @@ window.dedupePaymentLedgerInPlace = dedupePaymentLedgerInPlace;
 // student (or family), applied arrears-first in reconcile and
 // carried forward until it is used. Only payments with allocations
 // count here; legacy text-only records keep their old behaviour.
+// Credit pools keep their ORIGINAL currency (final money audit):
+// a balance is Map key -> Map currencyCode -> amount. Converting
+// credit into the student's/family's current currency at pool-build
+// time re-denominated it whenever that currency (or the first
+// family member) changed, and mixed-currency credits summed 1:1.
+// Conversion happens only when credit is spent or displayed.
 let FEE_CREDIT_BALANCES = new Map();
+function creditPoolTotalIn(poolByCode, targetCode) {
+  let total = 0;
+  if (!poolByCode) return 0;
+  const entries = poolByCode instanceof Map ? poolByCode.entries()
+    : Object.entries(poolByCode);
+  for (const [code, amt] of entries) {
+    if (!(amt > 0)) continue;
+    const conv = convertMoneyAmount(amt, code, targetCode);
+    if (conv !== null) total = roundCents(total + conv);
+  }
+  return total;
+}
 function getStudentFeeCredit(student) {
   if (!student) return 0;
-  const own = FEE_CREDIT_BALANCES.get(String(student.id)) || 0;
   const famKey = String(student.familyId || student.familyTag || '').trim().toLowerCase();
-  const fam = famKey ? (FEE_CREDIT_BALANCES.get('fam:' + famKey) || 0) : 0;
-  return Math.round((own + fam) * 100) / 100;
+  return roundCents(
+    creditPoolTotalIn(FEE_CREDIT_BALANCES.get(String(student.id)), student.currencyCode)
+    + (famKey ? creditPoolTotalIn(FEE_CREDIT_BALANCES.get('fam:' + famKey), student.currencyCode) : 0));
 }
 window.getStudentFeeCredit = getStudentFeeCredit;
 // Family credit balance: each child's own credit plus the shared
 // family pool counted ONCE (summing getStudentFeeCredit per child
-// would count the pool once per child).
+// would count the pool once per child), shown in the first child's
+// currency with every pool converted from its own currency.
 function getFamilyFeeCredit(familyStudents) {
+  const targetCode = familyStudents && familyStudents[0]
+    ? familyStudents[0].currencyCode : null;
   let total = 0;
   const famKeys = new Set();
   (familyStudents || []).forEach(st => {
-    total += FEE_CREDIT_BALANCES.get(String(st.id)) || 0;
+    total = roundCents(total + creditPoolTotalIn(
+      FEE_CREDIT_BALANCES.get(String(st.id)), targetCode));
     const famKey = String(st.familyId || st.familyTag || '').trim().toLowerCase();
     if (famKey) famKeys.add(famKey);
   });
-  famKeys.forEach(k => { total += FEE_CREDIT_BALANCES.get('fam:' + k) || 0; });
-  return Math.round(total * 100) / 100;
+  famKeys.forEach(k => {
+    total = roundCents(total + creditPoolTotalIn(
+      FEE_CREDIT_BALANCES.get('fam:' + k), targetCode));
+  });
+  return total;
 }
 window.getFamilyFeeCredit = getFamilyFeeCredit;
+// Where an old family key's money belongs now (final money audit):
+// renaming a family tag (every child moved to the new tag) used to
+// orphan the unaddressed family pool — no current member carried
+// the old key, so the pool was never spread and vanished. The pool
+// follows the children its allocations name: their current family
+// key (the unanimous one, else the first named child's). A pool
+// whose family still exists stays with that family, so one child
+// moving out never takes the siblings' pool.
+function familyPoolDestinationKey(oldKey, pay) {
+  const key = String(oldKey || '').trim().toLowerCase();
+  if (!key) return '';
+  const students = AppState.students || [];
+  if (students.some(st =>
+    String(st.familyId || st.familyTag || '').trim().toLowerCase() === key)) return key;
+  const byLowerId = new Map(students.map(st =>
+    [String(st.id || '').trim().toLowerCase(), st]));
+  const destKeys = [];
+  ((pay && pay.allocations) || []).forEach(a => {
+    const st = a && a.studentId
+      ? byLowerId.get(String(a.studentId).trim().toLowerCase()) : null;
+    if (!st) return;
+    const fk = String(st.familyId || st.familyTag || '').trim().toLowerCase();
+    if (fk && !destKeys.includes(fk)) destKeys.push(fk);
+  });
+  if (destKeys.length) return destKeys[0];
+  // No named child is in a family now: '' lets the caller keep the
+  // money with the named child individually instead of dropping it.
+  const named = ((pay && pay.allocations) || []).some(a => a && a.studentId
+    && byLowerId.has(String(a.studentId).trim().toLowerCase()));
+  return named ? '' : key;
+}
+window.familyPoolDestinationKey = familyPoolDestinationKey;
+function addCreditToPool(poolMap, key, code, amount) {
+  if (!(amount > 0) || !key) return;
+  const cur = code ? String(code).toUpperCase() : '';
+  let byCode = poolMap.get(key);
+  if (!byCode) { byCode = new Map(); poolMap.set(key, byCode); }
+  byCode.set(cur, roundCents((byCode.get(cur) || 0) + amount));
+}
+window.addCreditToPool = addCreditToPool;
 function computeFeeCreditPools(familyKeys) {
   const individual = new Map();
   const family = new Map();
@@ -9297,49 +9427,53 @@ function computeFeeCreditPools(familyKeys) {
     const k = String(s.id || '').trim().toLowerCase();
     if (k && !studentByLowerId.has(k)) studentByLowerId.set(k, s);
   });
-  const addIndividual = (student, credit, doc) => {
+  const addIndividual = (student, credit, code, doc) => {
     if (!(credit > 0) || !student) return;
-    individual.set(student.id, Math.round(((individual.get(student.id) || 0) + credit) * 100) / 100);
+    addCreditToPool(individual, String(student.id), code, credit);
     docs.set(String(student.id), doc);
+    docs.set(String(student.id) + '|' + String(code || '').toUpperCase(), doc);
   };
   // Allocation excess: cash allocated to a month above what that month
   // actually charges (fee reduced after payment, month waived, student
   // inactive/on leave/not enrolled, fee 0) is credit for the next due
   // month, never vanished and never counted as collected for that month.
   const allocatedByPeriod = new Map(); // studentId|year|idx -> { total, excess }
-  const familyFirstStudent = (famKey) => (AppState.students || []).find(st =>
-    String(st.familyId || st.familyTag || '').trim().toLowerCase() === famKey) || null;
   activePaymentLedger().forEach(p => {
     const allocations = Array.isArray(p.allocations) ? p.allocations : [];
     // Payment-currency units actually allocated (paidAmount when the
     // allocation is denominated in the student's fee currency).
-    const allocated = allocations.reduce((sum, a) => sum +
-      ((typeof a.paidAmount === 'number' && isFinite(a.paidAmount)) ? a.paidAmount : (Number(a.allocatedAmount) || 0)), 0);
-    // Unallocated cash is credit. A payment with no allocations only
-    // counts here when it was recorded as advance credit (fee 0 / no
-    // allocatable month); legacy text-only records keep old behaviour.
+    const allocated = allocations.reduce((sum, a) =>
+      sum + ((typeof a.paidAmount === 'number' && isFinite(a.paidAmount))
+        ? a.paidAmount : (Number(a.allocatedAmount) || 0)), 0);
+    // Unallocated cash is credit, kept in the PAYMENT currency.
+    // A payment with no allocations only counts here when it was
+    // recorded as advance credit (fee 0 / no allocatable month);
+    // legacy text-only records keep old behaviour.
     if (allocations.length > 0 || Number(p.surplusCredit) > 0) {
-      const creditPaid = Math.round(((Number(p.amount) || 0) - allocated) * 100) / 100;
+      const creditPaid = roundCents((Number(p.amount) || 0) - allocated);
       if (creditPaid > 0) {
         const key = String(p.studentId || '').trim().toLowerCase();
         const famTag = String(p.familyTag || '').trim().toLowerCase();
-        const payCode = (typeof getPaymentCurrencyCode === 'function') ? getPaymentCurrencyCode(p) : p.currencyCode;
+        const payCode = (typeof getPaymentCurrencyCode === 'function')
+          ? getPaymentCurrencyCode(p) : p.currencyCode;
         if (key && studentByLowerId.has(key)) {
-          const owner = studentByLowerId.get(key);
-          // Credit is kept in the student's own currency, converted
-          // at the rates — never carried 1:1 from another currency.
-          const credit = convertMoneyAmount(creditPaid, payCode, owner.currencyCode);
-          if (credit !== null && credit > 0) addIndividual(owner, credit, p);
-        } else if (famTag || (key && familyKeys && familyKeys.has(key)) || key) {
-          // Surplus stays with the family it was paid to, even if a
-          // child has since moved to another family. The family pool
-          // is kept in the first member's currency.
-          const famKey = famTag || key;
-          const first = familyFirstStudent(famKey);
-          const credit = convertMoneyAmount(creditPaid, payCode, first ? first.currencyCode : payCode);
-          if (credit !== null && credit > 0) {
-            family.set(famKey, Math.round(((family.get(famKey) || 0) + credit) * 100) / 100);
+          addIndividual(studentByLowerId.get(key), creditPaid, payCode, p);
+        } else if (famTag || key) {
+          const famKey = familyPoolDestinationKey(famTag || key, p);
+          if (famKey) {
+            addCreditToPool(family, famKey, payCode, creditPaid);
             docs.set('fam:' + famKey, p);
+            docs.set('fam:' + famKey + '|' + String(payCode || '').toUpperCase(), p);
+          } else {
+            // Family gone and the named child has no family now:
+            // the surplus stays with that child, never vanishes.
+            const namedAlloc = allocations.find(a => a && a.studentId
+              && studentByLowerId.has(String(a.studentId).trim().toLowerCase()));
+            if (namedAlloc) {
+              addIndividual(
+                studentByLowerId.get(String(namedAlloc.studentId).trim().toLowerCase()),
+                creditPaid, payCode, p);
+            }
           }
         }
       }
@@ -9354,7 +9488,8 @@ function computeFeeCreditPools(familyKeys) {
         year = parsed ? parsed.year : CURRENT_YEAR;
       }
       allocationMonthIndices(a).forEach(idx => {
-        const snap = student.arrearsSnapshots ? student.arrearsSnapshots[periodKeyOf(year, idx)] : null;
+        const snap = student.arrearsSnapshots
+          ? student.arrearsSnapshots[periodKeyOf(year, idx)] : null;
         const cap = studentFeeExemptReason(student, year, idx)
           ? 0 : Math.max(studentMonthlyFeeForPeriod(student, year, idx),
               (snap && isFinite(Number(snap.feeDue))) ? Number(snap.feeDue) : 0);
@@ -9362,17 +9497,20 @@ function computeFeeCreditPools(familyKeys) {
         const entry = allocatedByPeriod.get(k) || { total: 0, excess: 0 };
         // Fee-currency units: new allocations already are; legacy
         // mixed-currency allocations were payment units and convert.
+        // The excess credit keeps THAT period's fee currency.
+        const feeCode = studentCurrencyForPeriod(student, year, idx)
+          || student.currencyCode;
         let allocFeeUnits = Number(a.allocatedAmount) || 0;
         if (!(typeof a.paidAmount === 'number' && isFinite(a.paidAmount))) {
-          const payCode = (typeof getPaymentCurrencyCode === 'function') ? getPaymentCurrencyCode(p, a) : null;
-          const feeCode = studentCurrencyForPeriod(student, year, idx) || student.currencyCode;
+          const payCode = (typeof getPaymentCurrencyCode === 'function')
+            ? getPaymentCurrencyCode(p, a) : null;
           const converted = convertMoneyAmount(allocFeeUnits, payCode, feeCode);
           if (converted !== null) allocFeeUnits = converted;
         }
-        entry.total = Math.round((entry.total + allocFeeUnits) * 100) / 100;
-        const excess = Math.max(0, Math.round((entry.total - cap) * 100) / 100);
+        entry.total = roundCents(entry.total + allocFeeUnits);
+        const excess = Math.max(0, roundCents(entry.total - cap));
         if (excess > entry.excess) {
-          addIndividual(student, Math.round((excess - entry.excess) * 100) / 100, p);
+          addIndividual(student, roundCents(excess - entry.excess), feeCode, p);
           entry.excess = excess;
         }
         allocatedByPeriod.set(k, entry);
@@ -9399,15 +9537,22 @@ function computeFeeCreditPools(familyKeys) {
 // portal's first open for most of a second on a phone once the ledger
 // grew. Matching rules are exactly the ones documented above.
 function allocationMonthIndices(a) {
-  const out = [];
-  if (a && typeof a.monthIndex === 'number' && a.monthIndex >= 0 && a.monthIndex <= 11) out.push(a.monthIndex);
+  // ONE month per allocation (final money audit): when monthIndex and
+  // the month name disagree, the allocation used to count for BOTH
+  // months and mark two months Paid from one payment. monthIndex is
+  // the machine field every writer stamps, so it wins; the name is
+  // only a fallback for legacy allocations without an index.
+  if (a && typeof a.monthIndex === 'number' && a.monthIndex >= 0 && a.monthIndex <= 11) {
+    return [a.monthIndex];
+  }
   if (a && a.month) {
     for (let idx = 0; idx < 12; idx++) {
-      if ((a.month === MONTHS_LIST[idx] || a.month === FULL_MONTHS_LIST[idx]) && !out.includes(idx)) out.push(idx);
+      if (a.month === MONTHS_LIST[idx] || a.month === FULL_MONTHS_LIST[idx]) return [idx];
     }
   }
-  return out;
+  return [];
 }
+window.allocationMonthIndices = allocationMonthIndices;
 function buildIndividualPaidIndex(familyKeys, year) {
   const targetYear = (typeof year === 'number' && !isNaN(year)) ? year : CURRENT_YEAR;
   const individualPaid = new Map();
@@ -9513,8 +9658,9 @@ function buildIndividualPaidIndex(familyKeys, year) {
 function computeFamilyPoolCredits(individualPaid, familyKeys, year) {
   const targetYear = (typeof year === 'number' && !isNaN(year)) ? year : CURRENT_YEAR;
   const credits = new Map();
-  // Unusable pool money per family (see below), in the first
-  // member's currency; reconcile adds it to the family credit pool.
+  // Unusable pool money per family (see below), kept in each pool's
+  // own currency: Map famKey -> Map code -> { amount, doc }.
+  // Reconcile adds it to the family credit pool.
   credits.leftoverByFamily = new Map();
   const families = {};
   (AppState.students || []).forEach(s => {
@@ -9525,14 +9671,33 @@ function computeFamilyPoolCredits(individualPaid, familyKeys, year) {
   // Group family docs once instead of filtering the whole ledger per
   // family, and total each family's pool per month in one doc pass.
   const famDocsByKey = {};
+  const studentIds = new Set((AppState.students || []).map(st =>
+    String(st.id || '').trim().toLowerCase()));
   activePaymentLedger().forEach(pay => {
     if (!pay) return;
     const key = String(pay.studentId || '').trim().toLowerCase();
-    if (key && families[key]) (famDocsByKey[key] = famDocsByKey[key] || []).push(pay);
+    if (!key || studentIds.has(key)) return; // individual doc
+    // Tag renamed / family moved: the pool follows the children its
+    // allocations name instead of vanishing with the old key. A doc
+    // with no named child left keeps its old key as an orphan pool,
+    // so the money is preserved if that tag ever returns.
+    const dest = familyPoolDestinationKey(key, pay) || key;
+    (famDocsByKey[dest] = famDocsByKey[dest] || []).push(pay);
   });
-  Object.keys(families).forEach(famKey => {
-    const members = families[famKey];
+  Object.keys(famDocsByKey).forEach(famKey => {
     const famDocs = famDocsByKey[famKey] || [];
+    let members = families[famKey] || [];
+    if (!members.length) {
+      // Orphan pool: spread over the children its allocations name.
+      const byLowerId = new Map((AppState.students || []).map(st =>
+        [String(st.id || '').trim().toLowerCase(), st]));
+      const seen = new Set();
+      famDocs.forEach(pay => (pay.allocations || []).forEach(a => {
+        const st = a && a.studentId
+          ? byLowerId.get(String(a.studentId).trim().toLowerCase()) : null;
+        if (st && !seen.has(st.id)) { seen.add(st.id); members.push(st); }
+      }));
+    }
     if (famDocs.length === 0) return;
     // Pools stay per payment doc with their own currency: adding
     // mixed-currency family payments 1:1 and spreading the sum over
@@ -9583,7 +9748,6 @@ function computeFamilyPoolCredits(individualPaid, familyKeys, year) {
         }
       }
     });
-    const famCode = members[0] ? members[0].currencyCode : null;
     for (let idx = 0; idx < 12; idx++) {
       const creditMap = new Map();
       poolDocsByMonth[idx].forEach(pool => {
@@ -9612,17 +9776,39 @@ function computeFamilyPoolCredits(individualPaid, familyKeys, year) {
         if (remaining > 0) {
           // Pool money nobody could use this month (every child
           // waived / inactive / already at their cap) is family
-          // credit for the next due month — it used to disappear.
-          const leftover = convertMoneyAmount(remaining, pool.code, famCode);
-          if (leftover !== null && leftover > 0) {
-            const prevLeft = credits.leftoverByFamily.get(famKey) || { amount: 0, doc: pool.doc };
-            prevLeft.amount = roundCents(prevLeft.amount + leftover);
-            prevLeft.doc = pool.doc;
-            credits.leftoverByFamily.set(famKey, prevLeft);
-          }
+          // credit for the next due month, in the pool's own
+          // currency — it used to disappear or be re-denominated.
+          let byCode = credits.leftoverByFamily.get(famKey);
+          if (!byCode) { byCode = new Map(); credits.leftoverByFamily.set(famKey, byCode); }
+          const code = pool.code ? String(pool.code).toUpperCase() : '';
+          const prevLeft = byCode.get(code) || { amount: 0, doc: pool.doc };
+          prevLeft.amount = roundCents(prevLeft.amount + remaining);
+          prevLeft.doc = pool.doc;
+          byCode.set(code, prevLeft);
         }
       });
-      if (creditMap.size > 0) credits.set(famKey + '|' + idx, creditMap);
+      if (creditMap.size > 0) {
+        // Store under the pool key AND each member's current family
+        // key (orphan/split families), merging so no pool overwrites
+        // another pool's credit for the same month.
+        const storeKeys = new Set([famKey]);
+        members.forEach(st => {
+          const fk = String(st.familyId || st.familyTag || '').trim().toLowerCase();
+          storeKeys.add(fk || ('student:' + st.id));
+        });
+        storeKeys.forEach(sk => {
+          const mapKey = sk + '|' + idx;
+          const existing = credits.get(mapKey);
+          if (!existing) { credits.set(mapKey, new Map(creditMap)); return; }
+          creditMap.forEach((entry, sid) => {
+            const prev = existing.get(sid);
+            existing.set(sid, {
+              credit: roundCents((prev ? prev.credit : 0) + entry.credit),
+              doc: entry.doc
+            });
+          });
+        });
+      }
     }
   });
   return credits;
@@ -9711,25 +9897,17 @@ function studentMonthlyFeeForPeriod(student, year, monthIndex) {
   const entry = studentFeeHistoryEntryForPeriod(student, year, monthIndex);
   let fee = entry ? Math.max(0, Number(entry.fee) || 0) : studentMonthlyFee(student);
   if (!(fee > 0)) return fee;
-  // Joining / leaving month prorates by calendar days present:
-  // joined on the 31st owes 1 day, left on the 30th owes 29 days.
+  // Present days prorate, both ways: joined on the 31st owes 1 day,
+  // left on the 30th owes 29 days, returned on the 16th owes the
+  // 16th onwards, and leave-and-return inside one month owes both
+  // present parts. studentPresentIntervals clips enrolment and every
+  // Inactive / On Leave period, so all of those share one rule.
   // Only an explicit enrolment date prorates the joining month —
-  // createdAt is an import/record date, never a joining promise.
-  const key = periodKeyOf(year, monthIndex);
+  // createdAt is an import/record date, never a joining promise
+  // (the intervals helper reads the same enrolment fields).
   const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
-  let firstDay = 1;
-  let lastDay = daysInMonth;
-  const joinRaw = student && (student.enrollmentDate || student.joinDate || student.admissionDate || student.enrolledDate);
-  const joinMatch = joinRaw ? String(joinRaw).match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
-  if (joinMatch && joinMatch[1] + '-' + joinMatch[2] === key) {
-    firstDay = Math.min(daysInMonth, Math.max(1, Number(joinMatch[3]) || 1));
-  }
-  const awayPer = (typeof studentAwayPeriodFor === 'function') ? studentAwayPeriodFor(student, year, monthIndex) : null;
-  const awayFrom = awayPer && /^\d{4}-\d{2}-\d{2}$/.test(String(awayPer.fromDate || '')) ? String(awayPer.fromDate) : '';
-  if (awayFrom && awayFrom.slice(0, 7) === key) {
-    lastDay = Math.min(daysInMonth, Math.max(0, (Number(awayFrom.slice(8, 10)) || 1) - 1));
-  }
-  const presentDays = Math.max(0, lastDay - firstDay + 1);
+  const presentDays = studentPresentIntervals(student, year, monthIndex)
+    .reduce((sum, [a, b]) => sum + (b - a + 1), 0);
   if (presentDays < daysInMonth) {
     fee = Math.round(fee * presentDays / daysInMonth * 100) / 100;
   }
@@ -9744,7 +9922,27 @@ function recordStudentFeeChange(student, newFee, effectiveMonthKey, newCurrencyC
   const oldCurrency = student.currencyCode ? String(student.currencyCode).toUpperCase() : null;
   const nextCurrency = newCurrencyCode ? String(newCurrencyCode).toUpperCase() : oldCurrency;
   if (fee === oldFee && nextCurrency === oldCurrency) { student.monthlyFee = fee; return false; }
-  const from = /^\d{4}-\d{2}$/.test(String(effectiveMonthKey || '')) ? String(effectiveMonthKey) : academyMonthKey();
+  let from = /^\d{4}-\d{2}$/.test(String(effectiveMonthKey || '')) ? String(effectiveMonthKey) : academyMonthKey();
+  // Reprice guard (final money audit): a fee/currency change must not
+  // re-price a month that already has cash against it — raising the
+  // fee turned a Paid month Partial, lowering it invented credit.
+  // When the effective month (or any month from it to the actual
+  // month) already carries an allocation for this student, the new
+  // fee starts next month instead. Returns the effective month key.
+  const actualKey = academyMonthKey();
+  if (from <= actualKey) {
+    const hasCash = (typeof activePaymentLedger === 'function' ? activePaymentLedger() : [])
+      .some(pay => (pay.allocations || []).some(a => {
+        if (!a || String(a.studentId || '') !== String(student.id)) return false;
+        if (!((Number(a.allocatedAmount) || 0) > 0)) return false;
+        const y = Number(a.year) || Number(String(pay.date || '').slice(0, 4));
+        const idx = allocationMonthIndices(a)[0];
+        if (!y || idx === undefined) return false;
+        const key = periodKeyOf(y, idx);
+        return key >= from && key <= actualKey;
+      }));
+    if (hasCash) from = addMonthsToKey(actualKey, 1);
+  }
   let history = Array.isArray(student.feeHistory)
     ? student.feeHistory.filter(e => e && /^\d{4}-\d{2}$/.test(String(e.effectiveFrom || '')))
     : [];
@@ -9754,7 +9952,7 @@ function recordStudentFeeChange(student, newFee, effectiveMonthKey, newCurrencyC
   history.sort((a, b) => String(a.effectiveFrom).localeCompare(String(b.effectiveFrom)));
   student.feeHistory = history;
   student.monthlyFee = fee;
-  return true;
+  return from;
 }
 window.recordStudentFeeChange = recordStudentFeeChange;
 
@@ -9782,8 +9980,10 @@ function computePriorFeeArrears(familyKeys) {
   const students = AppState.students || [];
   if (!students.length) return arrears;
   // Earliest year that can carry a due: the oldest enrolment or ledger
-  // year, bounded to six years back so reconcile stays fast. The bound is
-  // the ACTUAL year, not the viewed one (rollover audit).
+  // year. The old six-year bound made arrears older than six years
+  // vanish (final money audit), so the only bound left is a 50-year
+  // sanity floor against a bogus enrolment year. The reference year
+  // is the ACTUAL year, not the viewed one (rollover audit).
   let earliest = Math.min(CURRENT_YEAR, academyCurrentPeriod().year) - 1;
   students.forEach(s => {
     const joined = studentJoinedYearMonth(s);
@@ -9798,17 +9998,21 @@ function computePriorFeeArrears(familyKeys) {
       if (!isNaN(y) && y > 0 && y < earliest) earliest = y;
     });
   });
-  earliest = Math.max(earliest, Math.min(CURRENT_YEAR, academyCurrentPeriod().year) - 6);
+  earliest = Math.max(earliest, Math.min(CURRENT_YEAR, academyCurrentPeriod().year) - 50);
   arrears.familyLeftover = new Map();
   for (let year = earliest; year < CURRENT_YEAR; year++) {
     const individualPaid = buildIndividualPaidIndex(familyKeys, year);
     const familyCredits = computeFamilyPoolCredits(individualPaid, familyKeys, year);
     if (familyCredits.leftoverByFamily) {
-      familyCredits.leftoverByFamily.forEach((left, famKey) => {
-        const prev = arrears.familyLeftover.get(famKey) || { amount: 0, doc: left.doc };
-        prev.amount = roundCents(prev.amount + left.amount);
-        prev.doc = left.doc;
-        arrears.familyLeftover.set(famKey, prev);
+      familyCredits.leftoverByFamily.forEach((byCode, famKey) => {
+        let prevByCode = arrears.familyLeftover.get(famKey);
+        if (!prevByCode) { prevByCode = new Map(); arrears.familyLeftover.set(famKey, prevByCode); }
+        byCode.forEach((left, code) => {
+          const prev = prevByCode.get(code) || { amount: 0, doc: left.doc };
+          prev.amount = roundCents(prev.amount + left.amount);
+          prev.doc = left.doc;
+          prevByCode.set(code, prev);
+        });
       });
     }
     students.forEach(student => {
@@ -9822,7 +10026,8 @@ function computePriorFeeArrears(familyKeys) {
         if (!isPeriodDue(year, idx)) continue;
         if (studentFeeExemptReason(student, year, idx)) continue;
         const indiv = individualPaid.get(student.id + '|' + idx);
-        const famMap = famKey ? familyCredits.get(famKey + '|' + idx) : null;
+        const famMap = (famKey ? familyCredits.get(famKey + '|' + idx) : null)
+          || familyCredits.get('student:' + student.id + '|' + idx);
         const famEntry = famMap ? famMap.get(student.id) : null;
         const paid = Math.round(((indiv ? indiv.paid : 0) + (famEntry ? famEntry.credit : 0)) * 100) / 100;
         // Fee that applied then: snapshot captured while the month was
@@ -9892,59 +10097,63 @@ function reconcileStudentsWithPaymentLedger() {
   const creditPools = computeFeeCreditPools(familyKeys);
   // Family pool money that no child could use (waived / inactive /
   // cap-full months), viewed year and earlier years, joins the
-  // family credit pool instead of disappearing.
+  // family credit pool in its own currency instead of disappearing.
   const addPoolLeftover = (leftoverMap) => {
     if (!leftoverMap) return;
-    leftoverMap.forEach((left, famKey) => {
-      if (!(left.amount > 0)) return;
-      creditPools.family.set(famKey, roundCents((creditPools.family.get(famKey) || 0) + left.amount));
-      if (!creditPools.docs.get('fam:' + famKey)) creditPools.docs.set('fam:' + famKey, left.doc);
+    leftoverMap.forEach((byCode, famKey) => {
+      if (!byCode || typeof byCode.forEach !== 'function') return;
+      byCode.forEach((left, code) => {
+        if (!(left.amount > 0)) return;
+        addCreditToPool(creditPools.family, famKey, code, left.amount);
+        if (!creditPools.docs.get('fam:' + famKey)) {
+          creditPools.docs.set('fam:' + famKey, left.doc);
+        }
+        creditPools.docs.set('fam:' + famKey + '|' + String(code || '').toUpperCase(), left.doc);
+      });
     });
   };
   addPoolLeftover(familyCredits.leftoverByFamily);
   addPoolLeftover(PRIOR_FEE_ARREARS.familyLeftover);
   const creditApplied = new Map();
   const creditDocs = new Map();
-  const familyFirstCode = (famKey) => {
-    const first = (AppState.students || []).find(st =>
-      String(st.familyId || st.familyTag || '').trim().toLowerCase() === famKey);
-    return first ? first.currencyCode : null;
+  // need is in needCode (the month's billed currency); every credit
+  // pool keeps its original currency and converts only as it is
+  // spent, through the rates, never 1:1.
+  const takeFromPool = (student, poolByCode, docKeyPrefix, need, billedCode) => {
+    let applied = 0;
+    if (!poolByCode) return 0;
+    for (const [code, amount] of [...poolByCode.entries()]) {
+      if (applied >= need) break;
+      if (!(amount > 0)) continue;
+      const inBilled = convertMoneyAmount(amount, code, billedCode);
+      if (inBilled === null || !(inBilled > 0)) continue;
+      const take = Math.min(inBilled, roundCents(need - applied));
+      const deduct = take >= inBilled
+        ? amount : convertMoneyAmount(take, billedCode, code);
+      if (deduct === null) continue;
+      poolByCode.set(code, Math.max(0, roundCents(amount - deduct)));
+      applied = roundCents(applied + take);
+      if (!creditDocs.get(String(student.id))) {
+        creditDocs.set(String(student.id),
+          creditPools.docs.get(docKeyPrefix + '|' + String(code || '').toUpperCase())
+          || creditPools.docs.get(docKeyPrefix) || null);
+      }
+    }
+    return applied;
   };
-  // need is in needCode (the month's billed currency); own credit is
-  // kept in the student's currency and the family pool in the first
-  // member's — conversion goes through the rates, never 1:1.
   const takeCredit = (student, need, needCode) => {
     if (!(need > 0)) return 0;
     const billedCode = needCode || student.currencyCode;
-    let applied = 0;
-    const own = creditPools.individual.get(student.id) || 0;
-    if (own > 0) {
-      const ownInBilled = convertMoneyAmount(own, student.currencyCode, billedCode);
-      if (ownInBilled !== null && ownInBilled > 0) {
-        const take = Math.min(ownInBilled, need);
-        const deduct = take >= ownInBilled ? own : convertMoneyAmount(take, billedCode, student.currencyCode);
-        if (deduct !== null) {
-          creditPools.individual.set(student.id, Math.max(0, roundCents(own - deduct)));
-          applied = roundCents(applied + take);
-          creditDocs.set(String(student.id), creditPools.docs.get(String(student.id)) || null);
-        }
-      }
-    }
+    let applied = takeFromPool(student,
+      creditPools.individual.get(String(student.id)),
+      String(student.id), need, billedCode);
     if (applied < need) {
-      const famKey = String(student.familyId || student.familyTag || '').trim().toLowerCase();
-      const famPool = famKey ? (creditPools.family.get(famKey) || 0) : 0;
-      if (famPool > 0) {
-        const famCode = familyFirstCode(famKey);
-        const poolInBilled = convertMoneyAmount(famPool, famCode, billedCode);
-        if (poolInBilled !== null && poolInBilled > 0) {
-          const take = Math.min(poolInBilled, roundCents(need - applied));
-          const deduct = take >= poolInBilled ? famPool : convertMoneyAmount(take, billedCode, famCode);
-          if (deduct !== null) {
-            creditPools.family.set(famKey, Math.max(0, roundCents(famPool - deduct)));
-            applied = roundCents(applied + take);
-            if (!creditDocs.get(String(student.id))) creditDocs.set(String(student.id), creditPools.docs.get('fam:' + famKey) || null);
-          }
-        }
+      const famKey = String(student.familyId || student.familyTag || '')
+        .trim().toLowerCase();
+      if (famKey) {
+        applied = roundCents(applied + takeFromPool(student,
+          creditPools.family.get(famKey), 'fam:' + famKey,
+          roundCents(need - applied), billedCode));
       }
     }
     return applied;
@@ -9978,7 +10187,8 @@ function reconcileStudentsWithPaymentLedger() {
       if (studentFeeExemptReason(student, CURRENT_YEAR, idx)) return;
       const indiv = individualPaid.get(student.id + '|' + idx);
       const famKey = String(student.familyId || student.familyTag || '').trim().toLowerCase();
-      const famMap = famKey ? familyCredits.get(famKey + '|' + idx) : null;
+      const famMap = (famKey ? familyCredits.get(famKey + '|' + idx) : null)
+        || familyCredits.get('student:' + student.id + '|' + idx);
       const famEntry = famMap ? famMap.get(student.id) : null;
       const need = Math.round(Math.max(0, fee - ((indiv ? indiv.paid : 0) + (famEntry ? famEntry.credit : 0))) * 100) / 100;
       const applied = takeCredit(student, need, studentCurrencyForPeriod(student, CURRENT_YEAR, idx) || student.currencyCode);
@@ -9986,8 +10196,15 @@ function reconcileStudentsWithPaymentLedger() {
     });
   }
   FEE_CREDIT_BALANCES = new Map();
-  creditPools.individual.forEach((amt, sid) => { if (amt > 0) FEE_CREDIT_BALANCES.set(String(sid), amt); });
-  creditPools.family.forEach((amt, key) => { if (amt > 0) FEE_CREDIT_BALANCES.set('fam:' + key, amt); });
+  const storeBalance = (key, byCode) => {
+    const kept = new Map();
+    (byCode || new Map()).forEach((amt, code) => {
+      if (amt > 0) kept.set(code, amt);
+    });
+    if (kept.size) FEE_CREDIT_BALANCES.set(key, kept);
+  };
+  creditPools.individual.forEach((byCode, sid) => storeBalance(String(sid), byCode));
+  creditPools.family.forEach((byCode, key) => storeBalance('fam:' + key, byCode));
 
   AppState.students.forEach(student => {
     // Reconcile faculty assignment if teacherId exists but teacherName missing
@@ -10032,7 +10249,8 @@ function reconcileStudentsWithPaymentLedger() {
       // newest member).
       const indiv = individualPaid.get(student.id + '|' + idx);
       const famKey = String(student.familyId || student.familyTag || '').trim().toLowerCase();
-      const famMap = famKey ? familyCredits.get(famKey + '|' + idx) : null;
+      const famMap = (famKey ? familyCredits.get(famKey + '|' + idx) : null)
+        || familyCredits.get('student:' + student.id + '|' + idx);
       const famEntry = famMap ? famMap.get(student.id) : null;
       const creditForMonth = creditApplied.get(student.id + '|' + idx) || 0;
       let totalPaidForMonth = Math.round(((indiv ? indiv.paid : 0) + (famEntry ? famEntry.credit : 0) + creditForMonth) * 100) / 100;
@@ -10224,7 +10442,7 @@ function getMonthFeeCollected(monthIndex, year) {
       if (!p) return;
       if (Array.isArray(p.allocations) && p.allocations.length > 0) {
         p.allocations.forEach(a => {
-          if (!((a.monthIndex === monthIndex || a.month === shortM || a.month === fullM) && allocationBelongsToYear(p, a, targetYear))) return;
+          if (!(allocationMonthIndices(a).includes(monthIndex) && allocationBelongsToYear(p, a, targetYear))) return;
           const student = a.studentId ? byId.get(String(a.studentId).trim().toLowerCase()) : null;
           if (student) {
             // Collected = actual cash for a month that charges a fee,
@@ -17547,8 +17765,12 @@ async function handleSaveEditSchedule() {
   // Update Fee & Currency. Record the change BEFORE overwriting the
   // currency, so earlier months/arrears keep the old currency and
   // are never re-denominated 1:1 into the new one.
+  let feeChangeNote = '';
   if (monthlyFee !== student.monthlyFee || String(currencyCode || '') !== String(student.currencyCode || '')) {
-    recordStudentFeeChange(student, monthlyFee, null, currencyCode || null);
+    const feeFrom = recordStudentFeeChange(student, monthlyFee, null, currencyCode || null);
+    if (typeof feeFrom === 'string' && feeFrom > academyMonthKey()) {
+      feeChangeNote = ' The new fee starts from ' + feeFrom + ' because this month already has a payment against it.';
+    }
     reconcileStudentsWithPaymentLedger();
   }
   student.currencyCode = currencyCode;
@@ -17658,6 +17880,41 @@ async function handleSaveEditSchedule() {
         } catch (e) { console.warn('[Family move]', col, e && e.message); }
       }
     }
+    // Tag rename / last child leaving (final money audit): when no
+    // child carries the old family key any more, family payment docs
+    // addressed to that key are re-addressed to the new family (or
+    // to this child when they now have no family), so the
+    // unaddressed pool and surplus credit follow instead of
+    // vanishing as an orphan. While siblings remain on the old key
+    // the pool stays with them.
+    const oldFamilyEmpty = prevFamilyId && !(AppState.students || []).some(x =>
+      String(x.id) !== String(student.id)
+      && String(x.familyId || x.familyTag || '').trim().toLowerCase()
+        === String(prevFamilyId).trim().toLowerCase());
+    if (oldFamilyEmpty) {
+      const destId = familyId || String(student.id);
+      if (typeof PAYMENT_LEDGER !== 'undefined' && Array.isArray(PAYMENT_LEDGER)) {
+        PAYMENT_LEDGER.forEach(tx => {
+          if (tx && String(tx.studentId || '').trim().toLowerCase()
+              === String(prevFamilyId).trim().toLowerCase()) {
+            tx.studentId = destId;
+            tx.familyTag = familyId || '';
+          }
+        });
+        saveCache('lms_payment_ledger', PAYMENT_LEDGER);
+      }
+      if (typeof db !== 'undefined' && db) {
+        try {
+          const snap = await db.collection('payment_ledger')
+            .where('studentId', '==', String(prevFamilyId)).get();
+          const writes = [];
+          snap.forEach(doc => writes.push(doc.ref.set(
+            { studentId: destId, familyTag: familyId || '' }, { merge: true })));
+          await Promise.all(writes);
+        } catch (e) { console.warn('[Family move]', e && e.message); }
+      }
+      reconcileStudentsWithPaymentLedger();
+    }
     if (!newFamilySiblingPackage && student.familyPackage) {
       // Moved OUT of a package into a family with none: the package
       // flag must not follow the child. Restore the pre-package fee
@@ -17710,7 +17967,7 @@ async function handleSaveEditSchedule() {
   closeEditStudentModal();
   renderApp();
 
-  showToastNotification(`✓ Student record & ID (${student.id}) updated successfully!${studentLoginChanged ? ' The login email changed with the ID — create a new login account from Edit Student.' : ''}${parentLoginNote}${moveNote}`);
+  showToastNotification(`✓ Student record & ID (${student.id}) updated successfully!${studentLoginChanged ? ' The login email changed with the ID — create a new login account from Edit Student.' : ''}${parentLoginNote}${feeChangeNote}${moveNote}`);
 }
 
 // ==========================================
@@ -18434,6 +18691,7 @@ async function handleSaveNewStudent() {
   if (existingPkgFee) {
     newStudent.familyPackage = true;
     newStudent.familyPackageFee = existingPkgFee;
+    newStudent.familyPackageCurrencyCode = getFamilyPackageCurrency(familyId);
     newStudent.prePackageFee = 0;
     // Joining month: the flat package total does not change. The new
     // child is included this month (fee 0) and takes an equal share
@@ -20668,7 +20926,7 @@ function calculateFIFOWaterfall(studentOrTarget, paymentAmount, targetMonthIndex
 /**
  * Execute and commit the FIFO payment to state and transaction ledger
  */
-function commitFIFOPayment(targetId, amount, paymentMethod = 'Online Portal', targetMonthIndex = null) {
+async function commitFIFOPayment(targetId, amount, paymentMethod = 'Online Portal', targetMonthIndex = null) {
   if (targetMonthIndex === null || targetMonthIndex === undefined || isNaN(targetMonthIndex)) {
     const monthSelect = document.getElementById('modal-fee-month-select');
     targetMonthIndex = monthSelect ? parseInt(monthSelect.value, 10) : CURRENT_MONTH_INDEX;
@@ -20681,13 +20939,13 @@ function commitFIFOPayment(targetId, amount, paymentMethod = 'Online Portal', ta
   // fully settled account means the whole payment is advance credit,
   // recorded below as surplusCredit so reconcile carries it forward.
 
-  // Apply simulated months to actual students
+  // Apply simulated months to actual students. Cloud writes happen
+  // per involved student AFTER reconcile below — never a whole-list
+  // batch, which overwrote every student doc from this device's
+  // possibly stale copy when one payment was recorded.
   result.studentSimulations.forEach(sim => {
     const student = AppState.students.find(s => s.id === sim.studentId);
-    if (student) {
-      student.months = sim.months;
-      dbSaveStudent(student);
-    }
+    if (student) student.months = sim.months;
   });
 
   const currency = result.studentSimulations[0].currency;
@@ -20712,12 +20970,18 @@ function commitFIFOPayment(targetId, amount, paymentMethod = 'Online Portal', ta
         .join(', ')
     : `Advance credit (${currency}${amount})`;
 
-  // Add to Payment Ledger. The receipt id is unique against the
-  // existing ledger (the old random 4-digit id could collide with an
-  // earlier payment and overwrite it).
+  // Add to Payment Ledger. The receipt id carries the date, time
+  // and a random suffix (final money audit): a 6-digit random id
+  // generated on two devices could collide, and the second cloud
+  // write overwrote the first payment under the same doc id.
   let txnId = '';
   do {
-    txnId = 'TXN-' + Math.floor(100000 + Math.random() * 900000);
+    const rand = (window.crypto && crypto.getRandomValues)
+      ? Array.from(crypto.getRandomValues(new Uint8Array(4)))
+          .map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 6).toUpperCase()
+      : Math.floor(100000 + Math.random() * 900000).toString();
+    txnId = 'TXN-' + academyTodayYMD().replace(/-/g, '')
+      + '-' + Date.now().toString(36).toUpperCase() + rand;
   } while ((PAYMENT_LEDGER || []).some(p => p && String(p.id) === txnId));
   const paymentTxn = {
     id: txnId,
@@ -20741,26 +21005,37 @@ function commitFIFOPayment(targetId, amount, paymentMethod = 'Online Portal', ta
   // ONE write path: dbSavePaymentTransaction adds the single ledger
   // entry. The caller used to unshift as well, writing every payment
   // twice (half payments looked Paid, collected doubled).
-  dbSavePaymentTransaction(paymentTxn);
+  const cloudPromise = dbSavePaymentTransaction(paymentTxn);
   // Re-derive months and earlier-year arrears from the ledger, so a
   // payment that settled December clears the January overdue at once.
   reconcileStudentsWithPaymentLedger();
-
-  saveToStorage('lms_students', AppState.students);
-  // No whole-ledger batch rewrite here: the single payment doc was
-  // already written by dbSavePaymentTransaction, and batch-rewriting
-  // every payment could resurrect stale copies over newer ones.
-
-  addSystemNotification({
-    title: 'Tuition Fee Received',
-    desc: `Recorded fee payment of ${currency}${amount} for ${studentName}. Receipt #${txnId}. Allocation: ${allocationSummary}`,
-    type: 'fee',
-    amount: `${currency}${amount}`,
-    receiptNo: txnId,
-    date: paymentTxn.date,
-    recipientRole: 'admin', openTarget: { kind: 'tab', tab: 'fee-matrix' }
+  saveCache('lms_students', AppState.students);
+  // Per-student writes only for the children this payment touched.
+  result.studentSimulations.forEach(sim => {
+    const student = AppState.students.find(s => s.id === sim.studentId);
+    if (student) dbSaveStudent(student).catch(() => {});
   });
-  { const famStudent = (AppState.students || []).find(x => x.id === studentId || x.familyId === studentId || x.familyTag === studentId);
+
+  // Receipt + notifications only after cloud confirmation (final
+  // money audit): offline, the payment stays clearly pending on
+  // this device and no final receipt is announced. Firestore's
+  // write promise can hang while offline, so confirmation is raced
+  // against a short wait; the background promise still announces
+  // the receipt when the write lands.
+  let announced = false;
+  const announceConfirmed = () => {
+    if (announced) return;
+    announced = true;
+    addSystemNotification({
+      title: 'Tuition Fee Received',
+      desc: `Recorded fee payment of ${currency}${amount} for ${studentName}. Receipt #${txnId}. Allocation: ${allocationSummary}`,
+      type: 'fee',
+      amount: `${currency}${amount}`,
+      receiptNo: txnId,
+      date: paymentTxn.date,
+      recipientRole: 'admin', openTarget: { kind: 'tab', tab: 'fee-matrix' }
+    });
+    const famStudent = (AppState.students || []).find(x => x.id === studentId || x.familyId === studentId || x.familyTag === studentId);
     const famId = isFamily ? result.familyId : String((famStudent && (famStudent.familyTag || famStudent.familyId)) || '');
     if (famId) addSystemNotification({
       title: 'Fee payment received',
@@ -20768,7 +21043,23 @@ function commitFIFOPayment(targetId, amount, paymentMethod = 'Online Portal', ta
       type: 'fee', amount: `${currency}${amount}`, receiptNo: txnId, date: paymentTxn.date,
       recipientRole: 'parent', recipientId: String(famId),
       tag: 'qs-fee-' + txnId, openTarget: { kind: 'tab', tab: 'parent-portal' }
-    }); }
+    });
+  };
+  const confirmed = await Promise.race([
+    cloudPromise.then(ok => ok === true).catch(() => false),
+    new Promise(resolve => setTimeout(() => resolve(false), 5000))
+  ]);
+  if (confirmed) {
+    announceConfirmed();
+  } else {
+    cloudPromise.then(ok => {
+      if (ok) {
+        announceConfirmed();
+        renderApp();
+        showToastNotification(`Payment confirmed by cloud. Receipt ${txnId} generated.`);
+      }
+    }).catch(() => {});
+  }
 
   return {
     txnId,
@@ -20776,6 +21067,7 @@ function commitFIFOPayment(targetId, amount, paymentMethod = 'Online Portal', ta
     currency,
     pkrAmount,
     allocationSummary,
+    pendingSync: !confirmed,
     result
   };
 }
@@ -24619,7 +24911,7 @@ function renderRecentPaymentsWidgetMarkup() {
         ${avatarImg}
         <div class="min-w-0 flex-1">
           <p class="text-xs font-bold text-[#141F1E] truncate">${escapeHtmlText(p.studentName || 'Payment')}</p>
-          <p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(p.method || '')} &bull; ${formatShortDate(p.date)}${isPaymentVoided(p) ? ' &bull; <span class="font-bold text-[#991B1B]">' + escapeHtmlText(p.status || 'Voided') + '</span>' : ''}</p>
+          <p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(p.method || '')} &bull; ${formatShortDate(p.date)}${isPaymentVoided(p) ? ' &bull; <span class="font-bold text-[#991B1B]">' + escapeHtmlText(p.status || 'Voided') + '</span>' : (Number(p.refundedAmount) > 0 ? ' &bull; <span class="font-bold text-[#991B1B]">Partially Refunded</span>' : '')}${p.pendingSync ? ' &bull; <span class="font-bold text-[#92400E]">Pending sync</span>' : ''}</p>
         </div>
         <div class="text-right shrink-0">${amountHtml}</div>
         ${p.id ? `<button type="button" onclick="openReceiptModal('${jsArgAttr(p.id)}')" class="px-3 py-1.5 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer shrink-0">Receipt</button>` : ''}
@@ -24885,6 +25177,7 @@ function renderAdminDashboardView() {
   const dynamicTotalStudents = totalStudents;
   const collectedPKR = getMonthFeeCollectedPKR(CURRENT_MONTH_INDEX, CURRENT_YEAR);
   const dynamicFeeCollectedPKR = collectedPKR.pkr;
+  const cashCollectedPKR = getCashCollectedPKR(CURRENT_MONTH_INDEX, CURRENT_YEAR).pkr;
   const dynamicBalanceDuePKR = totalCurrentMonthDuePKR;
   // Estimated Fees = this month only (collected + this month's
   // remaining). Old arrears stay in Due/Overdue, shown separately —
@@ -24986,7 +25279,7 @@ function renderAdminDashboardView() {
         <span class="bold-kpi-ic">${kpiFluentIcon('money')}</span>${KPI_ARROW_HTML}
         <small>Fee Collected</small>
         <b><span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${dynamicFeeCollectedPKR}" data-countup-format="pkr">${formatPKRNumber(dynamicFeeCollectedPKR)}</span>${amountCollectionPct > 0 ? `<span class="bold-kpi-badge">${amountCollectionPct}%</span>` : ''}</b>
-        <span class="bold-kpi-sub">${paidHeadcount} of ${grandTotal} students paid</span>
+        <span class="bold-kpi-sub">${paidHeadcount} of ${grandTotal} students paid · Cash received ${formatPKRAmount(cashCollectedPKR)}</span>
       </div>
       <div onclick="handleKpiCardClick('partial-due')" class="bold-kpi" title="Click to view partial & pending balances">
         <span class="bold-kpi-ic gold">${kpiFluentIcon('clock')}</span>${KPI_ARROW_HTML}
@@ -27123,6 +27416,31 @@ function getFamilyPackage(familyId) {
   const fee = Number(packaged.familyPackageFee);
   return fee > 0 ? fee : null;
 }
+// Currency the flat package fee is denominated in. Stored on every
+// member when the package is saved; legacy packages take the first
+// packaged member's currency. Shares convert into each child's own
+// currency — a $50 package split 1:1 into a GBP child's fee charged
+// that child pounds for dollars and overcharged the family total.
+function getFamilyPackageCurrency(familyId) {
+  const members = getFamilyMembers(familyId);
+  const packaged = members.find(s => s.familyPackage === true
+    && s.familyPackageCurrencyCode);
+  if (packaged) return String(packaged.familyPackageCurrencyCode).toUpperCase();
+  const first = members.find(s => s.familyPackage === true) || members[0];
+  return first && first.currencyCode
+    ? String(first.currencyCode).toUpperCase() : null;
+}
+window.getFamilyPackageCurrency = getFamilyPackageCurrency;
+// One child's share of the package, in that child's currency.
+// Floored to the cent so converted shares can never sum above the
+// flat package total. Null when a rate is missing.
+function packageShareForStudent(shareInPackageCurrency, packageCode, student) {
+  const converted = convertMoneyAmount(shareInPackageCurrency,
+    packageCode, student && student.currencyCode);
+  if (converted === null) return null;
+  return Math.floor(converted * 100) / 100;
+}
+window.packageShareForStudent = packageShareForStudent;
 
 // Split a flat fee into whole-cent shares that sum EXACTLY to the fee:
 // base = floor(totalCents / n), the leftover cents go one each to the
@@ -27164,11 +27482,18 @@ async function recalcFamilyPackage(familyId) {
   const members = activePackageMembers(familyId);
   const pkgFee = getFamilyPackage(familyId);
   if (!pkgFee || members.length === 0) return true;
+  const pkgCode = getFamilyPackageCurrency(familyId);
   const shares = splitPackageFee(pkgFee, members.length);
+  // Mixed-currency family with a missing rate: pricing a share 1:1
+  // would overcharge, so leave every fee untouched and report the
+  // failure instead of silently writing wrong shares.
+  const memberShares = members.map((s, i) =>
+    packageShareForStudent(shares[i], pkgCode, s));
+  if (memberShares.some(share => share === null)) return false;
   let cloudOk = true;
   for (let i = 0; i < members.length; i++) {
     const s = members[i];
-    const share = shares[i];
+    const share = memberShares[i];
     // Remember the pre-package fee once (0 is a real original fee);
     // never overwrite it with a package share.
     if ((s.prePackageFee === undefined || s.prePackageFee === null) && !s.familyPackage) {
@@ -27176,9 +27501,11 @@ async function recalcFamilyPackage(familyId) {
     }
     s.familyPackage = true;
     s.familyPackageFee = pkgFee;
+    s.familyPackageCurrencyCode = pkgCode;
     // Package changes price from NEXT month: the current month keeps
     // the fee it was billed at, paid or not.
-    recordStudentFeeChange(s, share, addMonthsToKey(academyMonthKey(), 1));
+    recordStudentFeeChange(s, share, addMonthsToKey(academyMonthKey(), 1),
+      s.currencyCode || null);
     const ok = await dbSaveStudent(s);
     if (!ok) cloudOk = false;
   }
@@ -27201,6 +27528,7 @@ async function removeFamilyPackage(familyId) {
     recordStudentFeeChange(s, fee, addMonthsToKey(academyMonthKey(), 1));
     s.familyPackage = false;
     s.familyPackageFee = null;
+    s.familyPackageCurrencyCode = null;
     s.prePackageFee = null;
     const ok = await dbSaveStudent(s);
     if (!ok) cloudOk = false;
@@ -27253,10 +27581,19 @@ function updateFamilyPackageModalPreview() {
     return;
   }
   const shares = splitPackageFee(fee, n);
-  const allEqual = shares.every(s => s === shares[0]);
-  const splitText = allEqual
-    ? `${currency}${formatFeeAmount(shares[0])} each`
-    : shares.map(s => `${currency}${formatFeeAmount(s)}`).join(', ');
+  const pkgCode = members[0] && members[0].currencyCode
+    ? String(members[0].currencyCode).toUpperCase() : null;
+  const memberShares = members.map((s, i) =>
+    packageShareForStudent(shares[i], pkgCode, s));
+  const mixedCurrency = members.some(s =>
+    String(s.currencyCode || '').toUpperCase() !== String(pkgCode || ''));
+  const allEqual = !mixedCurrency && shares.every(s => s === shares[0]);
+  const splitText = memberShares.some(share => share === null)
+    ? 'currency rate missing'
+    : allEqual
+      ? `${currency}${formatFeeAmount(shares[0])} each`
+      : members.map((s, i) =>
+          `${s.currency || currency}${formatFeeAmount(memberShares[i])}`).join(', ');
   preview.textContent = `Split equally across ${n} ${word} (${splitText}). Each child's monthly fee becomes their share.`;
 }
 window.updateFamilyPackageModalPreview = updateFamilyPackageModalPreview;
@@ -27271,12 +27608,24 @@ async function saveFamilyPackage() {
   }
   const familyId = activeFamilyPackageId;
   const members = activePackageMembers(familyId);
+  // The flat fee is entered in the first child's currency; every
+  // other child's share converts into their own currency. A missing
+  // rate blocks the save instead of charging 1:1.
+  const pkgCode = members[0] && members[0].currencyCode
+    ? String(members[0].currencyCode).toUpperCase() : null;
+  const shares = splitPackageFee(fee, members.length);
+  if (members.some((s, i) =>
+      packageShareForStudent(shares[i], pkgCode, s) === null)) {
+    showToastNotification('A currency rate is missing for this family. Set the rate in Currency Settings first.', 'error');
+    return;
+  }
   members.forEach(s => {
     if ((s.prePackageFee === undefined || s.prePackageFee === null) && !s.familyPackage) {
       s.prePackageFee = Number(s.monthlyFee) || 0;
     }
     s.familyPackage = true;
     s.familyPackageFee = fee;
+    s.familyPackageCurrencyCode = pkgCode;
   });
   const cloudOk = await recalcFamilyPackage(familyId);
   closeFamilyPackageModal();
@@ -30315,6 +30664,34 @@ function computeAdvanceDeduction(personId, monthKey) {
   }, 0);
 }
 
+
+// Final settlement month (final money audit): a month inside an
+// Inactive period is the teacher's last salary, so the WHOLE
+// remaining Advance/Loan falls due there — future installments
+// used to vanish because salary stopped before their months came.
+// On Leave is temporary and never settles the loan early.
+function isInactiveSettlementMonth(person, monthKey) {
+  if (!person || !/^\d{4}-\d{2}$/.test(String(monthKey || ''))) return false;
+  const records = [person];
+  try {
+    const mgr = linkedManagerForTeacher(person);
+    if (mgr && mgr !== person) records.push(mgr);
+    const tch = linkedTeacherForManager(person);
+    if (tch && tch !== person && !records.includes(tch)) records.push(tch);
+  } catch (e) {}
+  return records.some(rec => {
+    const periods = Array.isArray(rec.inactivePeriods) ? rec.inactivePeriods : [];
+    if (periods.length) {
+      return periods.some(per => per && per.from
+        && String(per.from) <= monthKey
+        && (!per.to || String(per.to) >= monthKey));
+    }
+    return isTeacherInactive(rec)
+      && (!rec.inactiveSince || String(rec.inactiveSince) <= monthKey);
+  });
+}
+window.isInactiveSettlementMonth = isInactiveSettlementMonth;
+
 // Advance/Loan applied per request, from actual deductions only.
 // Paid months walk in order; each month's actually-taken Advance money
 // (advanceApplied + carriedAdvanceApplied, or the stored per-request
@@ -30359,8 +30736,9 @@ function advanceAppliedByRequest(person, personIds) {
     }
     if (!(pool > 0)) return;
     const due = [];
+    const finalMonth = isInactiveSettlementMonth(person, k);
     reqs.forEach(r => (r.installments || []).forEach(inst => {
-      if (inst && inst.monthKey <= k) due.push({ id: String(r.id), monthKey: inst.monthKey, amount: Number(inst.amount) || 0 });
+      if (inst && (finalMonth || inst.monthKey <= k)) due.push({ id: String(r.id), monthKey: inst.monthKey, amount: Number(inst.amount) || 0 });
     }));
     due.sort((a, b) => a.monthKey.localeCompare(b.monthKey));
     // Cap each request at what was due from it by this month, minus
@@ -30408,11 +30786,14 @@ function advanceDueForMonth(person, personIds, monthKey, carriedInAdvance) {
   const ids = new Set((personIds || []).filter(Boolean).map(String));
   let scheduled = 0;
   const seen = new Set();
+  // Inactive final settlement: every remaining installment is due
+  // in the leaving month, not only those scheduled up to it.
+  const finalMonth = isInactiveSettlementMonth(person, monthKey);
   (AppState.advanceRequests || []).forEach(r => {
     if (!r || r.status !== 'Approved' || !ids.has(String(r.personId))) return;
     if (r.id) { if (seen.has(String(r.id))) return; seen.add(String(r.id)); }
     (r.installments || []).forEach(inst => {
-      if (inst && inst.monthKey <= monthKey) scheduled += Number(inst.amount) || 0;
+      if (inst && (finalMonth || inst.monthKey <= monthKey)) scheduled += Number(inst.amount) || 0;
     });
   });
   if (!(scheduled > 0)) return 0;
@@ -30452,9 +30833,10 @@ function advanceAllocationsForPay(person, personIds, monthKey, totalApplied) {
   const ids = (personIds || []).filter(Boolean);
   const { applied, reqs } = advanceAppliedByRequest(person, ids);
   const due = [];
+  const finalMonth = isInactiveSettlementMonth(person, monthKey);
   reqs.forEach(r => {
     const dueByMonth = (r.installments || [])
-      .filter(inst => inst && inst.monthKey <= monthKey)
+      .filter(inst => inst && (finalMonth || inst.monthKey <= monthKey))
       .reduce((sum, inst) => sum + (Number(inst.amount) || 0), 0);
     const room = Math.max(0, dueByMonth - (applied.get(String(r.id)) || 0));
     if (room > 0) due.push({ requestId: String(r.id), room, firstDue: ((r.installments || []).find(inst => inst && inst.monthKey <= monthKey) || {}).monthKey || monthKey });
@@ -30769,13 +31151,31 @@ function getFundDeductionSummary(person, monthKey, currentDeduction, isPaid) {
     const fromTeacher = teacher ? Number(teacher[field]) : NaN;
     return (!isNaN(fromTeacher) && fromTeacher > 0) ? fromTeacher : 0;
   };
-  const pastCount = Math.round(pickNum('fundPastCount'));
-  const pastTotal = Math.round(pickNum('fundPastTotal'));
-  const cycleStart = String((manager && manager.fundCycleStartMonthKey)
+  let pastCount = Math.round(pickNum('fundPastCount'));
+  let pastTotal = Math.round(pickNum('fundPastTotal'));
+  let cycleStart = String((manager && manager.fundCycleStartMonthKey)
     || (teacher && teacher.fundCycleStartMonthKey) || '');
-  const settledThrough = [manager && manager.fundSettledThroughMonthKey,
+  let settledThrough = [manager && manager.fundSettledThroughMonthKey,
     teacher && teacher.fundSettledThroughMonthKey]
     .filter(v => /^\d{4}-\d{2}$/.test(String(v || ''))).sort().pop() || '';
+  // Historical months of a settled cycle (final money audit): after
+  // Inactive settlement the past count/total are cleared and settled
+  // months excluded, so the final month's own slip showed only its
+  // partial deduction. The settlement entry snapshots the cycle's
+  // past count/total and start; months up to that settlement read
+  // from the snapshot, later months use the new cycle as before.
+  const settlementEntry = [manager, teacher]
+    .flatMap(rec => (rec && Array.isArray(rec.fundSettlements))
+      ? rec.fundSettlements : [])
+    .filter(e => e && String(e.settledAt || '') >= String(monthKey || '')
+      && typeof e.pastCountBefore === 'number')
+    .sort((a, b) => String(a.settledAt).localeCompare(String(b.settledAt)))[0];
+  if (settlementEntry) {
+    pastCount = Math.round(settlementEntry.pastCountBefore) || 0;
+    pastTotal = Math.round(settlementEntry.pastTotalBefore) || 0;
+    cycleStart = String(settlementEntry.cycleStartBefore || '');
+    settledThrough = '';
+  }
   const months = getMergedPayrollMonths(person);
   let paidCount = 0;
   let paidTotal = 0;
@@ -30834,6 +31234,169 @@ function getFundDeductionSummary(person, monthKey, currentDeduction, isPaid) {
 }
 window.getFundDeductionSummary = getFundDeductionSummary;
 
+
+// Inactive fund settlement (final money audit): the payout is every
+// monthly deduction actually collected, INCLUDING the leaving
+// month's partial deduction that the final salary will take, minus
+// any Advance/Loan still owed after that final salary (the whole
+// remaining loan falls due in the leaving month). The old summary
+// counted only Paid months, so the current partial deduction was
+// taken from the final salary and then vanished from the payout.
+function computeInactiveFundSettlement(teacher, monthKey) {
+  const ym = /^\d{4}-\d{2}$/.test(String(monthKey || ''))
+    ? String(monthKey) : academyMonthKey();
+  const manager = linkedManagerForTeacher(teacher);
+  const pickNum = (field) => {
+    const fromManager = manager ? Number(manager[field]) : NaN;
+    if (!isNaN(fromManager) && fromManager > 0) return fromManager;
+    const fromTeacher = teacher ? Number(teacher[field]) : NaN;
+    return (!isNaN(fromTeacher) && fromTeacher > 0) ? fromTeacher : 0;
+  };
+  const summary = getFundDeductionSummary(teacher, ym, 0, false);
+  const ids = new Set([teacher && teacher.id, manager && manager.id]
+    .filter(Boolean).map(String));
+  const seenReq = new Set();
+  let advanceRemainingBefore = 0;
+  (AppState.advanceRequests || []).forEach(req => {
+    if (!req || req.status !== 'Approved' || !ids.has(String(req.personId))) return;
+    if (req.id) {
+      if (seenReq.has(String(req.id))) return;
+      seenReq.add(String(req.id));
+    }
+    advanceRemainingBefore += getAdvanceRemaining(req, teacher);
+  });
+  const base = {
+    settledAt: ym,
+    pastCountBefore: Math.round(pickNum('fundPastCount')),
+    pastTotalBefore: Math.round(pickNum('fundPastTotal')),
+    cycleStartBefore: String((manager && manager.fundCycleStartMonthKey)
+      || (teacher && teacher.fundCycleStartMonthKey) || ''),
+    countBeforeCurrent: summary.countTotal,
+    totalBeforeCurrent: summary.totalCollected,
+    advanceRemainingBefore
+  };
+  const record = getMergedPayrollRecord(teacher, ym);
+  if (record && record.status === 'Paid') {
+    // Current month already paid: its deduction is already inside
+    // the summary, and advance remaining is already net of it.
+    return {
+      ...base,
+      count: summary.countTotal,
+      total: summary.totalCollected,
+      currentDeduction: Number(record.deduction) || 0,
+      currentFundApplied: typeof record.fundApplied === 'number'
+        ? record.fundApplied
+        : (Number(record.deductionApplied) || 0)
+          + (Number(record.carriedFundApplied) || 0),
+      advanceRemainingAfterFinal: advanceRemainingBefore,
+      netSettlement: summary.totalCollected - advanceRemainingBefore
+    };
+  }
+  // Simulate the leaving month as it will compute once Inactive is
+  // marked today, in the actual month (not the viewed one).
+  const alreadyInactive = isInactiveSettlementMonth(teacher, ym);
+  const saved = {
+    inactive: teacher.inactive, onLeave: teacher.onLeave,
+    status: teacher.status, inactiveSince: teacher.inactiveSince,
+    inactiveSinceDate: teacher.inactiveSinceDate,
+    year: CURRENT_YEAR, monthIndex: CURRENT_MONTH_INDEX
+  };
+  let pushedPeriod = false;
+  let calc = null;
+  try {
+    if (!alreadyInactive) {
+      if (!Array.isArray(teacher.inactivePeriods)) teacher.inactivePeriods = [];
+      teacher.inactivePeriods.push({
+        from: ym, fromDate: academyTodayYMD(), to: null
+      });
+      pushedPeriod = true;
+      teacher.inactive = true;
+      teacher.onLeave = false;
+      teacher.status = 'Inactive';
+      teacher.inactiveSince = ym;
+      teacher.inactiveSinceDate = academyTodayYMD();
+    }
+    CURRENT_YEAR = Number(ym.slice(0, 4));
+    CURRENT_MONTH_INDEX = Number(ym.slice(5, 7)) - 1;
+    calc = computeTeacherPayroll(teacher, CURRENT_MONTH_INDEX);
+  } finally {
+    CURRENT_YEAR = saved.year;
+    CURRENT_MONTH_INDEX = saved.monthIndex;
+    if (pushedPeriod) {
+      teacher.inactivePeriods.pop();
+      teacher.inactive = saved.inactive;
+      teacher.onLeave = saved.onLeave;
+      teacher.status = saved.status;
+      if (saved.inactiveSince === undefined) delete teacher.inactiveSince;
+      else teacher.inactiveSince = saved.inactiveSince;
+      if (saved.inactiveSinceDate === undefined) delete teacher.inactiveSinceDate;
+      else teacher.inactiveSinceDate = saved.inactiveSinceDate;
+    }
+  }
+  const currentFundApplied = calc ? (Number(calc.fundApplied) || 0) : 0;
+  const advanceAppliedFinal = calc
+    ? (Number(calc.advanceApplied) || 0)
+      + (Number(calc.carriedAdvanceApplied) || 0) : 0;
+  const advanceRemainingAfterFinal = Math.max(0,
+    advanceRemainingBefore - advanceAppliedFinal);
+  const total = summary.totalCollected + currentFundApplied;
+  return {
+    ...base,
+    count: summary.countTotal + (calc && calc.deduction > 0 ? 1 : 0),
+    total,
+    currentDeduction: calc ? (Number(calc.deduction) || 0) : 0,
+    currentFundApplied,
+    advanceRemainingAfterFinal,
+    netSettlement: total - advanceRemainingAfterFinal
+  };
+}
+window.computeInactiveFundSettlement = computeInactiveFundSettlement;
+// When the final month is actually paid (or unpaid), the settlement
+// follows the real fund/advance amounts taken, not the preview made
+// on the leaving day — bonus/deduction edits in between must not
+// leave the payout stale.
+function adjustFundSettlementForPay(person, monthKey, calc, isPay) {
+  if (!person || !calc) return;
+  const records = [person];
+  try {
+    const mgr = linkedManagerForTeacher(person);
+    if (mgr && !records.includes(mgr)) records.push(mgr);
+    const tch = linkedTeacherForManager(person);
+    if (tch && !records.includes(tch)) records.push(tch);
+  } catch (e) {}
+  records.forEach(rec => {
+    if (!rec || !Array.isArray(rec.fundSettlements)) return;
+    const entry = rec.fundSettlements
+      .filter(e => e && String(e.settledAt) === String(monthKey)).pop();
+    if (!entry || typeof entry.totalPreview !== 'number') return;
+    if (isPay) {
+      const applied = (Number(calc.advanceApplied) || 0)
+        + (Number(calc.carriedAdvanceApplied) || 0);
+      entry.currentDeduction = Number(calc.deduction) || 0;
+      entry.currentFundApplied = Number(calc.fundApplied) || 0;
+      entry.count = (Number(entry.countBeforeCurrent) || 0)
+        + (entry.currentDeduction > 0 ? 1 : 0);
+      entry.total = (Number(entry.totalBeforeCurrent) || 0)
+        + entry.currentFundApplied;
+      entry.advanceRemainingAfterFinal = Math.max(0,
+        (Number(entry.advanceRemainingBefore) || 0) - applied);
+      entry.netSettlement = entry.total - entry.advanceRemainingAfterFinal;
+    } else {
+      entry.count = entry.countPreview;
+      entry.total = entry.totalPreview;
+      entry.currentDeduction = entry.currentDeductionPreview;
+      entry.currentFundApplied = entry.currentFundAppliedPreview;
+      entry.advanceRemainingAfterFinal = entry.advanceRemainingPreview;
+      entry.netSettlement = entry.netSettlementPreview;
+    }
+    rec.fundSettledAmount = entry.total;
+    rec.fundSettledCount = entry.count;
+    rec.fundAdvanceRemainingAtSettlement = entry.advanceRemainingAfterFinal;
+    rec.fundNetSettlementAmount = entry.netSettlement;
+  });
+}
+window.adjustFundSettlementForPay = adjustFundSettlementForPay;
+
 // Advance/Loan scheduled for a month across a person's record ids
 // (manager + teacher), each request counted once.
 function computeAdvanceDeductionForIds(personIds, monthKey) {
@@ -30849,6 +31412,25 @@ function computeAdvanceDeductionForIds(personIds, monthKey) {
     return sum + (r.installments || []).reduce((s2, inst) => s2 + ((inst && inst.monthKey === monthKey) ? (Number(inst.amount) || 0) : 0), 0);
   }, 0);
 }
+
+
+// The Monthly Deduction input is the FULL monthly amount; a partial
+// present month prorates it for the slip. Paying used to overwrite
+// the stored input with the prorated amount, so Unpay prorated it a
+// second time (2000 -> 1000 paid -> 500 pending). The full input is
+// kept separately as deductionInput and restored on Unpay.
+function payrollDeductionInput(record, settingsDeduction) {
+  if (record && typeof record.deductionInput === 'number') return record.deductionInput;
+  if (record && typeof record.deduction === 'number') return record.deduction;
+  return settingsDeduction;
+}
+window.payrollDeductionInput = payrollDeductionInput;
+function deductionInputForEffective(records, monthKey, effective) {
+  const factor = teacherPresentFactor(records, monthKey);
+  if (factor > 0 && factor < 1) return Math.round(effective / factor);
+  return effective;
+}
+window.deductionInputForEffective = deductionInputForEffective;
 
 // Full payroll computation for one teacher for the displayed month.
 // Paid months return their recorded snapshot (frozen history); Pending
@@ -30885,7 +31467,7 @@ function computeTeacherPayroll(teacher, monthIndex) {
   const referenceBonus = record ? (Number(record.referenceBonus) || 0) : 0;
   // Fund Contribution: the monthly deduction, editable per month — a value
   // stored on the month's record overrides the Payroll Settings default.
-  const deduction = record && typeof record.deduction === 'number' ? record.deduction : settings.deduction;
+  const deduction = payrollDeductionInput(record, settings.deduction);
   // Teacher Absence Deduction: a manual PKR amount the admin deducts when
   // the TEACHER was absent (ghair hazir), by the admin's own calculation.
   // It has nothing to do with students missing classes — that is handled
@@ -30954,7 +31536,7 @@ function computeTeacherPayroll(teacher, monthIndex) {
       basicSalary: 0, basicUnits: settings.basicUnits,
       extraRate: settings.extraRate, units, activeCount: activeStudents.length,
       extraUnits: 0, extraPay: 0, basicExtra: 0, allowance: 0,
-      deduction: 0, bonus: 0, referenceBonus: 0, extra: 0,
+      deduction: 0, deductionInput: deduction, bonus: 0, referenceBonus: 0, extra: 0,
       missedDeduction: 0, advanceDeduction,
       deductionApplied: 0, missedApplied: 0, advanceApplied: 0,
       carriedAdvanceApplied: 0, carriedOtherApplied: 0,
@@ -30976,7 +31558,14 @@ function computeTeacherPayroll(teacher, monthIndex) {
   // units: On Leave from the 16th earns half the month, returning on
   // the 16th earns the second half — never whole-month zero or full.
   const effUnits = leaveFactor > 0 ? Math.round(units * leaveFactor * 100) / 100 : units;
-  const effExtraUnits = Math.max(0, Math.round((effUnits - settings.basicUnits) * 100) / 100);
+  // Basic Units threshold prorates with Basic (final money audit):
+  // joining mid-month (or present part of the month) earns prorated
+  // Basic, so the units Basic covers prorate by the same factor —
+  // a full 9-unit threshold against half a month underpaid Extra.
+  const thresholdFactor = joiningBasicFactor(teacher, monthKey)
+    * (leaveFactor > 0 ? leaveFactor : 1);
+  const effBasicUnits = Math.round(settings.basicUnits * thresholdFactor * 100) / 100;
+  const effExtraUnits = Math.max(0, Math.round((effUnits - effBasicUnits) * 100) / 100);
   const effExtraPay = Math.round(effExtraUnits * settings.extraRate);
   const effBasicSalary = leaveFactor > 0 ? Math.round(basicSalary * leaveFactor) : basicSalary;
   const effBasicExtra = effBasicSalary + effExtraPay;
@@ -30989,7 +31578,7 @@ function computeTeacherPayroll(teacher, monthIndex) {
     monthKey,
     isPerStudent,
     basicSalary: effBasicSalary,
-    basicUnits: settings.basicUnits,
+    basicUnits: effBasicUnits,
     extraRate: settings.extraRate,
     units: effUnits,
     activeCount: activeStudents.length,
@@ -30998,6 +31587,7 @@ function computeTeacherPayroll(teacher, monthIndex) {
     basicExtra: effBasicExtra,
     allowance: effAllowance,
     deduction: effDeduction,
+    deductionInput: deduction,
     bonus,
     referenceBonus,
     extra,
@@ -31151,7 +31741,7 @@ function computeManagerPayroll(manager, monthIndex) {
   const referenceBonus = record ? (Number(record.referenceBonus) || 0) : 0;
   // Fund Contribution: the monthly deduction, editable per month — a value
   // stored on the month's record overrides the Payroll Settings default.
-  const deduction = record && typeof record.deduction === 'number' ? record.deduction : settings.deduction;
+  const deduction = payrollDeductionInput(record, settings.deduction);
   // Manager Absence Deduction: a manual PKR amount the admin deducts when
   // the MANAGER was absent (ghair hazir), by the admin's own calculation.
   // It has nothing to do with students missing classes — that is handled
@@ -31215,7 +31805,7 @@ function computeManagerPayroll(manager, monthIndex) {
       basicSalary: 0, basicUnits: 0,
       extraRate: settings.extraRate, units, activeCount: activeStudents.length,
       extraUnits: 0, extraPay: 0, basicExtra: 0, allowance: 0,
-      deduction: 0, bonus: 0, referenceBonus: 0, extra: 0,
+      deduction: 0, deductionInput: deduction, bonus: 0, referenceBonus: 0, extra: 0,
       missedDeduction: 0, advanceDeduction,
       deductionApplied: 0, missedApplied: 0, advanceApplied: 0,
       carriedAdvanceApplied: 0, carriedOtherApplied: 0,
@@ -31255,6 +31845,7 @@ function computeManagerPayroll(manager, monthIndex) {
     basicExtra: effBasicExtra,
     allowance: effAllowance,
     deduction: effDeduction,
+    deductionInput: deduction,
     bonus,
     referenceBonus,
     extra,
@@ -31325,6 +31916,7 @@ function migrateLegacyPayrollStatus() {
       extraUnits: calc.extraUnits,
       allowance: calc.allowance,
       deduction: calc.deduction,
+      deductionInput: (typeof calc.deductionInput === 'number' ? calc.deductionInput : calc.deduction),
       units: calc.units,
       studentUnits: {},
       payrollNote: '',
@@ -31944,6 +32536,72 @@ function getMonthFeeCollectedPKR(monthIndex, year) {
   return { pkr: pkr, excludedCodes: excludedCodes };
 }
 
+
+// Cash actually received in one calendar month (final money audit):
+// by PAYMENT DATE, not allocation month. A January payment settling
+// December arrears is January cash; a February advance paid in
+// January is January cash. The Fee Collected KPI above stays
+// allocation-based (it drives Estimated Fees and collection %);
+// this is shown beside it so the two are never confused. Refunds
+// count as cash out in the month they were given back.
+function getCashCollectedPKR(monthIndex, year) {
+  const targetYear = (typeof year === 'number' && !isNaN(year)) ? year : CURRENT_YEAR;
+  let pkr = 0;
+  const excludedCodes = {};
+  const inMonth = (dateText) => {
+    const parsed = dateText ? parseDateYearMonth(dateText) : null;
+    return parsed && parsed.month === monthIndex && parsed.year === targetYear;
+  };
+  const pkrOf = (pay, amount) => {
+    if (typeof pay.pkrAmount === 'number' && Number(pay.amount) > 0) {
+      return Math.round(pay.pkrAmount * amount / Number(pay.amount));
+    }
+    const conv = convertToPKR(amount, getPaymentCurrencyCode(pay));
+    if (!conv.hasRate) {
+      const code = getPaymentCurrencyCode(pay) || 'unknown';
+      excludedCodes[code] = (excludedCodes[code] || 0) + 1;
+      return 0;
+    }
+    return conv.pkr;
+  };
+  dedupedPaymentLedger().forEach(pay => {
+    if (!pay) return;
+    const status = String(pay.status || '').toLowerCase();
+    if (status === 'voided' || status === 'cancelled' || status === 'canceled'
+        || pay.voidedAt) return; // void: no cash ever moved
+    const refunded = Math.max(0, Number(pay.refundedAmount) || 0);
+    if (inMonth(pay.date)) {
+      // Gross cash in; refunds given back in a LATER month are
+      // subtracted there, refunds in this same month net here.
+      let net = Number(pay.amount) || 0;
+      const refundEvents = Array.isArray(pay.refunds) ? pay.refunds : [];
+      refundEvents.forEach(r => {
+        if (inMonth(String(r.at || '').slice(0, 10))) net -= Number(r.amount) || 0;
+      });
+      if (status === 'refunded' && !refundEvents.length
+          && inMonth(String(pay.refundedAt || '').slice(0, 10))) {
+        net -= Number(pay.amount) || 0;
+      }
+      pkr += pkrOf(pay, Math.max(0, net));
+    } else {
+      // Cash out this month for a payment received earlier.
+      const refundEvents = Array.isArray(pay.refunds) ? pay.refunds : [];
+      let out = 0;
+      refundEvents.forEach(r => {
+        if (inMonth(String(r.at || '').slice(0, 10))) out += Number(r.amount) || 0;
+      });
+      if (status === 'refunded' && !refundEvents.length
+          && inMonth(String(pay.refundedAt || '').slice(0, 10))) {
+        out += Number(pay.amount) || 0;
+      }
+      if (out > 0) pkr -= pkrOf(pay, out);
+    }
+    void refunded;
+  });
+  return { pkr, excludedCodes };
+}
+window.getCashCollectedPKR = getCashCollectedPKR;
+
 // PKR paid for one student's one month (used by the Ledger). Prefers the
 // frozen PKR of the covering payment(s); any remainder converts at the
 // current rate. Returns { pkr, hasRate, frozen }.
@@ -31961,7 +32619,7 @@ function getStudentMonthPaidPKR(student, monthIndex) {
       if (!p || !Array.isArray(p.allocations)) return;
       p.allocations.forEach(function (a) {
         if (!a || String(a.studentId || '') !== String(student.id)) return;
-        if (!(a.monthIndex === monthIndex || a.month === MONTHS_LIST[monthIndex] || a.month === FULL_MONTHS_LIST[monthIndex])) return;
+        if (!allocationMonthIndices(a).includes(monthIndex)) return;
         if (!allocationBelongsToYear(p, a)) return;
         const alloc = Number(a.allocatedAmount) || 0;
         if (alloc <= 0) return;
@@ -32556,7 +33214,7 @@ async function handleTeacherDeductionChange(teacherId, inputEl) {
   }
   if (!teacher.payrollMonths) teacher.payrollMonths = {};
   const prev = teacher.payrollMonths[monthKey] || {};
-  teacher.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', deduction };
+  teacher.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', deduction, deductionInput: deductionInputForEffective([teacher], monthKey, deduction) };
   saveCache('lms_teachers', AppState.teachers);
   const ok = await dbSaveTeacher(teacher);
   renderApp();
@@ -32734,6 +33392,7 @@ async function toggleTeacherSalaryStatus(teacherId) {
       extraUnits: calc.extraUnits,
       allowance: calc.allowance,
       deduction: calc.deduction,
+      deductionInput: (typeof calc.deductionInput === 'number' ? calc.deductionInput : calc.deduction),
       units: calc.units,
       studentUnits: { ...(prev.studentUnits || {}) },
       payrollNote: prev.payrollNote || '',
@@ -32762,6 +33421,7 @@ async function toggleTeacherSalaryStatus(teacherId) {
       paidAt: new Date().toISOString()
     };
     teacher.salaryStatus = 'Paid';
+    adjustFundSettlementForPay(teacher, monthKey, calc, true);
     saveCache('lms_teachers', AppState.teachers);
     const ok = await dbSaveTeacher(teacher);
     renderApp();
@@ -32795,8 +33455,12 @@ function unpayTeacherSalaryStatus(teacherId) {
       try {
         if (!teacher.payrollMonths) teacher.payrollMonths = {};
         const prev = teacher.payrollMonths[monthKey] || {};
-        teacher.payrollMonths[monthKey] = { ...prev, status: 'Pending', paidAmount: null, paidAt: null, advanceAllocations: [] };
+        const restoredInput = typeof prev.deductionInput === 'number'
+          ? prev.deductionInput
+          : deductionInputForEffective([teacher], monthKey, Number(prev.deduction) || 0);
+        teacher.payrollMonths[monthKey] = { ...prev, status: 'Pending', paidAmount: null, paidAt: null, advanceAllocations: [], deduction: restoredInput, deductionInput: restoredInput };
         teacher.salaryStatus = 'Pending';
+        adjustFundSettlementForPay(teacher, monthKey, calc, false);
         saveCache('lms_teachers', AppState.teachers);
         const ok = await dbSaveTeacher(teacher);
         renderApp();
@@ -32914,7 +33578,7 @@ async function handleManagerDeductionChange(managerId, inputEl) {
   }
   if (!manager.payrollMonths) manager.payrollMonths = {};
   const prev = manager.payrollMonths[monthKey] || {};
-  manager.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', deduction };
+  manager.payrollMonths[monthKey] = { ...prev, status: prev.status || 'Pending', deduction, deductionInput: deductionInputForEffective([manager, linkedTeacherForManager(manager)].filter(Boolean), monthKey, deduction) };
   saveCache('lms_managers', AppState.managers);
   const ok = await dbSaveManager(manager);
   renderApp();
@@ -33072,6 +33736,7 @@ async function toggleManagerSalaryStatus(managerId) {
       extraUnits: calc.extraUnits,
       allowance: calc.allowance,
       deduction: calc.deduction,
+      deductionInput: (typeof calc.deductionInput === 'number' ? calc.deductionInput : calc.deduction),
       units: calc.units,
       studentUnits: { ...(prev.studentUnits || {}) },
       payrollNote: prev.payrollNote || '',
@@ -33100,6 +33765,7 @@ async function toggleManagerSalaryStatus(managerId) {
       paidAt: new Date().toISOString()
     };
     manager.salaryStatus = 'Paid';
+    adjustFundSettlementForPay(manager, monthKey, calc, true);
     saveCache('lms_managers', AppState.managers);
     const ok = await dbSaveManager(manager);
     renderApp();
@@ -33130,8 +33796,12 @@ function unpayManagerSalaryStatus(managerId) {
       try {
         if (!manager.payrollMonths) manager.payrollMonths = {};
         const prev = manager.payrollMonths[monthKey] || {};
-        manager.payrollMonths[monthKey] = { ...prev, status: 'Pending', paidAmount: null, paidAt: null, advanceAllocations: [] };
+        const restoredInput = typeof prev.deductionInput === 'number'
+          ? prev.deductionInput
+          : deductionInputForEffective([manager, linkedTeacherForManager(manager)].filter(Boolean), monthKey, Number(prev.deduction) || 0);
+        manager.payrollMonths[monthKey] = { ...prev, status: 'Pending', paidAmount: null, paidAt: null, advanceAllocations: [], deduction: restoredInput, deductionInput: restoredInput };
         manager.salaryStatus = 'Pending';
+        adjustFundSettlementForPay(manager, monthKey, calc, false);
         saveCache('lms_managers', AppState.managers);
         const ok = await dbSaveManager(manager);
         renderApp();
@@ -37944,12 +38614,16 @@ async function handleSaveFeePayment() {
         && getCurrencySettings().month !== academyMonthKey()) {
       try { await maybeUpdateCurrencyRates(false); } catch (e) {}
     }
-    const res = commitFIFOPayment(targetId, amount, method, targetMonthIdx);
+    const res = await commitFIFOPayment(targetId, amount, method, targetMonthIdx);
     if (res) {
       closeModalAfterFold('receive-fee-modal', () => {
         AppState._feeSaveInFlight = false;
         renderApp();
-        showToastNotification(`✓ Payment of ${res.currency}${amount}${(typeof res.pkrAmount === 'number') ? ' (≈ ' + formatPKRAmount(res.pkrAmount) + ')' : ''} recorded successfully. Receipt ${res.txnId} generated.`);
+        if (res.pendingSync) {
+          showToastNotification(`Payment of ${res.currency}${amount} saved on this device — pending cloud confirmation. The receipt will be generated after sync.`, 'error');
+        } else {
+          showToastNotification(`✓ Payment of ${res.currency}${amount}${(typeof res.pkrAmount === 'number') ? ' (≈ ' + formatPKRAmount(res.pkrAmount) + ')' : ''} recorded successfully. Receipt ${res.txnId} generated.`);
+        }
       });
     } else {
       AppState._feeSaveInFlight = false;
@@ -38031,7 +38705,7 @@ function openMonthDetailModal(studentId, monthIndex) {
       if (Array.isArray(receiptDoc.allocations)) {
         receiptAlloc = receiptDoc.allocations.find(a =>
           (a.studentId === student.id || String(a.studentId || '').trim().toLowerCase() === String(student.id || '').trim().toLowerCase()) &&
-          (a.monthIndex === monthIndex || (a.month && a.month.toLowerCase() === monthName.toLowerCase())) &&
+          allocationMonthIndices(a).includes(monthIndex) &&
           allocationBelongsToYear(receiptDoc, a)
         ) || null;
       }
@@ -38062,7 +38736,7 @@ function openMonthDetailModal(studentId, monthIndex) {
       if (Array.isArray(p.allocations)) {
         const alloc = p.allocations.find(a =>
           (a.studentId === student.id || String(a.studentId || '').trim().toLowerCase() === String(student.id || '').trim().toLowerCase()) &&
-          (a.monthIndex === monthIndex || (a.month && a.month.toLowerCase() === monthName.toLowerCase())) &&
+          allocationMonthIndices(a).includes(monthIndex) &&
           allocationBelongsToYear(p, a)
         );
         if (alloc) {
@@ -38336,6 +39010,32 @@ function closeMonthDetailModal() {
 }
 
 async function waiveStudentMonthFee(studentId, monthIndex) {
+  const student = AppState.students.find(s => s.id === studentId);
+  if (!student) return;
+  const m = student.months[monthIndex];
+  if (!m) return;
+  // Waiving a month that already has cash against it (final money
+  // audit) needs an explicit confirmation: the cash is not refunded,
+  // it becomes advance credit for the next due month.
+  const cashAgainst = Math.max(Number(m.cashPaid) || 0, Number(m.amountPaid) || 0);
+  if (cashAgainst > 0 && !m.waived) {
+    openDeleteConfirmationModal({
+      title: 'Waive Paid Month',
+      message: m.month + ' ' + CURRENT_YEAR + ' for ' + student.firstName
+        + ' already has ' + (student.currency || '') + cashAgainst
+        + ' paid against it. Waiving this month will not refund that cash; it will become advance credit for the next due month. Continue?',
+      confirmText: 'Waive Month',
+      isDestructive: false,
+      onConfirm: async () => {
+        m.waivedConfirmedCash = cashAgainst;
+        await waiveStudentMonthFeeConfirmed(studentId, monthIndex);
+      }
+    });
+    return;
+  }
+  await waiveStudentMonthFeeConfirmed(studentId, monthIndex);
+}
+async function waiveStudentMonthFeeConfirmed(studentId, monthIndex) {
   const student = AppState.students.find(s => s.id === studentId);
   if (!student) return;
   const m = student.months[monthIndex];
@@ -39965,6 +40665,9 @@ function openReceiptModal(txnId) {
         </div>
       </div>
 
+      ${txn.pendingSync ? `<div class="mt-4 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs font-bold text-[#92400E]">Pending cloud confirmation — this payment is saved on this device only and is not a final receipt yet.</div>` : ''}
+      ${Number(txn.refundedAmount) > 0 ? `<div class="mt-4 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs font-bold text-[#991B1B]">${escapeHtmlText(txn.status || 'Refunded')}: ${escapeHtmlText(txn.currency)}${formatFeeAmount(Number(txn.refundedAmount) || 0)} refunded${txn.voidReason ? ' — ' + escapeHtmlText(txn.voidReason) : ''}</div>` : ''}
+
       <!-- Receipt Body -->
       <div class="py-6 border-b border-[#ECEAE4] space-y-4">
         <div class="grid grid-cols-2 gap-4 text-xs">
@@ -40033,7 +40736,7 @@ function openReceiptModal(txnId) {
           ${(AppState.authRole === 'admin' && !isPaymentVoided(txn)) ? `
           <button onclick="voidPaymentTransaction('${jsArgAttr(txn.id)}', 'void')" class="modal-btn-secondary">Void Payment</button>
           <button onclick="voidPaymentTransaction('${jsArgAttr(txn.id)}', 'refund')" class="modal-btn-secondary">Refund</button>` : ''}
-          <button onclick="window.print()" class="modal-btn-secondary inline-flex items-center gap-1.5">
+          <button ${txn.pendingSync ? 'disabled title="Available after cloud confirmation"' : 'onclick="window.print()"'} class="modal-btn-secondary inline-flex items-center gap-1.5 ${txn.pendingSync ? 'opacity-50 cursor-not-allowed' : ''}">
             <svg class="w-3.5 h-3.5 text-[#7A8684]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
             <span>Print</span>
           </button>
@@ -40064,37 +40767,80 @@ async function voidPaymentTransaction(txnId, kind) {
   const txn = (PAYMENT_LEDGER || []).find(t => t && String(t.id) === String(txnId));
   if (!txn || isPaymentVoided(txn)) return;
   const label = kind === 'refund' ? 'Refund' : 'Void';
-  const reason = window.prompt(label + ' payment ' + txn.id + ' (' + (txn.currency || '') + txn.amount + ')? Enter the reason:', '');
+  const alreadyRefunded = Math.max(0, Number(txn.refundedAmount) || 0);
+  const remaining = roundCents(Math.max(0, (Number(txn.amount) || 0) - alreadyRefunded));
+  if (!(remaining > 0)) return;
+  // Partial refund: any amount up to what remains. The rest of the
+  // payment stands; allocations reverse newest-first.
+  let refundAmount = remaining;
+  if (kind === 'refund') {
+    const amountText = window.prompt(
+      'Refund how much of payment ' + txn.id + '? Remaining: '
+      + (txn.currency || '') + remaining + '. Enter the refund amount:',
+      String(remaining));
+    if (amountText === null) return;
+    refundAmount = Number(amountText);
+    if (!isValidMoneyAmount(refundAmount, false) || refundAmount > remaining) {
+      showToastNotification('Enter a refund amount greater than 0 and not more than '
+        + (txn.currency || '') + remaining + ', exact to the cent.', 'error');
+      return;
+    }
+  }
+  const reason = window.prompt(label + ' payment ' + txn.id + ' (' + (txn.currency || '') + refundAmount + ')? Enter the reason:', '');
   if (reason === null) return;
   if (!String(reason).trim()) {
     showToastNotification('A reason is required to ' + label.toLowerCase() + ' a payment.', 'error');
     return;
   }
+  const isPartial = kind === 'refund' && refundAmount < remaining;
   openDeleteConfirmationModal({
     title: label + ' Payment',
-    message: label + ' payment ' + txn.id + ' of ' + (txn.currency || '') + txn.amount + ' for ' + (txn.studentName || txn.studentId) + '? Its allocations and credit will be reversed. The record stays in the ledger as ' + (kind === 'refund' ? 'Refunded' : 'Voided') + ' with this reason: ' + String(reason).trim(),
+    message: label + ' ' + (txn.currency || '') + refundAmount + ' of payment ' + txn.id
+      + ' for ' + (txn.studentName || txn.studentId) + '? '
+      + (isPartial
+        ? 'The remaining ' + (txn.currency || '') + roundCents(remaining - refundAmount)
+          + ' stays paid; the newest allocations reverse first. The record stays in the ledger as Partially Refunded'
+        : 'Its allocations and credit will be reversed. The record stays in the ledger as '
+          + (kind === 'refund' ? 'Refunded' : 'Voided'))
+      + ' with this reason: ' + String(reason).trim(),
     confirmText: label + ' Payment',
     isDestructive: true,
     onConfirm: async () => {
-      txn.status = kind === 'refund' ? 'Refunded' : 'Voided';
-      if (kind === 'refund') txn.refundedAt = new Date().toISOString();
-      else txn.voidedAt = new Date().toISOString();
+      if (kind === 'refund') {
+        txn.refundedAmount = roundCents(alreadyRefunded + refundAmount);
+        if (!Array.isArray(txn.refunds)) txn.refunds = [];
+        txn.refunds.push({
+          amount: refundAmount, reason: String(reason).trim(),
+          by: (typeof getAdminShortName === 'function') ? getAdminShortName() : 'Admin',
+          at: new Date().toISOString()
+        });
+        if (isPartial) {
+          txn.status = 'Partially Refunded';
+          txn.lastRefundAt = new Date().toISOString();
+        } else {
+          txn.status = 'Refunded';
+          txn.refundedAt = new Date().toISOString();
+        }
+      } else {
+        txn.status = 'Voided';
+        txn.voidedAt = new Date().toISOString();
+      }
       txn.voidReason = String(reason).trim();
       txn.voidedBy = (typeof getAdminShortName === 'function') ? getAdminShortName() : 'Admin';
       if (!Array.isArray(txn.auditTrail)) txn.auditTrail = [];
       txn.auditTrail.push({
-        action: kind === 'refund' ? 'refunded' : 'voided',
+        action: kind === 'refund' ? (isPartial ? 'partially_refunded' : 'refunded') : 'voided',
         reason: String(reason).trim(),
         by: txn.voidedBy,
         at: new Date().toISOString(),
-        amount: Number(txn.amount) || 0,
+        amount: refundAmount,
         allocations: JSON.parse(JSON.stringify(txn.allocations || []))
       });
       const ok = await dbSavePaymentTransaction(txn);
       reconcileStudentsWithPaymentLedger();
       addSystemNotification({
-        title: 'Payment ' + (kind === 'refund' ? 'refunded' : 'voided'),
-        desc: 'Receipt #' + txn.id + ' (' + (txn.currency || '') + txn.amount + ', ' + (txn.studentName || txn.studentId) + ') was ' + (kind === 'refund' ? 'refunded' : 'voided') + '. Reason: ' + String(reason).trim(),
+        title: 'Payment ' + (kind === 'refund' ? (isPartial ? 'partially refunded' : 'refunded') : 'voided'),
+        desc: 'Receipt #' + txn.id + ' (' + (txn.currency || '') + refundAmount + ', ' + (txn.studentName || txn.studentId) + ') was ' + (kind === 'refund' ? (isPartial ? 'partially refunded' : 'refunded') : 'voided') + '. Reason: ' + String(reason).trim(),
         type: 'fee',
         receiptNo: txn.id,
         date: academyTodayYMD(),
@@ -40103,8 +40849,8 @@ async function voidPaymentTransaction(txnId, kind) {
       closeReceiptModal();
       renderApp();
       showToastNotification(ok
-        ? 'Payment ' + txn.id + ' ' + (kind === 'refund' ? 'refunded' : 'voided') + '; allocations reversed.'
-        : 'Payment marked ' + (kind === 'refund' ? 'Refunded' : 'Voided') + ' on this device; cloud sync pending.', ok ? 'success' : 'error');
+        ? 'Payment ' + txn.id + ' ' + (kind === 'refund' ? (isPartial ? 'partially refunded' : 'refunded') : 'voided') + '; allocations reversed.'
+        : 'Payment marked ' + (kind === 'refund' ? (isPartial ? 'Partially Refunded' : 'Refunded') : 'Voided') + ' on this device; cloud sync pending.', ok ? 'success' : 'error');
     }
   });
 }

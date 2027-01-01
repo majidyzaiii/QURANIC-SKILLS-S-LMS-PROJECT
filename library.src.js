@@ -3635,18 +3635,16 @@ function libraryEditorRender() {
   const shapeFly = document.getElementById('library-editor-shape-flyout');
   if (shapeFly) {
     shapeFly.style.display = (libraryPenOn && libraryEditorPanel === 'shape') ? 'block' : 'none';
-    // All nine arrow shapes together first, then the remaining
-    // shapes (Majid 2026-12-20, arrow preview v3 approved).
+    // All six arrow shapes together first, then the remaining
+    // shapes. The four fixed-direction curved arrows became one
+    // drag-side curved arrow (Majid 2027-01-02, preview approved).
     const shapes = [['arrow', 'Arrow', 'M5 19L19 5M10 5h9v9'],
       ['arrow-right', 'Arrow \u2192', 'M4 12h15M14 6l6 6-6 6'],
       ['block', 'Block arrow', 'M4 9h11V5l6 7-6 7v-4H4z'],
       ['double-arrow', 'Double arrow', 'M3 12h18M7 6l-4 6 4 6M17 6l4 6-4 6'],
       ['curved-arrow', 'Curved arrow', 'M4 20a9 9 0 0113-11M13 4l5 5-7 1'],
-      ['curved-left', 'Curved left', 'M20 20a9 9 0 00-13-11M11 4l-5 5 7 1'],
-      ['top-left', 'Top to left', 'M16.5 3.5C10 3.5 6 7.5 6 14.5M2.8 11L6 16.2 9.2 11'],
-      ['top-right', 'Top to right', 'M7.5 3.5C14 3.5 18 7.5 18 14.5M14.8 11L18 16.2 21.2 11'],
       ['double-curved', 'Double curved', 'M4.5 18C7 7.5 17 7.5 19.5 18M1.8 12.6L4.5 19 9.2 15.2M22.2 12.6L19.5 19 14.8 15.2'],
-      ['circle', 'Circle', 'M12 4a8 8 0 108 8 8 8 0 00-8-8z'], ['square', 'Square', 'M5 5h14v14H5z'], ['triangle', 'Triangle', 'M12 5l8 14H4z'], ['diamond', 'Diamond', 'M12 4l8 8-8 8-8-8z'], ['rounded', 'Rounded', 'M5 6h14a0 0 0 010 0v12H5zM5 6a3 3 0 013-3h8a3 3 0 013 3v12a3 3 0 01-3 3H8a3 3 0 01-3-3z'], ['rect', 'Rectangle', 'M4 8h16v8H4z'],
+      ['circle', 'Circle', 'M12 4a8 8 0 108 8 8 8 0 00-8-8z'], ['square', 'Square', 'M5 5h14v14H5z'], ['triangle', 'Triangle', 'M12 5l8 14H4z'], ['diamond', 'Diamond', 'M12 4l8 8-8 8-8-8z'], ['rounded', 'Rounded', 'M5 6h14a0 0 0 010 0v12H5zM5 6a3 3 0 013-3h8a3 3 0 013 3v12a3 3 0 01-3 3H8a3 3 0 01-3-3z'], ['rect', 'Rectangle', 'M3.5 7h17v10H3.5z'],
       ['star', 'Star', 'M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z'],
       ['tick', 'Tick', 'M4 12.5l5 5L20 6.5'],
       ['cross', 'Cross', 'M6 6l12 12M18 6L6 18'],
@@ -3688,9 +3686,9 @@ function libraryEditorRender() {
     const shapeGrid = list => '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:calc(4px/var(--bz,1))">'
       + list.map(shapeCell).join('') + '</div>';
     shapeFly.innerHTML = '<div style="max-height:calc(320px/var(--bz,1));overflow-y:auto">'
-      + shapeGrid(shapes.slice(0, 9))
+      + shapeGrid(shapes.slice(0, 6))
       + '<div style="height:1px;background:#E8E6DF;margin:calc(7px/var(--bz,1)) calc(2px/var(--bz,1))"></div>'
-      + shapeGrid(shapes.slice(9))
+      + shapeGrid(shapes.slice(6))
       + '</div>';
   }
   const laserFly = document.getElementById('library-editor-laser-flyout');
@@ -4429,7 +4427,7 @@ function libraryEmojiPlayEffect(i) {
 }
 window.libraryEmojiPlayEffect = libraryEmojiPlayEffect;
 
-function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
+function libraryEditorDrawShape(ctx, x0, y0, x1, y1, dragPath) {
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = libraryEditorOpacity;
   ctx.strokeStyle = libraryPenColor; ctx.lineWidth = Math.max(2, libraryPenWidth);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -4448,7 +4446,14 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
   const fillDot = (dx, dy, r) => { ctx.fillStyle = libraryPenColor; ctx.beginPath(); ctx.arc(dx, dy, r, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); };
   ctx.beginPath();
   if (libraryEditorShape === 'circle') ctx.ellipse((x0 + x1) / 2, (y0 + y1) / 2, Math.abs(w) / 2, Math.abs(h) / 2, 0, 0, Math.PI * 2);
-  else if (libraryEditorShape === 'square') { const s = Math.max(Math.abs(w), Math.abs(h)); ctx.rect(x0, y0, Math.sign(w || 1) * s, Math.sign(h || 1) * s); }
+  else if (libraryEditorShape === 'square') {
+    // Dragged corner stays under the arrow (Majid 2027-01-02, preview
+    // approved): side from the longer drag, opposite corner shifts so
+    // the corner being dragged is exactly at the cursor, any direction.
+    const s = Math.max(Math.abs(w), Math.abs(h));
+    const sx = Math.sign(w || 1), sy = Math.sign(h || 1);
+    ctx.rect(x1 - sx * s, y1 - sy * s, sx * s, sy * s);
+  }
   else if (libraryEditorShape === 'triangle') { ctx.moveTo((x0 + x1) / 2, y0); ctx.lineTo(x1, y1); ctx.lineTo(x0, y1); ctx.closePath(); }
   else if (libraryEditorShape === 'diamond') { ctx.moveTo((x0 + x1) / 2, y0); ctx.lineTo(x1, (y0 + y1) / 2); ctx.lineTo((x0 + x1) / 2, y1); ctx.lineTo(x0, (y0 + y1) / 2); ctx.closePath(); }
   else if (libraryEditorShape === 'rounded') ctx.roundRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(w), Math.abs(h), 14);
@@ -4459,10 +4464,19 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
     ctx.moveTo(x1, y1); ctx.lineTo(x1 - 16 * Math.cos(a - 0.45), y1 - 16 * Math.sin(a - 0.45));
     ctx.moveTo(x1, y1); ctx.lineTo(x1 - 16 * Math.cos(a + 0.45), y1 - 16 * Math.sin(a + 0.45));
   } else if (libraryEditorShape === 'block') {
-    const dir = w >= 0 ? 1 : -1, head = Math.min(Math.abs(w) * 0.4, 40);
-    ctx.moveTo(x0, y0 + h * 0.3); ctx.lineTo(x1 - dir * head, y0 + h * 0.3); ctx.lineTo(x1 - dir * head, y0);
-    ctx.lineTo(x1, (y0 + y1) / 2); ctx.lineTo(x1 - dir * head, y1); ctx.lineTo(x1 - dir * head, y0 + h * 0.7);
-    ctx.lineTo(x0, y0 + h * 0.7); ctx.closePath();
+    // Block arrow points wherever the drag goes (Majid 2027-01-02):
+    // the whole shape is built along the drag direction, not fixed
+    // horizontal. Thickness follows the drag length.
+    const len = Math.max(Math.hypot(w, h), 1);
+    const ux = w / len, uy = h / len, nx = -uy, ny = ux;
+    const width = Math.min(90, Math.max(24, len * 0.34));
+    const shaft = width * 0.2, wing = width * 0.5;
+    const head = Math.min(len * 0.4, Math.max(18, width * 1.1));
+    const pt = (along, side) => [x0 + ux * along + nx * side, y0 + uy * along + ny * side];
+    const poly = [pt(0, -shaft), pt(len - head, -shaft), pt(len - head, -wing), pt(len, 0),
+      pt(len - head, wing), pt(len - head, shaft), pt(0, shaft)];
+    poly.forEach((q, i) => { if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+    ctx.closePath();
   } else if (libraryEditorShape === 'star') {
     for (let i = 0; i < 10; i++) {
       const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.45 : 1;
@@ -4478,10 +4492,14 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
   } else if (libraryEditorShape === 'line') {
     ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
   } else if (libraryEditorShape === 'arrow-right') {
-    const dir = w >= 0 ? 1 : -1, head = Math.min(30, Math.max(12, ah * 0.5));
-    ctx.moveTo(x0, cy); ctx.lineTo(x1, cy);
-    ctx.moveTo(x1, cy); ctx.lineTo(x1 - dir * head, cy - head * 0.75);
-    ctx.moveTo(x1, cy); ctx.lineTo(x1 - dir * head, cy + head * 0.75);
+    // Straight arrow follows the drag direction (Majid 2027-01-02),
+    // any side or angle, head at the release point.
+    const len = Math.max(Math.hypot(w, h), 1);
+    const ux = w / len, uy = h / len, nx = -uy, ny = ux;
+    const head = Math.min(30, Math.max(12, len * 0.18));
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    ctx.moveTo(x1, y1); ctx.lineTo(x1 - ux * head + nx * head * 0.75, y1 - uy * head + ny * head * 0.75);
+    ctx.moveTo(x1, y1); ctx.lineTo(x1 - ux * head - nx * head * 0.75, y1 - uy * head - ny * head * 0.75);
   } else if (libraryEditorShape === 'bracket') {
     strokeIcon('M15 4h-3a3 3 0 00-3 3v2a3 3 0 01-3 3 3 3 0 013 3v2a3 3 0 003 3h3');
   } else if (libraryEditorShape === 'bracket-right') {
@@ -4523,29 +4541,39 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
     }
     ctx.closePath();
   } else if (libraryEditorShape === 'double-arrow') {
-    const head = Math.min(30, Math.max(12, ah * 0.5));
-    ctx.moveTo(lx, cy); ctx.lineTo(lx + aw, cy);
-    ctx.moveTo(lx, cy); ctx.lineTo(lx + head, cy - head * 0.75);
-    ctx.moveTo(lx, cy); ctx.lineTo(lx + head, cy + head * 0.75);
-    ctx.moveTo(lx + aw, cy); ctx.lineTo(lx + aw - head, cy - head * 0.75);
-    ctx.moveTo(lx + aw, cy); ctx.lineTo(lx + aw - head, cy + head * 0.75);
-  } else if (libraryEditorShape === 'curved-arrow') {
-    ctx.moveTo(lx + aw * 0.08, ty + ah * 0.92);
-    ctx.quadraticCurveTo(lx + aw * 0.1, ty + ah * 0.15, lx + aw * 0.78, ty + ah * 0.2);
-    const head = Math.min(34, Math.max(14, Math.min(aw, ah) * 0.32));
-    ctx.moveTo(lx + aw * 0.78, ty + ah * 0.2); ctx.lineTo(lx + aw * 0.78 - head * 0.9, ty + ah * 0.2 - head * 0.55);
-    ctx.moveTo(lx + aw * 0.78, ty + ah * 0.2); ctx.lineTo(lx + aw * 0.78 - head * 0.25, ty + ah * 0.2 + head * 0.85);
-  } else if (libraryEditorShape === 'double-curved') {
-    // Double curved follows the drag itself (Majid 2026-12-20): the
-    // S.start point carries one arrowhead and the end point the other,
-    // whichever way he drags - from below, from the top, or from the
-    // sides. The arc bows to the left of the drag direction, and
-    // both arrowheads follow the arc tangent at their tip, pointing
-    // outward to the S.start and end points.
+    // Double arrow follows the drag direction (Majid 2027-01-02),
+    // heads at both the press and release points, any angle.
+    const len = Math.max(Math.hypot(w, h), 1);
+    const ux = w / len, uy = h / len, nx = -uy, ny = ux;
+    const head = Math.min(30, Math.max(12, len * 0.18));
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    ctx.moveTo(x0, y0); ctx.lineTo(x0 + ux * head + nx * head * 0.75, y0 + uy * head + ny * head * 0.75);
+    ctx.moveTo(x0, y0); ctx.lineTo(x0 + ux * head - nx * head * 0.75, y0 + uy * head - ny * head * 0.75);
+    ctx.moveTo(x1, y1); ctx.lineTo(x1 - ux * head + nx * head * 0.75, y1 - uy * head + ny * head * 0.75);
+    ctx.moveTo(x1, y1); ctx.lineTo(x1 - ux * head - nx * head * 0.75, y1 - uy * head - ny * head * 0.75);
+  } else if (libraryEditorShape === 'curved-arrow' || libraryEditorShape === 'double-curved') {
+    // One curved arrow and one double curved, both drag-side
+    // (Majid 2027-01-02, preview approved): press where the arrow
+    // starts, drag by whichever side the curve should pass - over
+    // the top, underneath, left or right - and release where the
+    // head belongs. The bow side comes from the drag path itself:
+    // the path point furthest from the start-to-end line decides
+    // which side the curve bows to, so right-to-left over the top
+    // and right-to-left underneath both work from the same icon,
+    // at any angle. A straight drag bows gently upward.
     const dx = x1 - x0, dy = y1 - y0;
     const len = Math.max(Math.hypot(dx, dy), 1);
     const nx = dy / len, ny = -dx / len;
-    const bow = len * 0.6;
+    let bowSign = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 1 : -1) : (dy >= 0 ? -1 : 1);
+    if (dragPath && dragPath.length > 2) {
+      let best = 0, bestCross = 0;
+      for (const pt of dragPath) {
+        const cross = dx * (pt[1] - y0) - dy * (pt[0] - x0);
+        if (Math.abs(cross) > best) { best = Math.abs(cross); bestCross = cross; }
+      }
+      if (best / len > Math.max(10, len * 0.04)) bowSign = bestCross > 0 ? -1 : 1;
+    }
+    const bow = len * 0.6 * bowSign;
     const controlX = (x0 + x1) / 2 + nx * bow;
     const controlY = (y0 + y1) / 2 + ny * bow;
     const head = Math.min(34, Math.max(9, len * 0.24));
@@ -4558,36 +4586,8 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
     };
     ctx.moveTo(x0, y0);
     ctx.quadraticCurveTo(controlX, controlY, x1, y1);
-    arrowHead(x0, y0);
+    if (libraryEditorShape === 'double-curved') arrowHead(x0, y0);
     arrowHead(x1, y1);
-  } else if (libraryEditorShape === 'curved-left' || libraryEditorShape === 'top-left'
-      || libraryEditorShape === 'top-right') {
-    // New arrows (Majid 2026-12-20): geometry comes from the dragged
-    // box, like the existing curved arrow, so the named direction
-    // holds whichever way the drag goes and at any size. Arrowheads
-    // follow the curve tangent at the tip.
-    const head = Math.min(34, Math.max(11, Math.min(aw, ah) * 0.34), Math.max(11, aw * 0.42));
-    const arrowHead = (tx, ty, angle) => {
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(tx - head * Math.cos(angle - 0.5), ty - head * Math.sin(angle - 0.5));
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(tx - head * Math.cos(angle + 0.5), ty - head * Math.sin(angle + 0.5));
-    };
-    if (libraryEditorShape === 'curved-left') {
-      // Mirror of Curved arrow: starts bottom right, head points left.
-      const ex = lx + aw * 0.22, ey = ty + ah * 0.2;
-      ctx.moveTo(lx + aw * 0.92, ty + ah * 0.92);
-      ctx.quadraticCurveTo(lx + aw * 0.9, ty + ah * 0.15, ex, ey);
-      arrowHead(ex, ey, Math.atan2(ey - (ty + ah * 0.15), ex - (lx + aw * 0.9)));
-    } else {
-      // Top to left / Top to right: starts along the top side, curves
-      // down to the left or right, head pointing down at the end.
-      const dir = libraryEditorShape === 'top-right' ? 1 : -1;
-      const sx = cx - dir * aw * 0.32, ex = cx + dir * aw * 0.32, ey = ty + ah * 0.82;
-      ctx.moveTo(sx, ty + ah * 0.08);
-      ctx.bezierCurveTo(cx - dir * aw * 0.05, ty + ah * 0.08, ex, ty + ah * 0.35, ex, ey);
-      arrowHead(ex, ey, Math.PI / 2);
-    }
   } else if (libraryEditorShape === 'speech') {
     strokeIcon('M4 5h16a1 1 0 011 1v9a1 1 0 01-1 1h-8l-5 4v-4H4a1 1 0 01-1-1V6a1 1 0 011-1z');
   } else if (libraryEditorShape === 'circle-tick') {
@@ -4845,12 +4845,15 @@ function libraryEditorEnsureDocListeners() {
     // so a fast hold-drag-release never saves a stale preview.
     // Released over the toolbar, the last on-page point stands.
     if (libraryEditorTool === 'shape') {
-      if (ev === 'pointerup' && !libraryEditorOverChrome(e.clientX, e.clientY)) S.shapePoint = [e.clientX, e.clientY];
+      if (ev === 'pointerup' && !libraryEditorOverChrome(e.clientX, e.clientY)) {
+        S.shapePoint = [e.clientX, e.clientY];
+        if (S.shapePath) S.shapePath.push(S.shapePoint);
+      }
       if (S.drawShapePreview) S.drawShapePreview();
     }
     libraryEditorSave();
     libraryPenDrawing = false; S.last = null; S.start = null; S.hlPoints = null; S.hlBefore = null;
-    S.shapeBefore = null; S.shapePoint = null; S.activePointerId = null;
+    S.shapeBefore = null; S.shapePoint = null; S.shapePath = null; S.activePointerId = null;
   }));
   document.addEventListener('pointerdown', e => {
     if (!libraryPenOn || !libraryEditorPanel || libraryEditorTool === 'magnifier') return;
@@ -4876,7 +4879,7 @@ function libraryTogglePen() {
     const ctx = libraryEditorSizeCanvas(c);
     const S = {
       last: null, start: null, hlPoints: null, hlBefore: null,
-      shapeBefore: null, shapePoint: null, activePointerId: null,
+      shapeBefore: null, shapePoint: null, shapePath: null, activePointerId: null,
       laserPointerId: null, canvas: c, drawShapePreview: null
     };
     libraryEditorStrokeState = S;
@@ -4892,7 +4895,7 @@ function libraryTogglePen() {
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       ctx.drawImage(S.shapeBefore, 0, 0, innerWidth, innerHeight);
-      libraryEditorDrawShape(ctx, S.start[0], S.start[1], S.shapePoint[0], S.shapePoint[1]);
+      libraryEditorDrawShape(ctx, S.start[0], S.start[1], S.shapePoint[0], S.shapePoint[1], S.shapePath);
     };
     c.addEventListener('pointerdown', e => {
       // One stroke at a time: a second finger (palm, pinch start)
@@ -4951,6 +4954,7 @@ function libraryTogglePen() {
         S.shapeBefore = document.createElement('canvas'); S.shapeBefore.width = c.width; S.shapeBefore.height = c.height;
         S.shapeBefore.getContext('2d').drawImage(c, 0, 0);
         S.shapePoint = [e.clientX, e.clientY];
+        S.shapePath = [[e.clientX, e.clientY]];
       } else if (libraryEditorTool === 'highlighter') {
         S.hlPoints = [[e.clientX, e.clientY]];
         S.hlBefore = document.createElement('canvas'); S.hlBefore.width = c.width; S.hlBefore.height = c.height;
@@ -4983,6 +4987,8 @@ function libraryTogglePen() {
         // mouse/finger with no decode lag and no out-of-order loads.
         const pts = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
         const pt = pts && pts.length ? pts[pts.length - 1] : e;
+        if (!S.shapePath) S.shapePath = S.start ? [S.start] : [];
+        (pts && pts.length ? pts : [e]).forEach(ev => S.shapePath.push([ev.clientX, ev.clientY]));
         S.shapePoint = [pt.clientX, pt.clientY];
         S.last = S.shapePoint;
         drawShapePreview();
@@ -8249,13 +8255,11 @@ function renderQuranLibraryViewInner() {
           ${holdBtn(-1, 'Previous page (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')}
           ${holdBtn(1, 'Next page (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')}
           <div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
-          ${LibraryState.view === 'mushaf' ? `<button type="button" id="mushaf-play-btn" onclick="${LibraryState.playing ? 'libraryTogglePause()' : 'libraryPlayPage()'}" title="${LibraryState.playing ? (LibraryState.paused ? 'Resume page audio' : 'Pause page audio') : 'Play page audio'}" aria-label="${LibraryState.playing ? (LibraryState.paused ? 'Resume page audio' : 'Pause page audio') : 'Play page audio'}" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:50%;background:#0E4D45;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${LibraryState.playing && !LibraryState.paused ? '<rect x="5" y="4" width="5" height="16" rx="1.2"/><rect x="14" y="4" width="5" height="16" rx="1.2"/>' : '<path d="M7 4.5v15l13-7.5z"/>'}</svg></button>${LibraryState.playing ? `<button type="button" id="mushaf-stop-btn" onclick="libraryStopAudio(true)" title="Stop page audio" aria-label="Stop page audio" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#55625C;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none"><svg width="18" height="18" style="width:calc(18px/var(--bz,1));height:calc(18px/var(--bz,1))" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg></button>` : ''}` : ''}
           <button type="button" id="mushaf-eye-btn" onclick="libraryMushafToggleBlur()" title="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-label="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-pressed="${libraryReaderBlurred() ? 'true' : 'false'}" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:${libraryReaderBlurred() ? '#0E4D45' : 'transparent'};color:${libraryReaderBlurred() ? '#fff' : '#55625C'};display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="currentColor">${libraryReaderBlurred() ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN}</svg></button>
           ${sideBtn('libraryMushafZoom(0.1)', 'Zoom in', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M11 8v6M8 11h6"/>')}
           ${sideBtn('libraryMushafZoom(-0.1)', 'Zoom out', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M8 11h6"/>')}
         </div>
       </div>
-      ${LibraryState._audioError && LibraryState._audioError.kind === 'page' ? `<button type="button" onclick="libraryRetryAudio()" style="position:fixed;left:16px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:65;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:#0E4D45;color:#fff;font-weight:800;cursor:pointer;box-shadow:0 8px 22px rgba(14,77,69,.35)">Retry page audio</button>` : ''}
       ${libraryPenButton(true)}
     </div>`;
   }

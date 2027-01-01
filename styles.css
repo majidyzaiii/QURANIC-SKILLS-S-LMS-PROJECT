@@ -3477,3 +3477,90 @@ button.btn-saved{background:#17705F!important;color:#fff!important}
   .qs-range-chip{height:40px}
   .library-noble-actions button{min-height:40px}
 }
+
+/* Total Overdue section (Fee Ledger, preview v2 2027-01-01):
+   one clean card section, filter icon panel, no open buttons. */
+.ovd-sect{padding:6px 0 4px;margin-bottom:18px;color:#1C2B27}
+.ovd-sect-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ovd-sect-head h2{font-size:16.5px;font-weight:750;display:flex;align-items:center;gap:9px;margin:0}
+.ovd-dot{width:8px;height:8px;border-radius:50%;background:#B5502F;display:block;flex:none}
+.ovd-head-right{display:flex;align-items:center;gap:10px}
+.ovd-period{font-size:13px;font-weight:650;color:#0E4D45;background:#EAF2ED;border-radius:999px;padding:7px 13px;white-space:nowrap}
+.ovd-fbtn{position:relative;width:42px;height:42px;flex:none;border-radius:11px;border:1px solid #DDD9CE;background:#fff;color:#0E4D45;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s ease,color .15s ease,border-color .15s ease}
+.ovd-fbtn:active{transform:scale(.96)}
+.ovd-fbtn.on{border-color:#0E4D45;background:#0E4D45;color:#fff}
+.ovd-badge{position:absolute;top:-5px;right:-5px;width:11px;height:11px;border-radius:50%;background:#C4633F;border:2px solid #fff}
+.ovd-panel{margin-top:16px;background:#FAF9F5;border:1px solid #ECE9E1;border-radius:16px;padding:18px}
+.ovd-panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px}
+.ovd-panel-head h3{font-size:13.5px;font-weight:750;margin:0}
+.ovd-panel-head span{font-size:12.5px;color:#98A29B}
+.ovd-seg{display:flex;background:#EFEDE4;border-radius:12px;padding:4px;gap:2px}
+.ovd-seg button{flex:1;border:0;background:transparent;font:600 13.5px inherit;color:#6E7A73;height:38px;border-radius:9px;cursor:pointer;white-space:nowrap;padding:0 4px}
+.ovd-seg button:active{transform:scale(.98)}
+.ovd-seg button.on{background:#fff;color:#1C2B27;box-shadow:0 1px 3px rgba(28,43,39,.12)}
+.ovd-range{display:flex;align-items:flex-end;gap:12px;margin-top:16px}
+.ovd-field{flex:0 1 210px;min-width:0}
+.ovd-field label{display:block;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#98A29B;margin-bottom:6px}
+.ovd-select{width:100%;height:44px;border:1px solid #DDD9CE;border-radius:11px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%2398A29B' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 14px center;padding:0 34px 0 14px;font-size:14.5px;font-weight:600;color:#1C2B27;appearance:none;-webkit-appearance:none;cursor:pointer;outline:none}
+.ovd-select:focus{border-color:#0E4D45}
+.ovd-arrow{color:#B7BDB4;padding-bottom:12px;font-size:16px}
+.ovd-months-count{font-size:13px;color:#7A857F;padding-bottom:13px;white-space:nowrap}
+.ovd-clear{margin-left:auto;font-size:13.5px;font-weight:650;color:#0E4D45;padding-bottom:13px;white-space:nowrap;cursor:pointer}
+.ovd-summary{display:flex;align-items:center;gap:28px;margin-top:20px;padding:20px 22px;background:#FAF9F5;border:1px solid #ECE9E1;border-radius:16px}
+.ovd-sum-label{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#B5502F}
+.ovd-sum-amount{font-size:36px;font-weight:800;letter-spacing:-.02em;margin-top:5px;font-variant-numeric:tabular-nums;line-height:1.1}
+.ovd-sum-sub{font-size:13px;color:#7A857F;margin-top:4px}
+.ovd-stats{margin-left:auto;display:flex}
+.ovd-stat{padding:0 24px;border-left:1px solid #E7E4DC}
+.ovd-stat b{display:block;font-size:21px;font-weight:750;font-variant-numeric:tabular-nums}
+.ovd-stat span{font-size:12px;color:#7A857F}
+.ovd-block{padding:22px 2px 4px}
+.ovd-block-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.ovd-block-head h3{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#98A29B;margin:0}
+.ovd-block-head span{font-size:12.5px;color:#98A29B}
+.ovd-mrow{display:grid;grid-template-columns:128px 1fr 76px 104px;align-items:center;gap:18px;padding:11px 0;border-bottom:1px solid #F0EEE6}
+.ovd-mrow:last-child{border-bottom:0}
+.ovd-mname{font-size:14.5px;font-weight:650;white-space:nowrap}
+.ovd-bar{height:6px;background:#EFEDE4;border-radius:99px;overflow:hidden}
+.ovd-bar i{display:block;height:100%;background:#C4633F;border-radius:99px}
+.ovd-mstu{font-size:13px;color:#7A857F;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ovd-mamt{font-size:14.5px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ovd-shead,.ovd-srow{display:grid;grid-template-columns:1fr 240px 120px;align-items:center;gap:18px}
+.ovd-shead{padding:10px 0 8px;border-bottom:1px solid #ECE9E1;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#98A29B}
+.ovd-shead .r,.ovd-amt{text-align:right}
+.ovd-srow{padding:14px 0;border-bottom:1px solid #F0EEE6}
+.ovd-who{display:flex;align-items:center;gap:13px;min-width:0}
+.ovd-av{width:38px;height:38px;flex:none;border-radius:50%;background:#E1EEE7;color:#0E4D45;font-weight:750;font-size:15px;display:flex;align-items:center;justify-content:center}
+.ovd-who b{display:block;font-size:15px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovd-who small{display:block;font-size:12.5px;color:#98A29B;margin-top:2px;white-space:nowrap}
+.ovd-when{font-size:13.5px;color:#5F6D66}
+.ovd-amt{font-size:15px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ovd-foot{display:flex;justify-content:space-between;align-items:center;padding:15px 0 16px}
+.ovd-foot a{font-size:13.5px;font-weight:650;color:#0E4D45;cursor:pointer}
+.ovd-foot span{font-size:13.5px;color:#7A857F;font-variant-numeric:tabular-nums}
+.ovd-foot b{color:#1C2B27}
+.ovd-empty{padding:18px 2px 6px;font-size:13.5px;color:#7A857F}
+@media(max-width:560px){
+ .ovd-period{font-size:12px;padding:6px 10px}
+ .ovd-panel{padding:15px}
+ .ovd-panel-head span{display:none}
+ .ovd-seg button{font-size:11.5px;height:36px;padding:0 2px}
+ .ovd-range{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end}
+ .ovd-months-count{grid-column:1;padding-bottom:0}
+ .ovd-clear{grid-column:3;text-align:right;padding-bottom:0;margin-left:0}
+ .ovd-select{font-size:12.5px;padding:0 24px 0 9px;background-position:right 8px center}
+ .ovd-arrow{padding-bottom:11px}
+ .ovd-summary{flex-direction:column;align-items:flex-start;gap:16px;padding:18px}
+ .ovd-sum-amount{font-size:31px}
+ .ovd-stats{margin-left:0;width:100%}
+ .ovd-stat{flex:1;padding:0 16px}
+ .ovd-stat:first-child{padding-left:0;border-left:0}
+ .ovd-mrow{grid-template-columns:104px 1fr 82px;gap:10px}
+ .ovd-mstu{display:none}
+ .ovd-mname{font-size:13px}
+ .ovd-mamt{font-size:13.5px}
+ .ovd-shead{display:none}
+ .ovd-srow{grid-template-columns:1fr auto;gap:6px 14px;padding:13px 0}
+ .ovd-when{grid-column:1;padding-left:51px;font-size:12.5px;color:#98A29B}
+ .ovd-amt{grid-row:1;grid-column:2}
+}

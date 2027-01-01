@@ -10119,16 +10119,18 @@ function getStudentPriorArrears(student) {
 window.getStudentPriorArrears = getStudentPriorArrears;
 window.getStudentPriorArrearsDetail = getStudentPriorArrearsDetail;
 
-function computePriorFeeArrears(familyKeys) {
+function computePriorFeeArrears(familyKeys, endYearExclusive) {
   const arrears = new Map();
   const students = AppState.students || [];
   if (!students.length) return arrears;
+  const endYear = (typeof endYearExclusive === 'number' && endYearExclusive > 0)
+    ? endYearExclusive : CURRENT_YEAR;
   // Earliest year that can carry a due: the oldest enrolment or ledger
   // year. The old six-year bound made arrears older than six years
   // vanish (final money audit), so the only bound left is a 50-year
   // sanity floor against a bogus enrolment year. The reference year
   // is the ACTUAL year, not the viewed one (rollover audit).
-  let earliest = Math.min(CURRENT_YEAR, academyCurrentPeriod().year) - 1;
+  let earliest = Math.min(endYear, academyCurrentPeriod().year) - 1;
   students.forEach(s => {
     const joined = studentJoinedYearMonth(s);
     if (joined && joined.year < earliest) earliest = joined.year;
@@ -10142,9 +10144,9 @@ function computePriorFeeArrears(familyKeys) {
       if (!isNaN(y) && y > 0 && y < earliest) earliest = y;
     });
   });
-  earliest = Math.max(earliest, Math.min(CURRENT_YEAR, academyCurrentPeriod().year) - 50);
+  earliest = Math.max(earliest, Math.min(endYear, academyCurrentPeriod().year) - 50);
   arrears.familyLeftover = new Map();
-  for (let year = earliest; year < CURRENT_YEAR; year++) {
+  for (let year = earliest; year < endYear; year++) {
     const individualPaid = buildIndividualPaidIndex(familyKeys, year);
     const familyCredits = computeFamilyPoolCredits(individualPaid, familyKeys, year);
     if (familyCredits.leftoverByFamily) {
@@ -25772,6 +25774,7 @@ function renderAdminDashboardView() {
   const attendanceRateStr = hasAttendanceLogs ? `${attendanceMonthData.avgPassingRate}%`
     : (attendancePending ? 'Loading…' : 'No data');
 
+  const totalOverdueSummary = summarizeOverdue(collectOverdueEntries());
   const periodTeachers = teachersVisibleInPeriod(AppState.teachers || []);
   const periodManagers = teachersVisibleInPeriod(AppState.managers || []);
   const staffTeacherCount = periodTeachers.filter(t => t && t.id && !isTeacherInactive(t) && !isTeacherOnLeave(t)).length;
@@ -25846,9 +25849,9 @@ function renderAdminDashboardView() {
       </div>
       <div onclick="handleKpiCardClick('defaulters')" class="bold-kpi" title="Click to view overdue student accounts">
         <span class="bold-kpi-ic rust">${kpiFluentIcon('warning')}</span>${KPI_ARROW_HTML}
-        <small>Overdue</small>
-        <b>${ledgerPending ? '—' : `<span class="kpi-countup" data-countup="${dynamicDefaulterCount}">${dynamicDefaulterCount}</span>`}</b>
-        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : `${dynamicDefaulterCount} students overdue${overdueDuePKR > 0 ? ' · ' + formatPKRAmount(overdueDuePKR) : ''}`}</span>
+        <small>Total Overdue</small>
+        <b>${ledgerPending ? '—' : `<span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${totalOverdueSummary.totalPKR}" data-countup-format="pkr">${formatPKRNumber(totalOverdueSummary.totalPKR)}</span>`}</b>
+        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : `${totalOverdueSummary.students} students · ${totalOverdueSummary.families} families, all past months together`}</span>
       </div>
       <div onclick="handleKpiCardClick('staff')" class="bold-kpi" title="Click to view staff payroll">
         <span class="bold-kpi-ic">${kpiFluentIcon('peopleTeam')}</span>${KPI_ARROW_HTML}
@@ -28610,6 +28613,357 @@ function showMoreManagerStudents() {
 window.showMoreManagerStudents = showMoreManagerStudents;
 window.showMoreFeeLedger = showMoreFeeLedger;
 
+
+// Total Overdue (Majid 2027-01-01, preview v2): every past month's
+// unpaid balance together, in PKR, with a filter icon panel
+// (All months / One month / One year / Month range). Past months
+// only — the actual current month's due stays in the Due card.
+// Entries come from prior-years arrears detail plus the viewed
+// year's month records; when an old year is being viewed, the
+// years between it and the actual year are computed the same way
+// so the total never drops a year.
+let _overdueMissingCache = { key: '', byStudent: null };
+function overduePeriodKey(year, monthIndex) {
+  return year + '-' + String(monthIndex + 1).padStart(2, '0');
+}
+function overdueKeyToOrd(key) {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(key || ''));
+  return m ? periodOrdinal(Number(m[1]), Number(m[2]) - 1) : null;
+}
+function overdueOrdLabel(ord, full) {
+  const year = Math.floor(ord / 12);
+  const idx = ord - year * 12;
+  return (full ? FULL_MONTHS_LIST[idx] : MONTHS_LIST[idx]) + ' ' + year;
+}
+function getOverdueFilterState() {
+  const actual = academyCurrentPeriod();
+  const actualOrd = periodOrdinal(actual.year, actual.monthIndex);
+  if (!AppState.overdueFilter) {
+    const lastOrd = actualOrd - 1;
+    const keyOf = ord => overduePeriodKey(Math.floor(ord / 12), ord - Math.floor(ord / 12) * 12);
+    AppState.overdueFilter = {
+      open: false, mode: 'all', showAll: false,
+      month: keyOf(lastOrd),
+      year: Math.floor(lastOrd / 12),
+      from: keyOf(lastOrd - 2), to: keyOf(lastOrd)
+    };
+  }
+  return AppState.overdueFilter;
+}
+function collectOverdueEntries() {
+  const actual = academyCurrentPeriod();
+  const actualOrd = periodOrdinal(actual.year, actual.monthIndex);
+  const students = AppState.students || [];
+  const entries = [];
+  const push = (student, year, monthIndex, remainingDue, currencyCode) => {
+    const amt = Number(remainingDue) || 0;
+    if (!(amt > 0)) return;
+    if (periodOrdinal(year, monthIndex) >= actualOrd) return;
+    const rate = getCurrencyRate(currencyCode || student.currencyCode);
+    entries.push({
+      student, year, monthIndex,
+      ord: periodOrdinal(year, monthIndex),
+      remainingDue: amt,
+      currencyCode: currencyCode || student.currencyCode || null,
+      pkrRaw: rate === null ? 0 : amt * rate,
+      hasRate: rate !== null
+    });
+  };
+  // Years after the viewed year up to the actual year are in neither
+  // prior arrears (before viewed year) nor month records (viewed
+  // year) — compute them once and cache per data shape.
+  let missingByStudent = null;
+  if (CURRENT_YEAR < actual.year) {
+    const cacheKey = [CURRENT_YEAR, actualOrd, students.length,
+      (typeof PAYMENT_LEDGER !== 'undefined' ? PAYMENT_LEDGER.length : 0)].join('|');
+    if (_overdueMissingCache.key !== cacheKey) {
+      const familyKeys = new Set();
+      students.forEach(st => {
+        const key = String(st.familyId || st.familyTag || '').trim().toLowerCase();
+        if (key) familyKeys.add(key);
+      });
+      _overdueMissingCache = {
+        key: cacheKey,
+        byStudent: computePriorFeeArrears(familyKeys, actual.year + 1)
+      };
+    }
+    missingByStudent = _overdueMissingCache.byStudent;
+  }
+  students.forEach(student => {
+    const detail = getStudentPriorArrearsDetail(student);
+    if (detail && Array.isArray(detail.months)) {
+      detail.months.forEach(e => push(student, e.year, e.monthIndex,
+        e.remainingDue, e.currencyCode || student.currencyCode));
+    }
+    if (Array.isArray(student.months)) {
+      student.months.forEach((m, idx) => {
+        if (!m || m.status === 'not_enrolled' || m.waived) return;
+        push(student, CURRENT_YEAR, idx, m.remainingDue,
+          studentCurrencyForPeriod(student, CURRENT_YEAR, idx));
+      });
+    }
+    if (missingByStudent) {
+      const miss = missingByStudent.get(student.id);
+      if (miss && Array.isArray(miss.months)) {
+        miss.months.forEach(e => {
+          if (e.year > CURRENT_YEAR) {
+            push(student, e.year, e.monthIndex, e.remainingDue,
+              e.currencyCode || student.currencyCode);
+          }
+        });
+      }
+    }
+  });
+  return entries;
+}
+function summarizeOverdue(entries) {
+  let pkrRaw = 0;
+  const studentIds = new Set();
+  const familyIds = new Set();
+  const monthOrds = new Set();
+  const excludedCodes = {};
+  entries.forEach(e => {
+    pkrRaw += e.pkrRaw;
+    studentIds.add(String(e.student.id));
+    familyIds.add(String(e.student.familyId || e.student.familyTag || ('student:' + e.student.id)));
+    monthOrds.add(e.ord);
+    if (!e.hasRate) excludedCodes[e.currencyCode || 'unknown'] = true;
+  });
+  return {
+    totalPKR: Math.round(pkrRaw),
+    students: studentIds.size,
+    families: familyIds.size,
+    months: monthOrds.size,
+    excludedCodes: Object.keys(excludedCodes)
+  };
+}
+function overdueFilterRange(f) {
+  if (f.mode === 'month') {
+    const ord = overdueKeyToOrd(f.month);
+    return ord === null ? null : { fromOrd: ord, toOrd: ord };
+  }
+  if (f.mode === 'year') {
+    const y = Number(f.year);
+    return isNaN(y) ? null : { fromOrd: periodOrdinal(y, 0), toOrd: periodOrdinal(y, 11) };
+  }
+  if (f.mode === 'range') {
+    let a = overdueKeyToOrd(f.from);
+    let b = overdueKeyToOrd(f.to);
+    if (a === null || b === null) return null;
+    if (a > b) { const t = a; a = b; b = t; }
+    return { fromOrd: a, toOrd: b };
+  }
+  return null; // all months
+}
+function overduePeriodLabel(f) {
+  const range = overdueFilterRange(f);
+  if (!range) return '';
+  if (f.mode === 'month') return overdueOrdLabel(range.fromOrd, false);
+  if (f.mode === 'year') return String(f.year);
+  const fromYear = Math.floor(range.fromOrd / 12);
+  const toYear = Math.floor(range.toOrd / 12);
+  if (fromYear === toYear) {
+    return MONTHS_LIST[range.fromOrd - fromYear * 12] + ' – ' +
+      MONTHS_LIST[range.toOrd - toYear * 12] + ' ' + toYear;
+  }
+  return overdueOrdLabel(range.fromOrd, false) + ' – ' + overdueOrdLabel(range.toOrd, false);
+}
+function toggleOverdueFilterPanel() {
+  const f = getOverdueFilterState();
+  f.open = !f.open;
+  renderApp();
+}
+function setOverdueFilterMode(mode) {
+  const f = getOverdueFilterState();
+  f.mode = mode;
+  f.showAll = false;
+  renderApp();
+}
+function setOverdueFilterValue(field, value) {
+  const f = getOverdueFilterState();
+  if (field === 'year') f.year = Number(value);
+  else if (field === 'month' || field === 'from' || field === 'to') f[field] = value;
+  f.showAll = false;
+  renderApp();
+}
+function clearOverdueFilter() {
+  const f = getOverdueFilterState();
+  f.mode = 'all';
+  f.showAll = false;
+  renderApp();
+}
+function toggleOverdueShowAll() {
+  const f = getOverdueFilterState();
+  f.showAll = !f.showAll;
+  renderApp();
+}
+window.toggleOverdueFilterPanel = toggleOverdueFilterPanel;
+window.setOverdueFilterMode = setOverdueFilterMode;
+window.setOverdueFilterValue = setOverdueFilterValue;
+window.clearOverdueFilter = clearOverdueFilter;
+window.toggleOverdueShowAll = toggleOverdueShowAll;
+
+function renderOverdueSection() {
+  const f = getOverdueFilterState();
+  const actual = academyCurrentPeriod();
+  const actualOrd = periodOrdinal(actual.year, actual.monthIndex);
+  const allEntries = collectOverdueEntries();
+  const range = overdueFilterRange(f);
+  const entries = range
+    ? allEntries.filter(e => e.ord >= range.fromOrd && e.ord <= range.toOrd)
+    : allEntries;
+  const sum = summarizeOverdue(entries);
+  const periodLabel = overduePeriodLabel(f);
+  const filterActive = f.mode !== 'all';
+  const periodMonths = range ? (range.toOrd - range.fromOrd + 1) : sum.months;
+  const shownMonths = f.mode === 'year' ? sum.months : periodMonths;
+
+  // Selectable months/years: earliest overdue month to last month.
+  let minOrd = actualOrd - 1;
+  allEntries.forEach(e => { if (e.ord < minOrd) minOrd = e.ord; });
+  minOrd = Math.max(minOrd, actualOrd - 60);
+  const monthOptions = [];
+  for (let ord = actualOrd - 1; ord >= minOrd; ord--) {
+    monthOptions.push({
+      key: overduePeriodKey(Math.floor(ord / 12), ord - Math.floor(ord / 12) * 12),
+      label: overdueOrdLabel(ord, true),
+      short: overdueOrdLabel(ord, false)
+    });
+  }
+  const maxYear = Math.floor((actualOrd - 1) / 12);
+  const minYear = Math.floor(minOrd / 12);
+  const yearOptions = [];
+  for (let y = maxYear; y >= minYear; y--) yearOptions.push(y);
+  const monthSelect = (field, value) => `
+    <select class="ovd-select" onchange="setOverdueFilterValue('${field}', this.value)" aria-label="${field === 'month' ? 'Month' : (field === 'from' ? 'From month' : 'To month')}">
+      ${monthOptions.map(o => `<option value="${o.key}" ${o.key === value ? 'selected' : ''}>${escapeHtmlText(typeof isMobileViewport === 'function' && isMobileViewport() ? o.short : o.label)}</option>`).join('')}
+    </select>`;
+
+  let panelFields = '';
+  if (f.mode === 'month') {
+    panelFields = `<div class="ovd-range"><div class="ovd-field"><label>Month</label>${monthSelect('month', f.month)}</div><div class="ovd-clear" onclick="clearOverdueFilter()">Clear</div></div>`;
+  } else if (f.mode === 'year') {
+    panelFields = `<div class="ovd-range"><div class="ovd-field"><label>Year</label>
+      <select class="ovd-select" onchange="setOverdueFilterValue('year', this.value)" aria-label="Year">
+        ${yearOptions.map(y => `<option value="${y}" ${y === Number(f.year) ? 'selected' : ''}>${y}</option>`).join('')}
+      </select></div><div class="ovd-clear" onclick="clearOverdueFilter()">Clear</div></div>`;
+  } else if (f.mode === 'range' && range) {
+    const count = range.toOrd - range.fromOrd + 1;
+    panelFields = `<div class="ovd-range">
+      <div class="ovd-field"><label>From</label>${monthSelect('from', f.from)}</div>
+      <div class="ovd-arrow">→</div>
+      <div class="ovd-field"><label>To</label>${monthSelect('to', f.to)}</div>
+      <div class="ovd-months-count">${count} month${count === 1 ? '' : 's'}</div>
+      <div class="ovd-clear" onclick="clearOverdueFilter()">Clear</div>
+    </div>`;
+  }
+
+  // By month, chronological; latest 12 when there are more.
+  const byMonth = new Map();
+  entries.forEach(e => {
+    let row = byMonth.get(e.ord);
+    if (!row) { row = { ord: e.ord, pkrRaw: 0, students: new Set() }; byMonth.set(e.ord, row); }
+    row.pkrRaw += e.pkrRaw;
+    row.students.add(String(e.student.id));
+  });
+  const monthRowsAll = Array.from(byMonth.values()).sort((a, b) => a.ord - b.ord);
+  const monthRows = monthRowsAll.slice(-12);
+  const maxMonthPKR = monthRows.reduce((mx, r) => Math.max(mx, r.pkrRaw), 0);
+
+  // Students, highest amount first. A student overdue in three
+  // months counts once in the student total.
+  const byStudent = new Map();
+  entries.forEach(e => {
+    let row = byStudent.get(String(e.student.id));
+    if (!row) { row = { student: e.student, pkrRaw: 0, ords: [] }; byStudent.set(String(e.student.id), row); }
+    row.pkrRaw += e.pkrRaw;
+    row.ords.push(e.ord);
+  });
+  const studentRows = Array.from(byStudent.values())
+    .sort((a, b) => b.pkrRaw - a.pkrRaw);
+  const visibleStudents = f.showAll ? studentRows : studentRows.slice(0, 4);
+  const hiddenStudents = studentRows.slice(4);
+  const hiddenPKR = Math.round(hiddenStudents.reduce((t, r) => t + r.pkrRaw, 0));
+  const monthsText = ords => {
+    const byYear = new Map();
+    ords.slice().sort((a, b) => a - b).forEach(ord => {
+      const y = Math.floor(ord / 12);
+      if (!byYear.has(y)) byYear.set(y, []);
+      byYear.get(y).push(MONTHS_LIST[ord - y * 12]);
+    });
+    return Array.from(byYear.entries())
+      .map(([y, ms]) => ms.join(', ') + ' ' + y).join('; ');
+  };
+
+  return `
+  <div class="ovd-sect">
+    <div class="ovd-sect-head">
+      <h2><span class="ovd-dot"></span>Overdue</h2>
+      <div class="ovd-head-right">
+        ${filterActive ? `<span class="ovd-period">${escapeHtmlText(periodLabel)}</span>` : ''}
+        <button type="button" class="ovd-fbtn ${f.open || filterActive ? 'on' : ''}" onclick="toggleOverdueFilterPanel()" aria-label="Filter overdue" title="Filter">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z"/></svg>
+          ${filterActive ? '<span class="ovd-badge"></span>' : ''}
+        </button>
+      </div>
+    </div>
+    ${f.open ? `
+    <div class="ovd-panel">
+      <div class="ovd-panel-head"><h3>Filter overdue</h3><span>Tap the filter icon again to close</span></div>
+      <div class="ovd-seg">
+        ${[['all', 'All months'], ['month', 'One month'], ['year', 'One year'], ['range', 'Month range']]
+          .map(([id, label]) => `<button type="button" class="${f.mode === id ? 'on' : ''}" onclick="setOverdueFilterMode('${id}')">${label}</button>`).join('')}
+      </div>
+      ${panelFields}
+    </div>` : ''}
+    <div class="ovd-summary">
+      <div>
+        <div class="ovd-sum-label">Total overdue${filterActive ? ' · ' + escapeHtmlText(periodLabel) : ' · All months'}</div>
+        <div class="ovd-sum-amount">${formatPKRAmount(sum.totalPKR)}</div>
+        <div class="ovd-sum-sub">Past months only — ${FULL_MONTHS_LIST[actual.monthIndex]} due is separate${sum.excludedCodes.length ? ' · ' + escapeHtmlText(sum.excludedCodes.join(', ')) + ' excluded, rate not set' : ''}</div>
+      </div>
+      <div class="ovd-stats">
+        <div class="ovd-stat"><b>${sum.students}</b><span>Students</span></div>
+        <div class="ovd-stat"><b>${sum.families}</b><span>Families</span></div>
+        <div class="ovd-stat"><b>${shownMonths}</b><span>Months</span></div>
+      </div>
+    </div>
+    ${entries.length === 0 ? `
+    <div class="ovd-empty">No overdue fees in this period.</div>` : `
+    <div class="ovd-block">
+      <div class="ovd-block-head"><h3>By month</h3>${monthRowsAll.length > 12 ? '<span>Latest 12 months</span>' : ''}</div>
+      ${monthRows.map(r => `
+      <div class="ovd-mrow">
+        <div class="ovd-mname">${overdueOrdLabel(r.ord, true)}</div>
+        <div class="ovd-bar"><i style="width:${maxMonthPKR > 0 ? Math.max(2, Math.round(r.pkrRaw / maxMonthPKR * 100)) : 0}%"></i></div>
+        <div class="ovd-mstu">${r.students.size} student${r.students.size === 1 ? '' : 's'}</div>
+        <div class="ovd-mamt">${formatPKRAmount(Math.round(r.pkrRaw))}</div>
+      </div>`).join('')}
+    </div>
+    <div class="ovd-block">
+      <div class="ovd-block-head"><h3>Students</h3><span>Highest amount first</span></div>
+      <div class="ovd-shead"><div>Student</div><div>Overdue months</div><div class="r">Amount</div></div>
+      ${visibleStudents.map(r => {
+        const name = ((r.student.firstName || '') + ' ' + (r.student.lastName || '')).trim() || 'Student';
+        const fam = String(r.student.familyId || r.student.familyTag || '').trim();
+        return `
+      <div class="ovd-srow">
+        <div class="ovd-who"><div class="ovd-av">${escapeHtmlText(name.charAt(0).toUpperCase())}</div>
+          <div><b>${escapeHtmlText(name)}</b><small>${fam ? escapeHtmlText(fam) + ' · ' : ''}${r.ords.length} month${r.ords.length === 1 ? '' : 's'}</small></div>
+        </div>
+        <div class="ovd-when">${escapeHtmlText(monthsText(r.ords))}</div>
+        <div class="ovd-amt">${formatPKRAmount(Math.round(r.pkrRaw))}</div>
+      </div>`;
+      }).join('')}
+      ${studentRows.length > 4 ? `
+      <div class="ovd-foot">
+        <a onclick="toggleOverdueShowAll()">${f.showAll ? 'Show less' : 'Show all ' + studentRows.length + ' students'}</a>
+        ${f.showAll ? '' : `<span>+${hiddenStudents.length} more · <b>${formatPKRAmount(hiddenPKR)}</b></span>`}
+      </div>` : ''}
+    </div>`}
+  </div>`;
+}
+
 function renderAdminFeeMatrixView() {
   const isFamilyGrouped = Boolean(AppState.groupByFamily || AppState.selectedFilter === 'family');
 
@@ -28768,6 +29122,8 @@ function renderAdminFeeMatrixView() {
           </button>
         </div>
       </div>
+
+      ${renderOverdueSection()}
 
       <!-- PART 2: DESKTOP LINEAR GRID TOOLBAR (Consolidated to ONE Single Row below Title) -->
       <div class="hidden md:flex items-center justify-between gap-3 mb-3 pb-3 border-b border-[#ECEAE4]">

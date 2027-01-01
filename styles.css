@@ -1582,7 +1582,7 @@ body.role-loading #header-nav-row { display: none !important; }
   padding: 0;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 769px) { /* 768 exactly = mobile (bottom nav); desktop from 769 — fourth audit group 5 */
   #auth-screen-root > div.min-h-screen { flex-direction: row; }
   #auth-screen-root > div.min-h-screen::before {
     flex: 1 1 50%;
@@ -1612,7 +1612,7 @@ body.role-loading #header-nav-row { display: none !important; }
   }
 }
 
-@media (max-width: 767.98px) {
+@media (max-width: 768px) {
   #auth-screen-root > div.min-h-screen { flex-direction: column; }
   #auth-screen-root > div.min-h-screen::before {
     flex: none;
@@ -1973,7 +1973,7 @@ body.admin-dashboard #hero-greeting-row{justify-content:flex-end!important}
    (.bold-tile) — translucent teal fill, thin border, no blur, no glow.
    Desktop menu pill + date button + bell/settings circles.
    Mobile bottom green pill + plus untouched. */
-@media(min-width:768px){
+@media(min-width:769px){
  #header-nav-links{background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.22)!important;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;border-radius:999px!important;padding:6px!important}
 }
 #hero-month-stepper{background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.22)!important;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none!important;padding:4px!important}
@@ -2315,7 +2315,7 @@ body.bold-portal:not(.library-full) .modal-content .modal-btn-danger-outline{bor
 #auth-screen-root button.bg-\[\#0E4D45\]{background:linear-gradient(135deg,#0E4D45,#14534B)!important;border-radius:999px!important;box-shadow:0 8px 18px rgba(14,77,69,.28);font-weight:800!important}
 #auth-screen-root input[type="email"]:focus,#auth-screen-root input[type="password"]:focus{box-shadow:0 0 0 3px rgba(14,77,69,.16)}
 #auth-error{border-radius:14px!important;font-weight:700}
-@media(max-width:767.98px){#auth-screen-root > div.min-h-screen::before{background-image:url("assets/logo-full.svg?v=2"),linear-gradient(to bottom,rgba(249,248,245,0) 82%,rgba(249,248,245,1) 100%),linear-gradient(135deg,rgba(11,61,54,.90) 0%,rgba(14,77,69,.86) 45%,rgba(20,83,75,.90) 100%),url("https://images.pexels.com/photos/10571111/pexels-photo-10571111.jpeg?auto=compress&cs=tinysrgb&w=800")}}
+@media(max-width:768px){#auth-screen-root > div.min-h-screen::before{background-image:url("assets/logo-full.svg?v=2"),linear-gradient(to bottom,rgba(249,248,245,0) 82%,rgba(249,248,245,1) 100%),linear-gradient(135deg,rgba(11,61,54,.90) 0%,rgba(14,77,69,.86) 45%,rgba(20,83,75,.90) 100%),url("https://images.pexels.com/photos/10571111/pexels-photo-10571111.jpeg?auto=compress&cs=tinysrgb&w=800")}}
 /* Settings menu rows + section lists */
 body.bold-portal:not(.library-full) .settings-menu button{font-weight:800;border-radius:14px;padding:0 12px;margin:2px 0}
 body.bold-portal:not(.library-full) .settings-menu button:hover{background:#EEF4F2}
@@ -2353,7 +2353,7 @@ body:not(.library-full) .sk.sk-circle{border-radius:50%}
 /* Green welcome skeleton (2026-12-21): mobile geometry is inline in
    app.js so a cached older stylesheet can never strip the padding and
    clip the card; this only enlarges it to the desktop welcome card. */
-@media(min-width:768px){
+@media(min-width:769px){
  .sk-welcome{padding:30px 28px!important;border-radius:24px!important}
  .sk-avatar{width:64px!important;height:64px!important}
  .sk-tiles{grid-template-columns:repeat(4,minmax(0,1fr))!important}
@@ -2369,7 +2369,7 @@ body.bold-portal:not(.library-full) main summary{font-weight:800;cursor:pointer}
    teal gradient as the PC header. All portals; Library untouched. */
 /* Bigger header logo (was small) */
 #academy-brand-logo{height:54px!important;width:auto!important;max-width:210px!important;object-fit:contain}
-@media(max-width:767.98px){#academy-brand-logo{height:46px!important;max-width:170px!important}}
+@media(max-width:768px){#academy-brand-logo{height:46px!important;max-width:170px!important}}
 /* Calendar Option 1: compact pill, arrows only, Dec 2026 in the middle */
 #hero-month-stepper{padding:3px!important;gap:2px!important;border-radius:999px!important}
 #hero-month-stepper>button:first-child,#hero-month-stepper>button:last-of-type{width:26px!important;height:26px!important;flex:none}
@@ -2427,7 +2427,7 @@ body.admin-dashboard #hero-greeting-row{display:none!important}
 .welcome-calendar-slot #hero-date-pill svg.stepper-cal-icon{display:block!important;width:14px;height:14px;color:#BFD2CB}
 .welcome-calendar-slot #hero-date-pill svg:last-child{display:none!important}
 .welcome-calendar-slot #month-year-dropdown{left:auto!important;right:0!important;top:calc(100% + 8px)}
-@media(max-width:767.98px){
+@media(max-width:768px){
  .dashboard-bold .bold-welcome{grid-template-columns:auto minmax(0,1fr)}
  .welcome-calendar-slot{grid-column:1/-1;justify-content:stretch}
  .welcome-calendar-slot #hero-month-stepper{width:100%;height:40px;padding:5px 8px!important;gap:10px!important;background:rgba(255,255,255,.12)!important;justify-content:space-between}
@@ -2461,7 +2461,7 @@ body.admin-dashboard #hero-greeting-row{display:none!important}
 .welcome-month-pill-icon{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#fff;color:#0E4D45;flex:none}
 .welcome-month-pill-icon svg{width:14px;height:14px}
 .welcome-month-pill b{font-size:15px;font-weight:800;line-height:1}
-@media(max-width:767.98px){
+@media(max-width:768px){
  .header-top-row{min-height:46px}
  .header-actions{gap:8px!important}
  .header-actions #notifications-dropdown-trigger,
@@ -2478,7 +2478,7 @@ body.admin-dashboard #hero-greeting-row{display:none!important}
    "Quranic Skills" wordmark centre line, mobile and desktop. */
 #academy-brand-logo{transform:translateY(-6.3px)}
 .header-actions{transform:translateY(6.3px)}
-@media(max-width:767.98px){
+@media(max-width:768px){
  #academy-brand-logo{transform:translateY(-5.4px)}
  .header-actions{transform:translateY(5.4px)}
 }
@@ -2513,7 +2513,7 @@ button.portal-switch-btn:hover{background:rgba(255,255,255,.18);color:#fff}
    header icons — a transform on .header-actions made it the containing
    block for the fixed mobile bell dropdown and squeezed it narrow. */
 .header-actions{transform:none;margin-top:12.6px}
-@media(max-width:767.98px){.header-actions{margin-top:10.8px}}
+@media(max-width:768px){.header-actions{margin-top:10.8px}}
 @media(max-width:640px){
  #notifications-dropdown-menu{position:fixed!important;left:12px!important;right:12px!important;top:64px!important;width:auto!important;max-width:none!important}
 }
@@ -2803,7 +2803,7 @@ body:not(.library-full) .modal-content .modal-btn-danger-outline{border-radius:9
    on every front, month pill full width, slim preview row, Activity
    Log pills one size, timetable/live times never wrap, modal footer
    buttons in one row and not fat, directory card photo left. */
-@media(max-width:767.98px){
+@media(max-width:768px){
   .bold-welcome{grid-template-columns:48px minmax(0,1fr)!important}
   .bold-welcome-pic{justify-self:start;width:48px;height:48px}
   .bold-welcome-main{grid-column:2}
@@ -2827,7 +2827,7 @@ body:not(.library-full) .modal-content .modal-btn-danger-outline{border-radius:9
   .manager-front-main{min-width:0;flex:1}
   .manager-front-main b,.manager-front-main p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
-@media(max-width:767.98px){
+@media(max-width:768px){
   .bold-welcome-pic{grid-column:1!important;grid-row:1!important;margin:0!important;justify-self:start!important;align-self:center}
   .bold-welcome-main{grid-column:2!important;grid-row:1!important}
   .welcome-calendar-slot{grid-row:2!important}
@@ -2840,7 +2840,7 @@ body:not(.library-full) .modal-content .modal-btn-danger-outline{border-radius:9
    [class*="-pill"] rule must never turn the welcome card into
    inline-flex (avatar centred, name below). */
 .bold-welcome{display:grid!important}
-@media(max-width:767.98px){
+@media(max-width:768px){
   #student-directory-table tbody td[data-label="Student"] .student-cell-wrap{flex-direction:row!important;align-items:center!important}
   .ledger-clean-btn{height:38px!important;min-height:38px!important}
 }
@@ -2878,7 +2878,7 @@ body:not(.library-full) .modal-content .modal-btn-danger-outline{border-radius:9
    portals. The Student main block is taller (ID, date, Switch), so
    centring dropped the photo below the name line. */
 .student-welcome .bold-welcome-pic{align-self:start;margin-top:20px}
-@media(max-width:767.98px){
+@media(max-width:768px){
   .student-welcome .bold-welcome-pic{margin-top:14px!important}
 }
 

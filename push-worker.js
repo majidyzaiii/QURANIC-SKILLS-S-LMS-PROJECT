@@ -92,11 +92,17 @@ function subscriptionMatchesAudience(sub, audience) {
   if (audience === 'manager') return role === 'manager';
   if (audience === 'parent' || audience === 'student' || audience === 'teacher') return role === audience;
   if (String(audience).indexOf('person:') === 0) {
-    // Both hats (group 5, 34): a push addressed to the teacher id
-    // reaches the device registered under the manager id.
+    // Both hats: a push addressed to the teacher id reaches the
+    // device registered under the manager id. Fourth audit group 5:
+    // only staff subscriptions may match on their extra identities.
+    // A student subscription also carried the family tag, so every
+    // parent-addressed push (person:<familyTag>) landed on the
+    // student's device too.
     const wanted = String(audience).slice(7);
-    const ids = [String(sub.identity || '')].concat(
-      Array.isArray(sub.identities) ? sub.identities.map(String) : []);
+    const ids = (role === 'teacher' || role === 'manager')
+      ? [String(sub.identity || '')].concat(
+          Array.isArray(sub.identities) ? sub.identities.map(String) : [])
+      : [String(sub.identity || '')];
     return ids.includes(wanted);
   }
   const aud = String(audience || 'All Students & Parents');
@@ -191,15 +197,20 @@ function isAllowedPushEndpoint(endpoint) {
   return false;
 }
 
-async function sendOnePush(env, sub, payloadText) {
+async function sendOnePush(env, sub, payloadText, ttlSeconds) {
   if (!isAllowedPushEndpoint(sub.endpoint)) {
     throw new Error('push endpoint host not allowed');
   }
   const body = await encryptPayload(sub, payloadText);
+  // Fourth audit group 5: TTL was 7 days, so a stale card (class
+  // moved, device approval) could buzz a phone days later. Default
+  // 24h, caller may ask less/more within 1h..48h.
+  const ttl = Math.min(172800, Math.max(3600,
+    Math.floor(Number(ttlSeconds) || 86400)));
   const res = await fetch(sub.endpoint, {
     method: 'POST',
     headers: {
-      'TTL': '604800',
+      'TTL': String(ttl),
       'Urgency': 'high',
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
@@ -333,8 +344,53 @@ async function listCollection(idToken, name, maxPages) {
   }
   return items;
 }
+// Structured query (fourth audit group 5): badge inputs are queried
+// by the fields that count, never by listing the first N docs of a
+// collection. The old list read 4 pages x 300 = 1200 system
+// notifications in document-id order; attendance log entries alone
+// (~150/day, logOnly) filled that window in about a week, so the
+// closed-app badge undercounted everyone older than the window.
+async function queryCollection(idToken, name, filters, limit) {
+  const url = 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT
+    + '/databases/(default)/documents:runQuery';
+  const where = (filters || []).map(f => ({
+    fieldFilter: {
+      field: { fieldPath: f.field },
+      op: f.op || 'EQUAL',
+      value: typeof f.value === 'boolean' ? { booleanValue: f.value }
+        : typeof f.value === 'number' ? { integerValue: String(Math.floor(f.value)) }
+        : { stringValue: String(f.value) }
+    }
+  }));
+  const structuredQuery = { from: [{ collectionId: name }], limit: limit || 2000 };
+  if (where.length === 1) structuredQuery.where = where[0];
+  else if (where.length > 1) {
+    structuredQuery.where = { compositeFilter: { op: 'AND', filters: where } };
+  }
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ structuredQuery })
+  });
+  if (!res.ok) return [];
+  const rows = await res.json();
+  const items = [];
+  (Array.isArray(rows) ? rows : []).forEach(row => {
+    if (!row || !row.document) return;
+    const out = { _id: String(row.document.name || '').split('/').pop() };
+    Object.keys(row.document.fields || {}).forEach(k => {
+      out[k] = fsValue(row.document.fields[k]);
+    });
+    if (!out.id) out.id = out._id;
+    items.push(out);
+  });
+  return items;
+}
 function listSystemNotifications(idToken) {
-  return listCollection(idToken, 'system_notifications', 4);
+  // Only unread cards can count toward a badge (logOnly attendance
+  // entries are written read), so query exactly those.
+  return queryCollection(idToken, 'system_notifications',
+    [{ field: 'unread', value: true }], 2000);
 }
 // Group 5 (34): the closed-app badge must equal the bell unread
 // count. The bell counts, per person: unread system items for BOTH
@@ -538,15 +594,33 @@ async function bindSubscriptionsToLoginIndex(saToken, subs) {
     }
     const idx = await loginIndexForEmail(saToken, email);
     if (!idx || idx.active === false || !idx.role) return; // stale/spoofed: drop
-    const ids = [idx.teacherId, idx.managerId, idx.studentId, idx.familyTag]
-      .map(v => String(v || '')).filter(Boolean);
     const identity = idx.role === 'manager' ? String(idx.managerId || '')
       : idx.role === 'teacher' ? String(idx.teacherId || '')
       : idx.role === 'student' ? String(idx.studentId || '')
       : idx.role === 'parent' ? String(idx.familyTag || '') : '';
     if (!identity) return;
+    // Fourth audit group 5: identities are role-scoped. Staff carry
+    // both hats; a student carries ONLY their student id (never the
+    // family tag, or parent pushes land on the student), a parent
+    // only the family tag. Course comes from the login index / the
+    // student record, never from the client-written subscription
+    // (a student could self-write course:'Hifz' to receive Hifz
+    // course notices).
+    const ids = (idx.role === 'teacher' || idx.role === 'manager')
+      ? [idx.teacherId, idx.managerId].map(v => String(v || '')).filter(Boolean)
+      : [identity];
+    let course = '';
+    if (idx.role === 'student') {
+      course = String(idx.course || '');
+      if (!course && idx.studentId) {
+        const rec = await firestoreGetDoc(saToken, 'students', String(idx.studentId)).catch(() => null);
+        course = String((rec && rec.course) || '');
+      }
+    }
     out.push(Object.assign({}, sub, {
-      role: String(idx.role), identity, identities: Array.from(new Set(ids.concat([identity])))
+      role: String(idx.role), identity,
+      identities: Array.from(new Set(ids.concat([identity]))),
+      course
     }));
   }));
   return out;
@@ -708,10 +782,24 @@ async function handlePushSend(request, env) {
   // data. A client-supplied badgeCount (e.g. 9999) is ignored.
   if (targets.length) {
     sysItems = await listSystemNotifications(readToken);
-    notices = await listCollection(readToken, 'notices', 2);
+    notices = await queryCollection(readToken, 'notices',
+      [{ field: 'date', op: 'GREATER_THAN_OR_EQUAL',
+         value: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0] }],
+      500);
     if (targets.some(t => t.role === 'admin')) {
-      const events = await listCollection(readToken, 'loginEvents', 2);
-      const devices = await listCollection(readToken, 'loginDevices', 2);
+      // Pinned queries, not first-N lists: a pending approval older
+      // than the list window still badges (fourth audit group 5).
+      const devices = await queryCollection(readToken, 'loginDevices',
+        [{ field: 'status', value: 'pending' }], 500);
+      let events = await queryCollection(readToken, 'loginEvents',
+        [{ field: 'adminNotification', value: true },
+         { field: 'adminRead', value: false }], 500);
+      const seen = new Set(events.map(e => String(e.id)));
+      for (const d of devices.slice(0, 20)) {
+        const extra = await queryCollection(readToken, 'loginEvents',
+          [{ field: 'deviceDocId', value: String(d.id) }], 20);
+        extra.forEach(e => { if (!seen.has(String(e.id))) { seen.add(String(e.id)); events.push(e); } });
+      }
       loginBadge = adminLoginBadgeCount(events, devices);
     }
   }
@@ -723,11 +811,15 @@ async function handlePushSend(request, env) {
         const doc = await firestoreGetDoc(readToken, 'notice_reads', docId).catch(() => null);
         if (doc && Array.isArray(doc.ids)) readIds = readIds.concat(doc.ids.map(String));
       }
-      const badgeCount = Math.min(9999, Math.max(1,
+      // No minimum of 1: an empty bell means badge 0 (the app now
+      // persists the card before pushing, so the count is real).
+      const badgeCount = Math.min(9999, Math.max(0,
         badgeCountForSubscription(sub, sysItems)
         + unreadNoticeCountForSubscription(sub, notices, readIds)
         + (sub.role === 'admin' ? loginBadge : 0)));
-      const status = await sendOnePush(env, sub, JSON.stringify(Object.assign({}, basePayload, { badgeCount })));
+      const status = await sendOnePush(env, sub,
+        JSON.stringify(Object.assign({}, basePayload, { badgeCount })),
+        body.ttlSeconds);
       if (status >= 200 && status < 300) sent++;
       else if (status === 404 || status === 410) { gone++; await deleteSubscription(readToken, sub._doc); }
       else failed++;

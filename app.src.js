@@ -1417,7 +1417,7 @@ async function syncLoginIndexFromRecords() {
   const parentMap = {};
   (AppState.students || []).forEach(st => {
     const login = String(st.loginEmail || '').trim().toLowerCase();
-    if (login) entries.push({ email: login, role: 'student', studentId: String(st.id || ''), teacherId: '', managerId: '', familyTag: String(st.familyTag || st.familyId || ''), loginId: login, active: !isInactiveStudent(st), studentIds: [String(st.id || '')], teacherIds: studentTeacherIdsFor(st) });
+    if (login) entries.push({ email: login, role: 'student', studentId: String(st.id || ''), teacherId: '', managerId: '', familyTag: String(st.familyTag || st.familyId || ''), loginId: login, active: !isInactiveStudent(st), studentIds: [String(st.id || '')], teacherIds: studentTeacherIdsFor(st), course: String(st.course || '') });
     const parent = String(st.parentLoginEmail || '').trim().toLowerCase();
     if (parent) {
       const rec = parentMap[parent] || (parentMap[parent] = {
@@ -1671,14 +1671,32 @@ function noticeAudienceKeys(audience) {
   const a = String(audience || '');
   if (/teachers|faculty/i.test(a)) return ['teacher', 'manager'];
   if (/parents only/i.test(a)) return ['parent'];
-  if (/qiraat|hifz/i.test(a)) return ['student'];
-  return ['parent', 'student']; // All Students & Parents (and legacy default)
+  // Fourth audit group 5: course notices carry a course key, never the
+  // generic 'student' key. A Hifz notice used to download to every
+  // student device and was filtered only on screen (and a student
+  // could self-write course on their push subscription to match it).
+  if (/qiraat/i.test(a)) return ['student:qiraat'];
+  if (/hifz/i.test(a)) return ['student:hifz'];
+  return ['parent', 'student:all']; // All Students & Parents (and legacy default)
 }
+function studentCourseNoticeKey(course) {
+  const c = String(course || '');
+  if (/hifz/i.test(c)) return 'student:hifz';
+  if (/qiraat|tajweed|tilawat/i.test(c)) return 'student:qiraat';
+  return '';
+}
+window.studentCourseNoticeKey = studentCourseNoticeKey;
 window.noticeAudienceKeys = noticeAudienceKeys;
-function noticeAudiencesForRole(role) {
+function noticeAudiencesForRole(role, course) {
   if (role === 'parent') return ['All Students & Parents', 'Parents Only'];
   if (role === 'teacher' || role === 'manager') return ['Teachers & Faculty Only'];
-  if (role === 'student') return ['All Students & Parents', 'Advanced Qiraat Students', 'Hifz Track Students'];
+  if (role === 'student') {
+    const out = ['All Students & Parents'];
+    const key = studentCourseNoticeKey(course);
+    if (key === 'student:qiraat') out.push('Advanced Qiraat Students');
+    if (key === 'student:hifz') out.push('Hifz Track Students');
+    return out;
+  }
   return [];
 }
 window.noticeAudiencesForRole = noticeAudiencesForRole;
@@ -1728,7 +1746,7 @@ window.studentTeacherIdsFor = studentTeacherIdsFor;
 function portalScope() {
   const email = ((AuthState.user && AuthState.user.email) || '').trim().toLowerCase();
   if (typeof isVerifiedAdminUser === 'function' && isVerifiedAdminUser()) {
-    return { role: 'admin', email, teacherId: '', managerId: '', studentId: '', familyTag: '', studentIds: [], notificationKeys: ['admin:*', 'admin:admin'] };
+    return { role: 'admin', email, teacherId: '', managerId: '', studentId: '', familyTag: '', studentIds: [], course: '', notificationKeys: ['admin:*', 'admin:admin'] };
   }
   const idx = (OwnLoginIndex && OwnLoginIndexEmail === email) ? OwnLoginIndex : null;
   if (idx && idx.active !== false && idx.role) {
@@ -1737,6 +1755,7 @@ function portalScope() {
       teacherId: String(idx.teacherId || ''), managerId: String(idx.managerId || ''),
       studentId: String(idx.studentId || ''), familyTag: String(idx.familyTag || ''),
       studentIds: Array.isArray(idx.studentIds) ? idx.studentIds.map(String) : [],
+      course: String(idx.course || ''),
       // Group 5 (34): stored keys UNION freshly computed keys. An index
       // written before both-hats keys existed carries only the manager
       // keys, so Junaid's teacher-addressed bell items never even
@@ -1753,7 +1772,7 @@ function portalScope() {
   // Index abhi nahi mila (naya account, admin sync pending): role
   // records se maloom hone par scope wahi banta hai; tab tak koi
   // collection subscribe nahi hoti (skeleton rehta hai).
-  return { role: 'unmatched', email, teacherId: '', managerId: '', studentId: '', familyTag: '', studentIds: [], notificationKeys: [] };
+  return { role: 'unmatched', email, teacherId: '', managerId: '', studentId: '', familyTag: '', studentIds: [], course: '', notificationKeys: [] };
 }
 window.portalScope = portalScope;
 
@@ -1813,7 +1832,7 @@ async function discoverOwnLoginIndexByEmail(email) {
     const teacher = first(tSnap);
     if (teacher) return { email, role: 'teacher', teacherId: String(teacher.id || ''), managerId: '', studentId: '', familyTag: '', studentIds: [], active: !isTeacherInactive(teacher) };
     const student = first(sSnap);
-    if (student) return { email, role: 'student', studentId: String(student.id || ''), teacherId: '', managerId: '', familyTag: String(student.familyTag || student.familyId || ''), studentIds: [String(student.id || '')], active: true };
+    if (student) return { email, role: 'student', studentId: String(student.id || ''), teacherId: '', managerId: '', familyTag: String(student.familyTag || student.familyId || ''), studentIds: [String(student.id || '')], course: String(student.course || ''), active: true };
     const fam = [];
     if (pSnap) pSnap.forEach(doc => fam.push(Object.assign({}, doc.data() || {}, { id: doc.id })));
     if (fam.length) {
@@ -1859,6 +1878,44 @@ window.fetchOwnLoginIndex = fetchOwnLoginIndex;
 
 // Ek collection ke liye is role ki queries. null = is portal ko ye
 // collection milti hi nahi (listener empty settle ho jata hai).
+// Fourth audit group 5 (reads): every operational collection is
+// date-windowed. Admin cold open used to read attendance + sessions
+// for 90 days (~150/day each = ~27k reads alone) plus whole
+// operational collections; parent/student/teacher attendance had no
+// date cutoff at all and grew forever. Windows: attendance/sessions
+// last 45 days plus the viewed month when it falls outside that
+// (dashboard attendance follows the viewed month); live classes 7
+// days; joins 14 days; overrides/substitutions/time-change/leave 45
+// days with pending requests pinned separately so an old pending
+// card can never fall out of its window. Advance requests stay
+// whole: approved installments deduct for up to 24 months.
+// Composite indexes for the scoped+date queries are listed in
+// firestore.indexes.json (create in Firebase Console before/with
+// this deploy; until then those listeners error and the cached
+// list stays on screen).
+function isoDaysAgoISO(days) {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+}
+function viewedMonthRangeISO() {
+  try {
+    const y = Number(CURRENT_YEAR), m = Number(CURRENT_MONTH_INDEX);
+    if (!isFinite(y) || !isFinite(m)) return null;
+    const start = y + '-' + String(m + 1).padStart(2, '0') + '-01';
+    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    return { start, end: y + '-' + String(m + 1).padStart(2, '0') + '-' + String(last).padStart(2, '0') };
+  } catch (e) { return null; }
+}
+function attendanceWindowQueries(makeBase) {
+  const recent = isoDaysAgoISO(45);
+  const viewed = viewedMonthRangeISO();
+  const qs = [makeBase().where('date', '>=', recent)];
+  if (viewed && (viewed.end < recent || viewed.start > isoDaysAgoISO(0))) {
+    qs.push(makeBase().where('date', '>=', viewed.start).where('date', '<=', viewed.end));
+  }
+  return qs;
+}
+window.isoDaysAgoISO = isoDaysAgoISO;
+
 function scopedQueriesFor(name) {
   if (!db) return null;
   const scope = portalScope();
@@ -1869,19 +1926,44 @@ function scopedQueriesFor(name) {
     for (let i = 0; i < clean.length; i += 30) out.push(col().where(field, 'in', clean.slice(i, i + 30)));
     return out;
   };
-  if (scope.role === 'admin') {
-    if (name === 'attendance_logs' || name === 'class_sessions') {
-      return [col().where('date', '>=', attendanceLogsCutoffISO())];
+  // Operational date windows shared by admin + manager.
+  const operationalQueries = () => {
+    switch (name) {
+      case 'attendance_logs':
+      case 'class_sessions':
+        return attendanceWindowQueries(col);
+      case 'live_classes':
+        return [col().where('date', '>=', isoDaysAgoISO(7))];
+      case 'student_joins':
+        return [col().where('date', '>=', isoDaysAgoISO(14))];
+      case 'schedule_overrides':
+        return [col().where('newDate', '>=', isoDaysAgoISO(45)),
+                col().where('originalDate', '>=', isoDaysAgoISO(45))];
+      case 'substitutions':
+        return [col().where('date', '>=', isoDaysAgoISO(45))];
+      case 'time_change_requests':
+        return [col().where('status', '==', 'Pending'),
+                col().where('createdAt', '>=', isoDaysAgoISO(45))];
+      case 'leave_requests':
+        return [col().where('status', '==', 'Pending'),
+                col().where('toDate', '>=', isoDaysAgoISO(45))];
+      default:
+        return null;
     }
+  };
+  if (scope.role === 'admin') {
+    const op = operationalQueries();
+    if (op) return op;
     if (name === 'system_notifications') {
-      // Group 4 (27): the newest-1000 window alone evicted pending
-      // leave/advance cards (attendance log entries alone run ~150 a
-      // day). Pending approvals and the admin's own unread items are
+      // Pending approvals and the admin's own unread items are
       // queried separately with no cap, so they can never be pushed
       // out; the capped window only feeds the Activity Log, which
       // pages older entries in on demand (loadMoreActivityLog).
+      // Cap 300 (was 1000): attendance log entries alone run ~150 a
+      // day, so 1000 bought under a week of log for 1000 reads on
+      // every cold open.
       return [
-        col().orderBy('timestamp', 'desc').limit(1000),
+        col().orderBy('timestamp', 'desc').limit(300),
         col().where('keepUntilDecision', '==', true),
         col().where('recipientKey', '==', 'admin:*').where('unread', '==', true),
         col().where('recipientKey', '==', 'admin:admin').where('unread', '==', true)
@@ -1891,6 +1973,26 @@ function scopedQueriesFor(name) {
   }
   if (scope.role === 'unmatched') return null;
   const myTeacherIds = Array.from(new Set([scope.teacherId, scope.managerId].filter(Boolean)));
+  // Scoped base queries (own students / own teacher id) with a date
+  // window on top. makeBases returns factories so each window query
+  // starts from a fresh query object.
+  const scopedBases = () => {
+    const bases = [];
+    const clean = Array.from(new Set((scope.studentIds || []).map(String).filter(Boolean)));
+    for (let i = 0; i < clean.length; i += 30) {
+      const chunk = clean.slice(i, i + 30);
+      bases.push(() => col().where('studentId', 'in', chunk));
+    }
+    if (scope.role === 'teacher') {
+      myTeacherIds.forEach(id => bases.push(() => col().where('teacherId', '==', id)));
+    }
+    return bases;
+  };
+  const windowed = (field, days) => {
+    const qs = [];
+    scopedBases().forEach(make => qs.push(make().where(field, '>=', isoDaysAgoISO(days))));
+    return qs.length ? qs : null;
+  };
   switch (name) {
     case 'students':
       if (scope.role === 'manager') return [col()];
@@ -1929,65 +2031,99 @@ function scopedQueriesFor(name) {
       }
       return null;
     case 'notices': {
-      // Scoped by audience (group 5): own role key, plus the exact
-      // legacy audience strings for notices saved before audienceKeys.
-      // The manager is NOT exempt: a whole-collection query is denied
-      // outright once a Parents Only notice exists (rules are not
-      // filters), which emptied the manager's whole notice list.
-      const qs = [col().where('audienceKeys', 'array-contains', scope.role)];
-      noticeAudiencesForRole(scope.role).forEach(a => qs.push(col().where('audience', '==', a)));
+      // Scoped by audience: own role key, plus the exact legacy
+      // audience strings for notices saved before audienceKeys.
+      // Students query only their course key + student:all (fourth
+      // audit group 5) — a Hifz notice never downloads to a Nazira
+      // student's device. The manager is NOT exempt: a
+      // whole-collection query is denied outright once a Parents
+      // Only notice exists (rules are not filters), which emptied
+      // the manager's whole notice list.
+      let qs;
+      if (scope.role === 'student') {
+        qs = [col().where('audienceKeys', 'array-contains', 'student:all')];
+        const courseKey = studentCourseNoticeKey(scope.course);
+        if (courseKey) qs.push(col().where('audienceKeys', 'array-contains', courseKey));
+      } else {
+        qs = [col().where('audienceKeys', 'array-contains', scope.role)];
+      }
+      noticeAudiencesForRole(scope.role, scope.course)
+        .forEach(a => qs.push(col().where('audience', '==', a)));
       return qs;
     }
     case 'trial_pipeline':
       return scope.role === 'manager' ? [col()] : null;
     case 'attendance_logs':
     case 'class_sessions': {
-      if (scope.role === 'manager') return [col().where('date', '>=', attendanceLogsCutoffISO())];
-      const qs = inChunks('studentId', scope.studentIds);
-      if (scope.role === 'teacher') myTeacherIds.forEach(id => qs.push(col().where('teacherId', '==', id)));
+      if (scope.role === 'manager') return operationalQueries();
+      const qs = [];
+      scopedBases().forEach(make => attendanceWindowQueries(make).forEach(q => qs.push(q)));
       return qs.length ? qs : null;
     }
     case 'leave_requests':
-      if (scope.role === 'manager') return [col()];
-      if (scope.role === 'teacher') return [col().where('teacherId', '==', scope.teacherId)];
+      if (scope.role === 'manager') return operationalQueries();
+      if (scope.role === 'teacher') return [
+        col().where('teacherId', '==', scope.teacherId).where('status', '==', 'Pending'),
+        col().where('teacherId', '==', scope.teacherId).where('toDate', '>=', isoDaysAgoISO(45))
+      ];
       return null;
     case 'advance_requests':
       if (scope.role === 'teacher') return [col().where('personId', '==', scope.teacherId)];
       if (scope.role === 'manager') return [col().where('personId', '==', scope.managerId)];
       return null;
     case 'live_classes':
-    case 'schedule_overrides':
-    case 'student_joins': {
-      if (scope.role === 'manager') return [col()];
-      const qs = inChunks('studentId', scope.studentIds);
-      if (scope.role === 'teacher') myTeacherIds.forEach(id => qs.push(col().where('teacherId', '==', id)));
+      if (scope.role === 'manager') return operationalQueries();
+      return windowed('date', 7);
+    case 'student_joins':
+      if (scope.role === 'manager') return operationalQueries();
+      return windowed('date', 14);
+    case 'schedule_overrides': {
+      if (scope.role === 'manager') return operationalQueries();
+      const qs = windowed('newDate', 45) || [];
+      (windowed('originalDate', 45) || []).forEach(q => qs.push(q));
       return qs.length ? qs : null;
     }
-    case 'time_change_requests':
-      if (scope.role === 'manager') return [col()];
+    case 'time_change_requests': {
+      if (scope.role === 'manager') return operationalQueries();
+      const qs = [];
       if (scope.role === 'parent') {
-        const qs = inChunks('studentId', scope.studentIds);
-        if (scope.familyTag) qs.push(col().where('familyTag', '==', scope.familyTag));
+        const bases = [];
+        const clean = Array.from(new Set((scope.studentIds || []).map(String).filter(Boolean)));
+        for (let i = 0; i < clean.length; i += 30) {
+          const chunk = clean.slice(i, i + 30);
+          bases.push(() => col().where('studentId', 'in', chunk));
+        }
+        if (scope.familyTag) bases.push(() => col().where('familyTag', '==', scope.familyTag));
+        bases.forEach(make => {
+          qs.push(make().where('status', '==', 'Pending'));
+          qs.push(make().where('createdAt', '>=', isoDaysAgoISO(45)));
+        });
         return qs.length ? qs : null;
       }
-      if (scope.role === 'teacher') return myTeacherIds.map(id => col().where('teacherId', '==', id));
-      return null;
-    case 'substitutions': {
-      if (scope.role === 'manager') return [col()];
-      const qs = inChunks('studentId', scope.studentIds);
       if (scope.role === 'teacher') {
         myTeacherIds.forEach(id => {
-          qs.push(col().where('substituteTeacherId', '==', id));
-          qs.push(col().where('teacherId', '==', id));
+          qs.push(col().where('teacherId', '==', id).where('status', '==', 'Pending'));
+          qs.push(col().where('teacherId', '==', id).where('createdAt', '>=', isoDaysAgoISO(45)));
+        });
+        return qs;
+      }
+      return null;
+    }
+    case 'substitutions': {
+      if (scope.role === 'manager') return operationalQueries();
+      const qs = windowed('date', 45) || [];
+      if (scope.role === 'teacher') {
+        myTeacherIds.forEach(id => {
+          qs.push(col().where('substituteTeacherId', '==', id).where('date', '>=', isoDaysAgoISO(45)));
         });
       }
       return qs.length ? qs : null;
     }
     case 'system_notifications': {
-      // Group 4 (27): bell scope is recipient + unread, plus pending
-      // approvals pinned separately — read history is the admin
-      // Activity Log's job, so a teacher/parent device no longer
-      // downloads every card ever sent to them.
+      // Bell scope is recipient + unread, plus pending approvals
+      // pinned separately — read history is the admin Activity
+      // Log's job, so a teacher/parent device no longer downloads
+      // every card ever sent to them.
       const keys = (scope.notificationKeys || []).filter(Boolean);
       if (!keys.length) return null;
       const qs = [];
@@ -3278,25 +3414,38 @@ function startAdminLoginListener() {
       && !(RoleDataConfirmed.teachers && RoleDataConfirmed.managers)) return;
   AdminLoginListenerStarted = true;
   try {
+    // Fourth audit group 5: a pending device approval must never fall
+    // out of the newest-200-events window (200 later sign-ins hid the
+    // Approve card while the teacher stayed blocked). Unread admin
+    // events and pending devices are pinned queries with no cap; the
+    // capped windows only feed history. Merged by doc id.
+    const mergeInto = (store, key, snapshot, sortField) => {
+      const list = [];
+      snapshot.forEach(doc => { const item = doc.data() || {}; if (!item.id) item.id = doc.id; list.push(item); });
+      store[key] = list;
+      const byId = {};
+      Object.values(store).forEach(part => part.forEach(item => { byId[String(item.id)] = item; }));
+      return Object.values(byId).sort((a, b) => (b[sortField] || 0) - (a[sortField] || 0));
+    };
+    const eventParts = {}, deviceParts = {};
+    const onEvents = (key) => (snapshot) => {
+      LoginEventsState = mergeInto(eventParts, key, snapshot, 'timestampMs');
+      if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
+      refreshAcademyAccountsIfOpen();
+    };
+    const onDevices = (key) => (snapshot) => {
+      LoginDevicesState = mergeInto(deviceParts, key, snapshot, 'lastSeenMs');
+      if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
+      refreshAcademyAccountsIfOpen();
+    };
+    const onErr = (label) => (err) => { console.warn('[LoginDevice] ' + label + ' listener:', err && err.message); adminLoginListenerFailed(); };
     AdminLoginUnsubscribers.push(
-      db.collection('loginEvents').orderBy('timestampMs', 'desc').limit(200).onSnapshot((snapshot) => {
-        const list = [];
-        snapshot.forEach(doc => { const item = doc.data() || {}; if (!item.id) item.id = doc.id; list.push(item); });
-        list.sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
-        LoginEventsState = list;
-        if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
-        refreshAcademyAccountsIfOpen();
-      }, (err) => { console.warn('[LoginDevice] Events listener:', err && err.message); adminLoginListenerFailed(); })
-    );
-    AdminLoginUnsubscribers.push(
-      db.collection('loginDevices').orderBy('lastSeenMs', 'desc').limit(500).onSnapshot((snapshot) => {
-        const list = [];
-        snapshot.forEach(doc => { const item = doc.data() || {}; if (!item.id) item.id = doc.id; list.push(item); });
-        list.sort((a, b) => (b.lastSeenMs || 0) - (a.lastSeenMs || 0));
-        LoginDevicesState = list;
-        if (typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
-        refreshAcademyAccountsIfOpen();
-      }, (err) => { console.warn('[LoginDevice] Devices listener:', err && err.message); adminLoginListenerFailed(); })
+      db.collection('loginEvents').orderBy('timestampMs', 'desc').limit(100).onSnapshot(onEvents('recent'), onErr('Events')),
+      db.collection('loginEvents').where('adminNotification', '==', true).where('adminRead', '==', false)
+        .onSnapshot(onEvents('unread'), onErr('Unread events')),
+      db.collection('loginDevices').orderBy('lastSeenMs', 'desc').limit(200).onSnapshot(onDevices('recent'), onErr('Devices')),
+      db.collection('loginDevices').where('status', '==', 'pending')
+        .onSnapshot(onDevices('pending'), onErr('Pending devices'))
     );
   } catch (e) {
     AdminLoginListenerStarted = false;
@@ -3727,7 +3876,7 @@ async function createLoginForEditStudent() {
     student.loginCreatedAt = new Date().toISOString();
     await dbSaveStudent(student);
     if (typeof writeLoginIndexEntry === 'function') {
-      await writeLoginIndexEntry({ email: loginEmail, role: 'student', studentId: String(student.id || ''), teacherId: '', managerId: '', familyTag: String(student.familyTag || student.familyId || ''), loginId: loginEmail, active: String(student.academicStatus || '') !== 'Inactive', studentIds: [String(student.id || '')], teacherIds: studentTeacherIdsFor(student), notificationKeys: notificationKeysForIndex({ role: 'student', studentId: String(student.id || '') }) });
+      await writeLoginIndexEntry({ email: loginEmail, role: 'student', studentId: String(student.id || ''), teacherId: '', managerId: '', familyTag: String(student.familyTag || student.familyId || ''), loginId: loginEmail, active: String(student.academicStatus || '') !== 'Inactive', studentIds: [String(student.id || '')], teacherIds: studentTeacherIdsFor(student), course: String(student.course || ''), notificationKeys: notificationKeysForIndex({ role: 'student', studentId: String(student.id || '') }) });
     }
     showToastNotification(result.status === 'created'
       ? `Login account created for ${loginEmail} — share the password with the child.`
@@ -5320,7 +5469,11 @@ function clearLocalDataCaches() {
       const dropKeys = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && (k.indexOf('qs-notices-read-') === 0 || k.indexOf('qs-push-registered-') === 0)) dropKeys.push(k);
+        // Fourth audit group 5: unsaved form drafts (new student /
+        // teacher / notice / trial — names, phones, fees) never
+        // survive sign-out on a shared device.
+        if (k && (k.indexOf('qs-notices-read-') === 0 || k.indexOf('qs-push-registered-') === 0
+            || k.indexOf('lms_draft_') === 0)) dropKeys.push(k);
       }
       dropKeys.forEach(k => localStorage.removeItem(k));
       localStorage.removeItem('qs-system-read-ids');
@@ -6055,6 +6208,58 @@ async function dbSaveStudentLesson(student, entry, replaceKey, opts) {
 window.dbSaveStudentLesson = dbSaveStudentLesson;
 
 // Delete student doc from Firestore & cascade to all related records
+// Fourth audit group 5 (delete cascades): deleting a person also
+// removes their pending operational records, resolves the pinned
+// bell cards that pointed at them, and deletes their push
+// subscriptions + notice-read marks — a deleted teacher's phone
+// must not keep receiving academy pushes, and a deleted child's
+// pending time-change card must not stay pinned forever. History
+// (attendance, sessions, ledger, Activity Log) is preserved.
+async function cascadeDeleteOperational(pairs) {
+  // pairs: [{collection, field, value, onlyPending}]
+  const resolvedIds = [];
+  if (!db) return resolvedIds;
+  for (const { collection, field, value, onlyPending } of pairs) {
+    if (!value) continue;
+    try {
+      const snap = await db.collection(collection).where(field, '==', String(value)).get();
+      const dels = [];
+      snap.forEach(d => {
+        const data = d.data() || {};
+        if (onlyPending && data.status !== 'Pending') return;
+        resolvedIds.push(d.id);
+        dels.push(d.ref.delete().catch(() => {}));
+      });
+      await Promise.all(dels);
+    } catch (e) {
+      console.warn('[Delete cascade] ' + collection + ':', e && e.message);
+    }
+  }
+  if (resolvedIds.length && typeof resolveBellNotifications === 'function') {
+    resolveBellNotifications(resolvedIds);
+  }
+  return resolvedIds;
+}
+async function cascadeDeletePushAndReads(identities, readKeys) {
+  if (!db) return;
+  for (const identity of (identities || []).filter(Boolean)) {
+    try {
+      const snap = await db.collection('pushSubscriptions')
+        .where('identity', '==', String(identity)).get();
+      const dels = [];
+      snap.forEach(d => dels.push(d.ref.delete().catch(() => {})));
+      await Promise.all(dels);
+    } catch (e) {}
+  }
+  for (const key of (readKeys || []).filter(Boolean)) {
+    try {
+      await db.collection('notice_reads')
+        .doc(String(key).replace(/[^a-z0-9@._-]+/gi, '_')).delete();
+    } catch (e) {}
+  }
+}
+window.cascadeDeleteOperational = cascadeDeleteOperational;
+
 async function dbDeleteStudent(studentId) {
   if (!studentId) return false;
   const student = (AppState.students || []).find(s =>
@@ -6135,6 +6340,23 @@ async function dbDeleteStudent(studentId) {
           console.warn('[Firestore] Error cascading ' + col + ' delete:', e.message);
         }
       }
+
+      // D3. Push subscriptions + notice-read marks for the deleted
+      // child (and the family, when this was the last child), and
+      // resolve pinned bell cards for their deleted requests.
+      try {
+        const famTag2 = student ? String(student.familyTag || student.familyId || '').trim() : '';
+        const lastChild = famTag2 && !(AppState.students || []).some(x =>
+          String(x.id) !== String(targetId)
+          && String(x.familyTag || x.familyId || '').trim().toLowerCase() === famTag2.toLowerCase());
+        await cascadeDeletePushAndReads(
+          [targetId, lastChild ? famTag2 : ''],
+          ['qs-notices-read-student-' + String(targetId).toLowerCase(),
+           lastChild ? 'qs-notices-read-parent-' + famTag2.toLowerCase() : '']);
+        if (typeof resolveBellNotifications === 'function') {
+          resolveBellNotifications(['TCR-' + targetId]);
+        }
+      } catch (e) {}
 
       // D. Update assigned teacher activeStudents in Firestore
       if (student && student.teacherId) {
@@ -6297,6 +6519,19 @@ async function dbDeleteTeacher(teacherId) {
       } catch (clsErr) {
         console.warn('[Firestore] Error deleting teacher live classes:', clsErr.message);
       }
+
+      // Pending operational records + push/read marks (group 5).
+      await cascadeDeleteOperational([
+        { collection: 'leave_requests', field: 'teacherId', value: targetId, onlyPending: true },
+        { collection: 'advance_requests', field: 'personId', value: targetId, onlyPending: true },
+        { collection: 'substitutions', field: 'teacherId', value: targetId },
+        { collection: 'substitutions', field: 'substituteTeacherId', value: targetId },
+        { collection: 'schedule_overrides', field: 'teacherId', value: targetId },
+        { collection: 'time_change_requests', field: 'teacherId', value: targetId, onlyPending: true },
+        { collection: 'student_joins', field: 'teacherId', value: targetId }
+      ]);
+      await cascadeDeletePushAndReads([targetId],
+        ['qs-notices-read-teacher-' + String(targetId).toLowerCase()]);
     } catch (e) {
       console.error(`[Firestore] Error deleting teacher ${targetId}:`, e);
       showToastNotification(`Error deleting teacher from cloud database: ${e.message}. Record retained.`);
@@ -6428,6 +6663,26 @@ async function dbDeleteManager(managerId) {
       } catch (clsErr) {
         console.warn('[Firestore] Error deleting manager live classes:', clsErr.message);
       }
+
+      // Pending operational records + push/read marks (group 5),
+      // under both the manager id and the linked teacher id.
+      const managerIds = [targetId, manager && manager.teacherRecordId].filter(Boolean);
+      for (const mid of managerIds) {
+        await cascadeDeleteOperational([
+          { collection: 'leave_requests', field: 'teacherId', value: mid, onlyPending: true },
+          { collection: 'advance_requests', field: 'personId', value: mid, onlyPending: true },
+          { collection: 'substitutions', field: 'teacherId', value: mid },
+          { collection: 'substitutions', field: 'substituteTeacherId', value: mid },
+          { collection: 'schedule_overrides', field: 'teacherId', value: mid },
+          { collection: 'time_change_requests', field: 'teacherId', value: mid, onlyPending: true },
+          { collection: 'student_joins', field: 'teacherId', value: mid },
+          { collection: 'live_classes', field: 'teacherId', value: mid }
+        ]);
+      }
+      await cascadeDeletePushAndReads(managerIds,
+        managerIds.flatMap(mid => [
+          'qs-notices-read-manager-' + String(mid).toLowerCase(),
+          'qs-notices-read-teacher-' + String(mid).toLowerCase()]));
     } catch (e) {
       console.error(`[Firestore] Error deleting manager ${targetId}:`, e);
       showToastNotification(`Error deleting manager from cloud database: ${e.message}. Record retained.`);
@@ -6441,15 +6696,43 @@ async function dbDeleteManager(managerId) {
   );
   saveCache('lms_managers', AppState.managers);
 
-  // Set assigned students to Unassigned in local state
+  // Set assigned students to Unassigned in local state, clearing the
+  // manager from timetable slots and teacherIds too (parity with
+  // dbDeleteTeacher; leaving slot ids orphaned the unit share).
+  const managerLocalIds = [targetId, manager && manager.teacherRecordId]
+    .filter(Boolean).map(x => String(x).trim().toLowerCase());
+  const changedManagerStudents = [];
   (AppState.students || []).forEach(s => {
-    if (s.teacherId === targetId || String(s.teacherId).trim().toLowerCase() === String(targetId).trim().toLowerCase()) {
+    let changed = false;
+    if (managerLocalIds.includes(String(s.teacherId || '').trim().toLowerCase())) {
       s.teacherId = '';
       s.teacherName = 'Unassigned';
       s.assignedTeacher = 'Unassigned';
+      changed = true;
     }
+    if (Array.isArray(s.teacherIds)) {
+      const kept = s.teacherIds.filter(id =>
+        !managerLocalIds.includes(String(id || '').trim().toLowerCase()));
+      if (kept.length !== s.teacherIds.length) { s.teacherIds = kept; changed = true; }
+    }
+    const clearSlot = (slot) => {
+      if (slot && managerLocalIds.includes(String(slot.teacherId || '').trim().toLowerCase())) {
+        slot.teacherId = '';
+        changed = true;
+      }
+      if (slot && Array.isArray(slot.extraSlots)) slot.extraSlots.forEach(clearSlot);
+    };
+    if (s.weeklySchedule && typeof s.weeklySchedule === 'object') {
+      Object.values(s.weeklySchedule).forEach(clearSlot);
+    }
+    if (changed) changedManagerStudents.push(s);
   });
   saveCache('lms_students', AppState.students);
+  if (db) {
+    for (const st of changedManagerStudents) {
+      try { await dbSaveStudent(st); } catch (e) {}
+    }
+  }
 
   // Delete live classes for this manager
   if (Array.isArray(AppState.liveClasses)) {
@@ -6929,8 +7212,7 @@ function startDeferredFirestoreListeners() {
 // reads within a year. Older lessons stay in Firestore and in each
 // student's Sabaq history, which the charts already fall back to.
 function attendanceLogsCutoffISO() {
-  const d = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-  return d.toISOString().split('T')[0];
+  return isoDaysAgoISO(45);
 }
 
 // Snapshot renders are coalesced (Majid 2026-12-12: Students page
@@ -7256,11 +7538,11 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
     return;
   }
   if (_deferredListenersStarted === 2) {
-  // 6. ATTENDANCE LOGS REAL-TIME SYNC (last 90 days only — read-quota bound)
+  // 6. ATTENDANCE LOGS REAL-TIME SYNC (45-day window + viewed month — read-quota bound)
   firestoreUnsubscribers.push(scopedOnSnapshot('attendance_logs', (snapshot) => {
     RoleDataConfirmed.attendance = true;
     if (snapshotIsAuthoritativeEmpty(snapshot) && (AppState.attendanceLogs || []).length) {
-      // Audit 40: server-empty in the 90-day window clears local logs.
+      // Audit 40: server-empty in the window clears local logs.
       AppState.attendanceLogs = [];
       RoleDataDelivered.attendance = true;
       saveCache('lms_attendance_logs', []);
@@ -7288,7 +7570,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
     handleListenerError(err);
   }));
 
-  // 6b. CLASS SESSIONS REAL-TIME SYNC (last 90 days only — read-quota bound)
+  // 6b. CLASS SESSIONS REAL-TIME SYNC (45-day window + viewed month — read-quota bound)
   firestoreUnsubscribers.push(scopedOnSnapshot('class_sessions', (snapshot) => {
     if (!snapshot.empty || snapshotIsAuthoritativeEmpty(snapshot)) {
       if (!snapshotHasChanges(snapshot) && (AppState.classSessions || []).length) return;
@@ -15341,6 +15623,7 @@ async function handleSaveTimeChange() {
     // Requests are parent-only (Majid 2026-12-09 03:44 PKT): the
     // requester is always the guardian, never a teacher.
     const requester = student.guardianName || 'Parent';
+    const createdRequestIds = [];
     for (const groupStudent of groupStudents) {
     const gTz = studentTimezoneValue(groupStudent);
     const gNewLocal = convertPktToStudentLocal(newDate, newPktStart, gTz);
@@ -15360,9 +15643,15 @@ async function handleSaveTimeChange() {
       decidedBy: '', decidedByRole: '', decidedAt: null
     };
     await dbSaveTimeChangeRequest(req);
+    createdRequestIds.push(req.id);
     }
-    addSystemNotification({ title: 'Time change requested', desc: `${display.displayName} - asked for ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}`, type: 'teacher', recipientRole: 'manager', keepUntilDecision: true, relatedId: 'TCR-' + ctx.studentId, tag: 'qs-timechange-' + ctx.studentId + '-' + ctx.dateIso + '-' + ctx.pktStart, openTarget: { kind: 'tab', tab: 'manager-substitute' } });
-    addSystemNotification({ title: 'Time change requested', desc: `${display.displayName} - asked for ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}`, type: 'teacher', recipientRole: 'admin', keepUntilDecision: true, relatedId: 'TCR-' + ctx.studentId, tag: 'qs-timechange-admin-' + ctx.studentId + '-' + ctx.dateIso + '-' + ctx.pktStart, openTarget: { kind: 'tab', tab: 'students' } });
+    // Fourth audit group 5: relatedId must be the REAL request id
+    // ('TCR-<timestamp>-<student>'), not 'TCR-<student>'. The decision
+    // resolves by req.id, so the old value never matched and the
+    // pinned bell card stayed forever after approve/decline.
+    const bellRelatedId = createdRequestIds[0] || '';
+    addSystemNotification({ title: 'Time change requested', desc: `${display.displayName} - asked for ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}`, type: 'teacher', recipientRole: 'manager', keepUntilDecision: true, relatedId: bellRelatedId, tag: 'qs-timechange-' + ctx.studentId + '-' + ctx.dateIso + '-' + ctx.pktStart, openTarget: { kind: 'tab', tab: 'manager-substitute' } });
+    addSystemNotification({ title: 'Time change requested', desc: `${display.displayName} - asked for ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}`, type: 'teacher', recipientRole: 'admin', keepUntilDecision: true, relatedId: bellRelatedId, tag: 'qs-timechange-admin-' + ctx.studentId + '-' + ctx.dateIso + '-' + ctx.pktStart, openTarget: { kind: 'tab', tab: 'students' } });
     closeModalAfterFold('time-change-modal', () => {
       closeTimeChangeModal();
       renderApp();
@@ -15446,12 +15735,12 @@ async function handleTimeChangeDecision(requestId, decision) {
       r.status = 'Approved'; r.decidedBy = decider; r.decidedByRole = AppState.authRole;
       r.decidedAt = new Date().toISOString();
       await dbSaveTimeChangeRequest(r);
-      if (typeof resolveBellNotifications === 'function') resolveBellNotifications(r.id);
+      if (typeof resolveBellNotifications === 'function') resolveBellNotifications([r.id, 'TCR-' + r.studentId]);
     }
     req.status = 'Approved';
     req.decidedBy = decider; req.decidedByRole = AppState.authRole; req.decidedAt = new Date().toISOString();
     await dbSaveTimeChangeRequest(req);
-    if (typeof resolveBellNotifications === 'function') resolveBellNotifications(req.id);
+    if (typeof resolveBellNotifications === 'function') resolveBellNotifications([req.id, 'TCR-' + req.studentId]);
     { const st = (AppState.students || []).find(x => x.id === req.studentId);
       addSystemNotification({ title: 'Time change approved', desc: `${req.studentName} - moved to ${formatShortDate(req.newDate)}, ${formatMinutesTo12h(req.newPktStart)}`, type: 'teacher', recipientRole: 'parent', recipientId: String((st && (st.familyTag || st.familyId)) || ''), tag: 'qs-timechange-decision-' + req.id, openTarget: { kind: 'tab', tab: 'parent-portal' } });
       if (req.teacherId) addSystemNotification({ title: 'Time change approved', desc: `${req.studentName} - moved to ${formatShortDate(req.newDate)}, ${formatMinutesTo12h(req.newPktStart)}`, type: 'teacher', recipientRole: (AppState.managers || []).some(m => m.id === req.teacherId) ? 'manager' : 'teacher', recipientId: req.teacherId, openTarget: { kind: 'tab', tab: 'teacher-schedule' } }); }
@@ -15460,7 +15749,7 @@ async function handleTimeChangeDecision(requestId, decision) {
     req.status = 'Declined';
     req.decidedBy = decider; req.decidedByRole = AppState.authRole; req.decidedAt = new Date().toISOString();
     await dbSaveTimeChangeRequest(req);
-    if (typeof resolveBellNotifications === 'function') resolveBellNotifications(req.id);
+    if (typeof resolveBellNotifications === 'function') resolveBellNotifications([req.id, 'TCR-' + req.studentId]);
     { const st = (AppState.students || []).find(x => x.id === req.studentId);
       addSystemNotification({ title: 'Time change declined', desc: `${req.studentName} - class stays at the usual time.`, type: 'teacher', recipientRole: 'parent', recipientId: String((st && (st.familyTag || st.familyId)) || ''), tag: 'qs-timechange-decision-' + req.id, openTarget: { kind: 'tab', tab: 'parent-portal' } }); }
     showToastNotification('Time change request declined.');
@@ -19668,7 +19957,7 @@ function noticeAuthorDefault() {
   }
   return getAdminShortName();
 }
-function handleSaveNotice() {
+async function handleSaveNotice() {
   const idInput = document.getElementById('notice-edit-id');
   const titleInput = document.getElementById('notice-title-input');
   const audienceSelect = document.getElementById('notice-audience-select');
@@ -19702,7 +19991,7 @@ function handleSaveNotice() {
         ACADEMY_NOTICES[index].date = new Date().toISOString().split('T')[0];
         ACADEMY_NOTICES[index].updatedAt = new Date().toISOString();
         ACADEMY_NOTICES[index].version = (Number(ACADEMY_NOTICES[index].version) || 1) + 1;
-        dbSaveNotice(ACADEMY_NOTICES[index]);
+        await dbSaveNotice(ACADEMY_NOTICES[index]);
         if (typeof sendServerPush === 'function') {
           sendServerPush({
             audience: audience,
@@ -19732,7 +20021,7 @@ function handleSaveNotice() {
       };
       ACADEMY_NOTICES.unshift(newNotice);
       clearFormDraft('new_notice');
-      dbSaveNotice(newNotice);
+      await dbSaveNotice(newNotice);
       // Closed-app card for exactly this notice's audience.
       if (typeof sendServerPush === 'function') {
         sendServerPush({
@@ -20605,6 +20894,20 @@ try {
 // Pending device approvals are exempt: they stay until approve/reject.
 const NOTIFICATION_BELL_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const NOTIFICATION_BELL_MAX = 20;
+// Fourth audit group 5: the bell renders at most this many cards per
+// list, with a Show more step. It used to render every unread card
+// and notice at once (hundreds of DOM cards on a busy week).
+let BellRenderLimit = NOTIFICATION_BELL_MAX;
+function bellShowMore(event) {
+  if (event) event.stopPropagation();
+  BellRenderLimit += NOTIFICATION_BELL_MAX;
+  renderNotificationsDropdownContent();
+}
+window.bellShowMore = bellShowMore;
+function bellShowMoreHtml(total) {
+  if (total <= BellRenderLimit) return '';
+  return `<button type="button" class="nt-btn" style="width:100%;justify-content:center" onclick="bellShowMore(event)">Show more (${total - BellRenderLimit} more)</button>`;
+}
 let SystemNotificationsUnsubscribe = null;
 let SystemNotificationsCloudLoaded = false;
 
@@ -20923,8 +21226,17 @@ function addSystemNotification(item) {
     receiptNo: item.receiptNo || null,
     date: item.date || new Date().toISOString().split('T')[0],
     time: item.time || new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-    unread: item.logOnly ? false : true,
+    // Fourth audit group 5: the actor's own action (admin receives a
+    // fee, publishes a notice, moves a class) is an Activity Log
+    // entry, not an unread bell item for themselves. Pinned decision
+    // cards stay unread until decided, whoever filed them.
+    unread: (item.logOnly || (!item.keepUntilDecision
+      && notificationRecipientIsSender({
+        recipientRole: item.recipientRole || 'admin',
+        recipientId: item.recipientId || ''
+      }))) ? false : true,
     timestamp: Date.now(),
+    timestampMs: Date.now(),
     recipientRole: item.recipientRole || 'admin',
     recipientId: item.recipientId || '',
     recipientKey: notificationRecipientKey(item.recipientRole || 'admin', item.recipientId || ''),
@@ -20940,7 +21252,12 @@ function addSystemNotification(item) {
     try { notif.openTarget = notificationTargetForSystem(notif); } catch (e) {}
   }
   SYSTEM_NOTIFICATIONS.unshift(notif);
-  if (!rateLimited) persistSystemNotifications([notif.id]);
+  // Fourth audit group 5: persist BEFORE the push, so the worker's
+  // closed-app badge count includes this card. The old order raced
+  // and the worker compensated with a badge minimum of 1, which
+  // showed a badge even when the bell was empty.
+  const persisted = rateLimited ? Promise.resolve(false)
+    : persistSystemNotifications([notif.id]);
   renderNotificationsDropdownContent();
   if (!rateLimited && !item.noPush && !notificationRecipientIsSender(notif) && typeof sendServerPush === 'function') {
     const target = notif.openTarget || { kind: 'system', id: String(notif.id) };
@@ -20951,7 +21268,7 @@ function addSystemNotification(item) {
     // Closed-app badge: recipient unread count as known here (+1 for
     // this item when it is for someone else). Worker also computes
     // per-subscription counts from system_notifications when absent.
-    sendServerPush({
+    persisted.then(() => sendServerPush({
       audience: audience,
       // Default: never push the sender's own device. Only a caller
       // that explicitly passes excludeSelf:false (device approval)
@@ -20963,7 +21280,7 @@ function addSystemNotification(item) {
       openTarget: target,
       badgeCount: item.badgeCount,
       url: (typeof notificationOpenUrl === 'function') ? notificationOpenUrl(target) : './'
-    });
+    }));
   }
   if (document.getElementById('full-activity-log-modal')?.classList.contains('active')) {
     renderFullActivityLogContent();
@@ -20974,9 +21291,11 @@ window.addSystemNotification = addSystemNotification;
 
 function resolveBellNotifications(relatedId) {
   if (!relatedId) return;
+  const wanted = new Set((Array.isArray(relatedId) ? relatedId : [relatedId]).map(String).filter(Boolean));
+  if (!wanted.size) return;
   const changed = [];
   (SYSTEM_NOTIFICATIONS || []).forEach(n => {
-    if (n && String(n.relatedId || '') === String(relatedId) && n.keepUntilDecision && n.unread !== false) {
+    if (n && wanted.has(String(n.relatedId || '')) && n.keepUntilDecision && n.unread !== false) {
       n.unread = false; n.keepUntilDecision = false; n.readAt = new Date().toISOString(); changed.push(n.id);
     }
   });
@@ -21831,6 +22150,7 @@ function toggleNotificationsDropdown(event) {
   if (!menu) return;
   const isHidden = menu.classList.contains('hidden');
   if (isHidden) {
+    BellRenderLimit = NOTIFICATION_BELL_MAX;
     // Close other header dropdowns
     closeProfileDropdown();
     const monthDropdown = document.getElementById('month-year-dropdown');
@@ -21993,8 +22313,8 @@ function renderNotificationsDropdownContentInner() {
       openTarget: { kind: 'notice', id: String(x.notice.id) }
     }))), unreadCount);
     const loginHtml = loginItems.length && typeof loginNotificationHtml === 'function'
-      ? loginNotificationHtml(loginItems.length) : '';
-    const userHtml = userItems.map(n => `
+      ? loginNotificationHtml(Math.min(loginItems.length, BellRenderLimit)) : '';
+    const userHtml = userItems.slice(0, BellRenderLimit).map(n => `
     <div class="nt-card nt-unread" data-system-notification="${escapeHtmlText(n.id)}" onclick="openBellNotificationCard(event,'${jsArgAttr(n.id)}')" role="button" tabindex="0">
       <div class="nt-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></div>
       <div class="nt-body">
@@ -22008,7 +22328,7 @@ function renderNotificationsDropdownContentInner() {
       fitNotificationsDropdownToWholeItems();
       return;
     }
-    container.innerHTML = loginHtml + userHtml + items.map(({ notice: n, unread }) => `
+    container.innerHTML = loginHtml + userHtml + items.slice(0, BellRenderLimit).map(({ notice: n, unread }) => `
     <div class="nt-card${unread ? ' nt-unread' : ''}" data-academy-notice="${escapeHtmlText(n.id)}" onclick="markNoticeAsRead(event,'${jsArgAttr(n.id)}')" role="button" tabindex="0">
       <div class="nt-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></div>
       <div class="nt-body">
@@ -22019,7 +22339,8 @@ function renderNotificationsDropdownContentInner() {
         ${(n.content || n.desc || n.body) ? `<p class="nt-desc">${escapeHtmlText(n.content || n.desc || n.body)}</p>` : ''}
         ${unread ? `<div class="nt-actions"><button type="button" class="nt-btn" onclick="markNoticeAsRead(event,'${jsArgAttr(n.id)}')">Mark read</button></div>` : ''}
       </div>
-    </div>`).join('');
+    </div>`).join('')
+      + bellShowMoreHtml(Math.max(loginItems.length, userItems.length, items.length));
     fitNotificationsDropdownToWholeItems();
     return;
   }
@@ -22056,8 +22377,8 @@ function renderNotificationsDropdownContentInner() {
   // Latest 20 in the bell: pending device approvals first, then
   // unread system notifications from the last 7 days. Read items
   // leave the bell and remain in the Activity Log.
-  const loginHtml = (typeof loginNotificationHtml === 'function') ? loginNotificationHtml(loginItems.length) : '';
-  const systemShown = bellItems;
+  const loginHtml = (typeof loginNotificationHtml === 'function') ? loginNotificationHtml(Math.min(loginItems.length, BellRenderLimit)) : '';
+  const systemShown = bellItems.slice(0, BellRenderLimit);
   if (systemShown.length === 0 && !loginHtml) {
     container.innerHTML = `
       <div class="nt-empty">
@@ -22085,7 +22406,7 @@ function renderNotificationsDropdownContentInner() {
         ${n.keepUntilDecision ? '' : `<div class="nt-actions"><button type="button" class="nt-btn" onclick="markNotificationAsRead(event,'${jsArgAttr(n.id)}')">Mark read</button></div>`}
       </div>
     </div>
-  `).join('');
+  `).join('') + bellShowMoreHtml(Math.max(loginItems.length, bellItems.length));
 
   fitNotificationsDropdownToWholeItems();
 }
@@ -23726,35 +24047,27 @@ function kpiFluentIcon(name) {
 const KPI_ARROW_HTML = '<span class="bold-kpi-arrow" aria-hidden="true">' + kpiFluentIcon('chevron') + '</span>';
 
 function handleKpiCardClick(type) {
+  // Fourth audit group 5: KPI taps go through setNavTab like every
+  // other navigation, so the URL hash, history entry and Back step
+  // agree with the screen (direct activeNav writes left the hash on
+  // the dashboard and Back skipped the KPI destination).
   if (type === 'students') {
-    AppState.activeNav = 'students';
     AppState.searchQuery = '';
-    renderApp();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setNavTab('students');
   } else if (type === 'estimated-fees') {
-    AppState.activeNav = 'fee-matrix';
     AppState.selectedFilter = 'all';
-    renderApp();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setNavTab('fee-matrix');
   } else if (type === 'fee-collected') {
-    AppState.activeNav = 'fee-matrix';
     AppState.selectedFilter = 'paid';
-    renderApp();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setNavTab('fee-matrix');
   } else if (type === 'partial-due') {
-    AppState.activeNav = 'fee-matrix';
     AppState.selectedFilter = 'partial';
-    renderApp();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setNavTab('fee-matrix');
   } else if (type === 'defaulters') {
-    AppState.activeNav = 'fee-matrix';
     AppState.selectedFilter = 'defaulter';
-    renderApp();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setNavTab('fee-matrix');
   } else if (type === 'staff') {
-    AppState.activeNav = 'teachers';
-    renderApp();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setNavTab('teachers');
   } else if (type === 'attendance') {
     const el = document.getElementById('attendance-chart-card') || document.getElementById('attendance-chart-wrapper');
     if (el) {
@@ -24437,13 +24750,20 @@ function renderAdminDashboardView() {
   const dynamicDefaulterCount = defaulterCount;
   const trialsCount = TRIAL_PIPELINE.length;
 
-  const grandTotal = dynamicTotalStudents;
-  const paidPct = grandTotal > 0 ? Math.min(100, Math.round((dynamicPaidCount / grandTotal) * 100)) : 0;
-  const advPct = grandTotal > 0 ? Math.min(100, Math.round((dynamicAdvanceCount / grandTotal) * 100)) : 0;
-  const partPct = grandTotal > 0 ? Math.min(100, Math.round((dynamicPartialCount / grandTotal) * 100)) : 0;
-  const defPct = grandTotal > 0 ? Math.min(100, Math.round((dynamicDefaulterCount / grandTotal) * 100)) : 0;
-  const trialPct = (grandTotal > 0 && trialsCount > 0) ? Math.min(100, Math.round((trialsCount / grandTotal) * 100)) : 0;
-  const collectionPercentage = grandTotal > 0 ? Math.min(100, Math.round(((dynamicPaidCount + dynamicAdvanceCount) / grandTotal) * 100)) : 0;
+  // Fourth audit group 5: the segmented bar's denominator includes
+  // trials, and segment widths are floored with the remainder given
+  // to the largest segment, so the bar can never exceed 100% (each
+  // segment rounded up on its own used to sum past the track).
+  const grandTotal = dynamicTotalStudents + trialsCount;
+  const segCounts = [dynamicPaidCount, dynamicAdvanceCount, dynamicPartialCount, dynamicDefaulterCount, trialsCount];
+  const segPcts = segCounts.map(c => grandTotal > 0 ? Math.floor((c / grandTotal) * 100) : 0);
+  if (grandTotal > 0) {
+    let remainder = 100 - segPcts.reduce((a, b) => a + b, 0);
+    const order = segCounts.map((c, i) => i).sort((a, b) => segCounts[b] - segCounts[a]);
+    for (const i of order) { if (remainder <= 0) break; if (segCounts[i] > 0) { segPcts[i]++; remainder--; } }
+  }
+  const paidPct = segPcts[0], advPct = segPcts[1], partPct = segPcts[2], defPct = segPcts[3], trialPct = segPcts[4];
+  const collectionPercentage = dynamicTotalStudents > 0 ? Math.min(100, Math.round(((dynamicPaidCount + dynamicAdvanceCount) / dynamicTotalStudents) * 100)) : 0;
 
   // Real attendance query for this month
   const attendanceMonthData = typeof getAttendanceVsPassData === 'function' ? getAttendanceVsPassData('month') : null;
@@ -26029,8 +26349,13 @@ function getAttendanceVsPassData(targetTimeframe) {
   const logs = ((AppState.attendanceLogs && Array.isArray(AppState.attendanceLogs)) ? AppState.attendanceLogs : [])
     .filter(log => log && studentIds.has(String(log.studentId)));
   const pktNow = academyNowParts();
-  const currentYear = pktNow.year;
-  const currentMonth = pktNow.monthIndex; // PKT month, 0-indexed
+  // Fourth audit group 5: month/year attendance follows the VIEWED
+  // period (CURRENT_YEAR / CURRENT_MONTH_INDEX), like the fee KPIs
+  // beside it — viewing December no longer showed January attendance.
+  const currentYear = (typeof CURRENT_YEAR !== 'undefined' && isFinite(Number(CURRENT_YEAR)))
+    ? Number(CURRENT_YEAR) : pktNow.year;
+  const currentMonth = (typeof CURRENT_MONTH_INDEX !== 'undefined' && isFinite(Number(CURRENT_MONTH_INDEX)))
+    ? Number(CURRENT_MONTH_INDEX) : pktNow.monthIndex;
   const todayStr = academyTodayYMD();
 
   // One student, one day, one count. The same attendance can exist
@@ -40350,19 +40675,21 @@ function saveAcademySettings() {
 // from Firestore — not only the lists this device happens to hold
 // (attendance in memory is only the last 90 days, so the old backup
 // silently missed older logs, managers, trials, leave and more).
-// Credential-bearing collections are deliberately excluded and named
+// Credential/device collections are deliberately excluded and named
 // in the file: academyLogins (password hashes), pushSubscriptions
-// (device push keys), admin_sessions and notice_reads (read marks).
-// Read-only export — there is no import.
+// (device push keys), admin_sessions, notice_reads (read marks) and
+// loginDevices/loginEvents (fourth audit group 5: device labels,
+// fingerprints, user agents and sign-in history are device PII and
+// never belong in a backup file that may be shared or stored).
 const FULL_BACKUP_COLLECTIONS = [
   'students', 'teachers', 'managers', 'payment_ledger', 'notices',
   'trial_pipeline', 'attendance_logs', 'class_sessions',
   'leave_requests', 'advance_requests', 'live_classes',
   'schedule_overrides', 'student_joins', 'time_change_requests',
   'substitutions', 'system_notifications', 'settings',
-  'loginDevices', 'loginEvents', 'deleted_student_ids'
+  'deleted_student_ids'
 ];
-const FULL_BACKUP_EXCLUDED = ['academyLogins', 'pushSubscriptions', 'admin_sessions', 'notice_reads'];
+const FULL_BACKUP_EXCLUDED = ['academyLogins', 'pushSubscriptions', 'admin_sessions', 'notice_reads', 'loginDevices', 'loginEvents'];
 window.FULL_BACKUP_COLLECTIONS = FULL_BACKUP_COLLECTIONS;
 
 let _fullBackupInFlight = false;
@@ -40493,6 +40820,108 @@ async function downloadFullBackupInner() {
   return backup;
 }
 window.downloadFullBackup = downloadFullBackup;
+
+// Restore a full backup (fourth audit group 5: the backup had no way
+// back in). Admin only. Whitelist restore: only FULL_BACKUP_COLLECTIONS
+// are written, credential/device collections in an old file are
+// skipped and reported, settings panelLogin_*/loginIndex_* docs are
+// never restored. Each doc is overwritten exactly as backed up;
+// records created after the backup are NOT deleted (stated in the
+// confirmation), so a restore can never silently erase newer work.
+let _restoreBackupInFlight = false;
+async function restoreFullBackupFile(input) {
+  const file = input && input.files && input.files[0];
+  if (input) input.value = '';
+  if (!file) return null;
+  if (AppState.authRole !== 'admin') {
+    showToastNotification('Only the admin can restore a backup.', 'error');
+    return null;
+  }
+  if (_restoreBackupInFlight) {
+    showToastNotification('Restore is already running — please wait.');
+    return null;
+  }
+  let backup;
+  try {
+    backup = JSON.parse(await file.text());
+  } catch (e) {
+    showToastNotification('That file is not a readable backup (invalid JSON).', 'error');
+    return null;
+  }
+  if (!backup || backup.app !== 'Quranic Skills LMS'
+      || !backup.collections || typeof backup.collections !== 'object') {
+    showToastNotification('That file is not a Quranic Skills LMS full backup.', 'error');
+    return null;
+  }
+  const plan = [];
+  const skipped = [];
+  Object.keys(backup.collections).forEach(name => {
+    const docs = backup.collections[name];
+    if (!FULL_BACKUP_COLLECTIONS.includes(name) || !Array.isArray(docs)) {
+      if (Array.isArray(docs) && docs.length) skipped.push(name + ' (' + docs.length + ')');
+      return;
+    }
+    const clean = [];
+    docs.forEach(doc => {
+      if (!doc || typeof doc !== 'object') return;
+      const docId = String(doc._docId || doc.id || '').trim();
+      if (!docId || docId.includes('/')) return;
+      if (name === 'settings' && /^(panelLogin_|loginIndex_)/.test(docId)) return;
+      const data = Object.assign({}, doc);
+      delete data._docId;
+      clean.push({ docId, data });
+    });
+    if (clean.length) plan.push({ name, docs: clean });
+  });
+  const total = plan.reduce((a, c) => a + c.docs.length, 0);
+  if (!total) {
+    showToastNotification('No restorable records were found in that backup.', 'error');
+    return null;
+  }
+  const summary = plan.map(c => c.name + ': ' + c.docs.length).join(', ');
+  const doRestore = async () => {
+    if (_restoreBackupInFlight) return;
+    _restoreBackupInFlight = true;
+    try {
+      if (!db) throw new Error('Firestore is not connected.');
+      let written = 0;
+      for (const { name, docs } of plan) {
+        for (let i = 0; i < docs.length; i += 400) {
+          const batch = db.batch();
+          docs.slice(i, i + 400).forEach(d =>
+            batch.set(db.collection(name).doc(d.docId), d.data));
+          await batch.commit();
+          written += Math.min(400, docs.length - i);
+        }
+      }
+      showToastNotification('✓ Backup restored (' + written + ' records'
+        + (skipped.length ? '; skipped ' + skipped.join(', ') : '') + '). Reloading…');
+      setTimeout(() => { try { window.location.reload(); } catch (e) {} }, 1200);
+      return written;
+    } catch (e) {
+      showToastNotification('Restore failed: ' + ((e && e.message) || e)
+        + ' Records already written stay written; fix the cause and restore again.', 'error');
+      return null;
+    } finally {
+      _restoreBackupInFlight = false;
+    }
+  };
+  if (typeof openDeleteConfirmationModal === 'function') {
+    openDeleteConfirmationModal({
+      title: 'Restore Full Backup',
+      message: 'Restore ' + total + ' records from ' + (backup.exportedAt || 'this backup')
+        + '? (' + summary + ') Each backed-up record overwrites the current one. '
+        + 'Records created after the backup are kept, not deleted.'
+        + (skipped.length ? ' Skipped: ' + skipped.join(', ') + '.' : ''),
+      confirmText: 'Restore Backup',
+      isDestructive: true,
+      onConfirm: doRestore
+    });
+    return total;
+  }
+  return doRestore();
+}
+window.restoreFullBackupFile = restoreFullBackupFile;
 
 // One-time timetable import (19 Dec 2026) from "TIMETABLE FOR TEACHERS
 // 23RD NOV 2026" with the corrections confirmed afterwards (AM/PM fixes,

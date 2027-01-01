@@ -1,7 +1,14 @@
 // Firestore Security Rules — Quranic Skills LMS
 // Paste the whole file into Firebase Console -> Firestore Database -> Rules -> Publish.
 //
-// PUBLISH ORDER (fourth audit group 1, 2027-01-01) — in this order:
+// PUBLISH ORDER (fourth audit groups 1+5, 2027-01-01) — in this order:
+//   0. Create the composite indexes in firestore.indexes.json
+//      (Firebase Console -> Firestore -> Indexes, or firebase deploy
+//      --only firestore:indexes). Group 5 date-windowed scoped
+//      queries (studentId/teacherId + date, status + createdAt,
+//      recipientKey + unread, ...) fail until their index exists;
+//      the app keeps the cached list on screen meanwhile, but do
+//      not publish rules or judge reads before indexes are Ready.
 //   1. New app build + worker live first. This build also runs on
 //      the old rules (panel login is worker-first; the public-doc
 //      fallback only matters while a doc still carries secrets).
@@ -74,6 +81,7 @@ service cloud.firestore {
     function myStudentIds() { return myIndex().get('studentIds', []); }
     function myTeacherIds() { return myIndex().get('teacherIds', []); }
     function myNotificationKeys() { return myIndex().get('notificationKeys', []); }
+    function myCourse() { return myIndex().get('course', ''); }
     function isStaff() { return hasRole(['teacher', 'manager']); }
     function isManager() { return hasRole(['manager']); }
     function isTeacher() { return hasRole(['teacher']); }
@@ -421,10 +429,20 @@ service cloud.firestore {
     function noticeForMyRole() {
       let keys = resource.data.get('audienceKeys', []);
       let aud = resource.data.get('audience', '');
+      // Fourth audit group 5: course notices are course-scoped in
+      // rules too. The student's course comes from their login
+      // index (admin-written), never from a client-written field.
+      let course = myCourse().lower();
       return (isTeacher() && ('teacher' in keys || aud == 'Teachers & Faculty Only'))
         || (isManager() && ('manager' in keys || aud == 'Teachers & Faculty Only'))
         || (isParent() && ('parent' in keys || aud in ['All Students & Parents', 'Parents Only']))
-        || (isStudent() && ('student' in keys || aud in ['All Students & Parents', 'Advanced Qiraat Students', 'Hifz Track Students']));
+        || (isStudent() && ('student:all' in keys
+            || ('student:hifz' in keys && course.matches('.*hifz.*'))
+            || ('student:qiraat' in keys && course.matches('.*(qiraat|tajweed|tilawat).*'))
+            || aud == 'All Students & Parents'
+            || (aud == 'Hifz Track Students' && course.matches('.*hifz.*'))
+            || (aud == 'Advanced Qiraat Students'
+                && course.matches('.*(qiraat|tajweed|tilawat).*'))));
     }
     match /notices/{docId} {
       // No manager blanket read (item 8): Parents Only / All Students
@@ -628,9 +646,12 @@ service cloud.firestore {
         && request.resource.data.get('title', '') != 'Device approval needed'
         // Timestamp near now: no future-dated card pinning itself
         // above the bell forever.
-        && request.resource.data.get('timestampMs', 0) is number
-        && request.resource.data.get('timestampMs', 0) <= request.time.toMillis() + 300000
-        && request.resource.data.get('timestampMs', 0) >= request.time.toMillis() - 86400000
+        && request.resource.data.get('timestampMs',
+             request.resource.data.get('timestamp', 0)) is number
+        && request.resource.data.get('timestampMs',
+             request.resource.data.get('timestamp', 0)) <= request.time.toMillis() + 300000
+        && request.resource.data.get('timestampMs',
+             request.resource.data.get('timestamp', 0)) >= request.time.toMillis() - 86400000
         // Permanent pin only for system request cards awaiting a
         // decision (leave / advance / time-change), addressed to
         // admin/manager with a related record id.
@@ -814,8 +835,12 @@ service cloud.firestore {
       // identities[] to receive their person: pushes. The worker
       // additionally re-derives both from the login index. Update
       // additionally requires the existing doc to be the caller's.
+      // Course is admin/index-owned: a student cannot self-write
+      // course:'Hifz' on their subscription to receive Hifz notices.
       allow create: if
-        (isAdmin() && request.resource.data.get('role', '') == 'admin'
+        request.resource.data.get('course', '')
+          == (hasRole(['student']) ? myCourse() : '')
+        && ((isAdmin() && request.resource.data.get('role', '') == 'admin'
             && request.resource.data.get('email', '') == request.auth.token.email
             && request.resource.data.get('identities', []).hasOnly(['admin', request.auth.token.email]))
         || (hasRole(['teacher'])
@@ -845,8 +870,10 @@ service cloud.firestore {
             && (request.resource.data.get('identity', '') == myFamilyTag()
                 || request.resource.data.get('identity', '') == request.auth.token.email)
             && request.resource.data.get('identities', [])
-               .hasOnly([myFamilyTag(), request.auth.token.email]));
+               .hasOnly([myFamilyTag(), request.auth.token.email])));
       allow update: if resource.data.get('email', '') == request.auth.token.email
+        && request.resource.data.get('course', '')
+           == (hasRole(['student']) ? myCourse() : '')
         && (
         (isAdmin() && request.resource.data.get('role', '') == 'admin'
             && request.resource.data.get('email', '') == request.auth.token.email

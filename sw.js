@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v168';
+const CACHE = 'qs-pwa-v169';
 // Static code/assets live in a cache that survives deploys
 // (2026-12-31 speed fix). Before this, every deploy bumped CACHE
 // and activate deleted the old cache, so the first open after
@@ -36,12 +36,44 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     try {
       const cache = await caches.open(CACHE);
+      let shellHtml = '';
       await Promise.all(SHELL.map(async path => {
         try {
           const res = await fetch(path, { cache: 'reload' });
-          if (res && res.ok && !res.redirected) await cache.put(path, res);
+          if (res && res.ok && !res.redirected) {
+            if (path === './') {
+              try { shellHtml = await res.clone().text(); } catch (e) {}
+            }
+            await cache.put(path, res);
+          }
         } catch (e) {}
       }));
+      // Fourth audit group 5 (offline shell complete): precache the
+      // versioned code/CSS the shell actually references (app.js,
+      // Firebase, styles), parsed from the shell itself so hashes
+      // can never drift. Only missing entries are fetched, into the
+      // persistent static cache, so a first offline open after
+      // install renders the portal instead of a blank page. The
+      // Library bundle stays lazy (not referenced by the shell).
+      if (shellHtml) {
+        const statik = await caches.open(STATIC_CACHE);
+        const urls = new Set();
+        const re = /(?:src|href)="([^"]+\.(?:js|css)(?:\?[^"]*)?)"/g;
+        let m;
+        while ((m = re.exec(shellHtml))) {
+          try {
+            const u = new URL(m[1], self.location.href);
+            if (u.origin === self.location.origin) urls.add(u.href);
+          } catch (e) {}
+        }
+        await Promise.all(Array.from(urls).map(async url => {
+          try {
+            if (await statik.match(url)) return;
+            const res = await fetch(url);
+            if (res && res.ok && !res.redirected) await statik.put(url, res);
+          } catch (e) {}
+        }));
+      }
     } catch (e) {}
   })());
 });

@@ -536,7 +536,7 @@ async function resolveCallerRole(caller, idToken, env) {
     if (idx && idx.active === false) return null; // inactive/revoked: no push, no fallback
     if (idx && idx.active !== false
         && (idx.role === 'teacher' || idx.role === 'manager' || idx.role === 'parent')) {
-      return { role: idx.role, email, teacherId: String(idx.teacherId || '') };
+      return { role: idx.role, email, teacherId: String(idx.teacherId || ''), managerId: String(idx.managerId || '') };
     }
     if (idx && idx.role === 'student') return null;
   } catch (e) {}
@@ -561,7 +561,7 @@ async function resolveCallerRole(caller, idToken, env) {
           String(doc.managerId || doc.teacherId)).catch(() => null);
         if (!rec || rec.inactive === true || /^inactive$/i.test(String(rec.status || ''))) return null;
       }
-      return { role: doc.role, email, teacherId: String(doc.teacherId || '') };
+      return { role: doc.role, email, teacherId: String(doc.teacherId || ''), managerId: String(doc.managerId || '') };
     }
     return null;
   }
@@ -608,7 +608,10 @@ async function bindSubscriptionsToLoginIndex(saToken, subs) {
     // course notices).
     const ids = (idx.role === 'teacher' || idx.role === 'manager')
       ? [idx.teacherId, idx.managerId].map(v => String(v || '')).filter(Boolean)
-      : [identity];
+      : idx.role === 'parent'
+        ? (Array.isArray(idx.familyTags) && idx.familyTags.length
+            ? idx.familyTags.map(String) : [identity])
+        : [identity];
     let course = '';
     if (idx.role === 'student') {
       course = String(idx.course || '');
@@ -633,10 +636,15 @@ function audienceAllowedForRole(role, audience) {
     return role === 'teacher' || role === 'manager' || role === 'parent';
   }
   if (aud.indexOf('person:') === 0) {
-    // Decision cards to one teacher/parent: manager (and admin) only.
-    return role === 'manager';
+    // Decision cards to one teacher/parent: manager; a teacher may
+    // only send the Class moved card for their own class (the title
+    // check below pins that down).
+    return role === 'manager' || role === 'teacher';
   }
-  return false; // every broadcast audience is admin-only
+  // The one broadcast a manager may send: his own Teachers notice.
+  // handlePushSend verifies the notice doc itself before sending.
+  if (role === 'manager' && aud === 'Teachers & Faculty Only') return true;
+  return false; // every other broadcast audience is admin-only
 }
 
 // Only same-origin relative paths may ride a notification card, so a
@@ -666,7 +674,7 @@ function pushRateAllowed(senderEmail, audience, tag, senderRole) {
     for (const [k, v] of pushDedupeSeen) if (now - v > 60000) pushDedupeSeen.delete(k);
   }
   const dedupeKey = senderEmail + '|' + audience + '|' + tag;
-  if (tag && pushDedupeSeen.has(dedupeKey) && now - pushDedupeSeen.get(dedupeKey) < 15000) {
+  if (tag && pushDedupeSeen.has(dedupeKey) && now - pushDedupeSeen.get(dedupeKey) < 60000) {
     return { ok: false, deduped: true };
   }
   let bucket = pushRateBuckets.get(senderEmail);
@@ -675,7 +683,7 @@ function pushRateAllowed(senderEmail, audience, tag, senderRole) {
     pushRateBuckets.set(senderEmail, bucket);
   }
   bucket.count++;
-  const limit = senderRole === 'admin' ? 60 : 20;
+  const limit = senderRole === 'admin' ? 30 : senderRole === 'manager' ? 12 : 8;
   if (bucket.count > limit) return { ok: false, deduped: false };
   if (tag) pushDedupeSeen.set(dedupeKey, now);
   return { ok: true, deduped: false };
@@ -697,9 +705,15 @@ function pushTitleAllowed(senderRole, audience, title) {
     return false;
   }
   if (String(audience).indexOf('person:') === 0) {
+    if (senderRole === 'teacher') return t === 'Class moved';
     // Manager decision cards only.
     if (senderRole !== 'manager') return false;
     return /^(Leave approved|Leave declined|Substitute cover assigned|Substitute assigned.*|Time change approved|Time change declined|Class moved|Class move cancelled|Trial assigned)$/.test(t);
+  }
+  if (senderRole === 'manager' && audience === 'Teachers & Faculty Only') {
+    // The manager's own notice: title/body are verified against the
+    // stored notice doc in handlePushSend, never taken on trust.
+    return t.length > 0 && t.length <= 160;
   }
   return false;
 }
@@ -722,6 +736,36 @@ async function handlePushSend(request, env) {
   }
   if (!pushTitleAllowed(sender.role, audience, body.title)) {
     return Response.json({ ok: false, error: 'notification type not allowed for this account' }, { status: 403 });
+  }
+  // Phishing guard (audit group 1): a non-admin card may not carry a
+  // link or a phone number in its title/body. Real LMS cards never
+  // do; a fabricated "fee" or "approval" card steering a parent to
+  // an outside number/site is refused here and in the bell rules.
+  if (sender.role !== 'admin') {
+    const cardText = String(body.title || '') + ' ' + String(body.body || '');
+    if (/https?:\/\/|www\.|wa\.me|t\.me|bit\.ly/i.test(cardText)
+        || /(?:\+?\d[\s-]?){10,}\d/.test(cardText)) {
+      return Response.json({ ok: false, error: 'notification content not allowed' }, { status: 403 });
+    }
+  }
+  // Manager notice broadcast: the push must match a real stored
+  // Teachers notice authored by this manager (title + body), so the
+  // broadcast channel cannot be used for an invented announcement.
+  if (sender.role === 'manager' && audience === 'Teachers & Faculty Only') {
+    const saNotice = await serviceAccountToken(env).catch(() => '');
+    let genuine = false;
+    if (saNotice && sender.managerId) {
+      const notices = await listCollection(saNotice, 'notices', 2).catch(() => []);
+      genuine = notices.some(n => n
+        && n.audience === 'Teachers & Faculty Only'
+        && n.authorRole === 'manager'
+        && String(n.authorId || '') === String(sender.managerId)
+        && String(n.title || '') === String(body.title || '')
+        && String(n.content || '') === String(body.body || ''));
+    }
+    if (!genuine) {
+      return Response.json({ ok: false, error: 'notice not found for this account' }, { status: 403 });
+    }
   }
   // A device-approval card is system-generated: it is only sent
   // when this sender really has a pending/rejected device row
@@ -1020,6 +1064,308 @@ async function handlePanelLoginStatus(request, env) {
       === String(caller.email).trim().toLowerCase() });
 }
 
+
+// ---- Manager-triggered syncs (audit group 1, item 6) ----
+// Login-index and substitute-access writes are admin-only in the
+// rules, so a manager's assignment/substitute change used to leave
+// both stale until the admin next opened the LMS. These endpoints
+// let an approved-device manager (or the admin) ask the worker to
+// recompute them server-side from the real records with the service
+// account. The manager never writes the index/access fields
+// directly, so he cannot grant himself or anyone else scope.
+function toFsValue(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') {
+    return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  }
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toFsValue) } };
+  if (typeof v === 'object') {
+    const fields = {};
+    Object.keys(v).forEach(k => { if (v[k] !== undefined) fields[k] = toFsValue(v[k]); });
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(v) };
+}
+async function firestorePatchDoc(idToken, collection, docId, data, maskKeys) {
+  const fields = {};
+  Object.keys(data).forEach(k => { if (data[k] !== undefined) fields[k] = toFsValue(data[k]); });
+  let url = 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT
+    + '/databases/(default)/documents/' + encodeURIComponent(collection)
+    + '/' + encodeURIComponent(docId);
+  if (maskKeys && maskKeys.length) {
+    url += '?' + maskKeys.map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+  }
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields })
+  });
+  return res.ok;
+}
+const syncRateBuckets = new Map();
+function syncRateAllowed(key) {
+  const now = Date.now();
+  if (syncRateBuckets.size > 500) {
+    for (const [k, v] of syncRateBuckets) if (now - v.start > 120000) syncRateBuckets.delete(k);
+  }
+  let bucket = syncRateBuckets.get(key);
+  if (!bucket || now - bucket.start >= 60000) {
+    bucket = { start: now, count: 0 };
+    syncRateBuckets.set(key, bucket);
+  }
+  bucket.count++;
+  return bucket.count <= 12;
+}
+async function authorizeSyncCaller(request, env) {
+  const auth = request.headers.get('Authorization') || '';
+  const idToken = auth.replace(/^Bearer\s+/i, '');
+  const caller = await verifyFirebaseToken(idToken);
+  if (!caller) return null;
+  const sender = await resolveCallerRole(caller, idToken, env);
+  if (!sender || (sender.role !== 'manager' && sender.role !== 'admin')) return null;
+  let body = {};
+  try { body = await request.json(); } catch (e) {}
+  if (sender.role === 'admin') return { sender, caller, body };
+  // Manager: the calling device must be an approved device for his
+  // teacher record, bound to this auth account — the same proof the
+  // rules demand on staff writes.
+  const saToken = await serviceAccountToken(env).catch(() => '');
+  if (!saToken || !sender.teacherId || !body.deviceHash) return null;
+  const dev = await firestoreGetDoc(saToken, 'loginDevices',
+    String(sender.teacherId) + '__' + String(body.deviceHash)).catch(() => null);
+  if (!dev || dev.status !== 'approved') return null;
+  if (dev.authUid && String(dev.authUid) !== String(caller.sub)) return null;
+  return { sender, caller, body };
+}
+function indexNotificationKeys(entry) {
+  const keys = [];
+  const add = (role, id) => {
+    const k = role + ':' + (String(id || '').trim() || '*');
+    if (!keys.includes(k)) keys.push(k);
+  };
+  const addOwn = (role, id) => { if (String(id || '').trim()) add(role, id); };
+  if (entry.role === 'teacher') addOwn('teacher', entry.teacherId);
+  else if (entry.role === 'manager') {
+    addOwn('manager', entry.managerId); add('manager', '');
+    addOwn('teacher', entry.teacherId); addOwn('teacher', entry.managerId);
+  } else if (entry.role === 'parent') {
+    (entry.familyTags && entry.familyTags.length ? entry.familyTags : [entry.familyTag])
+      .forEach(tag => addOwn('parent', tag));
+  } else if (entry.role === 'student') addOwn('student', entry.studentId);
+  return keys;
+}
+function studentTeacherIdsWorker(student, managerTeacherById) {
+  const ids = [];
+  const add = (v) => {
+    let t = String(v || '').trim();
+    if (t && managerTeacherById[t]) t = managerTeacherById[t];
+    if (t && !ids.includes(t)) ids.push(t);
+  };
+  add(student.teacherId);
+  (Array.isArray(student.teacherIds) ? student.teacherIds : []).forEach(add);
+  const sched = student.weeklySchedule || {};
+  Object.keys(sched).forEach(day => {
+    const d = sched[day] || {};
+    add(d.teacherId);
+    (Array.isArray(d.extraSlots) ? d.extraSlots : []).forEach(x => add(x && x.teacherId));
+  });
+  return ids;
+}
+function buildLoginIndexEntries(students, teachers, managers, loginDevices) {
+  const managerByTeacher = {};
+  const managerTeacherById = {};
+  (managers || []).forEach(m => {
+    if (m.teacherRecordId) {
+      managerByTeacher[String(m.teacherRecordId)] = m;
+      managerTeacherById[String(m.id)] = String(m.teacherRecordId);
+    }
+  });
+  const studentsByTeacher = {};
+  (students || []).forEach(st => {
+    studentTeacherIdsWorker(st, managerTeacherById).forEach(tid => {
+      (studentsByTeacher[tid] = studentsByTeacher[tid] || []).push(String(st.id));
+    });
+  });
+  const approvedDevicesByTeacher = {};
+  (loginDevices || []).forEach(d => {
+    if (!d || d.status !== 'approved' || !d.deviceHash) return;
+    const key = String(d.accountKey || d.teacherId || '');
+    if (key) (approvedDevicesByTeacher[key] = approvedDevicesByTeacher[key] || [])
+      .push(String(d.deviceHash));
+  });
+  const inactive = (r) => r.inactive === true || /^inactive$/i.test(String(r.status || ''));
+  const entries = [];
+  (managers || []).forEach(m => {
+    const email = String(m.academyInternalEmail || m.academyLoginEmail || m.email || '').trim().toLowerCase();
+    if (!email) return;
+    const tid = String(m.teacherRecordId || m.id || '');
+    entries.push({ email, role: 'manager', managerId: String(m.id || ''), teacherId: tid,
+      studentId: '', familyTag: '', familyTags: [], familyTagsLower: [],
+      loginId: String(m.academyLoginEmail || m.email || ''), active: !inactive(m),
+      studentIds: studentsByTeacher[tid] || [], teacherIds: [tid].filter(Boolean),
+      approvedDeviceHashes: approvedDevicesByTeacher[tid] || [] });
+  });
+  (teachers || []).forEach(t => {
+    if (managerByTeacher[String(t.id)]) return;
+    const email = String(t.academyInternalEmail || t.academyLoginEmail || t.email || '').trim().toLowerCase();
+    if (!email || !email.endsWith('@quranicskills.com')) return;
+    entries.push({ email, role: 'teacher', teacherId: String(t.id || ''), managerId: '',
+      studentId: '', familyTag: '', familyTags: [], familyTagsLower: [],
+      loginId: String(t.academyLoginEmail || t.email || ''), active: !inactive(t),
+      studentIds: studentsByTeacher[String(t.id || '')] || [],
+      teacherIds: [String(t.id || '')].filter(Boolean),
+      approvedDeviceHashes: approvedDevicesByTeacher[String(t.id || '')] || [] });
+  });
+  const parentMap = {};
+  (students || []).forEach(st => {
+    const isInactiveStudent = String(st.academicStatus || '') === 'Inactive';
+    const login = String(st.loginEmail || '').trim().toLowerCase();
+    if (login) entries.push({ email: login, role: 'student', studentId: String(st.id || ''),
+      teacherId: '', managerId: '', familyTag: String(st.familyTag || st.familyId || ''),
+      familyTags: [String(st.familyTag || st.familyId || '')].filter(Boolean),
+      familyTagsLower: [String(st.familyTag || st.familyId || '').toLowerCase()].filter(Boolean),
+      loginId: login, active: !isInactiveStudent, studentIds: [String(st.id || '')],
+      teacherIds: studentTeacherIdsWorker(st, managerTeacherById),
+      course: String(st.course || '') });
+    const parent = String(st.parentLoginEmail || '').trim().toLowerCase();
+    if (parent) {
+      const rec = parentMap[parent] || (parentMap[parent] = {
+        familyTags: [], studentIds: [], teacherIds: [], anyActive: false });
+      // One parent email on two families: BOTH family tags ride the
+      // entry, so neither family's scope is silently dropped or
+      // merged into the other (audit group 1).
+      const tag = String(st.familyTag || st.familyId || '');
+      if (tag && !rec.familyTags.includes(tag)) rec.familyTags.push(tag);
+      if (!rec.studentIds.includes(String(st.id || ''))) rec.studentIds.push(String(st.id || ''));
+      studentTeacherIdsWorker(st, managerTeacherById).forEach(tid => {
+        if (!rec.teacherIds.includes(tid)) rec.teacherIds.push(tid);
+      });
+      if (!isInactiveStudent) rec.anyActive = true;
+    }
+  });
+  Object.keys(parentMap).forEach(parent => {
+    const rec = parentMap[parent];
+    entries.push({ email: parent, role: 'parent', studentId: '', teacherId: '', managerId: '',
+      familyTag: rec.familyTags[0] || '', familyTags: rec.familyTags,
+      familyTagsLower: rec.familyTags.map(t => t.toLowerCase()),
+      loginId: parent, active: rec.anyActive, studentIds: rec.studentIds,
+      teacherIds: rec.teacherIds });
+  });
+  // One email can appear twice (e.g. a student login that is also
+  // the parent login): keep only the LAST entry (parent, pushed
+  // after student) so parallel writes can never race two roles
+  // onto the same loginIndex doc (audit group 1).
+  const byEmail = new Map();
+  entries.forEach(e => byEmail.set(e.email, e));
+  const deduped = Array.from(byEmail.values());
+  deduped.forEach(e => { e.notificationKeys = indexNotificationKeys(e); });
+  return deduped;
+}
+async function handleLoginIndexSync(request, env) {
+  const authz = await authorizeSyncCaller(request, env);
+  if (!authz) return Response.json({ ok: false, error: 'forbidden' }, { status: 403 });
+  if (!syncRateAllowed('index|' + authz.sender.email)) {
+    return Response.json({ ok: true, rateLimited: true });
+  }
+  const saToken = await serviceAccountToken(env).catch(() => '');
+  if (!saToken) return Response.json({ ok: false, error: 'service account not configured' }, { status: 503 });
+  const [students, teachers, managers, devices] = await Promise.all([
+    listCollection(saToken, 'students', 4),
+    listCollection(saToken, 'teachers', 2),
+    listCollection(saToken, 'managers', 2),
+    listCollection(saToken, 'loginDevices', 4)
+  ]);
+  if (!students.length || !teachers.length) {
+    return Response.json({ ok: false, error: 'records not loaded' }, { status: 502 });
+  }
+  const entries = buildLoginIndexEntries(students, teachers, managers, devices);
+  let written = 0;
+  for (let i = 0; i < entries.length; i += 20) {
+    const results = await Promise.all(entries.slice(i, i + 20).map(e =>
+      firestorePatchDoc(saToken, 'settings', 'loginIndex_' + e.email,
+        Object.assign({}, e, { updatedAt: new Date().toISOString() }))));
+    written += results.filter(Boolean).length;
+  }
+  // Prune stale entries too (deleted record / renamed login): the
+  // manager-triggered sync must not leave a removed account's
+  // rules access alive until the admin next opens the LMS (audit
+  // group 1). Safety floor: never prune against a partial load.
+  let pruned = 0;
+  if (entries.length >= 5 && written >= entries.length) {
+    const live = new Set(entries.map(e => 'loginIndex_' + e.email));
+    const settings = await listCollection(saToken, 'settings', 4).catch(() => []);
+    const stale = settings.map(d => String(d._id || ''))
+      .filter(id => id.indexOf('loginIndex_') === 0 && !live.has(id));
+    for (let i = 0; i < stale.length; i += 20) {
+      const results = await Promise.all(stale.slice(i, i + 20).map(async id => {
+        try {
+          const res = await fetch('https://firestore.googleapis.com/v1/projects/'
+            + FIREBASE_PROJECT + '/databases/(default)/documents/settings/'
+            + encodeURIComponent(id),
+            { method: 'DELETE', headers: { Authorization: 'Bearer ' + saToken } });
+          return res.ok;
+        } catch (e) { return false; }
+      }));
+      pruned += results.filter(Boolean).length;
+    }
+  }
+  return Response.json({ ok: true, entries: entries.length, written, pruned });
+}
+function pktTodayIso() {
+  return new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10);
+}
+async function handleSubstituteAccessSync(request, env) {
+  const authz = await authorizeSyncCaller(request, env);
+  if (!authz) return Response.json({ ok: false, error: 'forbidden' }, { status: 403 });
+  if (!syncRateAllowed('sub|' + authz.sender.email)) {
+    return Response.json({ ok: true, rateLimited: true });
+  }
+  const saToken = await serviceAccountToken(env).catch(() => '');
+  if (!saToken) return Response.json({ ok: false, error: 'service account not configured' }, { status: 503 });
+  const [students, managers, substitutions, overrides] = await Promise.all([
+    listCollection(saToken, 'students', 4),
+    listCollection(saToken, 'managers', 2),
+    listCollection(saToken, 'substitutions', 4),
+    listCollection(saToken, 'schedule_overrides', 4)
+  ]);
+  const managerTeacherById = {};
+  (managers || []).forEach(m => {
+    if (m.teacherRecordId) managerTeacherById[String(m.id)] = String(m.teacherRecordId);
+  });
+  const today = pktTodayIso();
+  const effectiveDate = (sub) => {
+    const returned = (overrides || []).find(ov => ov && ov.status === 'cancelled'
+      && String(ov.studentId) === String(sub.studentId)
+      && String(ov.newDate) === String(sub.date)
+      && Number(ov.newPktStart) === Number(sub.originalPktStart));
+    return returned ? String(returned.originalDate || '') : String(sub.date || '');
+  };
+  const wantedByStudent = {};
+  (substitutions || []).forEach(sub => {
+    if (!sub || sub.status !== 'active' || effectiveDate(sub) < today) return;
+    let tid = String(sub.substituteTeacherId || '').trim();
+    if (managerTeacherById[tid]) tid = managerTeacherById[tid];
+    if (!tid || !sub.studentId) return;
+    const list = wantedByStudent[String(sub.studentId)]
+      || (wantedByStudent[String(sub.studentId)] = []);
+    if (!list.includes(tid)) list.push(tid);
+  });
+  let written = 0;
+  const jobs = [];
+  (students || []).forEach(st => {
+    const wanted = (wantedByStudent[String(st.id)] || []).slice().sort();
+    const have = (Array.isArray(st.substituteTeacherIds)
+      ? st.substituteTeacherIds.map(String) : []).slice().sort();
+    if (JSON.stringify(wanted) === JSON.stringify(have)) return;
+    jobs.push(firestorePatchDoc(saToken, 'students', String(st.id),
+      { substituteTeacherIds: wanted }, ['substituteTeacherIds'])
+      .then(ok => { if (ok) written++; }));
+  });
+  await Promise.all(jobs);
+  return Response.json({ ok: true, written });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1035,8 +1381,35 @@ export default {
     if (url.pathname === '/api/panel-login-status' && request.method === 'POST') {
       return handlePanelLoginStatus(request, env);
     }
+    if (url.pathname === '/api/login-index-sync' && request.method === 'POST') {
+      return handleLoginIndexSync(request, env);
+    }
+    if (url.pathname === '/api/substitute-access-sync' && request.method === 'POST') {
+      return handleSubstituteAccessSync(request, env);
+    }
     if (url.pathname === '/api/push-health') {
       return Response.json({ ok: true, configured: !!(env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY), serviceAccount: !!env.FIREBASE_SERVICE_ACCOUNT, adminCreateLogin: !!env.FIREBASE_SERVICE_ACCOUNT, panelLoginVerify: !!env.FIREBASE_SERVICE_ACCOUNT });
+    }
+    // Source/config files are never served (audit group 1): the
+    // unminified sources, Firestore rules/indexes, this worker's
+    // own code, wrangler config, setup notes and the unused Mushaf
+    // base64 parts all sit in the assets directory, so without this
+    // guard anyone could download them. .assetsignore keeps them
+    // out of the upload; this guard holds even if an old asset
+    // copy is still deployed.
+    let assetPath = url.pathname.replace(/\\/g, '/');
+    for (let i = 0; i < 3; i++) {
+      try { const d = decodeURIComponent(assetPath); if (d === assetPath) break; assetPath = d; }
+      catch (e) { break; }
+    }
+    assetPath = assetPath.toLowerCase().replace(/\/+$/, '');
+    if (assetPath.endsWith('.src.js') || assetPath.endsWith('.md')
+        || assetPath.endsWith('.rules') || assetPath.includes('.b64.part')
+        || ['/firestore.indexes.json', '/push-worker.js', '/wrangler.jsonc',
+            '/wrangler.toml', '/.assetsignore', '/firebase.json', '/.firebaserc']
+           .includes(assetPath)
+        || assetPath.startsWith('/.git/')) {
+      return new Response('Not found', { status: 404 });
     }
     // Everything else is the LMS itself (static files).
     if (env.ASSETS) return env.ASSETS.fetch(request);
@@ -1045,4 +1418,4 @@ export default {
 };
 
 // Exported for the local harness only; not reachable over HTTP.
-export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole, isAllowedPushEndpoint, badgeCountForSubscription, unreadNoticeCountForSubscription, adminLoginBadgeCount, noticeReadDocIdsForSub, pushTitleAllowed, pushRateAllowed, panelVerifyRateAllowed, bindSubscriptionsToLoginIndex };
+export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole, isAllowedPushEndpoint, badgeCountForSubscription, unreadNoticeCountForSubscription, adminLoginBadgeCount, noticeReadDocIdsForSub, pushTitleAllowed, pushRateAllowed, panelVerifyRateAllowed, bindSubscriptionsToLoginIndex, buildLoginIndexEntries, indexNotificationKeys };

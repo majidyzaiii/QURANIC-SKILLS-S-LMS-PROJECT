@@ -1,0 +1,17 @@
+# Never uploaded as static assets (audit group 1): unminified
+# sources, Firestore rules/indexes, worker code, config, setup
+# notes and unused Mushaf base64 parts. push-worker.js is still
+# the Worker entry point (wrangler "main"); this only stops it
+# being served as a downloadable asset.
+*.src.js
+*.md
+*.rules
+*.b64.part*
+firestore.indexes.json
+push-worker.js
+wrangler.jsonc
+wrangler.toml
+firebase.json
+.firebaserc
+.assetsignore
+.git

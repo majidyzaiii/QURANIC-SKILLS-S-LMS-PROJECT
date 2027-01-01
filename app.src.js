@@ -918,7 +918,7 @@ function firestoreRestValue(v) {
 // Save one Firestore doc over REST with the signed-in user's ID token
 // (same security rules as the SDK). Merge semantics: only the fields
 // present in data are written, the rest of the doc is untouched.
-async function saveFirestoreDocRest(collection, docId, data) {
+async function saveFirestoreDocRest(collection, docId, data, deleteKeys) {
   const auth = getAuth();
   const user = auth && auth.currentUser;
   if (!user || typeof fetch !== 'function') throw new Error('REST save unavailable (not signed in)');
@@ -926,7 +926,13 @@ async function saveFirestoreDocRest(collection, docId, data) {
   const keys = Object.keys(data).filter(k => data[k] !== undefined);
   const fields = {};
   keys.forEach(k => { fields[k] = firestoreRestValue(data[k]); });
-  const mask = keys.map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+  // A field named in updateMask but absent from fields is DELETED
+  // by Firestore REST. Without this the merge-style PATCH kept the
+  // old passwordHash/salt/internal account on the public
+  // academyLogins doc whenever the SDK save failed and this REST
+  // fallback wrote the secret-free tombstone (audit group 1).
+  const maskKeys = keys.concat((deleteKeys || []).filter(k => !keys.includes(k)));
+  const mask = maskKeys.map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
   const url = 'https://firestore.googleapis.com/v1/projects/' + firebaseConfig.projectId
     + '/databases/(default)/documents/' + encodeURIComponent(collection) + '/'
     + encodeURIComponent(String(docId)) + '?' + mask;
@@ -942,12 +948,20 @@ async function saveFirestoreDocRest(collection, docId, data) {
   }
 }
 async function saveAcademyLoginDoc(loginId, data) {
+  // Every secret field is stripped in BOTH paths: the SDK set()
+  // replaces the whole doc, and the REST fallback deletes the
+  // fields it does not write. A leftover hash would keep the old
+  // password working through the legacy fallback and stay
+  // guessable offline.
+  const secretKeys = ['passwordHash', 'salt', 'iterations', 'internalEmail',
+    'internalIv', 'internalCipher', 'loginId', 'teacherId', 'managerId', 'role'];
   try {
     await db.collection('academyLogins').doc(academyPanelDocId(loginId)).set(data);
     return;
   } catch (sdkErr) {
     console.warn('[Academy Login] SDK save failed, trying REST:', sdkErr && sdkErr.message);
-    await saveFirestoreDocRest('academyLogins', academyPanelDocId(loginId), data);
+    await saveFirestoreDocRest('academyLogins', academyPanelDocId(loginId), data,
+      secretKeys.filter(k => !(k in (data || {}))));
   }
 }
 
@@ -1421,9 +1435,13 @@ async function syncLoginIndexFromRecords() {
     const parent = String(st.parentLoginEmail || '').trim().toLowerCase();
     if (parent) {
       const rec = parentMap[parent] || (parentMap[parent] = {
-        familyTag: String(st.familyTag || st.familyId || ''),
+        familyTag: String(st.familyTag || st.familyId || ''), familyTags: [],
         studentIds: [], teacherIds: [], anyActive: false
       });
+      // One parent email on two families: both tags ride the entry
+      // so neither family's scope is dropped or merged (group 1).
+      const tag = String(st.familyTag || st.familyId || '');
+      if (tag && !rec.familyTags.includes(tag)) rec.familyTags.push(tag);
       if (!rec.studentIds.includes(String(st.id || ''))) rec.studentIds.push(String(st.id || ''));
       studentTeacherIdsFor(st).forEach(tid => { if (!rec.teacherIds.includes(tid)) rec.teacherIds.push(tid); });
       if (!isInactiveStudent(st)) rec.anyActive = true;
@@ -1431,8 +1449,17 @@ async function syncLoginIndexFromRecords() {
   });
   Object.keys(parentMap).forEach(parent => {
     const rec = parentMap[parent];
-    entries.push({ email: parent, role: 'parent', studentId: '', teacherId: '', managerId: '', familyTag: rec.familyTag, loginId: parent, active: rec.anyActive, studentIds: rec.studentIds, teacherIds: rec.teacherIds });
+    entries.push({ email: parent, role: 'parent', studentId: '', teacherId: '', managerId: '', familyTag: rec.familyTags[0] || rec.familyTag, familyTags: rec.familyTags, familyTagsLower: rec.familyTags.map(t => t.toLowerCase()), loginId: parent, active: rec.anyActive, studentIds: rec.studentIds, teacherIds: rec.teacherIds });
   });
+  // One email can appear twice (student login == parent login):
+  // keep only the last entry (parent) so one doc never races two
+  // roles (audit group 1).
+  {
+    const byEmail = new Map();
+    entries.forEach(e => byEmail.set(e.email, e));
+    entries.length = 0;
+    byEmail.forEach(e => entries.push(e));
+  }
   try {
     // Group 5: only entries whose content changed are written. The
     // first sync of a session writes the full index (backfill); an
@@ -1551,17 +1578,35 @@ window.syncLoginIndexFromRecords = syncLoginIndexFromRecords;
 // The index studentIds drive the teacher/parent scoped queries, so a
 // stale index meant a newly assigned student was missing from the
 // teacher's attendance/ledger scope until the next admin session.
-// Admin only: settings/loginIndex_* writes are admin-only in the
-// rules, and a manager does not hold the teachers' internal login
-// emails needed to address their index docs (manager-made assignment
-// changes refresh at the next admin open; the teacher's student list
-// itself is already fresh via the students.teacherIds query).
+// Admin writes the index directly; a manager asks the worker to
+// recompute it server-side (audit group 1, item 6) — the manager
+// never writes loginIndex_* himself, so he cannot widen anyone's
+// scope, and his assignment changes no longer wait for the admin.
+async function callWorkerSync(path) {
+  try {
+    const user = (typeof AuthState !== 'undefined' && AuthState.user) || null;
+    if (!user || typeof user.getIdToken !== 'function' || typeof fetch !== 'function') return false;
+    const info = (typeof currentLoginDeviceInfo === 'function') ? currentLoginDeviceInfo() : null;
+    const token = await user.getIdToken();
+    const res = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ deviceHash: String((info && info.deviceHash) || '') })
+    });
+    return res.ok;
+  } catch (e) { return false; }
+}
+window.callWorkerSync = callWorkerSync;
 let _loginIndexRefreshTimer = null;
 function refreshLoginIndexSoon() {
-  if (AppState.authRole !== 'admin') return;
+  if (AppState.authRole !== 'admin' && AppState.authRole !== 'manager') return;
   if (_loginIndexRefreshTimer) clearTimeout(_loginIndexRefreshTimer);
   _loginIndexRefreshTimer = setTimeout(() => {
     _loginIndexRefreshTimer = null;
+    if (AppState.authRole === 'manager') {
+      callWorkerSync('/api/login-index-sync').catch(() => {});
+      return;
+    }
     _loginIndexSyncDone = false;
     syncLoginIndexFromRecords().catch(() => {});
   }, 1200);
@@ -1715,7 +1760,10 @@ function notificationKeysForIndex(idx) {
   else if (idx.role === 'manager') {
     addOwn('manager', idx.managerId); add('manager', '');
     addOwn('teacher', idx.teacherId); addOwn('teacher', idx.managerId);
-  } else if (idx.role === 'parent') { addOwn('parent', idx.familyTag); }
+  } else if (idx.role === 'parent') {
+    (Array.isArray(idx.familyTags) && idx.familyTags.length ? idx.familyTags : [idx.familyTag])
+      .forEach(tag => addOwn('parent', tag));
+  }
   else if (idx.role === 'student') { addOwn('student', idx.studentId); }
   return keys;
 }
@@ -1746,7 +1794,7 @@ window.studentTeacherIdsFor = studentTeacherIdsFor;
 function portalScope() {
   const email = ((AuthState.user && AuthState.user.email) || '').trim().toLowerCase();
   if (typeof isVerifiedAdminUser === 'function' && isVerifiedAdminUser()) {
-    return { role: 'admin', email, teacherId: '', managerId: '', studentId: '', familyTag: '', studentIds: [], course: '', notificationKeys: ['admin:*', 'admin:admin'] };
+    return { role: 'admin', email, teacherId: '', managerId: '', studentId: '', familyTag: '', familyTags: [], studentIds: [], course: '', notificationKeys: ['admin:*', 'admin:admin'] };
   }
   const idx = (OwnLoginIndex && OwnLoginIndexEmail === email) ? OwnLoginIndex : null;
   if (idx && idx.active !== false && idx.role) {
@@ -1754,6 +1802,9 @@ function portalScope() {
       role: idx.role, email,
       teacherId: String(idx.teacherId || ''), managerId: String(idx.managerId || ''),
       studentId: String(idx.studentId || ''), familyTag: String(idx.familyTag || ''),
+      familyTags: (Array.isArray(idx.familyTags) && idx.familyTags.length
+        ? idx.familyTags.map(String)
+        : [String(idx.familyTag || '')].filter(Boolean)),
       studentIds: Array.isArray(idx.studentIds) ? idx.studentIds.map(String) : [],
       course: String(idx.course || ''),
       // Group 5 (34): stored keys UNION freshly computed keys. An index
@@ -1772,7 +1823,7 @@ function portalScope() {
   // Index abhi nahi mila (naya account, admin sync pending): role
   // records se maloom hone par scope wahi banta hai; tab tak koi
   // collection subscribe nahi hoti (skeleton rehta hai).
-  return { role: 'unmatched', email, teacherId: '', managerId: '', studentId: '', familyTag: '', studentIds: [], course: '', notificationKeys: [] };
+  return { role: 'unmatched', email, teacherId: '', managerId: '', studentId: '', familyTag: '', familyTags: [], studentIds: [], course: '', notificationKeys: [] };
 }
 window.portalScope = portalScope;
 
@@ -2431,20 +2482,20 @@ function renderAcademyTeacherAccounts() {
     const panelError = (AcademyAccountsError && AcademyAccountsError.teacherId === entry.teacherId)
       ? `<p class="academy-clean-panel-error" role="alert">${escapeHtmlText(AcademyAccountsError.message)}</p>` : '';
     if (pending) {
-      panel = `<div class="academy-clean-panel qs-pw-panel" data-academy-panel="${entry.teacherId}">
+      panel = `<div class="academy-clean-panel qs-pw-panel" data-academy-panel="${escapeHtmlText(entry.teacherId)}">
         <div class="qs-pw-head"><span class="qs-pw-avatar">${escapeHtmlText((entry.name || '?').trim().charAt(0).toUpperCase())}</span><div class="qs-pw-head-txt"><h4>Create account</h4><p>${escapeHtmlText(entry.name)} · ${escapeHtmlText(entry.roleLabel)}</p></div></div>
         <div class="qs-pw-body">${panelError}
         <div class="qs-pw-actions"><button type="button" class="qs-pw-btn qs-pw-ghost" onclick="cancelAcademyAccountPending()">Cancel</button>
         <button type="button" class="qs-pw-btn qs-pw-primary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountCreate('${jsArgAttr(entry.teacherId)}')">Create</button></div></div>
       </div>`;
     } else if (resetPending) {
-      panel = `<div class="academy-clean-panel qs-pw-panel" data-academy-panel="${entry.teacherId}">
+      panel = `<div class="academy-clean-panel qs-pw-panel" data-academy-panel="${escapeHtmlText(entry.teacherId)}">
         <div class="qs-pw-head"><span class="qs-pw-avatar">${escapeHtmlText((entry.name || '?').trim().charAt(0).toUpperCase())}</span><div class="qs-pw-head-txt"><h4>Change password</h4><p>${escapeHtmlText(entry.name)} · ${escapeHtmlText(entry.roleLabel)}</p></div></div>
         <div class="qs-pw-body">${panelError}
-        <label class="qs-pw-label" for="academy-reset-id-${entry.teacherId}">Login ID</label>
-        <input type="email" id="academy-reset-id-${entry.teacherId}" value="${escapeHtmlText(academyAccountEffectiveEmail(entry))}" aria-label="Login ID" class="qs-pw-input">
-        <label class="qs-pw-label" for="academy-reset-new-${entry.teacherId}">New password</label>
-        <input type="password" id="academy-reset-new-${entry.teacherId}" autocomplete="new-password" class="qs-pw-input">
+        <label class="qs-pw-label" for="academy-reset-id-${escapeHtmlText(entry.teacherId)}">Login ID</label>
+        <input type="email" id="academy-reset-id-${escapeHtmlText(entry.teacherId)}" value="${escapeHtmlText(academyAccountEffectiveEmail(entry))}" aria-label="Login ID" class="qs-pw-input">
+        <label class="qs-pw-label" for="academy-reset-new-${escapeHtmlText(entry.teacherId)}">New password</label>
+        <input type="password" id="academy-reset-new-${escapeHtmlText(entry.teacherId)}" autocomplete="new-password" class="qs-pw-input">
         <div class="qs-pw-actions"><button type="button" class="qs-pw-btn qs-pw-ghost" onclick="cancelAcademyAccountPending()">Cancel</button>
         <button type="button" class="qs-pw-btn qs-pw-primary" ${AcademyAccountsBusy ? 'disabled' : ''} onclick="confirmAcademyAccountReset('${jsArgAttr(entry.teacherId)}')">Save</button></div></div>
       </div>`;
@@ -2458,7 +2509,7 @@ function renderAcademyTeacherAccounts() {
         <button type="button" class="modal-btn-primary academy-clean-btn" onclick="approveLoginDevice(event,'${jsArgAttr(d.id)}')">Approve device</button>
         <button type="button" class="modal-btn-secondary academy-clean-btn" onclick="rejectLoginDevice(event,'${jsArgAttr(d.id)}')">Reject</button>
       </div>`).join('');
-    const detailHtml = expanded ? `<div class="academy-clean-detail" data-academy-detail="${entry.teacherId}">
+    const detailHtml = expanded ? `<div class="academy-clean-detail" data-academy-detail="${escapeHtmlText(entry.teacherId)}">
         ${(typeof academyLoginHistoryHtml === 'function') ? academyLoginHistoryHtml(entry, isAdmin) : ''}
       </div>` : '';
     const idHtml = (isAdmin && st.code !== 'missing-record' && st.code !== 'inactive')
@@ -2467,7 +2518,7 @@ function renderAcademyTeacherAccounts() {
            oninput="setAcademyLoginIdDraft('${jsArgAttr(entry.teacherId)}', this.value)"
            class="academy-clean-id-input">`
       : `<p class="academy-clean-id">${escapeHtmlText(academyAccountEffectiveEmail(entry))}</p>`;
-    return `<div class="academy-clean-card"><div class="academy-clean-row" data-academy-account="${entry.teacherId}">
+    return `<div class="academy-clean-card"><div class="academy-clean-row" data-academy-account="${escapeHtmlText(entry.teacherId)}">
       <div class="academy-clean-who">
         <p class="academy-clean-name">${escapeHtmlText(entry.name)}</p>
         <p class="academy-clean-role">${escapeHtmlText(entry.roleLabel)}</p>
@@ -3421,7 +3472,7 @@ function startAdminLoginListener() {
     // capped windows only feed history. Merged by doc id.
     const mergeInto = (store, key, snapshot, sortField) => {
       const list = [];
-      snapshot.forEach(doc => { const item = doc.data() || {}; if (!item.id) item.id = doc.id; list.push(item); });
+      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; list.push(item); });
       store[key] = list;
       const byId = {};
       Object.values(store).forEach(part => part.forEach(item => { byId[String(item.id)] = item; }));
@@ -4124,7 +4175,7 @@ function renderPreviewSelectHtml(kind) {
     <div class="max-w-md mx-auto mt-10 bg-white p-6 text-center" style="border-radius:22px;box-shadow:0 10px 26px rgba(20,40,35,.10)">
       <label class="block text-left text-[11px] font-bold text-[#7A8684]">Preview as
         <select onchange="${onchange}" class="mt-2 w-full text-sm bg-white border border-[#ECEAE4] rounded-full px-4 py-3 text-[#0E4D45] font-bold outline-none cursor-pointer shadow-sm">
-          <option value="__qs_placeholder__" selected>${label}</option>
+          <option value="__qs_placeholder__" selected>${escapeHtmlText(label)}</option>
           ${options}
         </select>
       </label>
@@ -4762,7 +4813,7 @@ function renderFamilySwapSuggestionsHtml(teacher, dateIso) {
   return suggestions.map(s => `
     <div class="mb-3 p-3.5 rounded-2xl bg-[#F8F6F1] border border-[#E8E6DF] flex flex-col sm:flex-row sm:items-center gap-3">
       <div class="flex-1 min-w-0">
-        <p class="text-xs font-bold text-[#141F1E]">${s.text}</p>
+        <p class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(s.text)}</p>
         <p class="text-[11px] text-[#7A8684] mt-0.5">Confirming swaps their times for today only — attendance follows the confirmed order.</p>
       </div>
       <div class="flex gap-2 shrink-0">
@@ -4830,7 +4881,7 @@ function renderStudentSwitchTilesHtml(children, action) {
       : `<span class="w-12 h-12 rounded-full bg-[#0E4D45] text-white flex items-center justify-center text-base font-bold shrink-0">${escapeHtmlText(firstLetterOfName(name))}</span>`;
     return `<button type="button" onclick="${action}('${jsArgAttr(child.id)}')" class="flex flex-col items-center gap-2 p-3 rounded-2xl border border-[#ECEAE4] bg-white hover:border-[#0E4D45] transition-colors cursor-pointer">
       ${tile}
-      <span class="text-xs font-bold text-[#141F1E] text-center leading-tight">${studentFirstName(child)}</span>
+      <span class="text-xs font-bold text-[#141F1E] text-center leading-tight">${escapeHtmlText(studentFirstName(child))}</span>
       <span class="text-[10px] text-[#7A8684] text-center leading-tight">${escapeHtmlText(child.course || 'Quran Class')}</span>
     </button>`;
   }).join('')}</div>`;
@@ -4996,15 +5047,15 @@ function renderAuthScreen() {
       <div class="text-center py-2">
         <div class="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto mb-4" aria-hidden="true"><svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path stroke-linecap="round" d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
         <h1 class="text-base font-bold text-[#141F1E]">Device approval needed</h1>
-        <p class="text-xs text-[#7A8684] mt-2 leading-relaxed">${AuthState.deviceBlockedMessage}</p>
-        ${AuthState.lastEmail ? `<p class="text-[11px] font-semibold text-[#141F1E] mt-3 break-all">${AuthState.lastEmail}</p>` : ''}
+        <p class="text-xs text-[#7A8684] mt-2 leading-relaxed">${escapeHtmlText(AuthState.deviceBlockedMessage)}</p>
+        ${AuthState.lastEmail ? `<p class="text-[11px] font-semibold text-[#141F1E] mt-3 break-all">${escapeHtmlText(AuthState.lastEmail)}</p>` : ''}
         <button type="button" onclick="clearDeviceBlockedMessage()" class="mt-5 w-full px-4 py-2.5 text-xs font-bold rounded-full bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors cursor-pointer">Back to sign in</button>
       </div>`;
   } else if (AuthState.view === 'reset') {
     inner = `
       <h1 class="text-base font-bold text-[#141F1E]">Reset password</h1>
       <p class="text-xs text-[#7A8684] mt-2 leading-relaxed">Enter your email and we will send a password-reset link.</p>
-      ${AuthState.resetSentTo ? `<div class="mt-4 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-800">Reset link sent to ${AuthState.resetSentTo} — check your inbox (and Spam).</div>` : ''}
+      ${AuthState.resetSentTo ? `<div class="mt-4 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-800">Reset link sent to ${escapeHtmlText(AuthState.resetSentTo)} — check your inbox (and Spam).</div>` : ''}
       <div id="auth-reset-error" class="hidden mt-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] font-semibold text-[#B91C1C]"></div>
       <label class="block text-[11px] font-bold text-[#141F1E] mt-5 mb-1.5">Email</label>
       <input type="email" id="auth-reset-email" value="${escapeHtmlText(AuthState.lastEmail || '')}" placeholder="you@example.com" class="w-full bg-white border border-[#ECEAE4] rounded-xl px-3.5 py-2.5 text-sm text-[#141F1E] outline-none focus:border-[#0E4D45]">
@@ -5034,11 +5085,11 @@ function renderAuthScreen() {
       <div class="flex items-center gap-3 mb-4">
         ${photoHtml}
         <div class="min-w-0">
-          <h1 class="text-base font-bold text-[#141F1E]">Sign in as ${child ? studentFirstName(child) : ''}</h1>
+          <h1 class="text-base font-bold text-[#141F1E]">Sign in as ${child ? escapeHtmlText(studentFirstName(child)) : ''}</h1>
           <p class="text-[11px] text-[#7A8684] mt-0.5 truncate">${escapeHtmlText(child ? child.loginEmail || '' : '')}</p>
         </div>
       </div>
-      <div id="auth-error" class="${AuthState.authError ? '' : 'hidden'} mt-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] font-semibold text-[#B91C1C]">${AuthState.authError || ''}</div>
+      <div id="auth-error" class="${AuthState.authError ? '' : 'hidden'} mt-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] font-semibold text-[#B91C1C]">${escapeHtmlText(AuthState.authError || '')}</div>
       <label class="block text-[11px] font-bold text-[#141F1E] mt-5 mb-1.5">Login email</label>
       <input type="email" id="auth-email" value="${escapeHtmlText(child ? child.loginEmail || '' : '')}" readonly class="w-full bg-[#F8F6F1] border border-[#ECEAE4] rounded-xl px-3.5 py-2.5 text-sm text-[#141F1E] outline-none">
       <label for="auth-password" class="block text-[11px] font-bold text-[#141F1E] mt-4 mb-1.5">Password</label>
@@ -5061,7 +5112,7 @@ function renderAuthScreen() {
       <h1 class="text-base font-bold text-[#141F1E]">Sign In</h1>
 
       ${notice}
-      <div id="auth-error" class="${AuthState.authError ? '' : 'hidden'} mt-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] font-semibold text-[#B91C1C]">${AuthState.authError || ''}</div>
+      <div id="auth-error" class="${AuthState.authError ? '' : 'hidden'} mt-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] font-semibold text-[#B91C1C]">${escapeHtmlText(AuthState.authError || '')}</div>
       <label class="block text-[11px] font-bold text-[#141F1E] mt-5 mb-1.5">Email</label>
       <input type="email" id="auth-email" value="${escapeHtmlText(AuthState.lastEmail || '')}" placeholder="you@example.com" autocomplete="username" class="w-full bg-white border border-[#ECEAE4] rounded-xl px-3.5 py-2.5 text-sm text-[#141F1E] outline-none focus:border-[#0E4D45]">
       <div class="flex items-center justify-between mt-4 mb-1.5">
@@ -5907,7 +5958,7 @@ async function loadAdminSessionsList() {
   try {
     const snap = await db.collection('admin_sessions').orderBy('lastActive', 'desc').get();
     const rows = [];
-    snap.forEach(doc => rows.push(Object.assign({ id: doc.id }, doc.data() || {})));
+    snap.forEach(doc => rows.push(Object.assign({}, doc.data() || {}, { id: doc.id })));
     renderAdminSessionsList(rows);
   } catch (e) {
     listEl.innerHTML = '<p class="text-[11px] text-[#B91C1C]">Devices could not be loaded — please try again.</p>';
@@ -5934,10 +5985,10 @@ function renderAdminSessionsList(rows) {
     <div class="flex items-center justify-between gap-2 py-2.5 border-b border-[#F1EFEA] last:border-0">
       <div class="min-w-0">
         <div class="flex items-center gap-2">
-          <span class="text-xs font-bold text-[#141F1E] truncate">${label}</span>
+          <span class="text-xs font-bold text-[#141F1E] truncate">${escapeHtmlText(label)}</span>
           ${isCurrent ? '<span class="px-1.5 py-0.5 rounded-full bg-[#0E4D45] text-white text-[9.5px] font-bold shrink-0">This device</span>' : ''}
         </div>
-        <div class="text-[10.5px] text-[#7A8684] mt-0.5 break-words">${escapeHtmlText(email)} • First seen ${first} • Last active ${last}</div>
+        <div class="text-[10.5px] text-[#7A8684] mt-0.5 break-words">${escapeHtmlText(email)} • First seen ${escapeHtmlText(first)} • Last active ${escapeHtmlText(last)}</div>
       </div>
       <button type="button" onclick="signOutAdminSession('${jsArgAttr(sid)}')" class="px-3 py-1.5 text-[11px] font-bold rounded-full bg-white border border-[#FECACA] text-[#B91C1C] hover:bg-red-50 transition-colors cursor-pointer shrink-0">Sign out</button>
     </div>`;
@@ -6102,6 +6153,30 @@ async function dbSaveStudent(student, opts) {
   // applies the change locally after the cloud confirms, so a
   // failed save never leaves a half-applied record behind.
   const deferLocal = !!(opts && opts.deferLocal);
+  // Manager protected fields (audit group 1): money, login, family
+  // identity, status, substitute access and guardian PII are the
+  // admin's. A manager save keeps the stored values whatever the
+  // form carried; a manager-created student starts with them blank.
+  if (AppState.authRole === 'manager') {
+    const existing = (AppState.students || []).find(x => String(x.id) === String(student.id));
+    const protectedFields = ['monthlyFee', 'currency', 'currencyCode', 'months',
+      'waivedMonths', 'feeHistory', 'feeMonthsYear', 'familyPackage',
+      'familyPackageFee', 'prePackageFee', 'loginEmail', 'parentLoginEmail',
+      'loginCreatedAt', 'parentLoginCreatedAt', 'familyTag', 'familyId',
+      'academicStatus', 'substituteTeacherIds', 'guardianName', 'phone',
+      'whatsapp', 'email', 'address', 'enrollmentDate'];
+    if (existing) {
+      protectedFields.forEach(f => { student[f] = existing[f]; });
+    } else {
+      student.monthlyFee = 0; student.familyPackage = false;
+      student.familyPackageFee = 0; student.prePackageFee = 0;
+      student.familyTag = ''; student.familyId = '';
+      student.academicStatus = 'Active';
+      student.loginEmail = ''; student.parentLoginEmail = '';
+      student.substituteTeacherIds = [];
+      student.feeHistory = [];
+    }
+  }
   // Security group 1 denorm: teacher ki scoped query inhi fields par hai.
   try {
     if (AppState.authRole === 'admin' || AppState.authRole === 'manager') {
@@ -7301,7 +7376,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       const liveList = [];
       snapshot.forEach(doc => {
         const item = doc.data();
-        if (!item.id) item.id = doc.id;
+        item.id = doc.id;
         liveList.push(item);
       });
       if (!snapshotHasChanges(snapshot) && AppState.students && AppState.students.length) {
@@ -7354,7 +7429,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       const liveList = [];
       snapshot.forEach(doc => {
         const item = doc.data();
-        if (!item.id) item.id = doc.id;
+        item.id = doc.id;
         liveList.push(item);
       });
       if (!snapshotHasChanges(snapshot) && AppState.teachers && AppState.teachers.length) {
@@ -7403,7 +7478,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       const liveList = [];
       snapshot.forEach(doc => {
         const item = doc.data();
-        if (!item.id) item.id = doc.id;
+        item.id = doc.id;
         liveList.push(item);
       });
       // Mufti Aamir Mahmood is admin only, not a manager: his CEO
@@ -7467,7 +7542,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       const cloudItems = [];
       snapshot.forEach(doc => {
         const item = doc.data();
-        if (!item.id) item.id = doc.id;
+        item.id = doc.id;
         cloudItems.push(item);
       });
       const mergedItems = mergePendingPayments(cloudItems);
@@ -7499,7 +7574,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       ACADEMY_NOTICES.length = 0;
       snapshot.forEach(doc => {
         const item = doc.data();
-        if (!item.id) item.id = doc.id;
+        item.id = doc.id;
         ACADEMY_NOTICES.push(item);
       });
       saveCache('lms_notices', ACADEMY_NOTICES);
@@ -7521,7 +7596,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       TRIAL_PIPELINE.length = 0;
       snapshot.forEach(doc => {
         const item = doc.data();
-        if (!item.id) item.id = doc.id;
+        item.id = doc.id;
         TRIAL_PIPELINE.push(item);
       });
       saveCache('lms_trial_pipeline', TRIAL_PIPELINE);
@@ -7552,7 +7627,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
     if (!snapshot.empty) {
       if (!snapshotHasChanges(snapshot) && (AppState.attendanceLogs || []).length) { markRoleDataSettled('attendance'); return; }
       const liveLogs = [];
-      snapshot.forEach(doc => liveLogs.push(doc.data()));
+      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveLogs.push(item); });
       AppState.attendanceLogs = liveLogs;
       RoleDataDelivered.attendance = true;
       saveCache('lms_attendance_logs', liveLogs);
@@ -7575,7 +7650,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
     if (!snapshot.empty || snapshotIsAuthoritativeEmpty(snapshot)) {
       if (!snapshotHasChanges(snapshot) && (AppState.classSessions || []).length) return;
       const liveSessions = [];
-      snapshot.forEach(doc => liveSessions.push(doc.data()));
+      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveSessions.push(item); });
       AppState.classSessions = liveSessions;
       saveCache('lms_class_sessions', liveSessions);
       refreshIfNavIn(['teacher-schedule', 'dashboard', 'manager-radar',
@@ -7595,7 +7670,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
     if (!snapshot.empty || snapshotIsAuthoritativeEmpty(snapshot)) {
       if (!snapshotHasChanges(snapshot) && (AppState.leaveRequests || []).length) return;
       const liveReqs = [];
-      snapshot.forEach(doc => liveReqs.push(doc.data()));
+      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveReqs.push(item); });
       AppState.leaveRequests = liveReqs;
       saveCache('lms_leave_requests', liveReqs);
       refreshIfNavIn(['teacher-leave', 'manager-substitute', 'dashboard',
@@ -7611,7 +7686,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
     if (!snapshot.empty || snapshotIsAuthoritativeEmpty(snapshot)) {
       if (!snapshotHasChanges(snapshot) && (AppState.advanceRequests || []).length) return;
       const liveReqs = [];
-      snapshot.forEach(doc => liveReqs.push(doc.data()));
+      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveReqs.push(item); });
       AppState.advanceRequests = liveReqs;
       saveCache('lms_advance_requests', liveReqs);
       refreshIfNavIn(['teacher-salary', 'teachers', 'dashboard', 'manager-salary']);
@@ -7626,7 +7701,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
     if (!snapshot.empty || snapshotIsAuthoritativeEmpty(snapshot)) {
       if (!snapshotHasChanges(snapshot) && (AppState.liveClasses || []).length) return;
       const liveList = [];
-      snapshot.forEach(doc => liveList.push(doc.data()));
+      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveList.push(item); });
       AppState.liveClasses = liveList;
       saveCache('lms_live_classes', liveList);
       refreshIfNavIn(['dashboard', 'manager-radar', 'teacher-schedule',
@@ -7642,7 +7717,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
     if (!snapshot.empty || snapshotIsAuthoritativeEmpty(snapshot)) {
       if (!snapshotHasChanges(snapshot) && (AppState.scheduleOverrides || []).length) return;
       const liveList = [];
-      snapshot.forEach(doc => liveList.push(doc.data()));
+      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveList.push(item); });
       AppState.scheduleOverrides = liveList;
       saveCache('lms_schedule_overrides', liveList);
       refreshIfNavIn(['teacher-schedule', 'dashboard', 'manager-radar',
@@ -7660,7 +7735,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
     if (!snapshot.empty || snapshotIsAuthoritativeEmpty(snapshot)) {
       if (!snapshotHasChanges(snapshot) && (AppState.studentJoins || []).length) return;
       const liveList = [];
-      snapshot.forEach(doc => liveList.push(doc.data()));
+      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveList.push(item); });
       AppState.studentJoins = liveList;
       saveCache('lms_student_joins', liveList);
       refreshIfNavIn(['teacher-schedule', 'dashboard', 'manager-radar',
@@ -7676,7 +7751,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
     if (!snapshot.empty || snapshotIsAuthoritativeEmpty(snapshot)) {
       if (!snapshotHasChanges(snapshot) && (AppState.timeChangeRequests || []).length) return;
       const liveList = [];
-      snapshot.forEach(doc => liveList.push(doc.data()));
+      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveList.push(item); });
       AppState.timeChangeRequests = liveList;
       saveCache('lms_time_change_requests', liveList);
       refreshIfNavIn(['manager-substitute', 'dashboard', 'manager-radar',
@@ -7708,7 +7783,7 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
     if (!snapshot.empty || snapshotIsAuthoritativeEmpty(snapshot)) {
       if (!snapshotHasChanges(snapshot) && (AppState.substitutions || []).length) return;
       const liveList = [];
-      snapshot.forEach(doc => liveList.push(doc.data()));
+      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveList.push(item); });
       AppState.substitutions = liveList;
       _substitutionsDelivered = true;
       if (typeof pruneExpiredSubstituteAccess === 'function') pruneExpiredSubstituteAccess();
@@ -10431,12 +10506,12 @@ function renderSharedEmptyState({
       <div class="flex items-center justify-center gap-2.5 flex-wrap">
         ${actionText && actionFn ? `
           <button type="button" onclick="${actionFn}" class="px-4 py-2 text-xs font-bold rounded-xl bg-[#0E4D45] text-white hover:bg-[#14534B] transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5">
-            <span>${actionText}</span>
+            <span>${escapeHtmlText(actionText)}</span>
           </button>
         ` : ''}
         ${secondaryActionText && secondaryActionFn ? `
           <button type="button" onclick="${secondaryActionFn}" class="px-3.5 py-2 text-xs font-semibold rounded-xl bg-white border border-[#ECEAE4] text-[#334E4B] hover:text-[#0E4D45] hover:bg-[#E8EFEE] transition-colors cursor-pointer">
-            ${secondaryActionText}
+            ${escapeHtmlText(secondaryActionText)}
           </button>
         ` : ''}
       </div>
@@ -14359,7 +14434,7 @@ function renderTeacherProgressLessons(student, allLessons) {
       <div class="tp-lesson-msel">
         <button type="button" class="tp-lesson-arrow" onclick="stepTeacherProgressLessonMonth(-1)" aria-label="Previous month">‹</button>
         <select class="tp-lesson-select" onchange="setTeacherProgressLessonMonth(this.value)" aria-label="Select month and year">
-          ${options.map(o => `<option value="${o.key}" ${o.key === selected ? 'selected' : ''}>${escapeHtmlText(o.label)}</option>`).join('')}
+          ${options.map(o => `<option value="${escapeHtmlText(o.key)}" ${o.key === selected ? 'selected' : ''}>${escapeHtmlText(o.label)}</option>`).join('')}
         </select>
         <button type="button" class="tp-lesson-arrow" onclick="stepTeacherProgressLessonMonth(1)" aria-label="Next month">›</button>
       </div>
@@ -14450,7 +14525,7 @@ function openTeacherProgressModal(studentId) {
       <p class="text-[13px] font-semibold text-[#141F1E] mb-2">Hifz Progress — Surahs Covered</p>
       ${p.distinctSurahs.length === 0 ? `<p class="text-sm text-[#334E4B]">No surah has been logged yet.</p>` : `
       <div class="flex flex-wrap gap-1.5">
-        ${p.distinctSurahs.map(s => `<span class="text-[13px] font-semibold px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45]">${s}</span>`).join('')}
+        ${p.distinctSurahs.map(s => `<span class="text-[13px] font-semibold px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45]">${escapeHtmlText(s)}</span>`).join('')}
       </div>`}
     </div>` : ''}
     <div id="teacher-progress-lessons">${renderTeacherProgressLessons(student, allLessons)}</div>
@@ -14577,8 +14652,22 @@ window.substitutionAccessActive = substitutionAccessActive;
 // today-or-future cover: new substitute granted, replaced/cancelled
 // substitute revoked (group 3), unless another live cover for the
 // same student still needs them.
+let _subAccessWorkerTimer = null;
+function syncSubstituteAccessViaWorker() {
+  if (_subAccessWorkerTimer) clearTimeout(_subAccessWorkerTimer);
+  _subAccessWorkerTimer = setTimeout(() => {
+    _subAccessWorkerTimer = null;
+    if (typeof callWorkerSync === 'function') {
+      callWorkerSync('/api/substitute-access-sync').catch(() => {});
+    }
+  }, 800);
+}
 function syncSubstituteAccessForStudent(studentId) {
   if (AppState.authRole !== 'admin' && AppState.authRole !== 'manager') return;
+  // Manager: substituteTeacherIds is a protected student field he
+  // may not write directly (rules refuse it); the worker recomputes
+  // it from the real substitution records instead.
+  if (AppState.authRole === 'manager') { syncSubstituteAccessViaWorker(); return; }
   const stu = (AppState.students || []).find(x => String(x.id) === String(studentId));
   if (!stu) return;
   const wanted = [...new Set(getActiveSubstitutions()
@@ -14605,19 +14694,19 @@ async function dbSaveSubstitution(sub) {
   if (idx >= 0) AppState.substitutions[idx] = sub;
   else AppState.substitutions.unshift(sub);
   saveCache('lms_substitutions', AppState.substitutions);
-  // Access sync after the list update, so a changed substitute's old
-  // id is revoked and the new one granted in the same save.
-  try { syncSubstituteAccessForStudent(sub.studentId); } catch (e) {}
   if (db) {
     try {
       await db.collection('substitutions').doc(String(sub.id)).set(sub, { merge: true });
       console.log(`[Firestore] Substitution ${sub.id} synced to Firestore`);
-      return true;
     } catch (e) {
       console.warn(`[Firestore] Error saving substitution ${sub.id}:`, e.message);
       return false;
     }
   }
+  // Access sync after the record is saved, so a changed
+  // substitute's old id is revoked and the new one granted in the
+  // same save (the worker recomputes from the stored records).
+  try { syncSubstituteAccessForStudent(sub.studentId); } catch (e) {}
   return true;
 }
 // Several substitutions in ONE batch (leave cover): all or nothing,
@@ -14653,6 +14742,13 @@ let _subAccessPruneAt = 0;
 let _substitutionsDelivered = false;
 function pruneExpiredSubstituteAccess(force) {
   if (AppState.authRole !== 'admin' && AppState.authRole !== 'manager') return;
+  if (AppState.authRole === 'manager') {
+    if (!_substitutionsDelivered) return;
+    if (!force && Date.now() - _subAccessPruneAt < 60000) return;
+    _subAccessPruneAt = Date.now();
+    syncSubstituteAccessViaWorker();
+    return;
+  }
   // Never prune before the substitutions snapshot has arrived: with
   // an empty local list every live cover would look expired and the
   // substitute would lose access to today's student.
@@ -14778,7 +14874,7 @@ function renderTeacherLeaveTab(teacher) {
             <div>
               <p class="text-xs font-bold text-[#141F1E]">${formatShortDate(r.fromDate)} → ${formatShortDate(r.toDate)}</p>
               <p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(r.reason || '')}${escapeHtmlText(r.note ? ' — ' + r.note : '')}</p>
-              ${r.status === 'Approved' && r.substituteTeacherId ? `<p class="text-[11px] text-[#065F46] font-semibold mt-0.5">Substitute: ${leaveSubstituteName(r)}</p>` : ''}
+              ${r.status === 'Approved' && r.substituteTeacherId ? `<p class="text-[11px] text-[#065F46] font-semibold mt-0.5">Substitute: ${escapeHtmlText(leaveSubstituteName(r))}</p>` : ''}
             </div>
             ${leaveStatusBadge(r.status)}
           </div>`).join('')}
@@ -15059,8 +15155,8 @@ function renderManagerLeaveRequests() {
         <div>
           <p class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(r.teacherName || 'Teacher')} <span class="text-[#7A8684] font-medium">• ${formatShortDate(r.fromDate)} → ${formatShortDate(r.toDate)}</span></p>
           <p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(r.reason || '')}${escapeHtmlText(r.note ? ' — ' + r.note : '')}</p>
-          ${r.preferredSubstituteId ? `<p class="text-[11px] text-[#7A8684] mt-0.5">Preferred substitute: ${leaveSubstituteName({ ...r, substituteTeacherId: '' })}</p>` : ''}
-          ${r.status === 'Approved' && r.substituteTeacherId ? `<p class="text-[11px] text-[#065F46] font-semibold mt-0.5">Substitute: ${leaveSubstituteName(r)}</p>` : ''}
+          ${r.preferredSubstituteId ? `<p class="text-[11px] text-[#7A8684] mt-0.5">Preferred substitute: ${escapeHtmlText(leaveSubstituteName({ ...r, substituteTeacherId: '' }))}</p>` : ''}
+          ${r.status === 'Approved' && r.substituteTeacherId ? `<p class="text-[11px] text-[#065F46] font-semibold mt-0.5">Substitute: ${escapeHtmlText(leaveSubstituteName(r))}</p>` : ''}
         </div>
         ${leaveStatusBadge(r.status)}
       </div>
@@ -16311,7 +16407,7 @@ function renderWeeklyTimetableHtml(student) {
                   ${daySlots.length ? daySlots.map(x => `<div class="flex items-center gap-1.5 font-bold text-[#141F1E]"><svg class="w-3.5 h-3.5 text-[#0E4D45] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span>${escapeHtmlText(x.time)}</span></div>`).join('') : `<span class="text-[#94A3B8]">\u2014</span>`}
                 </td>
                 <td class="py-3 px-3" data-label="Pakistan Time">
-                  ${daySlots.length ? daySlots.map(x => `<div><span class="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md bg-[#E8EFEE] text-[#0E4D45] font-semibold text-[10.5px] border border-[#E8E6DF]"><span>${convertStudentTimeToPkt(x.time, studentTimezoneValue(student), getPktTodayIso())}</span></span></div>`).join('') : `<span class="text-[#94A3B8]">\u2014</span>`}
+                  ${daySlots.length ? daySlots.map(x => `<div><span class="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md bg-[#E8EFEE] text-[#0E4D45] font-semibold text-[10.5px] border border-[#E8E6DF]"><span>${escapeHtmlText(convertStudentTimeToPkt(x.time, studentTimezoneValue(student), getPktTodayIso()))}</span></span></div>`).join('') : `<span class="text-[#94A3B8]">\u2014</span>`}
                 </td>
                 <td class="py-3 px-4 text-right font-medium text-[#7A8684]" data-label="Duration">
                   ${daySlots.length ? daySlots.map(x => `<div>${minutesForTimeRange(x.time) || scheduleDurationMinutes(x.duration)} mins</div>`).join('') : '\u2014'}
@@ -16928,17 +17024,17 @@ function populateCountryOptions(selectEl, selectedVal, placeholder = 'Select Cou
   });
 
   const hasSelection = Boolean(selectedVal);
-  let html = `<option value="" ${!hasSelection ? 'selected' : ''}>${placeholder}</option>`;
+  let html = `<option value="" ${!hasSelection ? 'selected' : ''}>${escapeHtmlText(placeholder)}</option>`;
   let matchFound = false;
   for (const [groupName, countries] of Object.entries(groups)) {
-    html += `<optgroup label="${groupName}">`;
+    html += `<optgroup label="${escapeHtmlText(groupName)}">`;
     countries.forEach(c => {
       const isSelected = hasSelection && (
         (c.code.toLowerCase() === (selectedVal || '').toLowerCase()) ||
         (c.name.toLowerCase() === (selectedVal || '').toLowerCase())
       );
       if (isSelected) matchFound = true;
-      html += `<option value="${c.code}" ${isSelected ? 'selected' : ''}>${escapeHtmlText(c.name)}</option>`;
+      html += `<option value="${escapeHtmlText(c.code)}" ${isSelected ? 'selected' : ''}>${escapeHtmlText(c.name)}</option>`;
     });
     html += `</optgroup>`;
   }
@@ -17845,7 +17941,12 @@ function applyImageCrop() {
   outCtx.drawImage(cropperState.img, -cropperState.img.width / 2, -cropperState.img.height / 2);
   outCtx.restore();
 
-  const croppedDataUrl = outCanvas.toDataURL('image/jpeg', 0.92);
+  // Avatar size limit (audit group 1): the stored data URL stays
+  // under the rules cap (300k chars) so one photo cannot bloat
+  // every student/teacher doc read; quality steps down if needed.
+  let croppedDataUrl = outCanvas.toDataURL('image/jpeg', 0.92);
+  if (croppedDataUrl.length > 280000) croppedDataUrl = outCanvas.toDataURL('image/jpeg', 0.78);
+  if (croppedDataUrl.length > 280000) croppedDataUrl = outCanvas.toDataURL('image/jpeg', 0.6);
 
   if (cropperState.target === 'student') {
     updateStudentPhotoUI(croppedDataUrl);
@@ -17922,7 +18023,7 @@ function openAddStudentModal() {
     }
   });
   if (familyDatalist) {
-    const options = Object.keys(familyMap).map(fId => `<option value="${escapeHtmlText(fId)}">${escapeHtmlText(fId)} (${familyMap[fId]})</option>`);
+    const options = Object.keys(familyMap).map(fId => `<option value="${escapeHtmlText(fId)}">${escapeHtmlText(fId)} (${escapeHtmlText(familyMap[fId])})</option>`);
     familyDatalist.innerHTML = options.join('');
   }
   if (familyInput) {
@@ -19901,6 +20002,35 @@ function enrollTrialAsStudent(trialId) {
 }
 window.enrollTrialAsStudent = enrollTrialAsStudent;
 
+// Notice authorship (audit group 1): only the author (or the admin)
+// may edit a notice. New notices carry authorRole/authorId/
+// authorEmail; legacy notices are matched by the author name, and
+// an Admin-authored Teachers notice is never the manager's to edit
+// even though its audience includes him.
+function noticeAuthorIdentity() {
+  const email = String((AuthState.user && AuthState.user.email) || '').trim().toLowerCase();
+  if (AppState.authRole === 'manager') {
+    const mgr = (typeof getCurrentManager === 'function') ? getCurrentManager() : null;
+    return { authorRole: 'manager', authorId: String((mgr && mgr.id) || ''), authorEmail: email };
+  }
+  return { authorRole: 'admin', authorId: 'admin', authorEmail: email };
+}
+function canEditNotice(notice) {
+  if (!notice) return false;
+  if (AppState.authRole === 'admin') return true;
+  if (AppState.authRole !== 'manager') return false;
+  const mgr = (typeof getCurrentManager === 'function') ? getCurrentManager() : null;
+  if (!mgr) return false;
+  if (notice.authorRole || notice.authorId) {
+    return notice.authorRole === 'manager'
+      && String(notice.authorId || '') === String(mgr.id || '');
+  }
+  const author = String(notice.author || '').trim();
+  return !!author && author === String(mgr.name || '').trim()
+    && author !== 'Admin' && author !== 'Majid';
+}
+window.canEditNotice = canEditNotice;
+
 function openPublishNoticeModal(editNoticeId = null) {
   const modal = document.getElementById('publish-notice-modal');
   if (!modal) return;
@@ -19915,6 +20045,10 @@ function openPublishNoticeModal(editNoticeId = null) {
 
   if (editNoticeId) {
     const notice = ACADEMY_NOTICES.find(n => n.id === editNoticeId);
+    if (notice && !canEditNotice(notice)) {
+      showToastNotification('Only the author or the Admin can edit this notice.', 'error');
+      return;
+    }
     if (notice) {
       if (idInput) idInput.value = notice.id;
       if (modalTitle) modalTitle.textContent = 'Edit Academy Notice';
@@ -19967,7 +20101,9 @@ async function handleSaveNotice() {
   const editId = idInput ? idInput.value.trim() : '';
   const title = titleInput ? titleInput.value.trim() : '';
   const audience = audienceSelect ? audienceSelect.value : '';
-  const author = (authorInput && authorInput.value.trim()) ? authorInput.value.trim() : noticeAuthorDefault();
+  const author = AppState.authRole === 'manager'
+    ? noticeAuthorDefault()
+    : ((authorInput && authorInput.value.trim()) ? authorInput.value.trim() : noticeAuthorDefault());
   const content = contentInput ? contentInput.value.trim() : '';
 
   const modalContainer = document.getElementById('publish-notice-modal') || document.body;
@@ -19981,12 +20117,24 @@ async function handleSaveNotice() {
   if (!audience || audience === '__qs_placeholder__') { setFormFieldError('notice-audience-select', 'Please select an audience.'); return; }
 
   try {
+    if (AppState.authRole === 'manager' && audience !== 'Teachers & Faculty Only') {
+      setFormFieldError('notice-audience-select', 'The Manager can post to Teachers & Manager only.');
+      return;
+    }
     if (editId) {
       const index = ACADEMY_NOTICES.findIndex(n => n.id === editId);
+      if (index !== -1 && !canEditNotice(ACADEMY_NOTICES[index])) {
+        showToastNotification('Only the author or the Admin can edit this notice.', 'error');
+        return;
+      }
       if (index !== -1) {
         ACADEMY_NOTICES[index].title = title;
         ACADEMY_NOTICES[index].audience = audience;
-        ACADEMY_NOTICES[index].author = author;
+        // Authorship never changes on edit: an Admin notice stays
+        // the Admin's, a manager notice stays that manager's.
+        if (!ACADEMY_NOTICES[index].authorRole && AppState.authRole === 'manager') {
+          Object.assign(ACADEMY_NOTICES[index], noticeAuthorIdentity());
+        }
         ACADEMY_NOTICES[index].content = content;
         ACADEMY_NOTICES[index].date = new Date().toISOString().split('T')[0];
         ACADEMY_NOTICES[index].updatedAt = new Date().toISOString();
@@ -20011,14 +20159,14 @@ async function handleSaveNotice() {
         showToastNotification(`✓ Notice "${title}" updated successfully!`);
       }
     } else {
-      const newNotice = {
+      const newNotice = Object.assign({
         id: 'NOT-' + Date.now() + '-' + Math.floor(Math.random() * 100000),
         title: title,
         audience: audience,
         date: new Date().toISOString().split('T')[0],
         author: author,
         content: content
-      };
+      }, noticeAuthorIdentity());
       ACADEMY_NOTICES.unshift(newNotice);
       clearFormDraft('new_notice');
       await dbSaveNotice(newNotice);
@@ -20067,6 +20215,10 @@ function deleteNotice(noticeId, event) {
     ((noticeId === 'NOT-001' || noticeId === 'NOT-101') && (n.id === 'NOT-001' || n.id === 'NOT-101' || (n.title && n.title.includes('TEST Notice'))))
   );
   if (!notice) return;
+  if (AppState.authRole !== 'admin') {
+    showToastNotification('Only the Admin can delete a notice.', 'error');
+    return;
+  }
 
   const msg = `Are you sure you want to delete notice "${notice.title}"?`;
   openDeleteConfirmationModal({
@@ -22725,7 +22877,7 @@ async function fetchRoleDataOnce() {
         if (!snap) return;
         snap.forEach(function (doc) {
           const item = doc.data();
-          if (!item.id) item.id = doc.id;
+          item.id = doc.id;
           byId[doc.id] = item;
         });
       });
@@ -24087,7 +24239,7 @@ function handleKpiCardClick(type) {
 // its Library tab through renderQuranLibraryView() below; the real
 // function in library.js replaces this stub when it loads.
 // ==========================================
-const LIBRARY_JS_VERSION = '07327f9d';
+const LIBRARY_JS_VERSION = 'd59325f8';
 let __libraryLoadPromise = null;
 let __libraryLoadFailed = false;
 let __libraryPendingScript = null;
@@ -24339,7 +24491,7 @@ function renderPendingLeaveWidgetMarkup() {
     return `
       <div class="py-3 border-b border-[#ECEAE4] last:border-0">
         <p class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(r.teacherName || 'Teacher')} <span class="text-[#7A8684] font-medium">&bull; ${formatShortDate(r.fromDate)} &rarr; ${formatShortDate(r.toDate)}</span></p>
-        <p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(r.reason || '')}${sub ? ' &bull; Preferred substitute: ' + sub : ''}</p>
+        <p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(r.reason || '')}${sub ? ' &bull; Preferred substitute: ' + escapeHtmlText(sub) : ''}</p>
       </div>`;
   }).join('');
   return head + `<div class="mt-2">${rows}</div>` + (pending.length > 4 ? `<p class="text-[11px] text-[#7A8684] mt-2">+ ${pending.length - 4} more pending request${pending.length - 4 === 1 ? '' : 's'}</p>` : '');
@@ -24453,21 +24605,21 @@ function renderRecentPaymentsWidgetMarkup() {
     const avatarImg = `<img src="${escapeHtmlText(safeAvatarUrl(avatarUrl))}" alt="" class="w-10 h-10 rounded-full object-cover shrink-0 border border-[#ECEAE4]" onerror="this.onerror=null; this.src='${jsArgAttr(getAvatarUrl(avatarName))}';" />`;
     let amountHtml;
     if (typeof p.pkrAmount === 'number') {
-      amountHtml = `<p class="text-xs font-bold text-[#141F1E]">${formatPKRAmount(p.pkrAmount)}</p><p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(p.currency || '')}${p.amount}</p>`;
+      amountHtml = `<p class="text-xs font-bold text-[#141F1E]">${formatPKRAmount(p.pkrAmount)}</p><p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(p.currency || '')}${escapeHtmlText(p.amount)}</p>`;
     } else {
       // Old docs stored only a symbol — resolve the code through the
       // student / family so the PKR rate is found.
       const conv = convertToPKR(p.amount, getPaymentCurrencyCode(p));
       amountHtml = conv.hasRate
-        ? `<p class="text-xs font-bold text-[#141F1E]">${formatPKRAmount(conv.pkr)}</p><p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(p.currency || '')}${p.amount}</p>`
-        : `<p class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(p.currency || '')}${p.amount}</p><p class="text-[11px] text-[#7A8684] mt-0.5">No PKR rate</p>`;
+        ? `<p class="text-xs font-bold text-[#141F1E]">${formatPKRAmount(conv.pkr)}</p><p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(p.currency || '')}${escapeHtmlText(p.amount)}</p>`
+        : `<p class="text-xs font-bold text-[#141F1E]">${escapeHtmlText(p.currency || '')}${escapeHtmlText(p.amount)}</p><p class="text-[11px] text-[#7A8684] mt-0.5">No PKR rate</p>`;
     }
     return `
       <div class="flex items-center gap-3 py-3 border-b border-[#ECEAE4] last:border-0">
         ${avatarImg}
         <div class="min-w-0 flex-1">
           <p class="text-xs font-bold text-[#141F1E] truncate">${escapeHtmlText(p.studentName || 'Payment')}</p>
-          <p class="text-[11px] text-[#7A8684] mt-0.5">${p.method || ''} &bull; ${formatShortDate(p.date)}${isPaymentVoided(p) ? ' &bull; <span class="font-bold text-[#991B1B]">' + escapeHtmlText(p.status || 'Voided') + '</span>' : ''}</p>
+          <p class="text-[11px] text-[#7A8684] mt-0.5">${escapeHtmlText(p.method || '')} &bull; ${formatShortDate(p.date)}${isPaymentVoided(p) ? ' &bull; <span class="font-bold text-[#991B1B]">' + escapeHtmlText(p.status || 'Voided') + '</span>' : ''}</p>
         </div>
         <div class="text-right shrink-0">${amountHtml}</div>
         ${p.id ? `<button type="button" onclick="openReceiptModal('${jsArgAttr(p.id)}')" class="px-3 py-1.5 text-[11px] font-bold rounded-full bg-white border border-[#ECEAE4] text-[#141F1E] hover:bg-[#F8F6F1] transition-colors cursor-pointer shrink-0">Receipt</button>` : ''}
@@ -24867,7 +25019,7 @@ function renderAdminDashboardView() {
 
     ${excludedCurrencyList.length > 0 ? `
     <div class="mb-6 px-4 py-2.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-[11px] text-[#92400E] font-medium flex flex-wrap items-center gap-2">
-      <span>Amounts in ${excludedCurrencyList.join(', ')} are excluded from the PKR totals — exchange rate not set.</span>
+      <span>Amounts in ${escapeHtmlText(excludedCurrencyList.join(', '))} are excluded from the PKR totals — exchange rate not set.</span>
       <button onclick="openCurrencySettingsModal()" class="font-bold underline cursor-pointer">Set rate</button>
     </div>` : ''}
 
@@ -24962,7 +25114,7 @@ function renderAdminDashboardView() {
                 </div>
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#E8EFEE] text-[#334E4B]">
                   <svg class="w-3 h-3 text-[#7A8684]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                  ${session.time}
+                  ${escapeHtmlText(session.time)}
                 </span>
               </div>
             `;
@@ -25722,11 +25874,11 @@ function renderLiveClassMonitoringMarkup() {
   const uniqueCountries = Array.from(new Set(allClasses.map(c => c.country).filter(Boolean))).sort();
 
   const teacherOptions = uniqueTeachers.map(t =>
-    `<option value="${t}" ${filters.teacher === t ? 'selected' : ''}>${t}</option>`
+    `<option value="${escapeHtmlText(t)}" ${filters.teacher === t ? 'selected' : ''}>${escapeHtmlText(t)}</option>`
   ).join('');
 
   const countryOptions = uniqueCountries.map(co =>
-    `<option value="${co}" ${escapeHtmlText(filters.country === co ? 'selected' : '')}>${co}</option>`
+    `<option value="${escapeHtmlText(co)}" ${filters.country === co ? 'selected' : ''}>${escapeHtmlText(co)}</option>`
   ).join('');
 
   return `
@@ -25925,10 +26077,10 @@ function renderLiveClassMonitoringMarkup() {
                 <tr class="hover:bg-[#F8F6F1]/60 transition-colors">
                   <td class="py-3 text-[#7A8684] tabular-nums font-mono text-[11px]">${idx + 1}</td>
                   <td class="py-3 font-bold text-[#0E4D45] whitespace-nowrap tabular-nums">
-                    <span>${times.aTime}</span>
+                    <span>${escapeHtmlText(times.aTime)}</span>
                   </td>
-                  <td class="py-3 text-[#141F1E] font-medium whitespace-nowrap tabular-nums">${times.tTime}</td>
-                  <td class="py-3 text-[#7A8684] whitespace-nowrap tabular-nums">${times.sTime}</td>
+                  <td class="py-3 text-[#141F1E] font-medium whitespace-nowrap tabular-nums">${escapeHtmlText(times.tTime)}</td>
+                  <td class="py-3 text-[#7A8684] whitespace-nowrap tabular-nums">${escapeHtmlText(times.sTime)}</td>
                   <td class="py-3">
                     <div class="flex items-center gap-2">
                       ${cls.studentAvatar && !isGeneratedAvatar(cls.studentAvatar) ? `<img src="${escapeHtmlText(safeAvatarUrl(cls.studentAvatar))}" alt="${escapeHtmlText(cls.studentName)}" class="w-7 h-7 rounded-full object-cover shrink-0" onerror="this.style.display='none'">` : `<span class="w-7 h-7 rounded-full bg-[#0E4D45] text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">${escapeHtmlText(firstLetterOfName(cls.studentName))}</span>`}
@@ -25986,15 +26138,15 @@ function renderLiveClassMonitoringMarkup() {
               <div class="grid grid-cols-3 gap-1 bg-white rounded-2xl p-2.5 text-center">
                 <div class="px-1">
                   <span class="block text-[9px] font-bold text-[#7A8684] uppercase tracking-wider">PKT</span>
-                  <span class="text-[11px] font-bold text-[#0E4D45] tabular-nums block whitespace-nowrap">${times.aTime}</span>
+                  <span class="text-[11px] font-bold text-[#0E4D45] tabular-nums block whitespace-nowrap">${escapeHtmlText(times.aTime)}</span>
                 </div>
                 <div class="px-1 border-x border-[#ECEAE4]">
                   <span class="block text-[9px] font-bold text-[#7A8684] uppercase tracking-wider">Teacher</span>
-                  <span class="text-[11px] font-semibold text-[#141F1E] tabular-nums block whitespace-nowrap">${times.tTime}</span>
+                  <span class="text-[11px] font-semibold text-[#141F1E] tabular-nums block whitespace-nowrap">${escapeHtmlText(times.tTime)}</span>
                 </div>
                 <div class="px-1">
                   <span class="block text-[9px] font-bold text-[#7A8684] uppercase tracking-wider">Student</span>
-                  <span class="text-[11px] font-semibold text-[#141F1E] tabular-nums block whitespace-nowrap">${times.sTime}</span>
+                  <span class="text-[11px] font-semibold text-[#141F1E] tabular-nums block whitespace-nowrap">${escapeHtmlText(times.sTime)}</span>
                 </div>
               </div>
 
@@ -27760,7 +27912,7 @@ function renderAdminFeeMatrixView() {
                   onclick="setFeeFilter('${jsArgAttr(s.id)}')" 
                   class="flex-1 min-w-0 h-9 px-1 rounded-xl text-xs font-semibold transition-all cursor-pointer border flex items-center justify-center whitespace-nowrap ${AppState.selectedFilter === s.id ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
                 >
-                  ${s.label}
+                  ${escapeHtmlText(s.label)}
                 </button>
               `).join('')}
             </div>
@@ -27794,7 +27946,7 @@ function renderAdminFeeMatrixView() {
               class="h-9 w-full text-xs bg-white border border-[#ECEAE4] rounded-xl px-2.5 text-[#141F1E] font-medium outline-none focus:border-[#0E4D45] cursor-pointer shadow-2xs"
             >
               <option value="all" ${AppState.selectedCurrency === 'all' ? 'selected' : ''}>All Currencies</option>
-              ${ledgerCurrencyFilterCodes().map(c => `<option value="${c}" ${AppState.selectedCurrency === c ? 'selected' : ''}>${getCurrencySymbol(c)} ${c}</option>`).join('')}
+              ${ledgerCurrencyFilterCodes().map(c => `<option value="${escapeHtmlText(c)}" ${AppState.selectedCurrency === c ? 'selected' : ''}>${escapeHtmlText(getCurrencySymbol(c))} ${escapeHtmlText(c)}</option>`).join('')}
             </select>
           </div>
         </div>
@@ -27818,7 +27970,7 @@ function renderAdminFeeMatrixView() {
           <span class="text-gray-300">·</span>
           <span class="text-red-700 font-semibold">${monthOverdueCount} Overdue</span>
           <span class="text-gray-300">·</span>
-          <span class="text-[#0E4D45] font-bold">${formatPKRAmount(monthTotalCollectedPKR)} Month Total</span>${monthTotalExcludedList.length > 0 ? `<span class="text-gray-300">·</span><span class="text-amber-700 font-semibold">${monthTotalExcludedList.join(', ')} excluded — rate not set</span>` : ''}
+          <span class="text-[#0E4D45] font-bold">${formatPKRAmount(monthTotalCollectedPKR)} Month Total</span>${monthTotalExcludedList.length > 0 ? `<span class="text-gray-300">·</span><span class="text-amber-700 font-semibold">${escapeHtmlText(monthTotalExcludedList.join(', '))} excluded — rate not set</span>` : ''}
         </div>
       </div>
 
@@ -28185,7 +28337,7 @@ function updateFeeFilterBottomSheetUI() {
           onclick="setFeeFilter('${jsArgAttr(s.id)}'); updateFeeFilterBottomSheetUI();" 
           class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border text-center whitespace-nowrap ${active ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
         >
-          ${s.label}
+          ${escapeHtmlText(s.label)}
         </button>
       `;
     }).join('');
@@ -28214,7 +28366,7 @@ function updateFeeFilterBottomSheetUI() {
           onclick="setCurrencyFilter('${jsArgAttr(c.id)}'); updateFeeFilterBottomSheetUI();" 
           class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border text-center whitespace-nowrap ${active ? 'bg-[#0E4D45] text-white border-[#0E4D45] shadow-xs' : 'bg-white text-gray-700 border-[#ECEAE4] hover:bg-[#F8F6F1]'}"
         >
-          ${c.label}
+          ${escapeHtmlText(c.label)}
         </button>
       `;
     }).join('');
@@ -28645,7 +28797,7 @@ function renderStudentDirectoryRows(students) {
           <input 
             type="checkbox" 
             class="student-row-checkbox rounded border-[#ECEAE4] text-[#0E4D45] focus:ring-[#0E4D45] cursor-pointer" 
-            value="${s.id}" 
+            value="${escapeHtmlText(s.id)}" 
             ${AppState.selectedStudentIds && AppState.selectedStudentIds.has(s.id) ? 'checked' : ''} 
             onchange="toggleSelectStudent('${jsArgAttr(s.id)}', this.checked)"
           />
@@ -28815,13 +28967,13 @@ function renderStudentDirectoryRows(students) {
                   ${scheduleSlots.map(slot => `
                     <div class="flex items-center justify-between py-2 text-[11px]">
                       <div class="flex items-center gap-1.5">
-                        <span class="w-8 font-bold text-xs text-[#0E4D45]">${slot.day}</span>
+                        <span class="w-8 font-bold text-xs text-[#0E4D45]">${escapeHtmlText(slot.day)}</span>
                         <span class="font-bold text-[#141F1E]">${escapeHtmlText(slot.time)}</span>
                         <span class="text-[10px] text-[#7A8684]">(${escapeHtmlText(slot.duration)})</span>
                       </div>
                       <div class="text-right">
                         <span class="text-[10px] font-medium text-[#7A8684]">
-                          ${slot.pktTime}
+                          ${escapeHtmlText(slot.pktTime)}
                         </span>
                       </div>
                     </div>
@@ -28890,7 +29042,7 @@ function renderStudentDirectoryRows(students) {
 
                 <!-- Floating 3-Option Sub-Menu to the Left -->
                 <div 
-                  id="status-submenu-${s.id}" 
+                  id="status-submenu-${escapeHtmlText(s.id)}" 
                   class="hidden group-hover/status:block absolute left-0 top-full mt-1.5 md:left-auto md:right-full ${isLowerRow ? 'md:bottom-0 md:top-auto' : 'md:top-0'} md:mt-0 md:mr-1.5 w-48 bg-white rounded-xl shadow-lg border border-[#E8E6DF] p-1.5 z-50 text-left animate-in fade-in zoom-in-95 duration-100 before:absolute before:top-[-7px] before:left-0 before:w-full before:h-[7px] before:content-[''] md:before:top-0 md:before:left-auto md:before:right-[-10px] md:before:w-[15px] md:before:h-full"
                 >
                   <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#94A3B8] border-b border-[#F1EFEA] mb-1">
@@ -33292,8 +33444,8 @@ function renderSalarySlipHTML(data, opts) {
         <div class="sl-foot-head">Received by</div>
         <div class="sl-sig-space"></div>
         <div class="sl-sig-line"></div>
-        <div class="sl-sig-name${signedCls}">${receivedName}</div>
-        <p>${receivedRole}</p>
+        <div class="sl-sig-name${signedCls}">${escapeHtmlText(receivedName)}</div>
+        <p>${escapeHtmlText(receivedRole)}</p>
       </div>
     </div>
     <div class="sl-bottom">
@@ -34721,7 +34873,7 @@ function renderAdminTrialsAndNoticesView() {
                     <td class="py-3.5" data-label="Time Slot">
                       <div class="text-[#141F1E] font-medium flex items-center gap-1.5 text-xs">
                         <svg class="w-3.5 h-3.5 text-[#7A8684] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                        <span>${trial.preferredTime}</span>
+                        <span>${escapeHtmlText(trial.preferredTime)}</span>
                       </div>
                     </td>
 
@@ -34833,6 +34985,7 @@ function renderAdminTrialsAndNoticesView() {
                     </div>
 
                     <!-- Inline Action Buttons (Clean & Sleek) -->
+                    ${canEditNotice(notice) ? `
                     <div class="flex items-center gap-1.5">
                       <button onclick="openPublishNoticeModal('${jsArgAttr(notice.id)}')" 
                         class="px-2.5 py-1 rounded-lg bg-white hover:bg-[#E8EFEE] text-[#0E4D45] border border-[#CBD5E1] text-[11px] font-semibold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
@@ -34840,15 +34993,16 @@ function renderAdminTrialsAndNoticesView() {
                         <svg class="w-3 h-3 text-[#0E4D45]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                         <span class="hidden sm:inline">Edit</span>
                       </button>
-                      <button onclick="deleteNotice('${jsArgAttr(notice.id)}', event)" 
+                      ${AppState.authRole === 'admin' ? `<button onclick="deleteNotice('${jsArgAttr(notice.id)}', event)"
                         class="px-2.5 py-1 rounded-lg bg-white hover:bg-red-50 text-[#DC2626] border border-[#CBD5E1] text-[11px] font-semibold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
                         title="Delete Notice">
                         <svg class="w-3 h-3 text-[#DC2626]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
                         <span class="hidden sm:inline">Delete</span>
-                      </button>
-                    </div>
+                      </button>` : ''}
+                    </div>` : ''}
 
                     <!-- 3-Dots Action Popover (Matching Linear / Stripe Pattern) -->
+                    ${canEditNotice(notice) ? `
                     <div class="relative notice-action-menu-container">
                       <button onclick="toggleNoticeActionMenu('${jsArgAttr(notice.id)}', event)" 
                         class="w-7 h-7 rounded-full flex items-center justify-center text-[#7A8684] hover:text-[#141F1E] hover:bg-white transition-all cursor-pointer font-bold inline-flex border border-transparent hover:border-[#ECEAE4]" 
@@ -34862,13 +35016,13 @@ function renderAdminTrialsAndNoticesView() {
                             <svg class="w-3.5 h-3.5 text-[#0E4D45]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                             <span>Edit Notice</span>
                           </button>
-                          <button onclick="deleteNotice('${jsArgAttr(notice.id)}', event)" class="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#DC2626] hover:bg-red-50 transition-colors cursor-pointer whitespace-nowrap">
+                          ${AppState.authRole === 'admin' ? `<button onclick="deleteNotice('${jsArgAttr(notice.id)}', event)" class="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#DC2626] hover:bg-red-50 transition-colors cursor-pointer whitespace-nowrap">
                             <svg class="w-3.5 h-3.5 text-[#DC2626]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
                             <span>Delete Notice</span>
-                          </button>
+                          </button>` : ''}
                         </div>
                       ` : ''}
-                    </div>
+                    </div>` : ''}
                   </div>
                 </div>
 
@@ -34968,7 +35122,7 @@ function renderManagerClassesToCover() {
               <div class="min-w-0">
                 <div class="text-xs font-bold text-[#141F1E] truncate">${escapeHtmlText(display.displayName)} &bull; ${escapeHtmlText(pktLabel)}</div>
                 <div class="text-[11px] text-[#7A8684] truncate">Teacher: ${escapeHtmlText(r.teacher.name || '')} &bull; ${mins} min</div>
-                ${sub ? `<div class="text-[11px] font-semibold text-[#065F46] mt-0.5">Cover: ${sub.substituteTeacherName}</div>` : ''}
+                ${sub ? `<div class="text-[11px] font-semibold text-[#065F46] mt-0.5">Cover: ${escapeHtmlText(sub.substituteTeacherName)}</div>` : ''}
               </div>
             </div>
             <div class="flex gap-1.5 shrink-0">
@@ -34983,7 +35137,7 @@ function renderManagerClassesToCover() {
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-2">
           <div>
             <h3 class="text-[17px] font-bold text-[#141F1E]">Today's classes to cover</h3>
-            ${onLeaveNames.length ? `<p class="text-xs font-semibold text-[#0E4D45] mt-0.5">On leave: ${onLeaveNames.join(', ')}</p>` : ''}
+            ${onLeaveNames.length ? `<p class="text-xs font-semibold text-[#0E4D45] mt-0.5">On leave: ${onLeaveNames.map(n => escapeHtmlText(n)).join(', ')}</p>` : ''}
           </div>
           <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
             <div class="relative flex-1 sm:w-64">
@@ -34993,7 +35147,7 @@ function renderManagerClassesToCover() {
               <input
                 type="text"
                 id="cover-student-search-input"
-                value="${AppState.coverStudentSearch || ''}"
+                value="${escapeHtmlText(AppState.coverStudentSearch || '')}"
                 oninput="handleCoverStudentSearch(this.value)"
                 placeholder="Search student..."
                 class="w-full pl-9 pr-8 py-2 text-xs rounded-full border border-[#ECEAE4] bg-white text-[#141F1E] placeholder-[#94A3B8] focus:outline-none focus:border-[#0E4D45] focus:ring-1 focus:ring-[#0E4D45] transition-all"
@@ -35353,7 +35507,7 @@ function renderManagerPortalView() {
                       </div>
                     </td>
                     <td class="py-3.5 text-[#334E4B]" data-label="Location">${escapeHtmlText(trial.country)}</td>
-                    <td class="py-3.5 text-[#7A8684] font-medium" data-label="Time">${trial.preferredTime}</td>
+                    <td class="py-3.5 text-[#7A8684] font-medium" data-label="Time">${escapeHtmlText(trial.preferredTime)}</td>
                     <td class="py-3.5 font-semibold text-[#0E4D45]" data-label="Teacher">${escapeHtmlText(trial.assignedTeacher)}</td>
                     <td class="py-3.5" data-label="Status">
                       ${statusPill}
@@ -35835,7 +35989,7 @@ function renderTeacherPortalView() {
                       </div>
                     </td>
                     <td class="py-3.5 text-[#334E4B] font-medium" data-label="Course Track">${escapeHtmlText(s.course || '—')}</td>
-                    <td class="py-3.5 text-[#0E4D45] font-semibold" data-label="Current Lesson">${s.lastSabaq ? lessonDisplayTitle(s.lastSabaq) : 'No lesson yet'}</td>
+                    <td class="py-3.5 text-[#0E4D45] font-semibold" data-label="Current Lesson">${s.lastSabaq ? escapeHtmlText(lessonDisplayTitle(s.lastSabaq)) : 'No lesson yet'}</td>
                     <td class="py-3.5" data-label="Rating">
                       <div class="text-amber-500 font-bold">${s.lastSabaq ? renderStars(s.lastSabaq.rating) : '<span class="text-[#7A8684]">—</span>'}</div>
                     </td>
@@ -36026,7 +36180,7 @@ function portalDueDateLabel(monthIdx, year) {
 function portalPreviewStripHtml(text) {
   return `
     <div class="portal-preview-strip" style="display:flex;align-items:center;justify-content:space-between;gap:10px;height:40px;border-radius:999px;border:1px solid #E8E6DF;background:#fff;padding:0 6px 0 16px">
-      <p style="font-size:12px;color:#334E4B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${text}</p>
+      <p style="font-size:12px;color:#334E4B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${escapeHtmlText(text)}</p>
       <button onclick="exitPortalPreview()" style="height:28px;padding:0 14px;border:none;border-radius:999px;background:#E8EFEE;font-size:12px;font-weight:800;color:#0E4D45;cursor:pointer;white-space:nowrap;flex:none">Exit</button>
     </div>`;
 }
@@ -36149,9 +36303,9 @@ function studentLessonBoxHtml(lesson, viewerTimeZone, options) {
     <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
-          ${lessonType ? `<p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">${lessonType}</p>` : ''}
-          <p class="text-[15px] font-bold text-[#141F1E] ${lessonType ? 'mt-1' : ''}">${lessonTitle}</p>
-          ${dateLabel ? `<p class="text-xs text-[#7A8684] mt-1">${dateLabel}</p>` : ''}
+          ${lessonType ? `<p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">${escapeHtmlText(lessonType)}</p>` : ''}
+          <p class="text-[15px] font-bold text-[#141F1E] ${lessonType ? 'mt-1' : ''}">${escapeHtmlText(lessonTitle)}</p>
+          ${dateLabel ? `<p class="text-xs text-[#7A8684] mt-1">${escapeHtmlText(dateLabel)}</p>` : ''}
           ${lesson.teacherNote ? `<p class="text-xs text-[#334E4B] mt-1.5">${escapeHtmlText(lesson.teacherNote)}</p>` : ''}
         </div>
         <span class="shrink-0">${starsHtml}</span>
@@ -36270,9 +36424,9 @@ function renderStudentParentPortalView() {
                 <tr class="hover:bg-[#F8F6F1]/50 transition-colors">
                   <td class="py-3.5 font-bold text-[#141F1E]" data-label="Receipt #">${escapeHtmlText(rc.id)}</td>
                   <td class="py-3.5 text-[#7A8684]" data-label="Date">${escapeHtmlText(rc.date)}</td>
-                  <td class="py-3.5 text-[#334E4B] font-medium" data-label="Allocated Session">${rc.allocatedTo}</td>
-                  <td class="py-3.5 text-[#7A8684]" data-label="Method">${rc.method}</td>
-                  <td class="py-3.5 text-right font-bold text-[#0E4D45]" data-label="Amount Paid">${escapeHtmlText(rc.currency)}${rc.amount}</td>
+                  <td class="py-3.5 text-[#334E4B] font-medium" data-label="Allocated Session">${escapeHtmlText(rc.allocatedTo)}</td>
+                  <td class="py-3.5 text-[#7A8684]" data-label="Method">${escapeHtmlText(rc.method)}</td>
+                  <td class="py-3.5 text-right font-bold text-[#0E4D45]" data-label="Amount Paid">${escapeHtmlText(rc.currency)}${escapeHtmlText(rc.amount)}</td>
                   <td class="py-3.5 text-center" data-label="Status">
                     <span class="ts-badge ${isPaymentVoided(rc) ? 'ts-badge-defaulter' : 'ts-badge-paid'}">${escapeHtmlText(rc.status || 'Completed')}</span>
                   </td>
@@ -36411,10 +36565,10 @@ function renderFamilyFeesHtml(activeStudent, familyStudents) {
   const fees = counted.map(st => studentMonthFee(st));
   const uniform = fees.length > 0 && fees.every(f => f === fees[0]);
   const perChild = uniform ? fees[0] : null;
-  const feePhraseDesktop = s.monthlyFee <= 0 ? 'The academy has not set the fee yet.' : `The family fee is ${s.monthlyFeeLabel} a month${perChild !== null ? ` — ${escapeHtmlText(s.currency)}${perChild} per child for ${count} ${childWord}` : ` for ${count} ${childWord}`}.`;
-  const feePhraseMobile = s.monthlyFee <= 0 ? 'Fee not set yet.' : `${s.monthlyFeeLabel} a month for ${count} ${childWord}.`;
-  const paidLine = (s.paidThroughLabel ? `Paid up to ${s.paidThroughLabel}. ` : (balance > 0 ? `${s.currency}${balance} outstanding. ` : ''))
-    + (credit > 0 ? `Advance credit ${s.currency}${credit} carried forward. ` : '');
+  const feePhraseDesktop = s.monthlyFee <= 0 ? 'The academy has not set the fee yet.' : `The family fee is ${escapeHtmlText(s.monthlyFeeLabel)} a month${perChild !== null ? ` — ${escapeHtmlText(s.currency)}${perChild} per child for ${count} ${childWord}` : ` for ${count} ${childWord}`}.`;
+  const feePhraseMobile = s.monthlyFee <= 0 ? 'Fee not set yet.' : `${escapeHtmlText(s.monthlyFeeLabel)} a month for ${count} ${childWord}.`;
+  const paidLine = (s.paidThroughLabel ? `Paid up to ${escapeHtmlText(s.paidThroughLabel)}. ` : (balance > 0 ? `${escapeHtmlText(s.currency)}${balance} outstanding. ` : ''))
+    + (credit > 0 ? `Advance credit ${escapeHtmlText(s.currency)}${credit} carried forward. ` : '');
   const curIdx = CURRENT_MONTH_INDEX;
   const prevIdx = (CURRENT_MONTH_INDEX + 11) % 12;
   const prevYear = curIdx === 0 ? CURRENT_YEAR - 1 : CURRENT_YEAR;
@@ -36432,12 +36586,12 @@ function renderFamilyFeesHtml(activeStudent, familyStudents) {
   const miniRows = `
     <div class="flex justify-between gap-3 py-[7px] border-b border-[#ECEAE4] text-xs"><span class="text-[#334E4B]">${formatPortalMonthLong(CURRENT_YEAR, curIdx)}</span><b class="font-semibold text-[#141F1E]">${cur.fee > 0 ? escapeHtmlText(s.currency || '') + cur.fee + ' \u00b7 ' + escapeHtmlText(cur.status || '') : 'Fee not set yet'}</b></div>
     <div class="flex justify-between gap-3 py-[7px] border-b border-[#ECEAE4] text-xs"><span class="text-[#334E4B]">${formatPortalMonthLong(prevYear, prevIdx)}</span><b class="font-semibold text-[#141F1E]">${prev.fee > 0 ? escapeHtmlText(s.currency || '') + prev.fee + ' \u00b7 ' + escapeHtmlText(prev.status || '') : 'Fee not set yet'}</b></div>
-    <div class="flex justify-between gap-3 py-[7px] text-xs"><span class="text-[#334E4B]">Next payment</span><b class="font-semibold text-[#141F1E]">${s.monthlyFee > 0 ? s.nextDue + ' · ' + s.monthlyFeeLabel : 'Fee not set yet'}</b></div>`;
+    <div class="flex justify-between gap-3 py-[7px] text-xs"><span class="text-[#334E4B]">Next payment</span><b class="font-semibold text-[#141F1E]">${s.monthlyFee > 0 ? escapeHtmlText(s.nextDue) + ' · ' + escapeHtmlText(s.monthlyFeeLabel) : 'Fee not set yet'}</b></div>`;
   return `
     <div class="rounded-2xl border border-[#E8E6DF] bg-white p-4 sm:p-5">
       <p class="text-[11px] font-bold tracking-[0.08em] uppercase text-[#7A8684]">Fees at a glance</p>
       <p class="text-xl font-bold text-[#141F1E] mt-2">${big}</p>
-      <p class="text-xs text-[#334E4B] mt-1 leading-relaxed">${paidLine}<span class="hidden sm:inline">${feePhraseDesktop}</span><span class="sm:hidden">${feePhraseMobile}</span>${s.monthlyFee > 0 ? `<span class="sm:hidden"> Next payment ${s.nextDue}.</span>` : ''}</p>
+      <p class="text-xs text-[#334E4B] mt-1 leading-relaxed">${paidLine}<span class="hidden sm:inline">${feePhraseDesktop}</span><span class="sm:hidden">${feePhraseMobile}</span>${s.monthlyFee > 0 ? `<span class="sm:hidden"> Next payment ${escapeHtmlText(s.nextDue)}.</span>` : ''}</p>
       <div class="hidden sm:block mt-3">${miniRows}</div>
       <div class="mt-4"><button onclick="setNavTab('parent-ledger')" class="h-10 px-[18px] rounded-lg bg-[#0E4D45] text-white text-[13px] font-semibold hover:bg-[#0A3D36] cursor-pointer">View tuition ledger</button></div>
     </div>`;
@@ -37499,7 +37653,7 @@ function openReceiveFeeModal(preselectedTarget = null) {
       const dueText = fam.totalDue > 0 ? ` • -${fam.currency}${fam.totalDue} Due` : (fam.totalMonthlyFee > 0 ? ' • Clear' : ' • Fee not set');
       optionsHtml += `
         <option value="${escapeHtmlText(fam.familyId)}" ${escapeHtmlText(preselectedTarget === fam.familyId ? 'selected' : '')}>
-          ${escapeHtmlText(fam.familyId)}: ${escapeHtmlText(fam.guardianName)} (${names} • ${siblingCountText}${fam.totalMonthlyFee>0 ? ' • '+fam.currency+fam.totalMonthlyFee+'/mo' : ''}${dueText})
+          ${escapeHtmlText(fam.familyId)}: ${escapeHtmlText(fam.guardianName)} (${escapeHtmlText(names)} • ${escapeHtmlText(siblingCountText)}${fam.totalMonthlyFee>0 ? ' • '+escapeHtmlText(fam.currency)+escapeHtmlText(fam.totalMonthlyFee)+'/mo' : ''}${escapeHtmlText(dueText)})
         </option>
       `;
     });
@@ -37961,21 +38115,21 @@ function openMonthDetailModal(studentId, monthIndex) {
     statusBadge = `
       <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#E0F2F1] text-[#0E4D45] border border-[#A7F3D0]/60">
         <span class="w-1.5 h-1.5 rounded-full bg-[#0E4D45]"></span>
-        ${m.waived ? 'Waived / Scholarship' : `Paid in Full (${student.currency}${m.amountPaid})${matchedPayment ? ` • #${matchedPayment.id}` : ''}`}
+        ${m.waived ? 'Waived / Scholarship' : `Paid in Full (${escapeHtmlText(student.currency)}${escapeHtmlText(m.amountPaid)})${matchedPayment ? ` • #${escapeHtmlText(matchedPayment.id)}` : ''}`}
       </span>
     `;
   } else if (m.status === 'partial') {
     statusBadge = `
       <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]">
         <span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B]"></span>
-        Partial (${student.currency}${m.amountPaid} Paid • -${student.currency}${m.remainingDue} Due)${matchedPayment ? ` • #${matchedPayment.id}` : ''}
+        Partial (${escapeHtmlText(student.currency)}${escapeHtmlText(m.amountPaid)} Paid • -${escapeHtmlText(student.currency)}${escapeHtmlText(m.remainingDue)} Due)${matchedPayment ? ` • #${escapeHtmlText(matchedPayment.id)}` : ''}
       </span>
     `;
   } else if (isAdvance) {
     statusBadge = `
       <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#E8EFEE] text-[#0E4D45] border border-[#E8E6DF]">
         <span class="w-1.5 h-1.5 rounded-full bg-[#0E4D45]"></span>
-        Advance Credit Active (${student.currency}${m.amountPaid})
+        Advance Credit Active (${escapeHtmlText(student.currency)}${escapeHtmlText(m.amountPaid)})
       </span>
     `;
   } else if (m.status === 'inactive' || m.status === 'on_leave') {
@@ -37989,14 +38143,14 @@ function openMonthDetailModal(studentId, monthIndex) {
     statusBadge = `
       <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA]">
         <span class="w-1.5 h-1.5 rounded-full bg-[#EF4444] animate-pulse"></span>
-        Overdue Balance (-${student.currency}${m.feeDue})
+        Overdue Balance (-${escapeHtmlText(student.currency)}${escapeHtmlText(m.feeDue)})
       </span>
     `;
   } else {
     statusBadge = `
       <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#F1F5F9] text-[#64748B] border border-[#E2E8F0]">
         <span class="w-1.5 h-1.5 rounded-full bg-[#94A3B8]"></span>
-        Upcoming (${student.currency}${m.feeDue})
+        Upcoming (${escapeHtmlText(student.currency)}${escapeHtmlText(m.feeDue)})
       </span>
     `;
   }
@@ -38061,16 +38215,16 @@ function openMonthDetailModal(studentId, monthIndex) {
         <div class="grid grid-cols-3 gap-3 mb-4">
           <div>
             <span class="text-[11px] text-[#7A8684] font-medium block">Tuition Fee</span>
-            <span class="text-base font-extrabold text-[#141F1E] mt-0.5 block">${escapeHtmlText(student.currency)}${m.feeDue}</span>
+            <span class="text-base font-extrabold text-[#141F1E] mt-0.5 block">${escapeHtmlText(student.currency)}${escapeHtmlText(m.feeDue)}</span>
           </div>
           <div>
             <span class="text-[11px] text-[#7A8684] font-medium block">Amount Settled</span>
-            <span class="text-base font-extrabold text-[#0E4D45] mt-0.5 block">${escapeHtmlText(student.currency)}${m.amountPaid}</span>
+            <span class="text-base font-extrabold text-[#0E4D45] mt-0.5 block">${escapeHtmlText(student.currency)}${escapeHtmlText(m.amountPaid)}</span>
           </div>
           <div>
             <span class="text-[11px] text-[#7A8684] font-medium block">Balance Due</span>
             <span class="text-base font-extrabold ${dueAmount > 0 ? 'text-[#991B1B]' : 'text-[#0E4D45]'} mt-0.5 block">
-              ${dueAmount > 0 ? `-${student.currency}${dueAmount}` : 'Clear ✓'}
+              ${dueAmount > 0 ? `-${escapeHtmlText(student.currency)}${dueAmount}` : 'Clear ✓'}
             </span>
           </div>
         </div>
@@ -38084,7 +38238,7 @@ function openMonthDetailModal(studentId, monthIndex) {
                 <span class="text-xs font-bold text-[#141F1E]">Verified Payment Settlement</span>
               </div>
               <span class="px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-white text-[#0E4D45] border border-[#ECEAE4]">
-                Receipt #${matchedPayment.id}
+                Receipt #${escapeHtmlText(matchedPayment.id)}
               </span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
@@ -38094,7 +38248,7 @@ function openMonthDetailModal(studentId, monthIndex) {
               </div>
               <div>
                 <span class="text-[10px] text-[#7A8684] uppercase font-semibold block">Payment Method</span>
-                <span class="font-semibold text-[#141F1E] mt-0.5 block">${matchedPayment.method}</span>
+                <span class="font-semibold text-[#141F1E] mt-0.5 block">${escapeHtmlText(matchedPayment.method)}</span>
               </div>
               <div>
                 <span class="text-[10px] text-[#7A8684] uppercase font-semibold block">Settled Amount</span>
@@ -38666,7 +38820,7 @@ function openSabaqDetailModal(studentId, lessonIndex) {
     ${(last.tags || []).length ? `
     <div>
       <span class="modal-detail-label">Remarks</span>
-      <div class="flex flex-wrap gap-1.5 mt-1.5">${last.tags.map((t) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${t}</span>`).join('')}</div>
+      <div class="flex flex-wrap gap-1.5 mt-1.5">${last.tags.map((t) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${escapeHtmlText(t)}</span>`).join('')}</div>
     </div>` : ''}
     ${hasSections && last.teacherNote ? `
     <div>
@@ -38908,7 +39062,7 @@ function renderStudentDetailResultTab(student) {
       <p class="modal-detail-value">${escapeHtmlText(lessonDisplayTitle(last))}</p>
       <p class="text-xs text-[#7A8684] mt-1">${fmtDate(last.date)} \u2022 ${escapeHtmlText(last.type || '')}</p>
       <div class="flex items-center gap-2 mt-2">${sabaqStatusBadge(last)}${renderStars(last.rating || 0)}</div>
-      ${(last.tags || []).length ? `<div class="flex flex-wrap gap-1.5 mt-2">${last.tags.map((t) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${t}</span>`).join('')}</div>` : ''}
+      ${(last.tags || []).length ? `<div class="flex flex-wrap gap-1.5 mt-2">${last.tags.map((t) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${escapeHtmlText(t)}</span>`).join('')}</div>` : ''}
       ${last.teacherNote ? `<p class="text-xs text-[#334E4B] italic mt-2">"${escapeHtmlText(last.teacherNote)}"</p>` : ''}
     </div>` : `<p class="text-xs text-[#7A8684]">No lessons logged yet.</p>`}
     ${(p.recentHistory || []).length > 1 ? `
@@ -38921,7 +39075,7 @@ function renderStudentDetailResultTab(student) {
     ${isHifz && (p.distinctSurahs || []).length ? `
     <div>
       <span class="modal-detail-label">Surahs Covered</span>
-      <div class="flex flex-wrap gap-1.5 mt-1.5">${p.distinctSurahs.map((s) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${s}</span>`).join('')}</div>
+      <div class="flex flex-wrap gap-1.5 mt-1.5">${p.distinctSurahs.map((s) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E8EFEE] text-[#0E4D45] font-semibold">${escapeHtmlText(s)}</span>`).join('')}</div>
     </div>` : ''}
   `;
 }
@@ -39817,11 +39971,11 @@ function openReceiptModal(txnId) {
           <div>
             <span class="text-[#7A8684]">Student / Enrollee:</span>
             <p class="font-bold text-[#141F1E] text-sm mt-0.5">${escapeHtmlText(txn.studentName)}</p>
-            <p class="text-[#7A8684] text-[11px]">ID: ${txn.studentId}</p>
+            <p class="text-[#7A8684] text-[11px]">ID: ${escapeHtmlText(txn.studentId)}</p>
           </div>
           <div>
             <span class="text-[#7A8684]">Payment Method:</span>
-            <p class="font-bold text-[#141F1E] text-sm mt-0.5">${txn.method}</p>
+            <p class="font-bold text-[#141F1E] text-sm mt-0.5">${escapeHtmlText(txn.method)}</p>
             
           </div>
         </div>
@@ -39868,7 +40022,7 @@ function openReceiptModal(txnId) {
 
         <div class="flex justify-between items-center text-sm font-bold text-[#141F1E] pt-2">
           <span>Total</span>
-          <span class="text-xl text-[#0E4D45]">${escapeHtmlText(txn.currency)}${txn.amount}</span>
+          <span class="text-xl text-[#0E4D45]">${escapeHtmlText(txn.currency)}${escapeHtmlText(txn.amount)}</span>
         </div>
       </div>
 
@@ -40297,7 +40451,7 @@ function renderMySettingsBody() {
           </div>
           <div>
             <label class="block text-xs font-semibold text-[#141F1E] mb-1">Email (login account)</label>
-            <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium">${parentEmail || 'Not signed in with an email account'}</div>
+            <div class="w-full bg-[#F8F6F1] border border-[#E8E6DF] rounded-lg px-3 py-2 text-[#141F1E] font-medium">${escapeHtmlText(parentEmail || 'Not signed in with an email account')}</div>
           </div>
         </div>
         <p class="text-[11px] text-[#7A8684]">Your name and email are set by the academy. Contact the admin to change them.</p>
@@ -41268,7 +41422,7 @@ function openNotificationsModal() {
               <p class="text-[11px] text-[#7A8684] mt-1 leading-snug">${escapeHtmlText(n.desc)}</p>
               ${(n.amount || n.receiptNo) ? `
                 <div class="flex items-center gap-2 mt-2">
-                  ${n.amount ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#E8EFEE] text-[#0E4D45]">Amount: ${n.amount}</span>` : ''}
+                  ${n.amount ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#E8EFEE] text-[#0E4D45]">Amount: ${escapeHtmlText(n.amount)}</span>` : ''}
                   ${n.receiptNo ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-[#F1EFEA] text-[#141F1E]">Receipt #${escapeHtmlText(n.receiptNo)}</span>` : ''}
                 </div>
               ` : ''}

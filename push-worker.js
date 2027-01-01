@@ -357,7 +357,9 @@ async function queryCollection(idToken, name, filters, limit) {
     fieldFilter: {
       field: { fieldPath: f.field },
       op: f.op || 'EQUAL',
-      value: typeof f.value === 'boolean' ? { booleanValue: f.value }
+      value: Array.isArray(f.value)
+        ? { arrayValue: { values: f.value.map(v => ({ stringValue: String(v) })) } }
+        : typeof f.value === 'boolean' ? { booleanValue: f.value }
         : typeof f.value === 'number' ? { integerValue: String(Math.floor(f.value)) }
         : { stringValue: String(f.value) }
     }
@@ -386,11 +388,39 @@ async function queryCollection(idToken, name, filters, limit) {
   });
   return items;
 }
-function listSystemNotifications(idToken) {
-  // Only unread cards can count toward a badge (logOnly attendance
-  // entries are written read), so query exactly those.
-  return queryCollection(idToken, 'system_notifications',
-    [{ field: 'unread', value: true }], 2000);
+// Final group 5 (badge reads): the badge query used to read EVERY
+// unread card in the academy (limit 2000) on every push, then
+// filter per subscription on the worker. It now reads only the
+// target persons' own unread cards, by recipientKey — reads scale
+// with the recipients' badges, not the whole academy's.
+function recipientKeysForSub(sub) {
+  const role = String((sub && sub.role) || '');
+  const ids = subIdentities(sub);
+  const keys = [];
+  const add = (r, id) => { const k = r + ':' + (id || '*'); if (!keys.includes(k)) keys.push(k); };
+  if (role === 'admin') { add('admin', ''); add('admin', 'admin'); }
+  else if (role === 'manager') {
+    add('manager', '');
+    ids.forEach(id => { add('manager', id); add('teacher', id); });
+  } else if (role === 'teacher') ids.forEach(id => add('teacher', id));
+  else if (role === 'parent') ids.forEach(id => add('parent', id));
+  else if (role === 'student') ids.forEach(id => add('student', id));
+  return keys;
+}
+async function listSystemNotifications(idToken, subs) {
+  const keys = Array.from(new Set((subs || [])
+    .flatMap(sub => recipientKeysForSub(sub))));
+  if (!keys.length) return [];
+  const chunks = [];
+  for (let i = 0; i < keys.length; i += 30) chunks.push(keys.slice(i, i + 30));
+  const pages = await Promise.all(chunks.map(chunk =>
+    queryCollection(idToken, 'system_notifications', [
+      { field: 'recipientKey', op: 'IN', value: chunk },
+      { field: 'unread', value: true }
+    ], 2000)));
+  const byId = {};
+  pages.flat().forEach(n => { byId[String(n.id)] = n; });
+  return Object.values(byId);
 }
 // Group 5 (34): the closed-app badge must equal the bell unread
 // count. The bell counts, per person: unread system items for BOTH
@@ -825,11 +855,14 @@ async function handlePushSend(request, env) {
   // The badge count is always computed here from the real bell
   // data. A client-supplied badgeCount (e.g. 9999) is ignored.
   if (targets.length) {
-    sysItems = await listSystemNotifications(readToken);
-    notices = await queryCollection(readToken, 'notices',
-      [{ field: 'date', op: 'GREATER_THAN_OR_EQUAL',
-         value: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0] }],
-      500);
+    sysItems = await listSystemNotifications(readToken, targets);
+    // Notices never badge the admin; skip the read on admin-only pushes.
+    if (targets.some(t => t.role !== 'admin')) {
+      notices = await queryCollection(readToken, 'notices',
+        [{ field: 'date', op: 'GREATER_THAN_OR_EQUAL',
+           value: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0] }],
+        500);
+    }
     if (targets.some(t => t.role === 'admin')) {
       // Pinned queries, not first-N lists: a pending approval older
       // than the list window still badges (fourth audit group 5).
@@ -848,13 +881,27 @@ async function handlePushSend(request, env) {
     }
   }
   let sent = 0, gone = 0, failed = 0;
+  // One read-marks fetch per person, not per device (final group 5).
+  const readIdsCache = new Map();
+  const readIdsFor = (sub) => {
+    if (sub.role === 'admin') return Promise.resolve([]);
+    const docIds = noticeReadDocIdsForSub(sub);
+    const cacheKey = docIds.join('|');
+    if (!readIdsCache.has(cacheKey)) {
+      readIdsCache.set(cacheKey, (async () => {
+        let ids = [];
+        for (const docId of docIds) {
+          const doc = await firestoreGetDoc(readToken, 'notice_reads', docId).catch(() => null);
+          if (doc && Array.isArray(doc.ids)) ids = ids.concat(doc.ids.map(String));
+        }
+        return ids;
+      })());
+    }
+    return readIdsCache.get(cacheKey);
+  };
   await Promise.all(targets.map(async sub => {
     try {
-      let readIds = [];
-      for (const docId of noticeReadDocIdsForSub(sub)) {
-        const doc = await firestoreGetDoc(readToken, 'notice_reads', docId).catch(() => null);
-        if (doc && Array.isArray(doc.ids)) readIds = readIds.concat(doc.ids.map(String));
-      }
+      const readIds = await readIdsFor(sub);
       // No minimum of 1: an empty bell means badge 0 (the app now
       // persists the card before pushing, so the count is real).
       const badgeCount = Math.min(9999, Math.max(0,
@@ -1489,4 +1536,4 @@ export default {
 };
 
 // Exported for the local harness only; not reachable over HTTP.
-export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole, isAllowedPushEndpoint, badgeCountForSubscription, unreadNoticeCountForSubscription, adminLoginBadgeCount, noticeReadDocIdsForSub, pushTitleAllowed, pushRateAllowed, panelVerifyRateAllowed, bindSubscriptionsToLoginIndex, buildLoginIndexEntries, indexNotificationKeys, subEffectiveDate, subAccessWindowMs, wantedSubstituteAccess };
+export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole, isAllowedPushEndpoint, badgeCountForSubscription, unreadNoticeCountForSubscription, recipientKeysForSub, listSystemNotifications, adminLoginBadgeCount, noticeReadDocIdsForSub, pushTitleAllowed, pushRateAllowed, panelVerifyRateAllowed, bindSubscriptionsToLoginIndex, buildLoginIndexEntries, indexNotificationKeys, subEffectiveDate, subAccessWindowMs, wantedSubstituteAccess };

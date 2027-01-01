@@ -1460,6 +1460,26 @@ async function syncLoginIndexFromRecords() {
     entries.length = 0;
     byEmail.forEach(e => entries.push(e));
   }
+  // Final group 5 (admin cold reads/writes): the whole sync —
+  // ~238 index writes, a whole-settings prune read, meeting-link
+  // and staff-directory writes — ran on EVERY admin sign-in. When
+  // the entries + directory content hash matches the last sync on
+  // this device, the cloud already holds exactly this; skip it.
+  // Any record/device/link change changes the hash and syncs.
+  const _idxHashInput = JSON.stringify(entries.map(e =>
+    Object.assign({}, e, { notificationKeys: notificationKeysForIndex(e) })))
+    + '|' + JSON.stringify((AppState.teachers || []).concat(AppState.managers || [])
+      .map(r => [r && r.id, r && r.name, r && r.avatar, r && r.status,
+        r && r.meetingLink, r && r.teacherType, r && r.category,
+        r && r.joiningDate, r && r.teacherRecordId, r && r.managerRecordId]));
+  let _idxHash = 0;
+  for (let i = 0; i < _idxHashInput.length; i++) {
+    _idxHash = ((_idxHash << 5) - _idxHash + _idxHashInput.charCodeAt(i)) | 0;
+  }
+  const _idxHashKey = 'qs-login-index-sync-hash';
+  let _idxUnchanged = false;
+  try { _idxUnchanged = localStorage.getItem(_idxHashKey) === String(_idxHash); } catch (e) {}
+  if (!_idxUnchanged) {
   try {
     // Group 5: only entries whose content changed are written. The
     // first sync of a session writes the full index (backfill); an
@@ -1494,7 +1514,12 @@ async function syncLoginIndexFromRecords() {
     if (entries.length >= 5 && window.__qsLoginIndexPrunedFor !== pruneKey) {
       window.__qsLoginIndexPrunedFor = pruneKey;
       const live = new Set(entries.map(e => loginIndexDocId(e.email)));
-      const all = await db.collection('settings').get();
+      // Only the loginIndex_* range, never the whole settings
+      // collection (panel logins + links rode along before).
+      const all = await db.collection('settings')
+        .where(firebase.firestore.FieldPath.documentId(), '>=', 'loginIndex_')
+        .where(firebase.firestore.FieldPath.documentId(), '<', 'loginIndex_\uf8ff')
+        .get();
       const stale = [];
       all.forEach(doc => {
         if (doc.id.indexOf('loginIndex_') === 0 && !live.has(doc.id)) stale.push(doc.ref);
@@ -1559,7 +1584,9 @@ async function syncLoginIndexFromRecords() {
     StaffDirectoryCache = directory;
     saveCache('lms_staff_directory', directory);
     await db.collection('settings').doc('staffDirectory').set(directory);
+    try { localStorage.setItem(_idxHashKey, String(_idxHash)); } catch (e) {}
   } catch (e) {}
+  } // end !_idxUnchanged
   // Fourth audit group 1: scoped panelLogin copies, public docs
   // stripped to tombstones, orphaned (deleted/renamed) login docs
   // pruned — once per admin session (migratePanelLoginsToWorker).
@@ -6363,50 +6390,57 @@ window.dbSaveStudentLesson = dbSaveStudentLesson;
 // must not keep receiving academy pushes, and a deleted child's
 // pending time-change card must not stay pinned forever. History
 // (attendance, sessions, ledger, Activity Log) is preserved.
-async function cascadeDeleteOperational(pairs) {
-  // pairs: [{collection, field, value, onlyPending}]
+// Final group 5 (delete cascade atomic-ish): cascades used to
+// delete the person first, then fire per-doc deletes with errors
+// swallowed — a failed cascade left orphans and still said
+// "deleted". Now every cascade ref is COLLECTED first (a query
+// failure aborts before anything is deleted), then committed in
+// chunked batches together with the person doc LAST, so a failure
+// mid-way leaves the person in place and the delete can be retried.
+async function collectCascadeDeleteRefs(pairs) {
+  const refs = [];
   const resolvedIds = [];
-  if (!db) return resolvedIds;
+  if (!db) return { refs, resolvedIds };
   for (const { collection, field, value, onlyPending } of pairs) {
     if (!value) continue;
-    try {
-      const snap = await db.collection(collection).where(field, '==', String(value)).get();
-      const dels = [];
-      snap.forEach(d => {
-        const data = d.data() || {};
-        if (onlyPending && data.status !== 'Pending') return;
-        resolvedIds.push(d.id);
-        dels.push(d.ref.delete().catch(() => {}));
-      });
-      await Promise.all(dels);
-    } catch (e) {
-      console.warn('[Delete cascade] ' + collection + ':', e && e.message);
-    }
+    const snap = await db.collection(collection).where(field, '==', String(value)).get();
+    snap.forEach(d => {
+      const data = d.data() || {};
+      if (onlyPending && data.status !== 'Pending') return;
+      resolvedIds.push(d.id);
+      refs.push(d.ref);
+    });
   }
+  return { refs, resolvedIds };
+}
+async function collectPushAndReadRefs(identities, readKeys) {
+  const refs = [];
+  if (!db) return refs;
+  for (const identity of (identities || []).filter(Boolean)) {
+    const snap = await db.collection('pushSubscriptions')
+      .where('identity', '==', String(identity)).get();
+    snap.forEach(d => refs.push(d.ref));
+  }
+  (readKeys || []).filter(Boolean).forEach(key => {
+    refs.push(db.collection('notice_reads')
+      .doc(String(key).replace(/[^a-z0-9@._-]+/gi, '_')));
+  });
+  return refs;
+}
+async function cascadeDeleteOperational(pairs) {
+  const { refs, resolvedIds } = await collectCascadeDeleteRefs(pairs);
+  await commitBatchOps(refs.map(ref => ({ ref, delete: true })));
   if (resolvedIds.length && typeof resolveBellNotifications === 'function') {
     resolveBellNotifications(resolvedIds);
   }
   return resolvedIds;
 }
 async function cascadeDeletePushAndReads(identities, readKeys) {
-  if (!db) return;
-  for (const identity of (identities || []).filter(Boolean)) {
-    try {
-      const snap = await db.collection('pushSubscriptions')
-        .where('identity', '==', String(identity)).get();
-      const dels = [];
-      snap.forEach(d => dels.push(d.ref.delete().catch(() => {})));
-      await Promise.all(dels);
-    } catch (e) {}
-  }
-  for (const key of (readKeys || []).filter(Boolean)) {
-    try {
-      await db.collection('notice_reads')
-        .doc(String(key).replace(/[^a-z0-9@._-]+/gi, '_')).delete();
-    } catch (e) {}
-  }
+  const refs = await collectPushAndReadRefs(identities, readKeys);
+  await commitBatchOps(refs.map(ref => ({ ref, delete: true })));
 }
 window.cascadeDeleteOperational = cascadeDeleteOperational;
+window.collectCascadeDeleteRefs = collectCascadeDeleteRefs;
 
 async function dbDeleteStudent(studentId) {
   if (!studentId) return false;
@@ -6431,93 +6465,59 @@ async function dbDeleteStudent(studentId) {
     }
   } catch (e) {}
 
-  // 1. If Firestore is active, delete doc and verify deletion
+  // 1. If Firestore is active, collect every cascade ref first,
+  // then delete in chunked batches with the student doc last
+  // (final group 5). Payment history is PRESERVED: ledger docs
+  // and allocations stay exactly as recorded.
   if (db) {
     try {
-      await db.collection('students').doc(String(targetId)).delete();
-      // Verify deletion from Firestore
+      const famTag2 = student ? String(student.familyTag || student.familyId || '').trim() : '';
+      const lastChild = famTag2 && !(AppState.students || []).some(x =>
+        String(x.id) !== String(targetId)
+        && String(x.familyTag || x.familyId || '').trim().toLowerCase() === famTag2.toLowerCase());
+      const ops = [];
+      const trial = await collectCascadeDeleteRefs([
+        { collection: 'trial_pipeline', field: 'studentId', value: targetId },
+        { collection: 'trial_pipeline', field: 'name', value: fullName },
+        { collection: 'live_classes', field: 'studentId', value: targetId },
+        { collection: 'schedule_overrides', field: 'studentId', value: targetId },
+        { collection: 'substitutions', field: 'studentId', value: targetId },
+        { collection: 'time_change_requests', field: 'studentId', value: targetId },
+        { collection: 'student_joins', field: 'studentId', value: targetId }
+      ]);
+      trial.refs.forEach(ref => ops.push({ ref, delete: true }));
+      (await collectPushAndReadRefs(
+        [targetId, lastChild ? famTag2 : ''],
+        ['qs-notices-read-student-' + String(targetId).toLowerCase(),
+         lastChild ? 'qs-notices-read-parent-' + famTag2.toLowerCase() : '']))
+        .forEach(ref => ops.push({ ref, delete: true }));
+      if (student && student.teacherId) {
+        const tRef = db.collection('teachers').doc(String(student.teacherId));
+        const tDoc = await tRef.get();
+        if (tDoc.exists) {
+          const currentActive = tDoc.data().activeStudents || 0;
+          ops.push({ ref: tRef, merge: true,
+            data: { activeStudents: Math.max(0, currentActive - 1) } });
+        }
+      }
+      // Dedupe (trial by id + by name can hit the same doc), then
+      // the student doc itself goes last.
+      const seenPaths = new Set();
+      const deduped = ops.filter(o => {
+        const path = o.ref && o.ref.path;
+        if (!path || seenPaths.has(path)) return false;
+        seenPaths.add(path);
+        return true;
+      });
+      deduped.push({ ref: db.collection('students').doc(String(targetId)), delete: true });
+      await commitBatchOps(deduped);
       const verifySnap = await db.collection('students').doc(String(targetId)).get();
       if (verifySnap.exists) {
         throw new Error('Record could not be removed from cloud database.');
       }
       console.log(`[Firestore] Student ${targetId} permanently deleted from Firestore`);
-
-      // Cascade Firestore deletions:
-      // A. Payment history is PRESERVED: ledger docs and their
-      // allocations stay exactly as recorded (family payment history
-      // must not change because one child was deleted). Addressed
-      // allocations to the deleted id simply stop crediting anyone.
-      // B. Delete matching trial_pipeline records
-      try {
-        const trialSnap = await db.collection('trial_pipeline').where('studentId', '==', targetId).get();
-        const trialDeletes = [];
-        trialSnap.forEach(d => trialDeletes.push(d.ref.delete()));
-        if (fullName) {
-          const nameSnap = await db.collection('trial_pipeline').where('name', '==', fullName).get();
-          nameSnap.forEach(d => trialDeletes.push(d.ref.delete()));
-        }
-        await Promise.all(trialDeletes);
-      } catch (trErr) {
-        console.warn('[Firestore] Error cascading trial delete:', trErr.message);
-      }
-
-      // C. Delete matching live_classes records
-      try {
-        const classSnap = await db.collection('live_classes').where('studentId', '==', targetId).get();
-        const classDeletes = [];
-        classSnap.forEach(d => classDeletes.push(d.ref.delete()));
-        await Promise.all(classDeletes);
-      } catch (clsErr) {
-        console.warn('[Firestore] Error cascading class delete:', clsErr.message);
-      }
-
-      // D2. Group 4 (30b): pending operational records for the
-      // deleted child go too — a pending time-change/substitution/
-      // override/join for a child who no longer exists could still
-      // be approved into a ghost class. Attendance/session history
-      // and the payment ledger are preserved (family records).
-      for (const col of ['schedule_overrides', 'substitutions',
-          'time_change_requests', 'student_joins']) {
-        try {
-          const snap = await db.collection(col)
-            .where('studentId', '==', targetId).get();
-          const dels = [];
-          snap.forEach(d => dels.push(d.ref.delete()));
-          await Promise.all(dels);
-        } catch (e) {
-          console.warn('[Firestore] Error cascading ' + col + ' delete:', e.message);
-        }
-      }
-
-      // D3. Push subscriptions + notice-read marks for the deleted
-      // child (and the family, when this was the last child), and
-      // resolve pinned bell cards for their deleted requests.
-      try {
-        const famTag2 = student ? String(student.familyTag || student.familyId || '').trim() : '';
-        const lastChild = famTag2 && !(AppState.students || []).some(x =>
-          String(x.id) !== String(targetId)
-          && String(x.familyTag || x.familyId || '').trim().toLowerCase() === famTag2.toLowerCase());
-        await cascadeDeletePushAndReads(
-          [targetId, lastChild ? famTag2 : ''],
-          ['qs-notices-read-student-' + String(targetId).toLowerCase(),
-           lastChild ? 'qs-notices-read-parent-' + famTag2.toLowerCase() : '']);
-        if (typeof resolveBellNotifications === 'function') {
-          resolveBellNotifications(['TCR-' + targetId]);
-        }
-      } catch (e) {}
-
-      // D. Update assigned teacher activeStudents in Firestore
-      if (student && student.teacherId) {
-        try {
-          const tRef = db.collection('teachers').doc(String(student.teacherId));
-          const tDoc = await tRef.get();
-          if (tDoc.exists) {
-            const currentActive = tDoc.data().activeStudents || 0;
-            await tRef.set({ activeStudents: Math.max(0, currentActive - 1) }, { merge: true });
-          }
-        } catch (tErr) {
-          console.warn('[Firestore] Error updating teacher student count:', tErr.message);
-        }
+      if (trial.resolvedIds.length && typeof resolveBellNotifications === 'function') {
+        resolveBellNotifications(trial.resolvedIds.concat(['TCR-' + targetId]));
       }
     } catch (e) {
       console.error(`[Firestore] Error deleting student ${targetId}:`, e);
@@ -6630,56 +6630,54 @@ async function dbDeleteTeacher(teacherId) {
   const teacherName = teacher ? teacher.name : '';
   await tombstoneStudentId(targetId, 'teacher-deleted');
 
-  // 1. If Firestore is active, delete teacher doc and verify
+  // 1. Collect every cascade ref first, then delete in chunked
+  // batches with the teacher doc last (final group 5 atomic-ish).
   if (db) {
     try {
-      await db.collection('teachers').doc(String(targetId)).delete();
+      const ops = [];
+      const studentSnap = await db.collection('students').where('teacherId', '==', targetId).get();
+      studentSnap.forEach(d => ops.push({ ref: d.ref, merge: true, data: {
+        teacherId: '', teacherName: 'Unassigned', assignedTeacher: 'Unassigned'
+      } }));
+      const cascadeIds = [targetId];
+      let resolvedIds = [];
+      for (const mid of cascadeIds) {
+        const got = await collectCascadeDeleteRefs([
+          { collection: 'live_classes', field: 'teacherId', value: mid },
+          { collection: 'leave_requests', field: 'teacherId', value: mid, onlyPending: true },
+          { collection: 'advance_requests', field: 'personId', value: mid, onlyPending: true },
+          { collection: 'substitutions', field: 'teacherId', value: mid },
+          { collection: 'substitutions', field: 'substituteTeacherId', value: mid },
+          { collection: 'schedule_overrides', field: 'teacherId', value: mid },
+          { collection: 'time_change_requests', field: 'teacherId', value: mid, onlyPending: true },
+          { collection: 'student_joins', field: 'teacherId', value: mid }
+        ]);
+        resolvedIds = resolvedIds.concat(got.resolvedIds);
+        got.refs.forEach(ref => ops.push({ ref, delete: true }));
+      }
+      (await collectPushAndReadRefs(cascadeIds,
+        cascadeIds.flatMap(mid => [
+          'qs-notices-read-teacher-' + String(mid).toLowerCase(),
+          'qs-notices-read-manager-' + String(mid).toLowerCase()])))
+        .forEach(ref => ops.push({ ref, delete: true }));
+      const seenPaths = new Set();
+      const deduped = ops.filter(o => {
+        const path = o.ref && o.ref.path;
+        if (!path || seenPaths.has(path)) return false;
+        seenPaths.add(path);
+        return true;
+      });
+      deduped.push({ ref: db.collection('teachers').doc(String(targetId)), delete: true });
+      await commitBatchOps(deduped);
       const verifySnap = await db.collection('teachers').doc(String(targetId)).get();
       if (verifySnap.exists) {
         throw new Error('Teacher record could not be removed from cloud database.');
       }
       console.log(`[Firestore] Teacher ${targetId} permanently deleted from Firestore`);
+      if (resolvedIds.length && typeof resolveBellNotifications === 'function') {
+        resolveBellNotifications(resolvedIds);
+      }
       await revokeStaffLoginCompletely(teacher, targetId);
-
-      // Cascade Firestore updates:
-      // Set assigned students to "Unassigned" (do NOT delete students)
-      try {
-        const studentSnap = await db.collection('students').where('teacherId', '==', targetId).get();
-        const unassignPromises = [];
-        studentSnap.forEach(d => {
-          unassignPromises.push(d.ref.set({
-            teacherId: '',
-            teacherName: 'Unassigned',
-            assignedTeacher: 'Unassigned'
-          }, { merge: true }));
-        });
-        await Promise.all(unassignPromises);
-      } catch (stErr) {
-        console.warn('[Firestore] Error unassigning teacher students:', stErr.message);
-      }
-
-      // Delete teacher live classes
-      try {
-        const classSnap = await db.collection('live_classes').where('teacherId', '==', targetId).get();
-        const classDeletes = [];
-        classSnap.forEach(d => classDeletes.push(d.ref.delete()));
-        await Promise.all(classDeletes);
-      } catch (clsErr) {
-        console.warn('[Firestore] Error deleting teacher live classes:', clsErr.message);
-      }
-
-      // Pending operational records + push/read marks (group 5).
-      await cascadeDeleteOperational([
-        { collection: 'leave_requests', field: 'teacherId', value: targetId, onlyPending: true },
-        { collection: 'advance_requests', field: 'personId', value: targetId, onlyPending: true },
-        { collection: 'substitutions', field: 'teacherId', value: targetId },
-        { collection: 'substitutions', field: 'substituteTeacherId', value: targetId },
-        { collection: 'schedule_overrides', field: 'teacherId', value: targetId },
-        { collection: 'time_change_requests', field: 'teacherId', value: targetId, onlyPending: true },
-        { collection: 'student_joins', field: 'teacherId', value: targetId }
-      ]);
-      await cascadeDeletePushAndReads([targetId],
-        ['qs-notices-read-teacher-' + String(targetId).toLowerCase()]);
     } catch (e) {
       console.error(`[Firestore] Error deleting teacher ${targetId}:`, e);
       showToastNotification(`Error deleting teacher from cloud database: ${e.message}. Record retained.`);
@@ -6774,63 +6772,54 @@ async function dbDeleteManager(managerId) {
   const managerName = manager ? manager.name : '';
   await tombstoneStudentId(targetId, 'manager-deleted');
 
-  // 1. If Firestore is active, delete manager doc and verify
+  // 1. Collect every cascade ref first, then delete in chunked
+  // batches with the manager doc last (final group 5 atomic-ish).
   if (db) {
     try {
-      await db.collection('managers').doc(String(targetId)).delete();
-      const verifySnap = await db.collection('managers').doc(String(targetId)).get();
-      if (verifySnap.exists) {
-        throw new Error('Manager record could not be removed from cloud database.');
-      }
-      console.log(`[Firestore] Manager ${targetId} permanently deleted from Firestore`);
-      await revokeStaffLoginCompletely(manager, manager.teacherRecordId || targetId);
-
-      // Cascade Firestore updates:
-      // Set assigned students to "Unassigned" (do NOT delete students)
-      try {
-        const studentSnap = await db.collection('students').where('teacherId', '==', targetId).get();
-        const unassignPromises = [];
-        studentSnap.forEach(d => {
-          unassignPromises.push(d.ref.set({
-            teacherId: '',
-            teacherName: 'Unassigned',
-            assignedTeacher: 'Unassigned'
-          }, { merge: true }));
-        });
-        await Promise.all(unassignPromises);
-      } catch (stErr) {
-        console.warn('[Firestore] Error unassigning manager students:', stErr.message);
-      }
-
-      // Delete manager live classes
-      try {
-        const classSnap = await db.collection('live_classes').where('teacherId', '==', targetId).get();
-        const classDeletes = [];
-        classSnap.forEach(d => classDeletes.push(d.ref.delete()));
-        await Promise.all(classDeletes);
-      } catch (clsErr) {
-        console.warn('[Firestore] Error deleting manager live classes:', clsErr.message);
-      }
-
-      // Pending operational records + push/read marks (group 5),
-      // under both the manager id and the linked teacher id.
-      const managerIds = [targetId, manager && manager.teacherRecordId].filter(Boolean);
-      for (const mid of managerIds) {
-        await cascadeDeleteOperational([
+      const ops = [];
+      const studentSnap = await db.collection('students').where('teacherId', '==', targetId).get();
+      studentSnap.forEach(d => ops.push({ ref: d.ref, merge: true, data: {
+        teacherId: '', teacherName: 'Unassigned', assignedTeacher: 'Unassigned'
+      } }));
+      const cascadeIds = [targetId, manager && manager.teacherRecordId].filter(Boolean);
+      let resolvedIds = [];
+      for (const mid of cascadeIds) {
+        const got = await collectCascadeDeleteRefs([
+          { collection: 'live_classes', field: 'teacherId', value: mid },
           { collection: 'leave_requests', field: 'teacherId', value: mid, onlyPending: true },
           { collection: 'advance_requests', field: 'personId', value: mid, onlyPending: true },
           { collection: 'substitutions', field: 'teacherId', value: mid },
           { collection: 'substitutions', field: 'substituteTeacherId', value: mid },
           { collection: 'schedule_overrides', field: 'teacherId', value: mid },
           { collection: 'time_change_requests', field: 'teacherId', value: mid, onlyPending: true },
-          { collection: 'student_joins', field: 'teacherId', value: mid },
-          { collection: 'live_classes', field: 'teacherId', value: mid }
+          { collection: 'student_joins', field: 'teacherId', value: mid }
         ]);
+        resolvedIds = resolvedIds.concat(got.resolvedIds);
+        got.refs.forEach(ref => ops.push({ ref, delete: true }));
       }
-      await cascadeDeletePushAndReads(managerIds,
-        managerIds.flatMap(mid => [
-          'qs-notices-read-manager-' + String(mid).toLowerCase(),
-          'qs-notices-read-teacher-' + String(mid).toLowerCase()]));
+      (await collectPushAndReadRefs(cascadeIds,
+        cascadeIds.flatMap(mid => [
+          'qs-notices-read-teacher-' + String(mid).toLowerCase(),
+          'qs-notices-read-manager-' + String(mid).toLowerCase()])))
+        .forEach(ref => ops.push({ ref, delete: true }));
+      const seenPaths = new Set();
+      const deduped = ops.filter(o => {
+        const path = o.ref && o.ref.path;
+        if (!path || seenPaths.has(path)) return false;
+        seenPaths.add(path);
+        return true;
+      });
+      deduped.push({ ref: db.collection('managers').doc(String(targetId)), delete: true });
+      await commitBatchOps(deduped);
+      const verifySnap = await db.collection('managers').doc(String(targetId)).get();
+      if (verifySnap.exists) {
+        throw new Error('Manager record could not be removed from cloud database.');
+      }
+      console.log(`[Firestore] Manager ${targetId} permanently deleted from Firestore`);
+      if (resolvedIds.length && typeof resolveBellNotifications === 'function') {
+        resolveBellNotifications(resolvedIds);
+      }
+      await revokeStaffLoginCompletely(manager, (manager && manager.teacherRecordId) || targetId);
     } catch (e) {
       console.error(`[Firestore] Error deleting manager ${targetId}:`, e);
       showToastNotification(`Error deleting manager from cloud database: ${e.message}. Record retained.`);
@@ -7267,6 +7256,24 @@ async function dbDeleteLiveClass(clsId) {
 // Returns a Promise resolving to true when the cloud write succeeded,
 // false when it failed or Firestore is not available. Callers that need
 // to know the outcome must await it — a failure must never be silent.
+// Final group 5: Firestore batches cap at 500 writes. Every bulk
+// write goes through here in 400-write chunks, in order, so a
+// Mark All / cascade / generate over 500 docs can never fail whole.
+// ops: [{ref, data, merge} | {ref, delete:true}]
+async function commitBatchOps(ops) {
+  const list = (ops || []).filter(o => o && o.ref);
+  for (let i = 0; i < list.length; i += 400) {
+    const batch = db.batch();
+    list.slice(i, i + 400).forEach(o => {
+      if (o.delete) batch.delete(o.ref);
+      else batch.set(o.ref, o.data, { merge: o.merge !== false });
+    });
+    await batch.commit();
+  }
+  return list.length;
+}
+window.commitBatchOps = commitBatchOps;
+
 async function syncCollectionToFirestore(key, data) {
   saveCache(key, data);
 
@@ -7294,14 +7301,9 @@ async function syncCollectionToFirestore(key, data) {
   if (!colName) return false;
 
   try {
-    const batch = db.batch();
-    data.forEach(item => {
-      if (item && item.id) {
-        const docRef = db.collection(colName).doc(String(item.id));
-        batch.set(docRef, item, { merge: true });
-      }
-    });
-    await batch.commit();
+    await commitBatchOps(data.filter(item => item && item.id).map(item => ({
+      ref: db.collection(colName).doc(String(item.id)), data: item, merge: true
+    })));
     return true;
   } catch (err) {
     firestoreSyncError = err && err.message;
@@ -7351,6 +7353,9 @@ function detachFirestoreRealtimeListeners() {
   // sign-out and repopulates the login screen with academy data.
   _deferredChainTimers.forEach(t => clearTimeout(t));
   _deferredChainTimers = [];
+  _attendanceLogsUnsub = null;
+  _classSessionsUnsub = null;
+  _attendanceWindowKey = '';
 }
 // Speed (2026-12-31): only students/teachers/managers decide the
 // portal, so only those three listeners attach at boot. The other
@@ -7438,6 +7443,96 @@ function refreshIfNavIn(navs) {
   if (navs.includes(AppState.activeNav)) scheduleRenderApp();
 }
 window.refreshIfNavIn = refreshIfNavIn;
+
+// Final group 5 (old-month attendance): the attendance/sessions
+// queries are built from the VIEWED month at attach time (45-day
+// window plus that month). Stepping to an older month afterwards
+// never refetched, so the dashboard/salary for that month showed
+// empty attendance. The two listeners are now re-attached whenever
+// the viewed period moves outside the window they were built for.
+let _attendanceLogsUnsub = null;
+let _classSessionsUnsub = null;
+let _attendanceWindowKey = '';
+function attendanceWindowKey() {
+  const viewed = (typeof viewedMonthRangeISO === 'function') ? viewedMonthRangeISO() : null;
+  if (!viewed) return 'recent';
+  const recent = isoDaysAgoISO(45);
+  return (viewed.end < recent || viewed.start > isoDaysAgoISO(0))
+    ? 'viewed:' + viewed.start : 'recent';
+}
+function attachAttendanceLogsListener() {
+  // 6. ATTENDANCE LOGS REAL-TIME SYNC (45-day window + viewed month — read-quota bound)
+  _attendanceLogsUnsub = scopedOnSnapshot('attendance_logs', (snapshot) => {
+    RoleDataConfirmed.attendance = true;
+    if (snapshotIsAuthoritativeEmpty(snapshot) && (AppState.attendanceLogs || []).length) {
+      // Audit 40: server-empty in the window clears local logs.
+      AppState.attendanceLogs = [];
+      RoleDataDelivered.attendance = true;
+      saveCache('lms_attendance_logs', []);
+      if (typeof updateAttendanceVsPassChartSmoothly === 'function') updateAttendanceVsPassChartSmoothly();
+      scheduleRenderApp();
+    }
+    if (!snapshot.empty) {
+      if (!snapshotHasChanges(snapshot) && (AppState.attendanceLogs || []).length) { markRoleDataSettled('attendance'); return; }
+      const liveLogs = [];
+      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveLogs.push(item); });
+      AppState.attendanceLogs = liveLogs;
+      RoleDataDelivered.attendance = true;
+      saveCache('lms_attendance_logs', liveLogs);
+      refreshIfNavIn(['dashboard', 'teacher-schedule', 'teacher-salary',
+        'teachers', 'manager-salary', 'manager-radar', 'student-portal',
+        'student-progress', 'parent-portal', 'teacher-my-students']);
+      if (typeof updateAttendanceVsPassChartSmoothly === 'function') {
+        updateAttendanceVsPassChartSmoothly();
+      }
+    }
+    markRoleDataSettled('attendance');
+  }, (err) => {
+    console.warn('[Firestore] Attendance logs listener warning:', err.code, err.message);
+    markRoleDataSettled('attendance');
+    handleListenerError(err);
+  });
+  firestoreUnsubscribers.push(_attendanceLogsUnsub);
+}
+function attachClassSessionsListener() {
+  // 6b. CLASS SESSIONS REAL-TIME SYNC (45-day window + viewed month — read-quota bound)
+  _classSessionsUnsub = scopedOnSnapshot('class_sessions', (snapshot) => {
+    if (!snapshot.empty || snapshotIsAuthoritativeEmpty(snapshot)) {
+      if (!snapshotHasChanges(snapshot) && (AppState.classSessions || []).length) return;
+      const liveSessions = [];
+      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveSessions.push(item); });
+      AppState.classSessions = liveSessions;
+      saveCache('lms_class_sessions', liveSessions);
+      refreshIfNavIn(['teacher-schedule', 'dashboard', 'manager-radar',
+        'teacher-salary', 'teachers', 'manager-salary', 'student-portal',
+        'student-progress', 'parent-portal']);
+    }
+  }, (err) => {
+    console.warn('[Firestore] Class sessions listener warning:', err.code, err.message);
+    handleListenerError(err);
+  });
+  firestoreUnsubscribers.push(_classSessionsUnsub);
+}
+function refreshAttendanceWindowListeners() {
+  try {
+    if (!_attendanceLogsUnsub && !_classSessionsUnsub) return;
+    const key = attendanceWindowKey();
+    if (key === _attendanceWindowKey) return;
+    _attendanceWindowKey = key;
+    [_attendanceLogsUnsub, _classSessionsUnsub].forEach(fn => {
+      if (!fn) return;
+      try { fn(); } catch (e) {}
+      const i = firestoreUnsubscribers.indexOf(fn);
+      if (i >= 0) firestoreUnsubscribers.splice(i, 1);
+    });
+    _attendanceLogsUnsub = null;
+    _classSessionsUnsub = null;
+    attachAttendanceLogsListener();
+    attachClassSessionsListener();
+  } catch (e) { console.warn('[AttendanceWindow]', e && e.message); }
+}
+window.refreshAttendanceWindowListeners = refreshAttendanceWindowListeners;
+
 function setupFirestoreRealtimeListeners(deferredPhase) {
   // Listeners attach only after a verified admin signs in, and only once.
   if (!isPortalUnlocked()) return;
@@ -7703,54 +7798,9 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
     return;
   }
   if (_deferredListenersStarted === 2) {
-  // 6. ATTENDANCE LOGS REAL-TIME SYNC (45-day window + viewed month — read-quota bound)
-  firestoreUnsubscribers.push(scopedOnSnapshot('attendance_logs', (snapshot) => {
-    RoleDataConfirmed.attendance = true;
-    if (snapshotIsAuthoritativeEmpty(snapshot) && (AppState.attendanceLogs || []).length) {
-      // Audit 40: server-empty in the window clears local logs.
-      AppState.attendanceLogs = [];
-      RoleDataDelivered.attendance = true;
-      saveCache('lms_attendance_logs', []);
-      if (typeof updateAttendanceVsPassChartSmoothly === 'function') updateAttendanceVsPassChartSmoothly();
-      scheduleRenderApp();
-    }
-    if (!snapshot.empty) {
-      if (!snapshotHasChanges(snapshot) && (AppState.attendanceLogs || []).length) { markRoleDataSettled('attendance'); return; }
-      const liveLogs = [];
-      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveLogs.push(item); });
-      AppState.attendanceLogs = liveLogs;
-      RoleDataDelivered.attendance = true;
-      saveCache('lms_attendance_logs', liveLogs);
-      refreshIfNavIn(['dashboard', 'teacher-schedule', 'teacher-salary',
-        'teachers', 'manager-salary', 'manager-radar', 'student-portal',
-        'student-progress', 'parent-portal', 'teacher-my-students']);
-      if (typeof updateAttendanceVsPassChartSmoothly === 'function') {
-        updateAttendanceVsPassChartSmoothly();
-      }
-    }
-    markRoleDataSettled('attendance');
-  }, (err) => {
-    console.warn('[Firestore] Attendance logs listener warning:', err.code, err.message);
-    markRoleDataSettled('attendance');
-    handleListenerError(err);
-  }));
-
-  // 6b. CLASS SESSIONS REAL-TIME SYNC (45-day window + viewed month — read-quota bound)
-  firestoreUnsubscribers.push(scopedOnSnapshot('class_sessions', (snapshot) => {
-    if (!snapshot.empty || snapshotIsAuthoritativeEmpty(snapshot)) {
-      if (!snapshotHasChanges(snapshot) && (AppState.classSessions || []).length) return;
-      const liveSessions = [];
-      snapshot.forEach(doc => { const item = doc.data() || {}; item.id = doc.id; liveSessions.push(item); });
-      AppState.classSessions = liveSessions;
-      saveCache('lms_class_sessions', liveSessions);
-      refreshIfNavIn(['teacher-schedule', 'dashboard', 'manager-radar',
-        'teacher-salary', 'teachers', 'manager-salary', 'student-portal',
-        'student-progress', 'parent-portal']);
-    }
-  }, (err) => {
-    console.warn('[Firestore] Class sessions listener warning:', err.code, err.message);
-    handleListenerError(err);
-  }));
+  _attendanceWindowKey = attendanceWindowKey();
+  attachAttendanceLogsListener();
+  attachClassSessionsListener();
 
     _deferredChainTimers.push(setTimeout(() => setupFirestoreRealtimeListeners(true), 250));
     return;
@@ -11565,7 +11615,12 @@ function renderCommandPaletteResults(query) {
   // course only and no guardian details, and the row opens the teacher's
   // My Students tab instead of the admin edit form. Managers and parents
   // get no student search rows at all.
-  const studentItems = paletteRole === 'admin'
+  // Final group 5 (palette weight): with no query the palette shows
+  // only quick actions + navigation, yet it built a row (avatar URL
+  // included) for every student and teacher on every keystroke and
+  // rendered every match. People rows are built only for a search,
+  // teacher counts come from one pass, and at most 40 rows render.
+  const studentItems = !q ? [] : paletteRole === 'admin'
     ? (AppState.students || []).map(s => ({
       label: `${s.firstName} ${s.lastName} (${s.id}) - ${s.course || 'Quran'}`,
       subLabel: `Teacher: ${s.teacherName || 'Unassigned'} • Guardian: ${s.guardianName || ''} (${s.phone || ''})`,
@@ -11584,8 +11639,16 @@ function renderCommandPaletteResults(query) {
       }))
       : [];
 
-  const teacherItems = paletteRole === 'admin' ? (AppState.teachers || []).map(t => {
-    const activeCount = (AppState.students || []).filter(s => s.teacherId === t.id && (s.academicStatus || 'Active') === 'Active').length;
+  const _activeByTeacher = {};
+  if (q && paletteRole === 'admin') {
+    (AppState.students || []).forEach(s => {
+      if (s && s.teacherId && (s.academicStatus || 'Active') === 'Active') {
+        _activeByTeacher[s.teacherId] = (_activeByTeacher[s.teacherId] || 0) + 1;
+      }
+    });
+  }
+  const teacherItems = (q && paletteRole === 'admin') ? (AppState.teachers || []).map(t => {
+    const activeCount = _activeByTeacher[t.id] || 0;
     return {
       label: `${t.name} (${t.id})`,
       subLabel: `Teacher • ${activeCount} Active Student${activeCount === 1 ? '' : 's'}`,
@@ -11597,13 +11660,14 @@ function renderCommandPaletteResults(query) {
   }) : [];
 
   const allItems = [...actionItems, ...navItems, ...studentItems, ...teacherItems];
-  const matched = q 
-    ? allItems.filter(item => 
-        item.label.toLowerCase().includes(q) || 
+  const matchedAll = q
+    ? allItems.filter(item =>
+        item.label.toLowerCase().includes(q) ||
         (item.subLabel && item.subLabel.toLowerCase().includes(q)) ||
         item.category.toLowerCase().includes(q)
       )
     : [...actionItems.slice(0, 4), ...navItems.slice(0, 5)];
+  const matched = matchedAll.slice(0, 40);
 
   _commandPaletteItems = matched;
 
@@ -11649,6 +11713,9 @@ function renderCommandPaletteResults(query) {
     });
   });
 
+  if (matchedAll.length > matched.length) {
+    html += `<div class="text-[10px] font-semibold text-[#7A8684] px-2 py-2">Showing first ${matched.length} of ${matchedAll.length} — keep typing to narrow down.</div>`;
+  }
   container.innerHTML = html;
 }
 window.renderCommandPaletteResults = renderCommandPaletteResults;
@@ -12153,6 +12220,7 @@ function stepYear(delta) {
   AppState.currentYear = CURRENT_YEAR;
   _viewedPeriodManuallySet = !(CURRENT_YEAR === academyCurrentPeriod().year && CURRENT_MONTH_INDEX === academyCurrentPeriod().monthIndex);
   reconcileStudentsWithPaymentLedger();
+  if (typeof refreshAttendanceWindowListeners === 'function') refreshAttendanceWindowListeners();
 
   const yearSelect = document.getElementById('select-active-year');
   if (yearSelect) {
@@ -12173,6 +12241,7 @@ function changeYearSelection(year) {
   AppState.currentYear = CURRENT_YEAR;
   _viewedPeriodManuallySet = !(CURRENT_YEAR === academyCurrentPeriod().year && CURRENT_MONTH_INDEX === academyCurrentPeriod().monthIndex);
   reconcileStudentsWithPaymentLedger();
+  if (typeof refreshAttendanceWindowListeners === 'function') refreshAttendanceWindowListeners();
 
   // Update hero date text
   updateHeaderDateDisplay();
@@ -12190,6 +12259,7 @@ function setAcademyMonthYear(monthIndex, year) {
   AppState.currentYear = CURRENT_YEAR;
   _viewedPeriodManuallySet = !(CURRENT_YEAR === academyCurrentPeriod().year && CURRENT_MONTH_INDEX === academyCurrentPeriod().monthIndex);
   reconcileStudentsWithPaymentLedger();
+  if (typeof refreshAttendanceWindowListeners === 'function') refreshAttendanceWindowListeners();
 
   // Update hero date text
   updateHeaderDateDisplay();
@@ -15077,11 +15147,9 @@ async function dbSaveScheduleOverridesBatch(docs) {
   const list = (docs || []).filter(o => o && o.id);
   if (!list.length) return;
   if (db) {
-    const batch = db.batch();
-    list.forEach(ov => {
-      batch.set(db.collection('schedule_overrides').doc(String(ov.id)), ov, { merge: true });
-    });
-    await batch.commit();
+    await commitBatchOps(list.map(ov => ({
+      ref: db.collection('schedule_overrides').doc(String(ov.id)), data: ov, merge: true
+    })));
   }
   if (!AppState.scheduleOverrides) AppState.scheduleOverrides = [];
   list.forEach(ov => {
@@ -15228,9 +15296,9 @@ async function dbSaveSubstitutionsBatch(subs) {
   const list = (subs || []).filter(x => x && x.id);
   if (!list.length) return true;
   if (db) {
-    const batch = db.batch();
-    list.forEach(sub => batch.set(db.collection('substitutions').doc(String(sub.id)), sub, { merge: true }));
-    await batch.commit();
+    await commitBatchOps(list.map(sub => ({
+      ref: db.collection('substitutions').doc(String(sub.id)), data: sub, merge: true
+    })));
   }
   if (!AppState.substitutions) AppState.substitutions = [];
   list.forEach(sub => {
@@ -21779,9 +21847,15 @@ function bellShowMore(event) {
   renderNotificationsDropdownContent();
 }
 window.bellShowMore = bellShowMore;
-function bellShowMoreHtml(total) {
-  if (total <= BellRenderLimit) return '';
-  return `<button type="button" class="nt-btn" style="width:100%;justify-content:center" onclick="bellShowMore(event)">Show more (${total - BellRenderLimit} more)</button>`;
+function bellShowMoreHtml(totals) {
+  // Final group 5: each bell list (login / system / notices) is
+  // sliced to BellRenderLimit separately, so the hidden count is
+  // the SUM over lists. The old max() undercounted whenever two
+  // lists were both over the limit.
+  const list = Array.isArray(totals) ? totals : [totals];
+  const hidden = list.reduce((a, t) => a + Math.max(0, (Number(t) || 0) - BellRenderLimit), 0);
+  if (!hidden) return '';
+  return `<button type="button" class="nt-btn" style="width:100%;justify-content:center" onclick="bellShowMore(event)">Show more (${hidden} more)</button>`;
 }
 let SystemNotificationsUnsubscribe = null;
 let SystemNotificationsCloudLoaded = false;
@@ -21821,15 +21895,17 @@ async function persistSystemNotifications(ids) {
     : SYSTEM_NOTIFICATIONS;
   if (!targets.length) return true;
   try {
-    const batch = db.batch();
     targets.forEach(n => {
       if (!n.recipientKey) n.recipientKey = notificationRecipientKey(n.recipientRole || 'admin', n.recipientId || '');
       if (!n.actorEmail) n.actorEmail = String((AuthState.user && AuthState.user.email) || '').trim().toLowerCase();
       if (!n.actorRole) n.actorRole = AppState.authRole || 'admin';
-      batch.set(db.collection('system_notifications').doc(String(n.id)),
-        Object.assign({}, n, { cloudSynced: true }), { merge: true });
     });
-    await batch.commit();
+    // Final group 5: Mark All with over 500 unread used to build one
+    // oversized batch and fail whole; chunked now (400 per batch).
+    await commitBatchOps(targets.map(n => ({
+      ref: db.collection('system_notifications').doc(String(n.id)),
+      data: Object.assign({}, n, { cloudSynced: true }), merge: true
+    })));
     targets.forEach(n => { n.cloudSynced = true; });
     saveSystemNotificationsLocal();
     return true;
@@ -21843,9 +21919,9 @@ async function deleteSystemNotificationDocs(ids) {
   saveSystemNotificationsLocal();
   if (!db || !ids || !ids.length) return;
   try {
-    const batch = db.batch();
-    ids.forEach(id => batch.delete(db.collection('system_notifications').doc(String(id))));
-    await batch.commit();
+    await commitBatchOps(ids.map(id => ({
+      ref: db.collection('system_notifications').doc(String(id)), delete: true
+    })));
   } catch (e) { console.warn('[Notifications] Cloud delete failed:', e && e.message); }
 }
 window.deleteSystemNotificationDocs = deleteSystemNotificationDocs;
@@ -22219,6 +22295,11 @@ function openFullActivityLogModal() {
   currentActivityFilter = 'all';
   currentActivitySearch = '';
   window.__qsActivityShown = 200;
+  // A HasMore=false from when the log was under the 300 window must
+  // not stick after the window fills (final group 5).
+  if (ActivityLogHasMore === false
+      && typeof activityLogAllItems === 'function'
+      && activityLogAllItems().length >= 300) ActivityLogHasMore = null;
   const searchInput = document.getElementById('activity-log-search-input');
   if (searchInput) searchInput.value = '';
   setActivityLogFilter('all');
@@ -22256,12 +22337,12 @@ async function loadMoreActivityLog() {
   if (ActivityLogLoadingMore || AppState.authRole !== 'admin') return 0;
   if (typeof db === 'undefined' || !db) return 0;
   const all = activityLogAllItems();
-  // Cursor = the oldest entry of the newest-1000 window, NOT the
+  // Cursor = the oldest entry of the newest-300 window, NOT the
   // oldest loaded entry: a pinned pending card can be far older
   // than the window, and paging from it would skip everything
   // between it and the window.
   const oldest = ActivityLogCursorTs
-    || (all.length ? notificationTimestamp(all[Math.min(999, all.length - 1)]) : 0);
+    || (all.length ? notificationTimestamp(all[Math.min(299, all.length - 1)]) : 0);
   if (!oldest) { ActivityLogHasMore = false; return 0; }
   ActivityLogLoadingMore = true;
   renderFullActivityLogContent();
@@ -22278,7 +22359,7 @@ async function loadMoreActivityLog() {
     };
     // Same-timestamp ties at the cursor first, then strictly older.
     collect(await db.collection('system_notifications')
-      .where('timestamp', '==', oldest).get());
+      .where('timestamp', '==', oldest).limit(500).get());
     const page = await db.collection('system_notifications')
       .orderBy('timestamp', 'desc').startAfter(oldest).limit(500).get();
     collect(page);
@@ -22311,7 +22392,11 @@ function renderFullActivityLogContent() {
 
   const notifs = activityLogAllItems();
   if (ActivityLogHasMore === null) {
-    ActivityLogHasMore = notifs.length >= 1000;
+    // Final group 5: the admin listener window is the newest 300
+    // (cold-read cut), but this still tested 1000, so with 300-999
+    // entries Load older never appeared and older activity was
+    // unreachable. A full window means older entries may exist.
+    ActivityLogHasMore = notifs.length >= 300;
   }
 
   // Count by categories
@@ -22368,7 +22453,9 @@ function renderFullActivityLogContent() {
         </div>
         <p>No activity</p>
       </div>
-    `;
+    ` + (ActivityLogHasMore
+      ? `<button type="button" class="nt-btn" style="margin:12px auto;display:block" ${ActivityLogLoadingMore ? 'disabled' : ''} onclick="loadMoreActivityLog()">${ActivityLogLoadingMore ? 'Loading older activity…' : 'Load older activity'}</button>`
+      : '');
     return;
   }
 
@@ -22479,29 +22566,50 @@ function bellSyncReadNoticeIdsFromCloud() {
       const data = (snap && snap.exists && snap.data()) || {};
       const cloudIds = Array.isArray(data.ids) ? data.ids.map(String) : [];
       const before = bellReadNoticeIds();
-      const merged = Array.from(new Set(before.concat(cloudIds)));
+      const merged = pruneReadNoticeIds(before.concat(cloudIds));
       try { localStorage.setItem(bellNoticeReadKey(), JSON.stringify(merged)); } catch (e) {}
       if (merged.length !== before.length && typeof renderNotificationsDropdownContent === 'function') renderNotificationsDropdownContent();
-      if (merged.length !== cloudIds.length) bellSaveReadNoticeIdsToCloud(merged);
+      // Overwrite (not arrayUnion) so pruned marks leave the cloud
+      // doc too; union only ever grew it.
+      if (merged.length !== cloudIds.length
+          || merged.some(id => !cloudIds.includes(id))) {
+        bellSaveReadNoticeIdsToCloud(merged, true);
+      }
     }, () => { BellNoticeReadCloudKey = ''; });
   } catch (e) { BellNoticeReadCloudKey = ''; }
 }
-function bellSaveReadNoticeIdsToCloud(ids) {
+function bellSaveReadNoticeIdsToCloud(ids, overwrite) {
   if (typeof db === 'undefined' || !db) return;
   try {
-    const clean = Array.from(new Set((ids || []).map(String)));
+    const clean = pruneReadNoticeIds(ids);
     const ref = db.collection('notice_reads').doc(bellNoticeReadCloudDocId());
-    if (typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.FieldValue && clean.length) {
+    if (!overwrite && typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.FieldValue && clean.length) {
       ref.set({ ids: firebase.firestore.FieldValue.arrayUnion.apply(null, clean), ownerEmail: String((AuthState.user && AuthState.user.email) || '').trim().toLowerCase(), updatedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
     } else {
       ref.set({ ids: clean, ownerEmail: String((AuthState.user && AuthState.user.email) || '').trim().toLowerCase(), updatedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
     }
   } catch (e) {}
 }
+// Final group 5 (read-marks prune): read marks grew forever, in
+// localStorage and in the cloud doc (arrayUnion can never shrink).
+// Marks for notices that no longer exist are dropped and the list
+// is capped; the admin's shared marks are only capped, never
+// pruned against one preview's notice subset.
+function pruneReadNoticeIds(ids) {
+  let out = Array.from(new Set((ids || []).map(String).filter(Boolean)));
+  if (AppState.authRole !== 'admin'
+      && typeof ACADEMY_NOTICES !== 'undefined'
+      && Array.isArray(ACADEMY_NOTICES) && ACADEMY_NOTICES.length) {
+    const live = new Set(ACADEMY_NOTICES.map(n => String(n && n.id)));
+    out = out.filter(id => live.has(id.split('@v')[0]));
+  }
+  return out.slice(-400);
+}
+window.pruneReadNoticeIds = pruneReadNoticeIds;
 function bellSaveReadNoticeIds(ids) {
-  const merged = Array.from(new Set(bellReadNoticeIds().concat((ids || []).map(String))));
+  const merged = pruneReadNoticeIds(bellReadNoticeIds().concat((ids || []).map(String)));
   try { localStorage.setItem(bellNoticeReadKey(), JSON.stringify(merged)); } catch (e) {}
-  bellSaveReadNoticeIdsToCloud(merged);
+  bellSaveReadNoticeIdsToCloud(merged, true);
 }
 function noticeVisibleForBellRole(notice, role) {
   const audience = String((notice && notice.audience) || 'All Students & Parents');
@@ -23161,10 +23269,19 @@ function renderNotificationsDropdownContentInner() {
       ? adminLoginNotifications() : [];
     const userItems = (typeof userBellNotifications === 'function') ? userBellNotifications() : [];
     const unreadCount = items.filter(x => x.unread).length + loginItems.length + userItems.length;
+    // Final group 5 (preview badge): while the admin previews
+    // another portal, the header dot, the app-icon badge and the
+    // outside phone cards must stay the ADMIN's own (pending device
+    // approvals) — the previewed person's unread count used to
+    // badge/buzz the admin's phone. The pill inside the dropdown
+    // still counts the list on screen.
+    const isAdminPreview = AppState.authRole === 'admin'
+      && AppState.currentRole && AppState.currentRole !== 'admin';
+    const badgeCount = isAdminPreview ? loginItems.length : unreadCount;
     const dotEl = document.getElementById('notification-badge-dot');
     if (dotEl) {
-      dotEl.classList.toggle('hidden', unreadCount === 0);
-      dotEl.textContent = unreadCount > 9 ? '9+' : String(unreadCount || '');
+      dotEl.classList.toggle('hidden', badgeCount === 0);
+      dotEl.textContent = badgeCount > 9 ? '9+' : String(badgeCount || '');
     }
     const pillEl = document.getElementById('notification-unread-count');
     if (pillEl) {
@@ -23178,15 +23295,15 @@ function renderNotificationsDropdownContentInner() {
       title: isPendingLoginNotification(e) ? 'Device approval needed' : 'New device login blocked',
       body: (e.name || 'A teacher') + ' tried to sign in from ' + displayDeviceLabel(e) + '.',
       openTarget: { kind: 'login', id: String(e.id) }
-    })).concat(userItems.map(n => ({
+    })).concat(isAdminPreview ? [] : userItems.map(n => ({
       key: 'system-' + n.id, title: n.title || 'Quranic Skills', body: n.desc || '',
       openTarget: notificationTargetForSystem(n)
-    }))).concat(items.filter(x => x.unread).map(x => ({
+    }))).concat(isAdminPreview ? [] : items.filter(x => x.unread).map(x => ({
       key: 'notice-' + x.notice.id,
       title: x.notice.title || 'Academy notice',
       body: x.notice.content || x.notice.desc || x.notice.body || '',
       openTarget: { kind: 'notice', id: String(x.notice.id) }
-    }))), unreadCount);
+    }))), badgeCount);
     const loginHtml = loginItems.length && typeof loginNotificationHtml === 'function'
       ? loginNotificationHtml(Math.min(loginItems.length, BellRenderLimit)) : '';
     const userHtml = userItems.slice(0, BellRenderLimit).map(n => `
@@ -23215,7 +23332,7 @@ function renderNotificationsDropdownContentInner() {
         ${unread ? `<div class="nt-actions"><button type="button" class="nt-btn" onclick="markNoticeAsRead(event,'${jsArgAttr(n.id)}')">Mark read</button></div>` : ''}
       </div>
     </div>`).join('')
-      + bellShowMoreHtml(Math.max(loginItems.length, userItems.length, items.length));
+      + bellShowMoreHtml([loginItems.length, userItems.length, items.length]);
     fitNotificationsDropdownToWholeItems();
     return;
   }
@@ -23281,7 +23398,7 @@ function renderNotificationsDropdownContentInner() {
         ${n.keepUntilDecision ? '' : `<div class="nt-actions"><button type="button" class="nt-btn" onclick="markNotificationAsRead(event,'${jsArgAttr(n.id)}')">Mark read</button></div>`}
       </div>
     </div>
-  `).join('') + bellShowMoreHtml(Math.max(loginItems.length, bellItems.length));
+  `).join('') + bellShowMoreHtml([loginItems.length, bellItems.length]);
 
   fitNotificationsDropdownToWholeItems();
 }
@@ -24861,7 +24978,6 @@ function setNavTab(tabId) {
     try { libraryPauseAudioForLeave(); } catch (e) {}
   }
   document.querySelectorAll('.modal-backdrop.active').forEach(m => m.classList.remove('active'));
-  if (!window.__navBack && AppState.activeNav && AppState.activeNav !== tabId) { window.__navStack.push(AppState.activeNav); if (window.__navStack.length > 30) window.__navStack.shift(); }
   // Library always opens on its home folders. The timestamp guards the
   // folder-open functions for 700 ms: on mobile the trailing click of
   // the nav tap lands on the folder that rendered under the finger
@@ -25644,7 +25760,17 @@ function renderAdminDashboardView() {
   // Real attendance query for this month
   const attendanceMonthData = typeof getAttendanceVsPassData === 'function' ? getAttendanceVsPassData('month') : null;
   const hasAttendanceLogs = attendanceMonthData && attendanceMonthData.hasData && attendanceMonthData.totalAttend > 0;
-  const attendanceRateStr = hasAttendanceLogs ? `${attendanceMonthData.avgPassingRate}%` : 'No data';
+  // Final group 5 (dashboard first wrong number): on a fresh device
+  // the first paint ran before the ledger/attendance listeners
+  // landed and showed Fee Collected Rs. 0 with everyone overdue,
+  // then corrected itself. Until the ledger settles (or a cached
+  // ledger exists) the fee numbers read as loading, never as fact.
+  const ledgerPending = !(typeof RoleDataSettled !== 'undefined' && RoleDataSettled.ledger)
+    && !(typeof PAYMENT_LEDGER !== 'undefined' && PAYMENT_LEDGER.length);
+  const attendancePending = !(typeof RoleDataSettled !== 'undefined' && RoleDataSettled.attendance)
+    && !((AppState.attendanceLogs || []).length);
+  const attendanceRateStr = hasAttendanceLogs ? `${attendanceMonthData.avgPassingRate}%`
+    : (attendancePending ? 'Loading…' : 'No data');
 
   const periodTeachers = teachersVisibleInPeriod(AppState.teachers || []);
   const periodManagers = teachersVisibleInPeriod(AppState.managers || []);
@@ -25703,26 +25829,26 @@ function renderAdminDashboardView() {
       <div onclick="handleKpiCardClick('estimated-fees')" class="bold-kpi" title="Click to view fee ledger">
         <span class="bold-kpi-ic gold">${kpiFluentIcon('receipt')}</span>${KPI_ARROW_HTML}
         <small>Estimated Fees</small>
-        <b><span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${boldEstimatedFeesPKR}" data-countup-format="pkr">${formatPKRNumber(boldEstimatedFeesPKR)}</span></b>
-        <span class="bold-kpi-sub">${boldEstimatedFeesPKR > 0 ? activeFullMonthName + ' ' + activeYear + (arrearsDuePKR > 0 ? ' · arrears ' + formatPKRAmount(arrearsDuePKR) + ' separate' : '') : 'Fee not set yet'}</span>
+        <b>${ledgerPending ? '—' : `<span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${boldEstimatedFeesPKR}" data-countup-format="pkr">${formatPKRNumber(boldEstimatedFeesPKR)}</span>`}</b>
+        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : (boldEstimatedFeesPKR > 0 ? activeFullMonthName + ' ' + activeYear + (arrearsDuePKR > 0 ? ' · arrears ' + formatPKRAmount(arrearsDuePKR) + ' separate' : '') : 'Fee not set yet')}</span>
       </div>
       <div onclick="handleKpiCardClick('fee-collected')" class="bold-kpi" title="Click to view paid fee ledger">
         <span class="bold-kpi-ic">${kpiFluentIcon('money')}</span>${KPI_ARROW_HTML}
         <small>Fee Collected</small>
-        <b><span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${dynamicFeeCollectedPKR}" data-countup-format="pkr">${formatPKRNumber(dynamicFeeCollectedPKR)}</span>${amountCollectionPct > 0 ? `<span class="bold-kpi-badge">${amountCollectionPct}%</span>` : ''}</b>
-        <span class="bold-kpi-sub">${paidHeadcount} of ${grandTotal} students paid · Cash received ${formatPKRAmount(cashCollectedPKR)}</span>
+        <b>${ledgerPending ? '—' : `<span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${dynamicFeeCollectedPKR}" data-countup-format="pkr">${formatPKRNumber(dynamicFeeCollectedPKR)}</span>${amountCollectionPct > 0 ? `<span class="bold-kpi-badge">${amountCollectionPct}%</span>` : ''}`}</b>
+        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : `${paidHeadcount} of ${grandTotal} students paid · Cash received ${formatPKRAmount(cashCollectedPKR)}`}</span>
       </div>
       <div onclick="handleKpiCardClick('partial-due')" class="bold-kpi" title="Click to view partial & pending balances">
         <span class="bold-kpi-ic gold">${kpiFluentIcon('clock')}</span>${KPI_ARROW_HTML}
         <small>Due</small>
-        <b><span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${dynamicBalanceDuePKR}" data-countup-format="pkr">${formatPKRNumber(dynamicBalanceDuePKR)}</span>${dynamicPartialCount > 0 ? `<span class="bold-kpi-badge gold">${dynamicPartialCount} Due</span>` : ''}</b>
-        <span class="bold-kpi-sub">Partial / balance</span>
+        <b>${ledgerPending ? '—' : `<span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${dynamicBalanceDuePKR}" data-countup-format="pkr">${formatPKRNumber(dynamicBalanceDuePKR)}</span>${dynamicPartialCount > 0 ? `<span class="bold-kpi-badge gold">${dynamicPartialCount} Due</span>` : ''}`}</b>
+        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : 'Partial / balance'}</span>
       </div>
       <div onclick="handleKpiCardClick('defaulters')" class="bold-kpi" title="Click to view overdue student accounts">
         <span class="bold-kpi-ic rust">${kpiFluentIcon('warning')}</span>${KPI_ARROW_HTML}
         <small>Overdue</small>
-        <b><span class="kpi-countup" data-countup="${dynamicDefaulterCount}">${dynamicDefaulterCount}</span></b>
-        <span class="bold-kpi-sub">${dynamicDefaulterCount} students overdue${overdueDuePKR > 0 ? ' · ' + formatPKRAmount(overdueDuePKR) : ''}</span>
+        <b>${ledgerPending ? '—' : `<span class="kpi-countup" data-countup="${dynamicDefaulterCount}">${dynamicDefaulterCount}</span>`}</b>
+        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : `${dynamicDefaulterCount} students overdue${overdueDuePKR > 0 ? ' · ' + formatPKRAmount(overdueDuePKR) : ''}`}</span>
       </div>
       <div onclick="handleKpiCardClick('staff')" class="bold-kpi" title="Click to view staff payroll">
         <span class="bold-kpi-ic">${kpiFluentIcon('peopleTeam')}</span>${KPI_ARROW_HTML}
@@ -26466,12 +26592,11 @@ async function generateTodayLiveClasses() {
   saveCache('lms_live_classes', AppState.liveClasses);
   if (db && (created.length || refreshed.length || stale.length)) {
     try {
-      const batch = db.batch();
-      created.concat(refreshed).forEach(cls => {
-        batch.set(db.collection('live_classes').doc(String(cls.id)), cls, { merge: true });
-      });
-      stale.forEach(cls => batch.delete(db.collection('live_classes').doc(String(cls.id))));
-      await batch.commit();
+      await commitBatchOps(created.concat(refreshed).map(cls => ({
+        ref: db.collection('live_classes').doc(String(cls.id)), data: cls, merge: true
+      })).concat(stale.map(cls => ({
+        ref: db.collection('live_classes').doc(String(cls.id)), delete: true
+      }))));
     } catch (e) {
       console.warn('[Firestore] Batch save live_classes error:', e.message);
       showToastNotification('Live classes could not be saved. Please check the connection and tap Generate again.', 'error');
@@ -29196,6 +29321,7 @@ function resetFeeFilters() {
   AppState.currentMonthIndex = CURRENT_MONTH_INDEX;
   AppState.currentYear = CURRENT_YEAR;
   reconcileStudentsWithPaymentLedger();
+  if (typeof refreshAttendanceWindowListeners === 'function') refreshAttendanceWindowListeners();
   updateHeaderDateDisplay();
   closeFeeFilterDropdown();
   renderApp();
@@ -42169,6 +42295,43 @@ async function downloadFullBackupInner() {
     let docs = null;
     if (typeof db !== 'undefined' && db) {
       try {
+        if (name === 'settings') {
+          // Final group 5 (backup reads): settings also holds ~238
+          // loginIndex_* docs and the panelLogin_* hashes. Reading
+          // the whole collection to filter them out on the device
+          // wasted hundreds of reads per backup. Read only the
+          // known non-credential docs plus the meetingLink_* range.
+          const knownIds = ['academy_config', 'academy_meta', 'admin_profile',
+            'currency', 'payroll', 'payrollRates', 'staffDirectory',
+            'meetingLinksProbe'];
+          docs = [];
+          const snaps = await Promise.all(knownIds.map(id =>
+            db.collection('settings').doc(id).get({ source: 'server' })
+              .catch(() => null)));
+          let anyServer = false;
+          snaps.forEach((snap, i) => {
+            if (!snap) return;
+            if (!(snap.metadata && snap.metadata.fromCache)) anyServer = true;
+            if (snap.exists) {
+              docs.push(Object.assign({}, snap.data() || {}, { _docId: knownIds[i] }));
+            }
+          });
+          const linkSnap = await db.collection('settings')
+            .where(firebase.firestore.FieldPath.documentId(), '>=', 'meetingLink_')
+            .where(firebase.firestore.FieldPath.documentId(), '<', 'meetingLink_\uf8ff')
+            .get({ source: 'server' });
+          if (!(linkSnap.metadata && linkSnap.metadata.fromCache)) anyServer = true;
+          linkSnap.forEach(doc => {
+            docs.push(Object.assign({}, doc.data() || {}, { _docId: doc.id }));
+          });
+          if (!anyServer) {
+            throw new Error('Only the offline cache answered; the server did not confirm this collection.');
+          }
+          sources[name] = 'firestore-server';
+          collections[name] = docs;
+          counts[name] = docs.length;
+          continue;
+        }
         // Group 4 (30c): server-confirmed reads only. A plain get()
         // is served from the offline cache when disconnected and
         // still "succeeded", so an offline backup wore the full
@@ -42313,29 +42476,64 @@ async function restoreFullBackupFile(input) {
     showToastNotification('No restorable records were found in that backup.', 'error');
     return null;
   }
+  // Final group 5 (restore atomic/complete): validate EVERYTHING
+  // before the first write — duplicate ids, oversized docs (over
+  // the 1MB Firestore limit a batch would fail mid-restore) and
+  // count mismatches against the file's own counts. A restore
+  // that cannot finish must not start.
+  const problems = [];
+  plan.forEach(({ name, docs }) => {
+    const seen = new Set();
+    docs.forEach(d => {
+      if (seen.has(d.docId)) problems.push(name + '/' + d.docId + ' appears twice');
+      seen.add(d.docId);
+      let bytes = 0;
+      try { bytes = JSON.stringify(d.data).length; } catch (e) { bytes = Infinity; }
+      if (bytes > 900000) problems.push(name + '/' + d.docId + ' is too large to restore');
+    });
+    const declared = backup.counts && Number(backup.counts[name]);
+    if (isFinite(declared) && declared !== docs.length
+        && !(name === 'settings' && declared > docs.length)) {
+      problems.push(name + ' holds ' + docs.length + ' records but the file declares ' + declared);
+    }
+  });
+  if (problems.length) {
+    showToastNotification('Restore stopped before writing anything: '
+      + problems.slice(0, 3).join('; ')
+      + (problems.length > 3 ? ' (+' + (problems.length - 3) + ' more)' : '')
+      + '. Use a complete, undamaged backup file.', 'error');
+    return null;
+  }
+  const missingCollections = FULL_BACKUP_COLLECTIONS
+    .filter(name => !plan.some(c => c.name === name));
   const summary = plan.map(c => c.name + ': ' + c.docs.length).join(', ');
   const doRestore = async () => {
     if (_restoreBackupInFlight) return;
     _restoreBackupInFlight = true;
+    let written = 0;
     try {
       if (!db) throw new Error('Firestore is not connected.');
-      let written = 0;
-      for (const { name, docs } of plan) {
-        for (let i = 0; i < docs.length; i += 400) {
-          const batch = db.batch();
-          docs.slice(i, i + 400).forEach(d =>
-            batch.set(db.collection(name).doc(d.docId), d.data));
-          await batch.commit();
-          written += Math.min(400, docs.length - i);
-        }
+      // One ordered op list, chunked by commitBatchOps; settings
+      // last so a mid-restore failure never leaves new settings
+      // pointing at old records.
+      const ordered = plan.slice().sort((a, b) =>
+        (a.name === 'settings' ? 1 : 0) - (b.name === 'settings' ? 1 : 0));
+      const ops = [];
+      ordered.forEach(({ name, docs }) => docs.forEach(d => ops.push({
+        ref: db.collection(name).doc(d.docId), data: d.data, merge: false
+      })));
+      for (let i = 0; i < ops.length; i += 400) {
+        await commitBatchOps(ops.slice(i, i + 400));
+        written += Math.min(400, ops.length - i);
       }
       showToastNotification('✓ Backup restored (' + written + ' records'
         + (skipped.length ? '; skipped ' + skipped.join(', ') : '') + '). Reloading…');
       setTimeout(() => { try { window.location.reload(); } catch (e) {} }, 1200);
       return written;
     } catch (e) {
-      showToastNotification('Restore failed: ' + ((e && e.message) || e)
-        + ' Records already written stay written; fix the cause and restore again.', 'error');
+      showToastNotification('Restore failed after ' + written + ' of ' + total
+        + ' records: ' + ((e && e.message) || e)
+        + ' Records already written stay written; fix the cause and restore the same file again to finish.', 'error');
       return null;
     } finally {
       _restoreBackupInFlight = false;
@@ -42346,7 +42544,16 @@ async function restoreFullBackupFile(input) {
       title: 'Restore Full Backup',
       message: 'Restore ' + total + ' records from ' + (backup.exportedAt || 'this backup')
         + '? (' + summary + ') Each backed-up record overwrites the current one. '
-        + 'Records created after the backup are kept, not deleted.'
+        + 'Records created after the backup are kept, not deleted. '
+        + 'Login passwords, approved devices and push subscriptions are NOT in any backup and are not restored — if those were lost, teacher/parent logins must be set again from Academy Accounts after the restore.'
+        + (backup.complete === false
+          ? ' WARNING: this file is a PARTIAL backup (incomplete: '
+            + ((backup.incompleteCollections || []).join(', ') || 'unknown') + ').'
+          : '')
+        + (missingCollections.length
+          ? ' Collections missing from this file (left unchanged): '
+            + missingCollections.join(', ') + '.'
+          : '')
         + (skipped.length ? ' Skipped: ' + skipped.join(', ') + '.' : ''),
       confirmText: 'Restore Backup',
       isDestructive: true,
@@ -42830,7 +43037,7 @@ if (!__lmsShareMode) {
     // native gesture double-firing — re-arm and stay.
     const edgeInitiated = nowMs - (window.__edgeBackAt || 0) < 500;
     if (edgeInitiated) window.__edgeBackAt = 0;
-    else if (nowMs - (window.__popBackAt || 0) < 500) { __lmsRearmBack(); return; }
+    else if (nowMs - (window.__popBackAt || 0) < 300) { __lmsRearmBack(); return; }
     window.__popBackAt = nowMs;
     if (__lmsCloseTopOverlay()) { __lmsRearmBack(); return; }
     if (AppState.activeNav === 'library' && typeof LibraryState !== 'undefined' && LibraryState.view !== 'home') {
@@ -42875,7 +43082,7 @@ function __edgeSwipeEnd(x, y, id) {
   if (!__edgeSwipe || (id !== undefined && __edgeSwipe.id !== undefined && id !== __edgeSwipe.id)) return;
   const st = __edgeSwipe; __edgeSwipe = null;
   if (typeof libraryPenOn !== 'undefined' && libraryPenOn && libraryEditorTool !== 'pointer') return;
-  if (Date.now() - (window.__popBackAt || 0) < 500) return;
+  if (Date.now() - (window.__popBackAt || 0) < 300) return;
   const dx = x - st.x, dy = Math.abs(y - st.y);
   const inward = st.side === 'left' ? dx : -dx;
   if (inward < 70 || dy > 60) return;

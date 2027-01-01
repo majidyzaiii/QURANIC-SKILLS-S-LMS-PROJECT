@@ -21905,7 +21905,8 @@ function bellShowMoreHtml(totals) {
   const list = Array.isArray(totals) ? totals : [totals];
   const hidden = list.reduce((a, t) => a + Math.max(0, (Number(t) || 0) - BellRenderLimit), 0);
   if (!hidden) return '';
-  return `<button type="button" class="nt-btn" style="width:100%;justify-content:center" onclick="bellShowMore(event)">Show more (${hidden} more)</button>`;
+  const total = list.reduce((a, t) => a + (Number(t) || 0), 0);
+  return renderShowMoreFooter(total - hidden, total, 'notifications', 'bellShowMore(event)');
 }
 let SystemNotificationsUnsubscribe = null;
 let SystemNotificationsCloudLoaded = false;
@@ -22504,7 +22505,7 @@ function renderFullActivityLogContent() {
         <p>No activity</p>
       </div>
     ` + (ActivityLogHasMore
-      ? `<button type="button" class="nt-btn" style="margin:12px auto;display:block" ${ActivityLogLoadingMore ? 'disabled' : ''} onclick="loadMoreActivityLog()">${ActivityLogLoadingMore ? 'Loading older activity…' : 'Load older activity'}</button>`
+      ? renderShowMoreSoloBtn(ActivityLogLoadingMore ? 'Loading older activity…' : 'Load older activity', 'loadMoreActivityLog()', ActivityLogLoadingMore)
       : '');
     return;
   }
@@ -22555,9 +22556,9 @@ function renderFullActivityLogContent() {
       }).join('')}
     </div>
     ${filtered.length > shownCount
-      ? `<button type="button" class="nt-btn" style="margin:12px auto;display:block" onclick="window.__qsActivityShown=(window.__qsActivityShown||200)+200;renderFullActivityLogContent()">Load more (${filtered.length - shownCount} more)</button>`
+      ? renderShowMoreFooter(shownCount, filtered.length, 'entries', 'window.__qsActivityShown=(window.__qsActivityShown||200)+200;renderFullActivityLogContent()')
       : (ActivityLogHasMore
-        ? `<button type="button" class="nt-btn" style="margin:12px auto;display:block" ${ActivityLogLoadingMore ? 'disabled' : ''} onclick="loadMoreActivityLog()">${ActivityLogLoadingMore ? 'Loading older activity…' : 'Load older activity'}</button>`
+        ? renderShowMoreSoloBtn(ActivityLogLoadingMore ? 'Loading older activity…' : 'Load older activity', 'loadMoreActivityLog()', ActivityLogLoadingMore)
         : '')}
   `;
 }
@@ -28682,6 +28683,24 @@ function renderLedgerStudentPill(student) {
   return `<div class="bg-white rounded-2xl border border-[#ECEAE4] shadow-2xs overflow-hidden">${renderLedgerCleanStudentCard(student, false)}</div>`;
 }
 
+// Show more footer (Majid 2027-01-02, clean preview v2): one style
+// everywhere a long list reveals more rows. Slim outline pill with
+// a small chevron, "Showing X of Y" with bold numbers, and a thin
+// progress line. Mobile stacks count, line, button centred; PC is
+// one row: count left, line middle, button right.
+function renderShowMoreFooter(shown, total, label, onclick, id, buttonText, extraHtml) {
+  const pct = total > 0 ? Math.max(2, Math.min(100, Math.round(shown / total * 100))) : 0;
+  const up = buttonText === 'Show less';
+  return `<div class="qs-show-more">
+    <span class="qs-show-more-count">Showing <b>${shown}</b> of <b>${total}</b> ${label}${extraHtml || ''}</span>
+    <span class="qs-show-more-track"><i style="width:${pct}%"></i></span>
+    <button type="button"${id ? ` id="${id}"` : ''} onclick="${onclick}" class="qs-show-more-btn">${buttonText || 'Show more'}<svg fill="none" stroke="currentColor" stroke-width="2.25" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${up ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7'}"/></svg></button>
+  </div>`;
+}
+function renderShowMoreSoloBtn(text, onclick, disabled) {
+  return `<div class="qs-show-more-solo"><button type="button" class="qs-show-more-btn" ${disabled ? 'disabled' : ''} onclick="${onclick}">${text}${disabled ? '' : '<svg fill="none" stroke="currentColor" stroke-width="2.25" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>'}</button></div>`;
+}
+
 function showMoreFeeLedger() {
   AppState.feeLedgerVisibleCount = (AppState.feeLedgerVisibleCount || 20) + 20;
   scheduleRenderApp();
@@ -29063,11 +29082,7 @@ function renderOverdueSection() {
         <div class="ovd-amt">${formatPKRAmount(Math.round(r.pkrRaw))}</div>
       </div>`;
       }).join('')}
-      ${studentRows.length > 4 ? `
-      <div class="ovd-foot">
-        <a onclick="toggleOverdueShowAll()">${f.showAll ? 'Show less' : 'Show all ' + studentRows.length + ' students'}</a>
-        ${f.showAll ? '' : `<span>+${hiddenStudents.length} more · <b>${formatPKRAmount(hiddenPKR)}</b></span>`}
-      </div>` : ''}
+      ${studentRows.length > 4 ? renderShowMoreFooter(visibleStudents.length, studentRows.length, 'students', 'toggleOverdueShowAll()', '', f.showAll ? 'Show less' : 'Show all', f.showAll ? '' : ` · +${hiddenStudents.length} more · <b>${formatPKRAmount(hiddenPKR)}</b>`) : ''}
     </div>`}
   </div>`;
 }
@@ -29367,11 +29382,7 @@ function renderAdminFeeMatrixView() {
 
       ${desktopFeeHtml}
       ${mobileFeeHtml}
-      ${filtered.length > (AppState.feeLedgerVisibleCount || 20) ? `
-      <div class="flex items-center justify-center gap-3 pt-2 pb-6">
-        <span class="text-xs text-[#7A8684] font-medium">Showing first ${AppState.feeLedgerVisibleCount || 20} — ${filtered.length} students match</span>
-        <button type="button" onclick="showMoreFeeLedger()" class="px-4 py-2 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] border border-[#ECEAE4] text-xs font-bold text-[#0E4D45] cursor-pointer">Show more</button>
-      </div>` : ''}
+      ${filtered.length > (AppState.feeLedgerVisibleCount || 20) ? renderShowMoreFooter(Math.min(filtered.length, AppState.feeLedgerVisibleCount || 20), filtered.length, 'students', 'showMoreFeeLedger()') : ''}
 
     </div>
   `;
@@ -31020,11 +31031,7 @@ function renderAdminStudentsDirectory() {
           </tbody>
         </table>
       </div>
-      ${filteredStudents.length > directoryVisible ? `
-      <div class="flex items-center justify-center gap-3 pt-4">
-        <span class="text-xs text-[#7A8684] font-medium">${directoryVisible} of ${filteredStudents.length}</span>
-        <button type="button" id="directory-show-more" onclick="showMoreDirectoryStudents()" class="px-4 py-2 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] border border-[#ECEAE4] text-xs font-bold text-[#0E4D45] cursor-pointer">Show more</button>
-      </div>` : ''}
+      ${filteredStudents.length > directoryVisible ? renderShowMoreFooter(directoryVisible, filteredStudents.length, 'students', 'showMoreDirectoryStudents()', 'directory-show-more') : ''}
     </div>
   `;
 }
@@ -37292,11 +37299,7 @@ function renderManagerPortalView() {
             </tbody>
           </table>
         </div>
-        ${AppState.students.length > (AppState.managerStudentsVisibleCount || 50) ? `
-        <div class="flex items-center justify-center gap-3 pt-4">
-          <span class="text-xs text-[#7A8684] font-medium">Showing first ${AppState.managerStudentsVisibleCount || 50} — ${AppState.students.length} students</span>
-          <button type="button" onclick="showMoreManagerStudents()" class="px-4 py-2 rounded-full bg-[#F8F6F1] hover:bg-[#E8EFEE] border border-[#ECEAE4] text-xs font-bold text-[#0E4D45] cursor-pointer">Show more</button>
-        </div>` : ''}
+        ${AppState.students.length > (AppState.managerStudentsVisibleCount || 50) ? renderShowMoreFooter(Math.min(AppState.students.length, AppState.managerStudentsVisibleCount || 50), AppState.students.length, 'students', 'showMoreManagerStudents()') : ''}
       </div>
     `;
   } else if (activeNav === 'manager-salary') {

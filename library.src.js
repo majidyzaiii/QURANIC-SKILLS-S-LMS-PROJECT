@@ -9394,7 +9394,7 @@ function renderStudentItems(filter){
         +'<span class="nm">'+esc(s.label)+'</span>'
         +'<span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></button>';
     }).join("");
-    if(inner)html+='<div class="student-group">'+g[0]+"</div>"+inner;
+    if(inner)html+='<div class="student-group">'+esc(g[0])+"</div>"+inner;
   });
   $("studentItems").innerHTML=html||'<div class="student-empty">No match</div>';
   [].forEach.call($("studentItems").querySelectorAll("[data-student]"),function(b){

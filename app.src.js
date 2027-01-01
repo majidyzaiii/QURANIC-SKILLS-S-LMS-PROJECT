@@ -35278,22 +35278,23 @@ function payrollAmountInput(kind, personId, value, field, isPaid, monthLabel) {
 
 // One editable PKR row for the mobile payroll card: same Paid/Pending
 // split as the Bonus / Extra rows.
-function payrollAmountCardRow(kind, personId, label, value, field, isPaid, monthLabel) {
+function payrollAmountCardRow(kind, personId, label, value, field, isPaid, monthLabel, subLabel) {
   // The Absence Deduction carries the absent-days count beside it —
   // the decision aid for the amount (Majid 2026-12-04: DONO — both).
   const absentDays = field === 'missedDeduction' ? getTeacherAbsentDays(personId, getPayrollMonthKey()) : null;
   const absentNote = absentDays === null ? '' : `<div class="text-[10px] font-medium text-[#7A8684] mt-1">${absentDays} absent ${absentDays === 1 ? 'day' : 'days'} in ${monthLabel}</div>`;
-  if (isPaid) return `<div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F8F6F1]">
-           <span class="text-[11px] font-semibold text-[#7A8684]">${label} (Paid)</span>
-           <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(value)}</span>
+  const subNote = subLabel ? `<span class="block text-[10px] font-medium text-[#7A8684] mt-0.5">${subLabel}</span>` : '';
+  if (isPaid) return `<div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-[#F8F6F1]">
+           <span class="flex-1 min-w-0"><span class="block text-[11px] font-semibold text-[#7A8684] leading-snug">${label} (Paid)</span>${subNote}</span>
+           <span class="text-xs font-bold text-[#141F1E] tabular-nums shrink-0">${formatPKR(value)}</span>
          </div>${absentNote}`;
   return `<div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-[#F8F6F1]">
-           <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add ${label}</label>
-           <span class="inline-flex items-center gap-1">
+           <span class="flex-1 min-w-0"><label class="block text-[11px] font-bold text-[#0E4D45] leading-snug">+ Add ${label}</label>${subNote}</span>
+           <span class="inline-flex items-center gap-1 shrink-0">
              <span class="text-[#7A8684] text-[11px]">Rs.</span>
              <input type="number" min="0" step="any" value="${value}"
                onchange="${payrollAmountHandler(kind, field)}('${jsArgAttr(personId)}', this)"
-               class="w-24 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
+               class="w-24 shrink-0 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
                title="${label} for ${monthLabel} (PKR)" />
            </span>
          </div>${absentNote}`;
@@ -35855,12 +35856,12 @@ ${renderPayrollActionCell('teacher', t, isPaid, tIdx >= displayedTeachers.length
            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(c.bonus)}</span>
          </div>`
       : `<div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-[#F8F6F1]">
-           <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add Performance Bonus</label>
-           <span class="inline-flex items-center gap-1">
+           <label class="flex-1 min-w-0 text-[11px] font-bold text-[#0E4D45] leading-snug">+ Add Performance Bonus</label>
+           <span class="inline-flex items-center gap-1 shrink-0">
              <span class="text-[#7A8684] text-[11px]">Rs.</span>
              <input type="number" min="0" step="any" value="${c.bonus}"
                onchange="handleTeacherBonusChange('${jsArgAttr(t.id)}', this)"
-               class="w-24 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
+               class="w-24 shrink-0 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
                title="Manual bonus for ${monthLabel} (PKR)" />
            </span>
          </div>`;
@@ -35870,12 +35871,12 @@ ${renderPayrollActionCell('teacher', t, isPaid, tIdx >= displayedTeachers.length
            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(c.extra)}</span>
          </div>`
       : `<div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-[#F8F6F1]">
-           <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add Extra</label>
-           <span class="inline-flex items-center gap-1">
+           <label class="flex-1 min-w-0 text-[11px] font-bold text-[#0E4D45] leading-snug">+ Add Extra</label>
+           <span class="inline-flex items-center gap-1 shrink-0">
              <span class="text-[#7A8684] text-[11px]">Rs.</span>
              <input type="number" min="0" step="any" value="${c.extra}"
                onchange="handleTeacherExtraChange('${jsArgAttr(t.id)}', this)"
-               class="w-24 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
+               class="w-24 shrink-0 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
                title="Manual extra for ${monthLabel} (PKR)" />
            </span>
          </div>`;
@@ -35924,7 +35925,7 @@ ${renderPayrollActionCell('teacher', t, isPaid, tIdx >= displayedTeachers.length
         ${bonusRow}
         ${extraRow}
         ${payrollAmountCardRow('teacher', t.id, 'Reference Bonus', c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}
-        ${payrollAmountCardRow('teacher', t.id, 'Monthly Deduction' + (c.fundNumber ? ' (' + payrollOrdinal(c.fundNumber) + ' · Total ' + formatPKR(c.isPaid ? c.fundTotalCollected : c.fundTotalAfter) + ')' : ''), c.deduction, 'deduction', isPaid, monthLabel)}
+        ${payrollAmountCardRow('teacher', t.id, 'Monthly Deduction', c.deduction, 'deduction', isPaid, monthLabel, c.fundNumber ? payrollOrdinal(c.fundNumber) + ' · Total ' + formatPKR(c.isPaid ? c.fundTotalCollected : c.fundTotalAfter) : '')}
         ${payrollAmountCardRow('teacher', t.id, 'Teacher Absence Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
 ${renderPayrollCardActions('teacher', t, isPaid, tIdx >= displayedTeachers.length - 2)}
       </div>
@@ -36179,12 +36180,12 @@ ${renderPayrollActionCell('manager', m, isPaid, mIdx >= displayedManagers.length
            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(c.bonus)}</span>
          </div>`
       : `<div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-[#F8F6F1]">
-           <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add Performance Bonus</label>
-           <span class="inline-flex items-center gap-1">
+           <label class="flex-1 min-w-0 text-[11px] font-bold text-[#0E4D45] leading-snug">+ Add Performance Bonus</label>
+           <span class="inline-flex items-center gap-1 shrink-0">
              <span class="text-[#7A8684] text-[11px]">Rs.</span>
              <input type="number" min="0" step="any" value="${c.bonus}"
                onchange="handleManagerBonusChange('${jsArgAttr(m.id)}', this)"
-               class="w-24 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
+               class="w-24 shrink-0 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
                title="Manual bonus for ${monthLabel} (PKR)" />
            </span>
          </div>`;
@@ -36194,12 +36195,12 @@ ${renderPayrollActionCell('manager', m, isPaid, mIdx >= displayedManagers.length
            <span class="text-xs font-bold text-[#141F1E] tabular-nums">${formatPKR(c.extra)}</span>
          </div>`
       : `<div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-[#F8F6F1]">
-           <label class="text-[11px] font-bold text-[#0E4D45] whitespace-nowrap">+ Add Extra</label>
-           <span class="inline-flex items-center gap-1">
+           <label class="flex-1 min-w-0 text-[11px] font-bold text-[#0E4D45] leading-snug">+ Add Extra</label>
+           <span class="inline-flex items-center gap-1 shrink-0">
              <span class="text-[#7A8684] text-[11px]">Rs.</span>
              <input type="number" min="0" step="any" value="${c.extra}"
                onchange="handleManagerExtraChange('${jsArgAttr(m.id)}', this)"
-               class="w-24 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
+               class="w-24 shrink-0 bg-[#F8F6F1] border border-[#ECEAE4] rounded-lg h-9 px-2.5 text-xs font-bold text-[#141F1E] tabular-nums outline-none focus:border-[#0E4D45] focus:bg-white"
                title="Manual extra for ${monthLabel} (PKR)" />
            </span>
          </div>`;
@@ -36245,7 +36246,7 @@ ${renderPayrollActionCell('manager', m, isPaid, mIdx >= displayedManagers.length
         ${bonusRow}
         ${extraRow}
         ${payrollAmountCardRow('manager', m.id, 'Reference Bonus', c.referenceBonus, 'referenceBonus', isPaid, monthLabel)}
-        ${payrollAmountCardRow('manager', m.id, 'Monthly Deduction' + (c.fundNumber ? ' (' + payrollOrdinal(c.fundNumber) + ' · Total ' + formatPKR(c.isPaid ? c.fundTotalCollected : c.fundTotalAfter) + ')' : ''), c.deduction, 'deduction', isPaid, monthLabel)}
+        ${payrollAmountCardRow('manager', m.id, 'Monthly Deduction', c.deduction, 'deduction', isPaid, monthLabel, c.fundNumber ? payrollOrdinal(c.fundNumber) + ' · Total ' + formatPKR(c.isPaid ? c.fundTotalCollected : c.fundTotalAfter) : '')}
         ${payrollAmountCardRow('manager', m.id, 'Manager Absence Deduction', c.missedDeduction, 'missedDeduction', isPaid, monthLabel)}
 ${renderPayrollCardActions('manager', m, isPaid, mIdx >= displayedManagers.length - 2)}
       </div>

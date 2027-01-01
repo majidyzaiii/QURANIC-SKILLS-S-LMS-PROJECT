@@ -23774,12 +23774,22 @@ function handleKpiCardClick(type) {
 // its Library tab through renderQuranLibraryView() below; the real
 // function in library.js replaces this stub when it loads.
 // ==========================================
-const LIBRARY_JS_VERSION = '56fa48a4';
+const LIBRARY_JS_VERSION = '07327f9d';
 let __libraryLoadPromise = null;
 let __libraryLoadFailed = false;
+let __libraryPendingScript = null;
 function ensureLibraryLoaded() {
   if (window.__libraryLoaded) return Promise.resolve(true);
   if (__libraryLoadPromise) return __libraryLoadPromise;
+  // A download that timed out may still arrive. Retry must wait on
+  // that same script, never append a second library.js: executing
+  // it twice resets Library state and duplicates its listeners.
+  if (__libraryPendingScript) {
+    __libraryLoadFailed = false;
+    __libraryLoadPromise = __libraryPendingScript.promise;
+    if (AppState.activeNav === 'library') renderApp();
+    return __libraryLoadPromise;
+  }
   __libraryLoadPromise = new Promise(resolve => {
     const s = document.createElement('script');
     s.src = 'library.js?v=' + LIBRARY_JS_VERSION;
@@ -23793,19 +23803,27 @@ function ensureLibraryLoaded() {
       if (AppState.activeNav === 'library') renderApp();
     };
     // A hung download must not leave a forever-Loading screen
-    // (audit 31): after 25s it counts as failed and offers Retry.
+    // (audit 31): after 25s it offers Retry, but the script stays
+    // pending - a late arrival still marks the Library loaded.
     const timer = setTimeout(fail, 25000);
     s.onload = () => {
-      if (settled) return;
-      settled = true;
       clearTimeout(timer);
+      __libraryPendingScript = null;
       window.__libraryLoaded = true;
       __libraryLoadFailed = false;
-      resolve(true);
+      if (!settled) { settled = true; resolve(true); }
+      else if (AppState.activeNav === 'library') renderApp();
     };
-    s.onerror = () => { clearTimeout(timer); fail(); };
+    s.onerror = () => {
+      clearTimeout(timer);
+      __libraryPendingScript = null;
+      s.remove();
+      fail();
+    };
+    __libraryPendingScript = { el: s, promise: null };
     document.head.appendChild(s);
   });
+  if (__libraryPendingScript) __libraryPendingScript.promise = __libraryLoadPromise;
   return __libraryLoadPromise;
 }
 window.ensureLibraryLoaded = ensureLibraryLoaded;

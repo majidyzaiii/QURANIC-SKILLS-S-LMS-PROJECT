@@ -5207,6 +5207,7 @@ function clearLocalDataCaches() {
     } catch (e) {}
     try { localStorage.removeItem('qs-library-lesson-drafts-v1'); } catch (e) {}
     try { localStorage.removeItem('qs-library-lesson-resume-v1'); } catch (e) {}
+    try { localStorage.removeItem('qs-library-lesson-pending-save-v1'); } catch (e) {}
     try { sessionStorage.removeItem('qs-pending-library-share'); } catch (e) {}
     if (typeof libraryTeardownForSignOut === 'function') {
       try { libraryTeardownForSignOut(); } catch (e) {}
@@ -5821,8 +5822,13 @@ function bootPortalAfterAuth() {
 // Firestore is not available. A failed cloud write must NEVER be silent:
 // callers await this and tell the user the record is local-only.
 // The local cache is always updated first, so a cloud failure never loses data.
-async function dbSaveStudent(student) {
+async function dbSaveStudent(student, opts) {
   if (!student || !student.id) return false;
+  // deferLocal (Library Lesson save): write the given copy to the
+  // cloud only and leave AppState/cache untouched; the caller
+  // applies the change locally after the cloud confirms, so a
+  // failed save never leaves a half-applied record behind.
+  const deferLocal = !!(opts && opts.deferLocal);
   // Security group 1 denorm: teacher ki scoped query inhi fields par hai.
   try {
     if (AppState.authRole === 'admin' || AppState.authRole === 'manager') {
@@ -5831,13 +5837,15 @@ async function dbSaveStudent(student) {
       if (!Array.isArray(student.substituteTeacherIds)) student.substituteTeacherIds = [];
     }
   } catch (e) {}
-  const idx = AppState.students.findIndex(s => s.id === student.id);
-  if (idx >= 0) {
-    AppState.students[idx] = student;
-  } else {
-    AppState.students.unshift(student);
+  if (!deferLocal) {
+    const idx = AppState.students.findIndex(s => s.id === student.id);
+    if (idx >= 0) {
+      AppState.students[idx] = student;
+    } else {
+      AppState.students.unshift(student);
+    }
+    saveCache('lms_students', AppState.students);
   }
-  saveCache('lms_students', AppState.students);
 
   if (!db) {
     firestoreSyncError = 'Firestore is not connected (database may not exist yet).';
@@ -22088,6 +22096,13 @@ function renderApp() {
     if (typeof libraryExitPresentMode === 'function') libraryExitPresentMode();
     else { LibraryState.presentMode = false; document.body.classList.remove('library-present-mode'); }
   }
+  // Same leave-pause for nav paths that do not go through setNavTab
+  // (role switches, Back gesture, KPI cards). Share mode is the
+  // Library itself, so its audio keeps playing there.
+  if (AppState.activeNav !== 'library' && typeof LibraryState !== 'undefined' && !LibraryState.shareMode
+      && typeof libraryPauseAudioForLeave === 'function') {
+    try { libraryPauseAudioForLeave(); } catch (e) {}
+  }
   if (typeof LibraryState !== 'undefined' && LibraryState.shareMode) {
     const shareContainer = document.getElementById('main-dynamic-content');
     if (shareContainer) {
@@ -22553,6 +22568,12 @@ function updatePortalChromeVisibility() {
 // of leaving the LMS. The hashchange listener renders the tab.
 window.__navStack = window.__navStack || [];
 function setNavTab(tabId) {
+  // Leaving the Library pauses its audio into a resume state:
+  // nothing keeps playing with the player off screen.
+  if (tabId !== 'library' && AppState.activeNav === 'library'
+      && typeof libraryPauseAudioForLeave === 'function') {
+    try { libraryPauseAudioForLeave(); } catch (e) {}
+  }
   document.querySelectorAll('.modal-backdrop.active').forEach(m => m.classList.remove('active'));
   if (!window.__navBack && AppState.activeNav && AppState.activeNav !== tabId) { window.__navStack.push(AppState.activeNav); if (window.__navStack.length > 30) window.__navStack.shift(); }
   // Library always opens on its home folders. The timestamp guards the
@@ -22663,7 +22684,7 @@ function handleKpiCardClick(type) {
 // its Library tab through renderQuranLibraryView() below; the real
 // function in library.js replaces this stub when it loads.
 // ==========================================
-const LIBRARY_JS_VERSION = '89900f87';
+const LIBRARY_JS_VERSION = 'da74cb56';
 let __libraryLoadPromise = null;
 let __libraryLoadFailed = false;
 function ensureLibraryLoaded() {

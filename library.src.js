@@ -119,6 +119,12 @@ const LibraryState = {
 };
 let libraryAudio = null;
 let libraryPlayQueue = null;
+// Group 5 (25a/25c): a Kurdi recitation still fetching its server /
+// timings is a real pending playback. Pause, Stop, reciter and range
+// changes cancel its token, and leaving the Library pauses it into a
+// resume state instead of letting it start (or keep playing) unseen.
+let libraryAudioPending = null;
+let libraryAudioRestoreView = null;
 
 const LIBRARY_ICONS = {
   book: '<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#0E4D45" stroke-width="1.6"><path d="M12 5c-2-1.5-4.5-2-8-2v16c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V3c-3.5 0-6 .5-8 2z"/><path d="M12 5v16"/></svg>',
@@ -185,7 +191,27 @@ function libraryOpenJuz(n) {
 }
 window.libraryOpenJuz = libraryOpenJuz;
 function libraryTogglePause() {
-  if (!libraryAudio) return;
+  if (libraryAudioPending && !LibraryState.paused) {
+    const pending = libraryAudioPending;
+    libraryAudioPending = null;
+    libraryAudioGen++;
+    LibraryState.playing = true;
+    LibraryState.paused = true;
+    LibraryState._resumeIdx = pending.idx;
+    LibraryState.playingKey = pending.surah + ':' + (pending.idx + 1);
+    renderApp();
+    return;
+  }
+  if (!libraryAudio) {
+    if (LibraryState.playing && LibraryState.paused) {
+      const idx = LibraryState._resumeIdx != null ? LibraryState._resumeIdx
+        : (LibraryState.playingKey ? Number(LibraryState.playingKey.split(':')[1]) - 1 : 0);
+      LibraryState.paused = false;
+      LibraryState._resumeIdx = idx;
+      libraryPlayFrom(Math.max(0, idx || 0));
+    }
+    return;
+  }
   if (LibraryState.paused) {
     LibraryState.paused = false;
     const audio = libraryAudio;
@@ -649,6 +675,8 @@ function libraryFolderSearch(folder, value) {
   const empty = document.getElementById('library-' + folder + '-empty');
   if (empty) empty.style.display = searching && !shown ? '' : 'none';
   if (typeof libraryPanelSync === 'function') libraryPanelSync();
+  if (typeof libraryEditorAfterPage === 'function' && document.getElementById('library-pen-canvas')
+      && libraryEditorKey() !== libraryEditorCurrentKey) libraryEditorAfterPage();
 }
 window.libraryFolderSearch = libraryFolderSearch;
 // Listen (Majid 2026-12-26): the device voice reads the open topic
@@ -1720,6 +1748,45 @@ function libraryEditorLayoutSig() {
   else if (v === 'wudu') sig = LibraryState.wuduTab + '-' + LibraryState.lang;
   else if (v === 'salah') sig = LibraryState.salahTab + '-' + LibraryState.lang;
   else if (v !== 'mushaf' && v !== 'qaida' && v !== 'qaida2' && v !== 'ahsanul') sig = LibraryState.lang;
+  // Group 5 (24): opening a Translation / Tafsir (or any expandable
+  // section) pushes every later ayah/card down, so the open-section
+  // set is part of the layout identity. Marks drawn with a section
+  // open belong to that layout and come back when it is reopened;
+  // they never slide onto another ayah. No open section keeps the
+  // exact old key, so existing marks are not orphaned. Tafsir also
+  // carries its load state: the loading line and the loaded text
+  // have different heights.
+  const openKeys = (map, prefix) => Object.keys(map || {}).filter(k => map[k])
+    .sort((a, b) => (Number(a) - Number(b)) || String(a).localeCompare(String(b)))
+    .map(k => prefix + k).join('.');
+  let open = '';
+  if (v === 'surah' || v === 'juz' || v === 'list') {
+    const tfState = i => {
+      const key = (LibraryState.lang === 'ur' ? 'ur:' : 'en:') + LibraryState.surah;
+      if (LibraryState.tafsirLoading[key + ':' + (Number(i) + 1)]) return 'l';
+      if (LibraryState.tafsirCache[key] && LibraryState.tafsirCache[key][LibraryState.surah + ':' + (Number(i) + 1)]) return 't';
+      if (LibraryState.tafsirError[key]) return 'e';
+      return 'n';
+    };
+    open = [openKeys(LibraryState.openTranslation, 'tr'),
+      Object.keys(LibraryState.openTafsir || {}).filter(k => LibraryState.openTafsir[k])
+        .sort((a, b) => Number(a) - Number(b)).map(k => 'tf' + k + tfState(k)).join('.')]
+      .filter(Boolean).join('.');
+    if (LibraryState.tab && LibraryState.tab !== 'all') open += (open ? '.' : '') + 'tab' + LibraryState.tab;
+    if (String(LibraryState.query || '').trim()) {
+      let h = 5381; const q = String(LibraryState.query);
+      for (let i = 0; i < q.length; i++) h = ((h << 5) + h + q.charCodeAt(i)) >>> 0;
+      open += (open ? '.' : '') + 'q' + h.toString(36);
+    }
+  } else if (v === 'duas') open = [openKeys(LibraryState.duaShowTr, 'tr'), openKeys(LibraryState.duaShowWhen, 'wh'), openKeys(LibraryState.duaShowPic, 'pic')].filter(Boolean).join('.');
+  else if (v === 'kalimas') open = [openKeys(LibraryState.kalimaShowTr, 'tr'), openKeys(LibraryState.kalimaShowPurpose, 'pu')].filter(Boolean).join('.');
+  else if (v === 'hadith') open = [openKeys(LibraryState.hadithShowTr, 'tr'), openKeys(LibraryState.hadithShowExplain, 'ex')].filter(Boolean).join('.');
+  else if (v === 'wudu') open = [openKeys(LibraryState.wuduShowHow, 'how'), openKeys(LibraryState.wuduShowPic, 'pic')].filter(Boolean).join('.');
+  else if (v === 'salah') open = [openKeys(LibraryState.salahShowHow, 'how'), openKeys(LibraryState.salahShowPic, 'pic'), openKeys(LibraryState.salahShowTr, 'tr')].filter(Boolean).join('.');
+  else if (v === 'prophets' || v === 'prophet-story') open = [openKeys(LibraryState.prophetShowLesson, 'le'), openKeys(LibraryState.prophetShowPoints, 'po'), openKeys(LibraryState.prophetOpenQ, 'q')].filter(Boolean).join('.');
+  else if (v === 'taleem' || v === 'taleem-group' || v === 'taleem-topic') open = openKeys(LibraryState.taleemShowPoints, 'po');
+  else if (v === 'seerat' || v === 'seerat-grade' || v === 'seerat-topic') open = [openKeys(LibraryState.seeratShowLesson, 'le'), openKeys(LibraryState.seeratShowPoints, 'po'), openKeys(LibraryState.seeratOpenQ, 'q')].filter(Boolean).join('.');
+  if (open) sig += (sig ? '-' : '') + 'o' + open;
   const w = Math.round(Math.min(innerWidth, 900) / 40) * 40;
   return (sig ? sig + '-' : '') + 'w' + w;
 }
@@ -1869,6 +1936,17 @@ let libraryEditorStoreKey = null;
 let libraryEditorOffset = { x: 0, y: 0 };
 let libraryEditorGen = 0;
 let libraryEditorClearGen = {};
+// Group 5: a stamp whose image is still loading is pending work.
+// Undoing that stamp, clearing the page, or signing out cancels it,
+// so the late image load can never paint it back.
+let libraryEditorStampGen = 0;
+let libraryEditorPendingStamps = [];
+function libraryEditorCancelPendingStamps(match) {
+  libraryEditorPendingStamps = libraryEditorPendingStamps.filter(t => {
+    if (match(t)) { t.cancelled = true; return false; }
+    return true;
+  });
+}
 let libraryEditorSaveDeferred = false;
 function libraryEditorTileKey(tx, ty) { return tx + ',' + ty; }
 function libraryEditorNewTile() {
@@ -1898,12 +1976,18 @@ function libraryEditorOffsetRead() {
 // Write the visible canvas into the tiles it covers. The visible
 // region is authoritative (eraser included); tiles outside it are
 // untouched, so saving can never drop offscreen ink.
-function libraryEditorCommitVisible() {
+function libraryEditorCommitVisible(viewW, viewH) {
   const c = document.getElementById('library-pen-canvas');
   if (!c || !libraryEditorStoreKey) return;
   if (libraryEditorLoadPending === libraryEditorStoreKey) return;
   const off = libraryEditorOffset, sc = libraryEditorScale || 1, ts = libraryEditorTileScale;
-  const x0 = off.x, y0 = off.y, x1 = off.x + innerWidth, y1 = off.y + innerHeight;
+  // On resize the caller commits with the OLD viewport size before
+  // the bitmap is resized. Clamp to the bitmap that actually exists:
+  // committing a region larger than the canvas would clear tiles
+  // the bitmap no longer holds and erase off-screen marks.
+  const vw = Math.max(0, Math.min(viewW || innerWidth, c.width / sc));
+  const vh = Math.max(0, Math.min(viewH || innerHeight, c.height / sc));
+  const x0 = off.x, y0 = off.y, x1 = off.x + vw, y1 = off.y + vh;
   const tx0 = Math.floor(x0 / LIBRARY_EDITOR_TILE), tx1 = Math.floor((x1 - 1) / LIBRARY_EDITOR_TILE);
   const ty0 = Math.floor(y0 / LIBRARY_EDITOR_TILE), ty1 = Math.floor((y1 - 1) / LIBRARY_EDITOR_TILE);
   for (let ty = ty0; ty <= ty1; ty++) {
@@ -2056,11 +2140,11 @@ function libraryEditorZoomRescale(ratio, anchorViewportY) {
   libraryEditorSave();
 }
 window.libraryEditorZoomRescale = libraryEditorZoomRescale;
-function libraryEditorSave() {
+function libraryEditorSave(opts) {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
   const key = libraryEditorCurrentKey || libraryEditorKey();
   if (libraryEditorLoadPending === key) { libraryEditorSaveDeferred = true; return; }
-  if (libraryEditorStoreKey === key) libraryEditorCommitVisible();
+  if (libraryEditorStoreKey === key && !(opts && opts.skipCommit)) libraryEditorCommitVisible();
   if (!libraryEditorOwnerId()) return; // guest ink is never persisted
   try {
     const raw = libraryEditorStoreKey === key ? libraryEditorSerialize() : null;
@@ -2091,6 +2175,11 @@ let __libraryEditorAnchor = null;
 let __libraryEditorAnchorRaf = null;
 let __libraryEditorAnchorSaveTimer = null;
 let __libraryEditorResizeTimer = null;
+// Set when the old layout's visible canvas has already been
+// committed into its tiles at the old size (resize): the layout
+// load that follows must persist those tiles without committing
+// the now-resized/blank canvas over them again.
+let __libraryEditorOldCommitted = null;
 function libraryEditorAnchorRead() {
   const area = document.getElementById('mushaf-page-area');
   return {
@@ -2106,6 +2195,49 @@ function libraryEditorAnchorSync() {
   __libraryEditorAnchor = now;
   if (!prev) return;
   if (!document.getElementById('library-pen-canvas')) return;
+  // Group 5: a resize must never erase marks. Commit the visible
+  // canvas into its tiles at the OLD viewport size first, then
+  // resize the bitmap and re-render from the stored tiles at the
+  // new size (the old code committed with the new size against the
+  // old bitmap and cleared the difference out of the tiles).
+  if (now.w !== prev.w || now.h !== prev.h) {
+    libraryEditorCommitVisible(prev.w, prev.h);
+    const c = document.getElementById('library-pen-canvas');
+    if (c) libraryEditorSizeCanvas(c);
+    if (libraryEditorStoreKey && libraryEditorKey() !== libraryEditorStoreKey
+        && Math.round(Math.min(now.w, 900) / 40) !== Math.round(Math.min(prev.w, 900) / 40)) {
+      // New width bucket = its own layout/marks. Persist the old
+      // layout from the tiles just committed (no second commit at
+      // the new size), then load the new layout debounced.
+      __libraryEditorOldCommitted = libraryEditorStoreKey;
+      if (libraryEditorLoadPending !== libraryEditorStoreKey) libraryEditorSave({ skipCommit: true });
+      clearTimeout(__libraryEditorResizeTimer);
+      __libraryEditorResizeTimer = setTimeout(() => {
+        if (document.getElementById('library-pen-canvas')) libraryEditorLoad();
+      }, 300);
+      return;
+    }
+    const newOffR = libraryEditorOffsetRead();
+    const dxR = libraryEditorOffset.x - newOffR.x;
+    const dyR = libraryEditorOffset.y - newOffR.y;
+    libraryEditorOffset = newOffR;
+    libraryEditorRenderVisible();
+    if (libraryEmojiPlaced && (dxR || dyR)) {
+      libraryEmojiPlaced.x += dxR;
+      libraryEmojiPlaced.y += dyR;
+      const el = document.getElementById('library-editor-emoji-placed');
+      if (el) { el.style.left = libraryEmojiPlaced.x + 'px'; el.style.top = libraryEmojiPlaced.y + 'px'; }
+    }
+    if (typeof libraryEditorTextState !== 'undefined' && libraryEditorTextState && (dxR || dyR)) {
+      libraryEditorTextState.x += dxR;
+      libraryEditorTextState.y += dyR;
+      const wrap = document.getElementById('library-editor-textbox');
+      if (wrap) { wrap.style.left = libraryEditorTextState.x + 'px'; wrap.style.top = libraryEditorTextState.y + 'px'; }
+    }
+    clearTimeout(__libraryEditorAnchorSaveTimer);
+    __libraryEditorAnchorSaveTimer = setTimeout(() => libraryEditorSave(), 600);
+    return;
+  }
   // Width bucket changed (rotate / resize): that layout has its own
   // marks; save this layout's and load the new one, debounced so a
   // window drag does not thrash storage.
@@ -2115,6 +2247,16 @@ function libraryEditorAnchorSync() {
     __libraryEditorResizeTimer = setTimeout(() => {
       if (document.getElementById('library-pen-canvas')) libraryEditorLoad();
     }, 300);
+    return;
+  }
+  if (libraryEditorStoreKey && libraryEditorKey() !== libraryEditorStoreKey) {
+    // Layout changed (open section / width bucket) and its marks
+    // have not loaded yet: the canvas does not hold the old
+    // layout any more, so committing it would erase old marks.
+    clearTimeout(__libraryEditorResizeTimer);
+    __libraryEditorResizeTimer = setTimeout(() => {
+      if (document.getElementById('library-pen-canvas')) libraryEditorLoad();
+    }, 60);
     return;
   }
   const newOff = libraryEditorOffsetRead();
@@ -2139,7 +2281,10 @@ function libraryEditorAnchorSync() {
     if (wrap) { wrap.style.left = libraryEditorTextState.x + 'px'; wrap.style.top = libraryEditorTextState.y + 'px'; }
   }
   clearTimeout(__libraryEditorAnchorSaveTimer);
-  __libraryEditorAnchorSaveTimer = setTimeout(() => libraryEditorSave(), 600);
+  const saveKey = libraryEditorStoreKey;
+  __libraryEditorAnchorSaveTimer = setTimeout(() => {
+    if (libraryEditorStoreKey === saveKey && libraryEditorKey() === saveKey) libraryEditorSave();
+  }, 600);
 }
 function libraryEditorAnchorQueue() {
   if (__libraryEditorAnchorRaf) return;
@@ -2555,7 +2700,13 @@ function libraryEditorLoad() {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
   const key = libraryEditorKey();
   libraryEditorClaimLegacy(key);
-  if (libraryEditorCurrentKey && libraryEditorCurrentKey !== key) { libraryEmojiCommit(); libraryEditorSave(); }
+  if (libraryEditorCurrentKey && libraryEditorCurrentKey !== key) {
+    libraryEmojiCommit();
+    if (__libraryEditorOldCommitted === libraryEditorCurrentKey) {
+      __libraryEditorOldCommitted = null;
+      libraryEditorSave({ skipCommit: true });
+    } else libraryEditorSave();
+  }
   libraryEditorCurrentKey = key;
   libraryEditorStoreKey = key;
   const gen = ++libraryEditorGen;
@@ -2634,6 +2785,9 @@ function libraryEditorRestore(raw) {
 function libraryEditorUndo() {
   libraryEmojiCommit();
   const c = document.getElementById('library-pen-canvas'); if (!c || !libraryUndoStack.length) return;
+  // Undoing the step a still-loading stamp created cancels that
+  // stamp; its late image load must not paint it back.
+  libraryEditorCancelPendingStamps(t => t.undoDepth === libraryUndoStack.length);
   libraryEditorCommitVisible();
   libraryRedoStack.push(libraryEditorSerialize());
   if (libraryRedoStack.length > 30) libraryRedoStack.shift();
@@ -3067,8 +3221,19 @@ function libraryEditorPlaceCanvas() {
     keep.width = c.width; keep.height = c.height;
     keep.getContext('2d').drawImage(c, 0, 0);
     const oldCssW = c.width / (libraryEditorScale || 1), oldCssH = c.height / (libraryEditorScale || 1);
+    // Commit at the old size into the tiles before the bitmap is
+    // replaced, then re-render from tiles: marks in the newly
+    // exposed strip come back, and nothing is cleared by a commit
+    // against a bitmap that no longer holds it.
+    if (libraryEditorStoreKey) {
+      libraryEditorCommitVisible(oldCssW, oldCssH);
+      if (libraryEditorKey() !== libraryEditorStoreKey) __libraryEditorOldCommitted = libraryEditorStoreKey;
+    }
     const ctx = libraryEditorSizeCanvas(c);
-    if (keep.width && keep.height) ctx.drawImage(keep, 0, 0, oldCssW, oldCssH);
+    if (libraryEditorStoreKey && libraryEditorKey() === libraryEditorStoreKey
+        && libraryEditorLoadPending !== libraryEditorStoreKey) {
+      libraryEditorRenderVisible();
+    } else if (keep.width && keep.height) ctx.drawImage(keep, 0, 0, oldCssW, oldCssH);
   } else {
     libraryEditorScale = wantScale;
     c.style.width = innerWidth + 'px'; c.style.height = innerHeight + 'px';
@@ -3780,10 +3945,18 @@ function libraryEmojiCommit() {
   libraryEditorSnapshot();
   const key = libraryEditorCurrentKey || libraryEditorKey();
   const clearGen = libraryEditorClearGen[key] || 0;
+  const stampToken = { key, undoDepth: libraryUndoStack.length, cancelled: false };
+  const stampGen = libraryEditorStampGen;
+  const stampOwner = libraryEditorOwnerId();
+  libraryEditorPendingStamps.push(stampToken);
+  const stampAlive = () => !stampToken.cancelled && stampGen === libraryEditorStampGen
+    && stampOwner === libraryEditorOwnerId()
+    && (libraryEditorClearGen[key] || 0) === clearGen;
   const docX = st.x + libraryEditorOffset.x, docY = st.y + libraryEditorOffset.y;
   const stZoom = libraryEditorZoomValue();
   const draw = img => {
-    if ((libraryEditorClearGen[key] || 0) !== clearGen) return; // cleared since placement
+    libraryEditorPendingStamps = libraryEditorPendingStamps.filter(t => t !== stampToken);
+    if (!stampAlive()) return; // undone, cleared or signed out since placement
     if (libraryEditorStoreKey === key && document.getElementById('library-pen-canvas')) {
       // Same page still open: draw at the current viewport place.
       const ctx = libraryEditorCtx(document.getElementById('library-pen-canvas'));
@@ -3809,6 +3982,7 @@ function libraryEmojiCommit() {
     try { raw = localStorage.getItem(key); } catch (e) {}
     const keepScale = libraryEditorTileScale;
     libraryEditorDecodeStore(raw || '', 0, key, tiles => {
+      if (!stampAlive()) { libraryEditorTileScale = keepScale; return; }
       const ts = libraryEditorTileScale, T = LIBRARY_EDITOR_TILE;
       const x0 = docX - st.size / 2, y0 = docY - st.size / 2;
       for (let ty = Math.floor(y0 / T); ty <= Math.floor((y0 + st.size - 1) / T); ty++) {
@@ -3857,7 +4031,13 @@ function libraryEmojiCommit() {
       retry.src = libraryEmojiImgUrl(st.emoji, 128);
     };
     if (img.complete) retryOnce();
-    else { img.onload = () => draw(img); img.onerror = retryOnce; }
+    else if (img.addEventListener) {
+      // Listeners, not onload assignment: two stamps of the same
+      // emoji loading together must both land, not overwrite
+      // each other's handler on the shared cached image.
+      img.addEventListener('load', () => draw(img), { once: true });
+      img.addEventListener('error', retryOnce, { once: true });
+    } else { img.onload = () => draw(img); img.onerror = retryOnce; }
   }
 }
 window.libraryEmojiCommit = libraryEmojiCommit;
@@ -4160,6 +4340,13 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
 }
 
 let libraryEditorTextState = null, libraryEditorTextVvHandler = null;
+// Direction of the first strong character decides the annotation
+// direction: Urdu/Arabic text is typed and stamped right-to-left,
+// never reversed by the canvas default LTR direction.
+function libraryEditorTextIsRtl(text) {
+  const m = String(text || '').match(/[A-Za-z\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/);
+  return !!m && m[0].charCodeAt(0) > 0x590;
+}
 function libraryEditorFocusText() {
   const wrap = document.getElementById('library-editor-textbox'); if (!wrap) return;
   const ta = wrap.querySelector('textarea'); if (!ta) return;
@@ -4251,8 +4438,16 @@ function libraryEditorOpenText(x, y) {
   const handle = document.createElement('div'); handle.textContent = '⠿'; handle.title = 'Drag';
   handle.style.cssText = 'position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:#2563EB;color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;cursor:move;touch-action:none;user-select:none';
   const ta = document.createElement('textarea'); ta.rows = 1; ta.placeholder = 'Type here'; ta.setAttribute('aria-label', 'Type here');
+  ta.dir = 'auto';
   ta.style.cssText = 'width:100%;border:0;outline:0;resize:none;background:transparent;font:bold ' + st.size + 'px Georgia,serif;color:' + st.color + ';padding:0;margin:0;overflow:hidden';
-  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight, st.h - 14) + 'px'; });
+  ta.addEventListener('input', () => {
+    const rtl = libraryEditorTextIsRtl(ta.value);
+    ta.dir = rtl ? 'rtl' : 'ltr';
+    ta.style.textAlign = rtl ? 'right' : 'left';
+    ta.style.fontFamily = rtl ? "'Noto Nastaliq Urdu','Jameel Noori Nastaleeq',serif" : 'Georgia,serif';
+    ta.style.lineHeight = rtl ? '2' : '';
+    ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight, st.h - 14) + 'px';
+  });
   wrap.addEventListener('pointerdown', e => { if (e.target === box || e.target === ta) libraryEditorFocusText(); });
   ta.addEventListener('blur', e => {
     if (e.relatedTarget && wrap.contains(e.relatedTarget)) return;
@@ -4305,18 +4500,32 @@ function libraryEditorCommitText() {
   const ctx = libraryEditorCtx(c);
   libraryEditorSnapshot();
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = libraryEditorOpacity;
-  ctx.fillStyle = st.color; ctx.font = 'bold ' + st.size + 'px Georgia, serif'; ctx.textBaseline = 'top';
+  ctx.fillStyle = st.color; ctx.textBaseline = 'top';
   const boxW = (wrap.lastElementChild ? wrap.lastElementChild.getBoundingClientRect().width : 190) - 18;
   let row = 0;
   t.split('\n').forEach(part => {
+    // RTL lines anchor at the right edge with canvas direction
+    // 'rtl', so Urdu words keep their reading order exactly as
+    // typed instead of coming out reversed.
+    const rtl = libraryEditorTextIsRtl(part);
+    ctx.font = 'bold ' + st.size + 'px ' + (rtl ? "'Noto Nastaliq Urdu','Jameel Noori Nastaleeq',serif" : 'Georgia,serif');
+    try { ctx.direction = rtl ? 'rtl' : 'ltr'; } catch (e) {}
+    ctx.textAlign = rtl ? 'right' : 'left';
+    const lineH = rtl ? Math.round(st.size * 1.9) : st.size + 4;
+    const drawLine = line => {
+      if (line) ctx.fillText(line, rtl ? st.x + 9 + boxW : st.x + 9, st.y + 7 + row * lineH);
+      row++;
+    };
     let line = '';
     part.split(/\s+/).filter(Boolean).forEach(word => {
       const test = line ? line + ' ' + word : word;
-      if (line && ctx.measureText(test).width > boxW) { ctx.fillText(line, st.x + 9, st.y + 7 + row++ * (st.size + 4)); line = word; }
+      if (line && ctx.measureText(test).width > boxW) { drawLine(line); line = word; }
       else line = test;
     });
-    ctx.fillText(line, st.x + 9, st.y + 7 + row++ * (st.size + 4));
+    drawLine(line);
   });
+  try { ctx.direction = 'ltr'; } catch (e) {}
+  ctx.textAlign = 'left';
   libraryEditorCloseText();
   libraryEditorSave();
 }
@@ -4573,6 +4782,7 @@ function libraryPenClear() {
   libraryEmojiDiscard();
   libraryEditorSnapshot();
   const key = libraryEditorCurrentKey || libraryEditorKey();
+  libraryEditorCancelPendingStamps(t => t.key === key);
   libraryEditorGen++;
   libraryEditorClearGen[key] = (libraryEditorClearGen[key] || 0) + 1;
   libraryEditorLoadPending = null;
@@ -5015,6 +5225,15 @@ function libraryTeardownForSignOut() {
   libraryMagnifierHide();
   libraryPenOn = false;
   libraryPenDrawing = false;
+  // Pending stamp loads and deferred mark saves die with the
+  // session: nothing may write this person's ink back after
+  // sign-out has cleared it.
+  libraryEditorStampGen++;
+  libraryEditorPendingStamps.forEach(t => { t.cancelled = true; });
+  libraryEditorPendingStamps = [];
+  libraryEditorSaveDeferred = false;
+  clearTimeout(__libraryEditorAnchorSaveTimer);
+  clearTimeout(__libraryEditorResizeTimer);
   libraryEditorGen++;
   libraryEditorTiles = {};
   libraryEditorStoreKey = null;
@@ -5441,6 +5660,8 @@ function libraryCardSearch(view, value) {
   const empty = document.getElementById('library-' + view + '-empty');
   if (empty) empty.style.display = shown ? 'none' : '';
   if (typeof libraryPanelSync === 'function') libraryPanelSync();
+  if (typeof libraryEditorAfterPage === 'function' && document.getElementById('library-pen-canvas')
+      && libraryEditorKey() !== libraryEditorCurrentKey) libraryEditorAfterPage();
 }
 window.libraryCardSearch = libraryCardSearch;
 
@@ -5735,9 +5956,10 @@ function librarySearchBar(view, value) {
 function librarySetReciter(v) {
   if (LibraryState.reciter === v) return;
   LibraryState.reciter = v;
-  const wasPlaying = LibraryState.playing && !LibraryState.paused;
+  const wasPlaying = (LibraryState.playing || !!libraryAudioPending) && !LibraryState.paused;
   const wasPaused = LibraryState.playing && LibraryState.paused;
-  const key = LibraryState.playingKey;
+  const key = LibraryState.playingKey
+    || (libraryAudioPending ? libraryAudioPending.surah + ':' + (libraryAudioPending.idx + 1) : null);
   if ((wasPlaying || wasPaused) && key && LibraryState.view === 'surah') {
     const idx = Number(key.split(':')[1]) - 1;
     libraryStopAudio(true);
@@ -5745,8 +5967,14 @@ function librarySetReciter(v) {
     LibraryState._resumeIdx = idx;
     if (wasPlaying) {
       LibraryState.playing = true;
+      LibraryState.paused = false;
       libraryPlayFrom(idx);
     } else {
+      // Keep the paused resume state visible with the new reciter;
+      // Stop had cleared playing/paused, which turned Resume into a
+      // fresh Play and lost the place.
+      LibraryState.playing = true;
+      LibraryState.paused = true;
       renderApp();
     }
     return;
@@ -5841,32 +6069,57 @@ function libraryTafsirHtml(html) {
     });
 }
 function libraryToggleTafsir(i) {
+  // Tafsir always toggles the section (even after a failed load, so
+  // it can be closed); retrying is the Retry button in the error
+  // box, which re-fetches without closing.
   LibraryState.openTafsir[i] = !LibraryState.openTafsir[i];
   if (LibraryState.openTafsir[i]) libraryLoadMaArifTafsir(LibraryState.surah, i);
   renderApp();
 }
 window.libraryToggleTafsir = libraryToggleTafsir;
+function libraryRetryTafsir(i) {
+  LibraryState.openTafsir[i] = true;
+  libraryLoadMaArifTafsir(LibraryState.surah, i);
+  renderApp();
+}
+window.libraryRetryTafsir = libraryRetryTafsir;
 // Ma'arif al-Qur'an by Mufti Muhammad Shafi. English text: Quran.com
 // tafsir 168. Urdu original: Maktaba Jibreel book 3021, served as
 // ayah-aligned chunks (grouped entries start at the first ayah of a
 // passage, so an ayah without its own entry uses the latest earlier one).
 const LIBRARY_URDU_TAFSIR_BASE = 'https://cdn.jsdelivr.net/gh/yasinULLAH/Al-Furqan-Studio@main/data/maktaba/quran/';
 let libraryUrduTafsirManifest = null;
+// A hung tafsir request must fail into the Retry state, not spin
+// forever with the loading flag stuck on.
+function libraryTafsirFetchJson(url) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 20000) : null;
+  return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+    .then(r => { if (!r.ok) throw new Error('tafsir load failed'); return r.json(); })
+    .finally(() => { if (timer) clearTimeout(timer); });
+}
 function libraryTafsirKey(surahNumber) {
   return (LibraryState.lang === 'ur' ? 'ur:' : 'en:') + surahNumber;
 }
 function libraryUrduTafsirText(surahNumber, ayahNumber) {
-  const manifestP = libraryUrduTafsirManifest || (libraryUrduTafsirManifest =
-    fetch(LIBRARY_URDU_TAFSIR_BASE + 'manifest.json')
-      .then(r => { if (!r.ok) throw new Error('manifest failed'); return r.json(); }));
+  if (!libraryUrduTafsirManifest) {
+    const manifestP = libraryTafsirFetchJson(LIBRARY_URDU_TAFSIR_BASE + 'manifest.json');
+    libraryUrduTafsirManifest = manifestP;
+    // Group 5 (25b): a rejected manifest promise was cached forever,
+    // so every Retry re-awaited the same failure until reload. Clear
+    // it on failure so Retry really re-fetches.
+    manifestP.catch(() => {
+      if (libraryUrduTafsirManifest === manifestP) libraryUrduTafsirManifest = null;
+    });
+  }
+  const manifestP = libraryUrduTafsirManifest;
   return manifestP.then(manifest => {
     const chunks = (manifest.surahs || {})[String(surahNumber)] || [];
     let idx = chunks.findIndex(c => ayahNumber >= c[0] && ayahNumber <= c[1]);
     if (idx < 0) idx = chunks.length - 1;
     const search = (i, upto) => {
       if (i < 0) return Promise.resolve('');
-      return fetch(LIBRARY_URDU_TAFSIR_BASE + 'chunks/' + chunks[i][2] + '.json')
-        .then(r => { if (!r.ok) throw new Error('chunk failed'); return r.json(); })
+      return libraryTafsirFetchJson(LIBRARY_URDU_TAFSIR_BASE + 'chunks/' + chunks[i][2] + '.json')
         .then(data => {
           const ay = data.ay || {};
           for (let a = upto; a >= chunks[i][0]; a--) {
@@ -5902,8 +6155,7 @@ function libraryLoadMaArifTafsir(surahNumber, ayahIndex) {
     libraryUrduTafsirText(surahNumber, ayahNumber).then(done).catch(fail);
     return;
   }
-  fetch('https://api.quran.com/api/v4/tafsirs/168/by_chapter/' + surahNumber)
-    .then(r => { if (!r.ok) throw new Error('tafsir load failed'); return r.json(); })
+  libraryTafsirFetchJson('https://api.quran.com/api/v4/tafsirs/168/by_chapter/' + surahNumber)
     .then(data => {
       (data.tafsirs || []).forEach(t => { cache[t.verse_key] = t.text; });
       done(cache[verseKey] || '');
@@ -5914,6 +6166,7 @@ window.libraryLoadMaArifTafsir = libraryLoadMaArifTafsir;
 
 let libraryAudioGen = 0;
 function libraryAudioError() {
+  libraryAudioPending = null;
   LibraryState.playing = false;
   LibraryState.paused = false;
   LibraryState.playingKey = null;
@@ -5927,6 +6180,8 @@ function libraryStopAudio(keepKey) {
   // lookup or timings fetch that finishes after Stop must not start
   // playing on its own.
   libraryAudioGen++;
+  libraryAudioPending = null;
+  libraryAudioRestoreView = null;
   LibraryState._kurdiSegmentEnd = null;
   LibraryState._kurdiBounds = null;
   if (typeof libraryStopListen === 'function') libraryStopListen(false);
@@ -5944,6 +6199,46 @@ function libraryStopAudio(keepKey) {
   renderApp();
 }
 window.libraryStopAudio = libraryStopAudio;
+// Group 5 (25c): leaving the Library tab pauses recitation and
+// Listen audio into a resume state - nothing keeps playing with its
+// controls off screen. Returning to the Library restores the exact
+// view that was paused, so Resume/Stop are visible again.
+function libraryPauseAudioForLeave() {
+  let pausedSomething = false;
+  if (libraryAudioPending && !LibraryState.paused) {
+    const pending = libraryAudioPending;
+    libraryAudioPending = null;
+    libraryAudioGen++;
+    LibraryState.playing = true;
+    LibraryState.paused = true;
+    LibraryState._resumeIdx = pending.idx;
+    LibraryState.playingKey = pending.surah + ':' + (pending.idx + 1);
+    pausedSomething = true;
+  } else if (libraryAudio && LibraryState.playing && !LibraryState.paused) {
+    LibraryState.paused = true;
+    try { libraryAudio.pause(); } catch (e) {}
+    pausedSomething = true;
+  }
+  if (typeof __libraryListen !== 'undefined' && __libraryListen.state === 'playing') {
+    if (__libraryListen.audio) { try { __libraryListen.audio.pause(); } catch (e) {} }
+    else if (window.speechSynthesis) window.speechSynthesis.pause();
+    __libraryListen.state = 'paused';
+    pausedSomething = true;
+  }
+  const hasPaused = pausedSomething
+    || (LibraryState.playing && LibraryState.paused)
+    || (typeof __libraryListen !== 'undefined' && __libraryListen.state === 'paused');
+  if (hasPaused && LibraryState.view && LibraryState.view !== 'home') {
+    libraryAudioRestoreView = {
+      view: LibraryState.view, surah: LibraryState.surah, juz: LibraryState.juz,
+      prophetStory: LibraryState.prophetStory,
+      taleemGroup: LibraryState.taleemGroup, taleemTopic: LibraryState.taleemTopic,
+      seeratGrade: LibraryState.seeratGrade, seeratTopic: LibraryState.seeratTopic
+    };
+  }
+  return pausedSomething;
+}
+window.libraryPauseAudioForLeave = libraryPauseAudioForLeave;
 
 const LIBRARY_KURDI_RECITER = 'ar.raadalkurdi';
 let libraryKurdiServer = null;
@@ -6047,13 +6342,21 @@ function libraryPlayKurdiSurah() {
     if (sel >= fromIdx && sel <= endIdx) startIdx = sel;
   }
   const gen = ++libraryAudioGen;
+  // Pending from this moment: the player shows Pause/Stop while the
+  // server/timings fetch runs, and Pause/reciter/range can cancel it.
+  libraryAudioPending = { gen, idx: startIdx, surah: surahNumber };
+  LibraryState.playing = true;
+  LibraryState.paused = false;
+  LibraryState.playingKey = surahNumber + ':' + (startIdx + 1);
+  renderApp();
   const needsTimings = startIdx > 0 || endIdx < surah.ayahs.length - 1;
   libraryKurdiFetchServer()
     .then(server => needsTimings && server
       ? libraryKurdiFetchTimings(surahNumber).then(timings => ({ server, timings }))
       : { server, timings: libraryKurdiTimings[surahNumber] || null })
     .then(({ server, timings }) => {
-      if (gen !== libraryAudioGen) return; // stopped while loading
+      if (gen !== libraryAudioGen) return; // paused/stopped/switched while loading
+      if (libraryAudioPending && libraryAudioPending.gen === gen) libraryAudioPending = null;
       if (!server || LibraryState.surah !== surahNumber) {
         LibraryState.playing = false; LibraryState.playingKey = null;
         if (!server) libraryAudioError(); else renderApp();
@@ -6153,6 +6456,7 @@ function libraryPlayKurdiSurah() {
 }
 function libraryPlayAyah(globalNumber, repeatsLeft, onDone) {
   if (LibraryState.reciter === LIBRARY_KURDI_RECITER) { libraryPlayKurdiSurah(); return; }
+  libraryAudioPending = null;
   const gen = ++libraryAudioGen;
   libraryStopAudio(true);
   libraryAudioGen = gen;
@@ -6186,6 +6490,22 @@ function libraryListen(i) {
 }
 window.libraryListen = libraryListen;
 
+function libraryRestartPendingForRange(pending) {
+  // The fetch was for the old range: cancel it and start again
+  // inside the new range, never letting the old segment begin.
+  libraryAudioPending = null;
+  libraryAudioGen++;
+  const surah = LibraryState.data && LibraryState.data.surahs[LibraryState.surah - 1];
+  const bounds = surah ? libraryRangeBounds(surah) : null;
+  const fromIdx = bounds ? bounds.from - 1 : 0;
+  const toIdx = bounds ? bounds.to - 1 : (surah ? surah.ayahs.length - 1 : pending.idx);
+  const idx = Math.max(fromIdx, Math.min(toIdx, pending.idx));
+  LibraryState.playing = true;
+  LibraryState.paused = false;
+  LibraryState._resumeIdx = idx;
+  LibraryState.playingKey = LibraryState.surah + ':' + (idx + 1);
+  libraryPlayFrom(idx);
+}
 function librarySetRange(which, value) {
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
   const n = Number(value);
@@ -6194,6 +6514,7 @@ function librarySetRange(which, value) {
   if (LibraryState.rangeFrom && LibraryState.rangeTo && LibraryState.rangeTo < LibraryState.rangeFrom) {
     LibraryState.rangeTo = LibraryState.rangeFrom;
   }
+  if (libraryAudioPending && !LibraryState.paused) { libraryRestartPendingForRange(libraryAudioPending); return; }
   renderApp();
 }
 window.librarySetRange = librarySetRange;
@@ -6206,6 +6527,7 @@ window.libraryToggleRange = libraryToggleRange;
 function libraryClearRange() {
   LibraryState.rangeFrom = null;
   LibraryState.rangeTo = null;
+  if (libraryAudioPending && !LibraryState.paused) { libraryRestartPendingForRange(libraryAudioPending); return; }
   renderApp();
 }
 window.libraryClearRange = libraryClearRange;
@@ -7301,7 +7623,8 @@ function renderQuranLibraryViewInner() {
       ? '<p>' + (tafsirUr ? 'تفسیر لوڈ ہو رہی ہے…' : 'Loading tafsir…') + '</p>'
       : (tafsirText ? tafsirBody
         : '<p>' + (LibraryState.tafsirError[tafsirKey]
-          ? (tafsirUr ? 'تفسیر لوڈ نہیں ہو سکی۔ انٹرنیٹ چیک کر کے تفسیر دوبارہ دبائیں۔' : 'Tafsir could not be loaded. Check your internet connection and tap Tafsir again.')
+          ? (tafsirUr ? 'تفسیر لوڈ نہیں ہو سکی۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔' : 'Tafsir could not be loaded. Check your internet connection and try again.')
+            + '</p><button type="button" onclick="libraryRetryTafsir(' + i + ')" style="min-height:40px;padding:0 18px;border-radius:999px;border:0;background:#0E4D45;color:#fff;font-weight:700;cursor:pointer">' + (tafsirUr ? 'دوبارہ کوشش کریں' : 'Retry') + '</button><p style="display:none">'
           : (tafsirUr ? 'اس آیت کی تفسیر موجود نہیں۔' : 'No tafsir text for this ayah.')) + '</p>')}</div>`;
     const actionBtn = (onclick, icon, label, extraCls) => `
       <button type="button" onclick="${onclick}" style="min-height:40px" class="flex items-center gap-1.5 px-2 rounded-full text-[12.5px] font-semibold cursor-pointer ${extraCls || 'text-[#8A948F]'}">${icon}<span>${label}</span></button>`;
@@ -7432,6 +7755,7 @@ function libraryLessonSetResume(studentId) {
   const all = libraryLessonResumeMap();
   if (studentId) all[ownerId] = studentId;
   else delete all[ownerId];
+  if (ownerId.indexOf('admin:') === 0) delete all.admin;
   try { localStorage.setItem(LIBRARY_LESSON_RESUME_KEY, JSON.stringify(all)); } catch (e) {}
 }
 // Selecting a student is itself resume state (Majid 2026-12-25):
@@ -7465,9 +7789,31 @@ function libraryLessonIsAdmin() {
   return AppState.authRole === 'admin' && AppState.currentRole === 'admin';
 }
 function libraryLessonDraftOwnerId() {
-  if (libraryLessonIsAdmin()) return 'admin';
+  if (libraryLessonIsAdmin()) {
+    // Per signed-in admin, not one shared 'admin' bucket: another
+    // admin on this device must never open or clear these drafts.
+    try {
+      const auth = (typeof getAuth === 'function') ? getAuth() : null;
+      if (auth && auth.currentUser && auth.currentUser.uid) return 'admin:' + auth.currentUser.uid;
+    } catch (e) {}
+    return 'admin';
+  }
   const teacher = libraryLessonTeacher();
   return teacher ? teacher.id : null;
+}
+// Drafts saved before the per-admin owner existed live under the
+// plain 'admin' key; that admin still reads and clears his own
+// legacy bucket, and nobody else's.
+function libraryLessonDraftOwnerKeys(ownerId) {
+  if (!ownerId) return [];
+  return ownerId.indexOf('admin:') === 0 ? [ownerId, 'admin'] : [ownerId];
+}
+function libraryLessonResumeFor(ownerId) {
+  const map = libraryLessonResumeMap();
+  for (const k of libraryLessonDraftOwnerKeys(ownerId)) {
+    if (map[k]) return map[k];
+  }
+  return '';
 }
 function libraryLessonDrafts() {
   try {
@@ -7478,12 +7824,17 @@ function libraryLessonDrafts() {
 function libraryLessonTeacherDrafts() {
   const ownerId = libraryLessonDraftOwnerId();
   const all = libraryLessonDrafts();
-  return (ownerId && all[ownerId] && typeof all[ownerId] === 'object') ? all[ownerId] : {};
+  const out = {};
+  // Legacy 'admin' drafts first, this admin's own on top.
+  libraryLessonDraftOwnerKeys(ownerId).slice().reverse().forEach(k => {
+    if (all[k] && typeof all[k] === 'object') Object.assign(out, all[k]);
+  });
+  return out;
 }
 function libraryLessonHasDraft() {
   const drafts = libraryLessonTeacherDrafts();
   const ownerId = libraryLessonDraftOwnerId();
-  const resumeId = ownerId ? libraryLessonResumeMap()[ownerId] : '';
+  const resumeId = ownerId ? libraryLessonResumeFor(ownerId) : '';
   if (!Object.keys(drafts).length && !resumeId) return false;
   // Until the students are loaded there is no verified unsaved
   // draft to report, so the dot stays off instead of guessing from
@@ -7846,7 +8197,7 @@ function libraryLessonWindowData() {
   if (!isAdmin) {
     const listed = new Set(students.map(s => s.id));
     const pendingOwnerId = libraryLessonDraftOwnerId();
-    const pendingResumeId = pendingOwnerId ? libraryLessonResumeMap()[pendingOwnerId] : '';
+    const pendingResumeId = pendingOwnerId ? libraryLessonResumeFor(pendingOwnerId) : '';
     const pendingIds = new Set(Object.keys(drafts));
     // An unsaved draft stays reachable; a mere resume pointer does
     // not keep a student whose cover has expired. (pendingResumeId
@@ -7868,7 +8219,7 @@ function libraryLessonWindowData() {
   // in place. A draft from before this pointer existed still
   // resumes (first draft found). No draft -> blank Select student.
   const ownerId = libraryLessonDraftOwnerId();
-  const resumeId = ownerId ? libraryLessonResumeMap()[ownerId] : '';
+  const resumeId = ownerId ? libraryLessonResumeFor(ownerId) : '';
   // The last student opened resumes - with his unsaved edit when
   // there is one, and as the selected student even before typing
   // (screen-share on mobile reloads the app; selection must
@@ -7904,6 +8255,10 @@ function libraryLessonSetDraft(studentId, fields) {
   // one-line lesson for a student with no saved lesson yet is
   // never mistaken for an old untouched Library prefill.
   else all[ownerId][studentId] = { ...clean, v: 2 };
+  if (ownerId.indexOf('admin:') === 0 && all.admin && typeof all.admin === 'object') {
+    delete all.admin[studentId];
+    if (!Object.keys(all.admin).length) delete all.admin;
+  }
   if (!Object.keys(all[ownerId]).length) delete all[ownerId];
   try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
   // The last edited draft is the one reopening resumes. Editing
@@ -7944,28 +8299,28 @@ function libraryLessonPruneStaleDrafts(entries) {
   try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
 }
 function libraryLessonClearDraft(studentId) {
+  // Group 5: clearing is per person. Saving my lesson must never
+  // delete another teacher's unsaved draft for the same student
+  // (the old code cleared every owner's draft and resume pointer).
+  const ownerId = libraryLessonDraftOwnerId();
+  if (!ownerId || !studentId) { libraryLessonSyncDot(); return; }
+  const keys = libraryLessonDraftOwnerKeys(ownerId);
   const all = libraryLessonDrafts();
   let changed = false;
-  // A saved lesson supersedes the draft whoever was editing it.
-  // Clearing only the current owner left the same student's draft
-  // under another owner (admin/teacher preview), ready to light
-  // the dot again on the next role switch.
-  Object.keys(all).forEach(ownerId => {
-    if (all[ownerId] && typeof all[ownerId] === 'object' && all[ownerId][studentId]) {
-      delete all[ownerId][studentId];
+  keys.forEach(k => {
+    if (all[k] && typeof all[k] === 'object' && all[k][studentId]) {
+      delete all[k][studentId];
       changed = true;
-      if (!Object.keys(all[ownerId]).length) delete all[ownerId];
+      if (!Object.keys(all[k]).length) delete all[k];
     }
   });
   if (changed) {
     try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
   }
-  // Saved (or reverted) lesson: no resume pointer may keep
-  // reopening this student as if a draft were still pending.
   const resume = libraryLessonResumeMap();
   let resumeChanged = false;
-  Object.keys(resume).forEach(ownerId => {
-    if (resume[ownerId] === studentId) { delete resume[ownerId]; resumeChanged = true; }
+  keys.forEach(k => {
+    if (resume[k] === studentId) { delete resume[k]; resumeChanged = true; }
   });
   if (resumeChanged) {
     try { localStorage.setItem(LIBRARY_LESSON_RESUME_KEY, JSON.stringify(resume)); } catch (e) {}
@@ -8004,10 +8359,82 @@ function libraryLessonCollectSections(sections) {
 // student with no lesson gets a new one. Attendance already marked
 // on the schedule card is kept; with no mark, a lesson saved in
 // class counts as Present, as in the logger.
+// Group 5 (26a): one save intent keeps one id (the lesson's
+// loggedAt) across retries, persisted with the draft, so a slow-net
+// retry updates the same entry instead of adding a duplicate. The
+// entry is applied locally only after the cloud confirms; edits
+// made while a save is in flight queue behind it or stay as draft.
+const LIBRARY_LESSON_PENDING_SAVE_KEY = 'qs-library-lesson-pending-save-v1';
+let libraryLessonSaveInFlight = {};
+let libraryLessonSaveLate = {};
+function libraryLessonPendingSaveMap() {
+  try {
+    const all = JSON.parse(localStorage.getItem(LIBRARY_LESSON_PENDING_SAVE_KEY) || '{}');
+    return (all && typeof all === 'object') ? all : {};
+  } catch (e) { return {}; }
+}
+function libraryLessonPendingSaveId(ownerId, student, dateIso, sessionStart) {
+  const map = libraryLessonPendingSaveMap();
+  const key = ownerId + '|' + student.id;
+  const existing = map[key];
+  if (existing && existing.date === dateIso
+      && String(existing.sessionStart == null ? '' : existing.sessionStart) === String(sessionStart == null ? '' : sessionStart)
+      && existing.id) return existing.id;
+  let at = Date.now();
+  const taken = new Set((student.sabaqHistory || []).map(h => h && h.loggedAt));
+  if (student.lastSabaq) taken.add(student.lastSabaq.loggedAt);
+  while (taken.has(new Date(at).toISOString())) at++;
+  const id = new Date(at).toISOString();
+  map[key] = { id, date: dateIso, sessionStart: sessionStart == null ? null : sessionStart };
+  try { localStorage.setItem(LIBRARY_LESSON_PENDING_SAVE_KEY, JSON.stringify(map)); } catch (e) {}
+  return id;
+}
+function libraryLessonClearPendingSave(ownerId, studentId) {
+  const map = libraryLessonPendingSaveMap();
+  if (delete map[ownerId + '|' + studentId]) {
+    try { localStorage.setItem(LIBRARY_LESSON_PENDING_SAVE_KEY, JSON.stringify(map)); } catch (e) {}
+  }
+}
+function libraryLessonUpsertEntry(student, entry, replaceKey) {
+  if (!student.sabaqHistory) student.sabaqHistory = [];
+  let at = student.sabaqHistory.findIndex(h => h && h.loggedAt && h.loggedAt === entry.loggedAt);
+  if (at < 0 && replaceKey) at = student.sabaqHistory.findIndex(h => isSameSabaqLesson(h, replaceKey));
+  if (at >= 0) student.sabaqHistory[at] = entry;
+  else student.sabaqHistory.push(entry);
+  if (!student.lastSabaq || String(entry.date) >= String(student.lastSabaq.date || '')
+      || student.lastSabaq.loggedAt === entry.loggedAt) student.lastSabaq = entry;
+}
 async function libraryLessonSaveFromWindow(studentId, fields) {
+  const inFlight = libraryLessonSaveInFlight[studentId];
+  if (inFlight) {
+    // A second save (double tap, or edits made during the first)
+    // queues behind the first with its own fields, in order.
+    return inFlight.catch(() => null).then(() => libraryLessonSaveFromWindow(studentId, fields));
+  }
+  const run = libraryLessonSaveFromWindowOnce(studentId, fields);
+  libraryLessonSaveInFlight[studentId] = run;
+  try { return await run; }
+  finally { if (libraryLessonSaveInFlight[studentId] === run) delete libraryLessonSaveInFlight[studentId]; }
+}
+async function libraryLessonSaveFromWindowOnce(studentId, fields) {
+  // A previous write that timed out here may still land in the
+  // cloud. Wait for it before writing again, so an older copy can
+  // never land after (and overwrite) the retry.
+  if (libraryLessonSaveLate[studentId]) {
+    const late = await Promise.race([
+      libraryLessonSaveLate[studentId].then(v => ({ settled: true, ok: !!v }), () => ({ settled: true, ok: false })),
+      new Promise(resolve => setTimeout(() => resolve({ settled: false }), 12000))
+    ]);
+    if (!late.settled) {
+      libraryLessonSetDraft(studentId, fields);
+      return { ok: false, error: 'The lesson is still saving on a slow connection. Your draft is kept - wait a moment and tap Save again.' };
+    }
+    delete libraryLessonSaveLate[studentId];
+  }
   const teacher = libraryLessonIsAdmin() ? null : libraryLessonTeacher();
+  const ownerId = libraryLessonDraftOwnerId();
   const student = (AppState.students || []).find(s => s.id === studentId);
-  if ((!teacher && !libraryLessonIsAdmin()) || !student || !fields) return { ok: false, error: 'Student not found.' };
+  if ((!teacher && !libraryLessonIsAdmin()) || !student || !fields || !ownerId) return { ok: false, error: 'Student not found.' };
   const windowEntry = libraryLessonWindowData().students.find(s => s.id === studentId);
   if (!windowEntry) return { ok: false, error: 'This student is not assigned to you.' };
   if (windowEntry.canSave === false) {
@@ -8018,8 +8445,6 @@ async function libraryLessonSaveFromWindow(studentId, fields) {
   const list = getStudentLessonList(student);
   const latest = list.length ? list[0] : (student.lastSabaq || null);
   const todayIso = getPktTodayIso();
-  // This lesson's own class session today: attendance is read and
-  // written for that session only, never for the day's other class.
   const sessionStart = (typeof lessonSessionStartFor === 'function')
     ? lessonSessionStartFor(student, todayIso) : null;
   const marked = sessionStart !== null
@@ -8032,57 +8457,59 @@ async function libraryLessonSaveFromWindow(studentId, fields) {
   const status = (marked && marked.status) || 'Present';
   const tags = String(fields.remarks || '').split(/[,\n]+/).map(s => s.trim()).filter(Boolean);
   const style = { ...libraryLessonDefaultStyle(), ...(fields.style || {}) };
-  // Same-day edit only when every class today already has its
-  // lesson; a second class today gets its own new entry.
   const sameDayEdit = !!(latest && latest.date === todayIso
     && lessonsToday.length >= Math.max(1, sessionsToday.length));
+  const saveId = sameDayEdit && latest.loggedAt
+    ? latest.loggedAt
+    : libraryLessonPendingSaveId(ownerId, student, todayIso,
+        sameDayEdit ? (latest.scheduledStart == null ? sessionStart : latest.scheduledStart) : sessionStart);
   const entry = {
     date: todayIso,
     scheduledStart: sameDayEdit && latest.scheduledStart !== undefined && latest.scheduledStart !== null
       ? latest.scheduledStart : sessionStart,
     teacherId: teacher ? teacher.id : (sameDayEdit && latest.teacherId ? latest.teacherId : ''),
-    loggedAt: sameDayEdit && latest.loggedAt ? latest.loggedAt : new Date().toISOString(),
+    loggedAt: saveId,
     type: (latest && latest.type) || 'Daily Sabaq',
     surah: '',
     status,
-    // Rating blank unless stars were chosen for this lesson (audit
-    // 26/28): a new day never inherits yesterday's rating or a 5.
     rating: Number(fields.stars) || 0,
     tags,
     teacherNote: String(fields.note || '').trim(),
     sections
   };
   if (JSON.stringify(style) !== JSON.stringify(libraryLessonDefaultStyle())) entry.reportStyle = style;
-  if (!student.sabaqHistory) student.sabaqHistory = [];
-  // Same date = edit that entry; a new date = a NEW entry, yesterday's
-  // lesson stays in history (audit 28). The old code replaced the
-  // latest entry whatever its date, erasing it.
-  if (sameDayEdit) {
-    const at = student.sabaqHistory.findIndex(h => isSameSabaqLesson(h, sabaqLessonKey(latest)));
-    if (at >= 0) student.sabaqHistory[at] = entry;
-    else student.sabaqHistory.push(entry);
-  } else {
-    student.sabaqHistory.push(entry);
-  }
-  student.lastSabaq = entry;
-  saveToStorage('lms_students', AppState.students);
-  // The draft is cleared only after the cloud write confirms. A
-  // failed or unconfirmed save keeps the draft and the amber dot,
-  // so the lesson can be saved again instead of vanishing.
+  // Cloud first, on a clone: the live record (and its local cache)
+  // changes only after the cloud confirms, so a failed save leaves
+  // no half-applied lesson for a retry to duplicate.
+  const clone = JSON.parse(JSON.stringify(student));
+  libraryLessonUpsertEntry(clone, entry, sameDayEdit ? sabaqLessonKey(latest) : null);
   let savedOk = false;
-  try {
-    savedOk = await Promise.race([
-      Promise.resolve(dbSaveStudent(student)),
-      new Promise(resolve => setTimeout(() => resolve(false), 12000))
-    ]);
-  } catch (e) { savedOk = false; }
+  const write = Promise.resolve().then(() => dbSaveStudent(clone, { deferLocal: true }));
+  const raced = await Promise.race([
+    write.then(v => ({ settled: true, ok: !!v }), () => ({ settled: true, ok: false })),
+    new Promise(resolve => setTimeout(() => resolve({ settled: false }), 12000))
+  ]);
+  if (!raced.settled) libraryLessonSaveLate[studentId] = write;
+  savedOk = raced.settled && raced.ok;
   if (!savedOk) {
     libraryLessonSetDraft(student.id, fields);
     return { ok: false, error: 'The lesson could not be saved to the cloud. Your draft is kept - check the connection and tap Save again.' };
   }
+  // Confirmed: apply the same entry to the live record, preserving
+  // any other change that landed while the save was in flight.
+  const live = (AppState.students || []).find(s => s.id === studentId) || student;
+  libraryLessonUpsertEntry(live, entry, sameDayEdit ? sabaqLessonKey(latest) : null);
+  ['teacherIds', 'familyTag', 'substituteTeacherIds'].forEach(k => {
+    if (clone[k] !== undefined) live[k] = clone[k];
+  });
+  saveToStorage('lms_students', AppState.students);
+  libraryLessonClearPendingSave(ownerId, student.id);
   if (!marked && typeof dbSaveAttendanceLog === 'function') {
     dbSaveAttendanceLog({
-      id: 'LOG-' + Date.now(), studentId: student.id,
+      // Deterministic id from the save id: a retry writes the same
+      // attendance log, never a second one.
+      id: 'LOG-LIB-' + String(saveId).replace(/[^A-Za-z0-9]/g, ''),
+      studentId: student.id,
       studentName: studentFullName(student),
       teacherId: entry.teacherId || '', teacherName: teacher ? teacher.name : '',
       date: todayIso, scheduledStart: entry.scheduledStart, status,
@@ -8090,9 +8517,16 @@ async function libraryLessonSaveFromWindow(studentId, fields) {
       rating: entry.rating || 0, surah: '', timestamp: Date.now()
     });
   }
-  libraryLessonClearDraft(student.id);
+  // Edits made while this save was in flight live in the draft and
+  // differ from what was just saved: keep them as the draft instead
+  // of clearing them away with the saved copy.
+  const draftNow = libraryLessonTeacherDrafts()[student.id];
+  const draftKept = !!(draftNow
+    && libraryLessonCanonicalFields(draftNow) !== libraryLessonCanonicalFields(fields));
+  if (!draftKept) libraryLessonClearDraft(student.id);
+  else libraryLessonSyncDot();
   showToastNotification('✓ Lesson saved for ' + studentFullName(student) + '.');
-  return { ok: true, name: studentFullName(student) };
+  return { ok: true, name: studentFullName(student), draftKept };
 }
 window.libraryLessonSetDraft = libraryLessonSetDraft;
 window.libraryLessonClearDraft = libraryLessonClearDraft;
@@ -8504,19 +8938,38 @@ document.addEventListener("click",function(e){
 $("student").onchange=loadStudent;
 var closeWin=function(){flushDraft();if(window.frameElement&&HOST&&HOST.libraryLessonOverlayClose)HOST.libraryLessonOverlayClose();else window.close();};
 $("closeBtn").onclick=closeWin;$("cancelBtn").onclick=closeWin;
+var savingLesson=false;
+function setSavingUI(on){
+  savingLesson=on;
+  [].forEach.call(document.querySelectorAll("#formBody input,#formBody textarea,#formBody button,#formBody select,#studentBtn,#closeBtn,#cancelBtn"),function(el){el.disabled=on;});
+}
 $("saveBtn").onclick=function(){
+  if(savingLesson)return;
   var st=entry();if(!st||!cur)return;
   var has=cur.sections.some(function(sec){
     return (sec.heading||"").trim()&&sec.lines.some(function(l){return String(l.value||l.text||l.item||"").trim();});
   });
   if(!has){$("errBox").textContent="Add a heading and lesson detail.";$("errBox").classList.add("on");return;}
+  var savedFields=clone(cur);
+  setSavingUI(true);
   $("saveBtn").disabled=true;$("saveBtn").textContent="Saving...";
   var done=function(res){
-    if(res&&res.ok){st.draft=null;st.baseline=clone(cur);refreshDraft();$("saveBtn").textContent="Saved ✓";setTimeout(closeWin,450);}
-    else{$("saveBtn").disabled=false;$("saveBtn").textContent="Save";$("errBox").textContent=(res&&res.error)||"Could not save. Your draft is kept - keep the Library window open and try again.";$("errBox").classList.add("on");}
+    if(res&&res.ok){
+      st.baseline=clone(savedFields);
+      if(res.draftKept||JSON.stringify(cur)!==JSON.stringify(savedFields)){
+        // Newer edits arrived during the save: they stay as draft.
+        st.draft=clone(cur);markDraft();refreshDraft();
+        setSavingUI(false);$("saveBtn").disabled=false;$("saveBtn").textContent="Save Changes";
+        $("errBox").textContent="Lesson saved. Your newer edits are kept as a draft - tap Save Changes to save them too.";
+        $("errBox").classList.add("on");
+        return;
+      }
+      st.draft=null;refreshDraft();$("saveBtn").textContent="Saved ✓";setTimeout(closeWin,450);
+    }
+    else{setSavingUI(false);$("saveBtn").disabled=false;$("saveBtn").textContent="Save";$("errBox").textContent=(res&&res.error)||"Could not save. Your draft is kept - keep the Library window open and try again.";$("errBox").classList.add("on");}
   };
   try{
-    var res=HOST&&HOST.libraryLessonSaveFromWindow?HOST.libraryLessonSaveFromWindow(st.id,clone(cur)):null;
+    var res=HOST&&HOST.libraryLessonSaveFromWindow?HOST.libraryLessonSaveFromWindow(st.id,clone(savedFields)):null;
     if(res&&typeof res.then==="function")res.then(done,function(){done(null);});
     else done(res);
   }catch(e){done(null);}
@@ -8720,6 +9173,22 @@ function ensureLibraryFonts() {
 }
 window.ensureLibraryFonts = ensureLibraryFonts;
 function renderQuranLibraryView() {
+  // Returning after leaving with paused audio: reopen the paused
+  // view (the nav tap reset it to home) so Resume/Stop are visible.
+  if (libraryAudioRestoreView && LibraryState.view === 'home'
+      && ((LibraryState.playing && LibraryState.paused)
+        || (typeof __libraryListen !== 'undefined' && __libraryListen.state === 'paused'))) {
+    const r = libraryAudioRestoreView;
+    libraryAudioRestoreView = null;
+    LibraryState.view = r.view;
+    if (r.surah) LibraryState.surah = r.surah;
+    if (r.juz) LibraryState.juz = r.juz;
+    LibraryState.prophetStory = r.prophetStory;
+    LibraryState.taleemGroup = r.taleemGroup;
+    LibraryState.taleemTopic = r.taleemTopic;
+    LibraryState.seeratGrade = r.seeratGrade;
+    LibraryState.seeratTopic = r.seeratTopic;
+  }
   if (!LIBRARY_NOBLE_ENABLED && ['list', 'surah', 'juz'].includes(LibraryState.view)) LibraryState.view = 'home';
   ensureLibraryFonts();
   try { localStorage.removeItem('qs-library-layout-v1'); } catch (e) {}

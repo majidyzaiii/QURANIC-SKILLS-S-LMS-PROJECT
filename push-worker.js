@@ -231,7 +231,7 @@ function fsValue(v) {
 // OAuth2 JWT-bearer flow: RS256 JWT signed with the service
 // account private key, exchanged for a datastore access token.
 // Cached in module memory until shortly before expiry.
-let serviceTokenCache = { token: '', exp: 0 };
+const serviceTokenCache = {}; // scope -> { token, exp }
 function pemToArrayBuffer(pem) {
   const b64 = String(pem || '')
     .replace(/-----BEGIN [^-]+-----/g, '')
@@ -242,10 +242,12 @@ function pemToArrayBuffer(pem) {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out.buffer;
 }
-async function serviceAccountToken(env) {
+async function serviceAccountToken(env, scope) {
   if (!env || !env.FIREBASE_SERVICE_ACCOUNT) return '';
-  if (serviceTokenCache.token && Date.now() < serviceTokenCache.exp - 60000) {
-    return serviceTokenCache.token;
+  const wantScope = scope || 'https://www.googleapis.com/auth/datastore';
+  const cached = serviceTokenCache[wantScope];
+  if (cached && cached.token && Date.now() < cached.exp - 60000) {
+    return cached.token;
   }
   let sa;
   try { sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT); } catch (e) { return ''; }
@@ -254,7 +256,7 @@ async function serviceAccountToken(env) {
   const header = bytesToB64url(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
   const claims = bytesToB64url(new TextEncoder().encode(JSON.stringify({
     iss: sa.client_email,
-    scope: 'https://www.googleapis.com/auth/datastore',
+    scope: wantScope,
     aud: 'https://oauth2.googleapis.com/token',
     iat: now, exp: now + 3600
   })));
@@ -273,11 +275,11 @@ async function serviceAccountToken(env) {
   if (!res.ok) return '';
   const data = await res.json();
   if (!data.access_token) return '';
-  serviceTokenCache = {
+  serviceTokenCache[wantScope] = {
     token: data.access_token,
     exp: Date.now() + (Number(data.expires_in || 3600) * 1000)
   };
-  return serviceTokenCache.token;
+  return serviceTokenCache[wantScope].token;
 }
 
 async function listSubscriptions(idToken) {
@@ -462,7 +464,7 @@ async function firestoreQueryEquals(idToken, collection, field, value) {
   return Array.isArray(rows) && rows.some(r => r && r.document);
 }
 
-async function resolveCallerRole(caller, idToken) {
+async function resolveCallerRole(caller, idToken, env) {
   const email = String(caller.email || '').trim().toLowerCase();
   if (!email) return null;
   if (email === ADMIN_EMAIL && caller.email_verified === true) return { role: 'admin', email };
@@ -481,7 +483,14 @@ async function resolveCallerRole(caller, idToken) {
   const internal = /^(.+)\.qs[a-z0-9]{6,}@quranicskills\.com$/.exec(email);
   if (internal) {
     const panelId = internal[1] + '@quranicskills.com';
-    const doc = await firestoreGetDoc(idToken, 'academyLogins', encodeURIComponent(panelId));
+    // Scoped copy first (settings/panelLogin_<id>, service account
+    // only); the public academyLogins doc is the legacy fallback and
+    // no longer carries role/teacherId on new writes.
+    const saToken = env ? await serviceAccountToken(env).catch(() => '') : '';
+    let doc = saToken
+      ? await firestoreGetDoc(saToken, 'settings', 'panelLogin_' + encodeURIComponent(panelId)).catch(() => null)
+      : null;
+    if (!doc) doc = await firestoreGetDoc(idToken, 'academyLogins', encodeURIComponent(panelId));
     if (doc && String(doc.internalEmail || '').trim().toLowerCase() === email
         && (doc.role === 'teacher' || doc.role === 'manager')) {
       return { role: doc.role, email, teacherId: String(doc.teacherId || '') };
@@ -495,6 +504,40 @@ async function resolveCallerRole(caller, idToken) {
     return null; // student logins never send academy notifications
   }
   return null;
+}
+
+const loginIndexCache = new Map(); // email -> { at, idx }
+async function loginIndexForEmail(saToken, email) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return null;
+  const hit = loginIndexCache.get(clean);
+  if (hit && Date.now() - hit.at < 60000) return hit.idx;
+  const idx = await firestoreGetDoc(saToken, 'settings', 'loginIndex_' + clean).catch(() => null);
+  loginIndexCache.set(clean, { at: Date.now(), idx });
+  return idx;
+}
+async function bindSubscriptionsToLoginIndex(saToken, subs) {
+  const out = [];
+  await Promise.all((subs || []).map(async sub => {
+    const email = String(sub.email || '').trim().toLowerCase();
+    if (email === ADMIN_EMAIL) {
+      out.push(Object.assign({}, sub, { role: 'admin', identity: 'admin', identities: ['admin'] }));
+      return;
+    }
+    const idx = await loginIndexForEmail(saToken, email);
+    if (!idx || idx.active === false || !idx.role) return; // stale/spoofed: drop
+    const ids = [idx.teacherId, idx.managerId, idx.studentId, idx.familyTag]
+      .map(v => String(v || '')).filter(Boolean);
+    const identity = idx.role === 'manager' ? String(idx.managerId || '')
+      : idx.role === 'teacher' ? String(idx.teacherId || '')
+      : idx.role === 'student' ? String(idx.studentId || '')
+      : idx.role === 'parent' ? String(idx.familyTag || '') : '';
+    if (!identity) return;
+    out.push(Object.assign({}, sub, {
+      role: String(idx.role), identity, identities: Array.from(new Set(ids.concat([identity])))
+    }));
+  }));
+  return out;
 }
 
 function audienceAllowedForRole(role, audience) {
@@ -522,6 +565,58 @@ function safeNotificationUrl(raw, requestUrl) {
   } catch (e) { return './'; }
 }
 
+// Third audit group 1: push spam guard. In-memory only (no KV): a
+// per-sender minute bucket plus a short dedupe window on
+// sender+audience+tag. A fresh isolate starts empty, so this is a
+// speed bump against a runaway/forged sender, not a hard quota.
+const pushRateBuckets = new Map();
+const pushDedupeSeen = new Map();
+function pushRateAllowed(senderEmail, audience, tag) {
+  const now = Date.now();
+  if (pushRateBuckets.size > 500) {
+    for (const [k, v] of pushRateBuckets) if (now - v.start > 120000) pushRateBuckets.delete(k);
+  }
+  if (pushDedupeSeen.size > 2000) {
+    for (const [k, v] of pushDedupeSeen) if (now - v > 60000) pushDedupeSeen.delete(k);
+  }
+  const dedupeKey = senderEmail + '|' + audience + '|' + tag;
+  if (tag && pushDedupeSeen.has(dedupeKey) && now - pushDedupeSeen.get(dedupeKey) < 15000) {
+    return { ok: false, deduped: true };
+  }
+  let bucket = pushRateBuckets.get(senderEmail);
+  if (!bucket || now - bucket.start >= 60000) {
+    bucket = { start: now, count: 0 };
+    pushRateBuckets.set(senderEmail, bucket);
+  }
+  bucket.count++;
+  if (bucket.count > 60) return { ok: false, deduped: false };
+  if (tag) pushDedupeSeen.set(dedupeKey, now);
+  return { ok: true, deduped: false };
+}
+// A teacher/parent may notify the admin/manager only for the real
+// request flows; a fabricated "Fee received" / "Leave approved" card
+// to the admin is refused here even though the audience is allowed.
+function pushTitleAllowed(senderRole, audience, title) {
+  const t = String(title || '');
+  if (senderRole === 'admin') return true;
+  if (audience === 'admin' || audience === 'manager') {
+    if (senderRole === 'parent') return /^Time change requested$/.test(t);
+    if (senderRole === 'teacher') {
+      return /^(Leave request|Advance \/ Loan request|Device approval needed|Class moved)$/.test(t);
+    }
+    if (senderRole === 'manager') {
+      return /^(Leave request|Advance \/ Loan request|Device approval needed|Class moved|Time change requested)$/.test(t);
+    }
+    return false;
+  }
+  if (String(audience).indexOf('person:') === 0) {
+    // Manager decision cards only.
+    if (senderRole !== 'manager') return false;
+    return /^(Leave approved|Leave declined|Substitute cover assigned|Substitute assigned.*|Time change approved|Time change declined|Class moved|Class move cancelled|Trial assigned)$/.test(t);
+  }
+  return false;
+}
+
 async function handlePushSend(request, env) {
   if (!env.VAPID_PRIVATE_KEY || !env.VAPID_PUBLIC_KEY) {
     return Response.json({ ok: false, error: 'push not configured' }, { status: 503 });
@@ -530,13 +625,21 @@ async function handlePushSend(request, env) {
   const idToken = auth.replace(/^Bearer\s+/i, '');
   const caller = await verifyFirebaseToken(idToken);
   if (!caller) return Response.json({ ok: false, error: 'unauthorized' }, { status: 401 });
-  const sender = await resolveCallerRole(caller, idToken);
+  const sender = await resolveCallerRole(caller, idToken, env);
   if (!sender) return Response.json({ ok: false, error: 'forbidden' }, { status: 403 });
   let body;
   try { body = await request.json(); } catch (e) { body = {}; }
   const audience = String(body.audience || 'admin');
   if (!audienceAllowedForRole(sender.role, audience)) {
     return Response.json({ ok: false, error: 'audience not allowed for this account' }, { status: 403 });
+  }
+  if (!pushTitleAllowed(sender.role, audience, body.title)) {
+    return Response.json({ ok: false, error: 'notification type not allowed for this account' }, { status: 403 });
+  }
+  const rate = pushRateAllowed(sender.email, audience, String(body.tag || ''));
+  if (!rate.ok) {
+    return Response.json({ ok: true, targets: 0, sent: 0, gone: 0, failed: 0,
+      deduped: !!rate.deduped, rateLimited: !rate.deduped }, { status: 200 });
   }
   const basePayload = {
     title: String(body.title || 'Quranic Skills').slice(0, 120),
@@ -555,8 +658,16 @@ async function handlePushSend(request, env) {
   // set na ho to caller token fallback hai — nayi rules publish
   // hone ke baad ye fallback khali list dega, is liye secret pehle
   // set karna publish order ka hissa hai.
-  const readToken = (await serviceAccountToken(env).catch(() => '')) || idToken;
-  const subs = await listSubscriptions(readToken);
+  const saToken = await serviceAccountToken(env).catch(() => '');
+  const readToken = saToken || idToken;
+  let subs = await listSubscriptions(readToken);
+  // Third audit group 1: a subscription doc is client-written, so its
+  // role/identity/identities are never trusted as stored. With the
+  // service account the worker re-derives them from the login index
+  // for the subscription's email; a doc claiming manager/admin for a
+  // teacher/parent/student account is corrected or dropped. Without
+  // a service account this check cannot run (legacy fallback).
+  if (saToken) subs = await bindSubscriptionsToLoginIndex(saToken, subs);
   const targets = subs.filter(s =>
     subscriptionMatchesAudience(s, audience)
     && s.endpoint !== body.excludeEndpoint);
@@ -598,14 +709,173 @@ async function handlePushSend(request, env) {
   return Response.json({ ok: true, targets: targets.length, sent, gone, failed });
 }
 
+// ---- Admin login creation (third audit group 1, item 10) ----
+// Public sign-up is disabled in Firebase Auth, which also blocks the
+// old secondary-app createUserWithEmailAndPassword route. The admin
+// instead calls this endpoint with their own ID token; the worker
+// verifies it is the one verified admin email, then creates (or, only
+// on an explicit mode:'setPassword', updates) the Auth account with
+// the service account via the Identity Toolkit admin REST API.
+// mode 'create' never overwrites an existing account's password.
+const panelVerifyBuckets = new Map();
+function panelVerifyRateAllowed(key) {
+  const now = Date.now();
+  if (panelVerifyBuckets.size > 1000) {
+    for (const [k, v] of panelVerifyBuckets) if (now - v.start > 300000) panelVerifyBuckets.delete(k);
+  }
+  let bucket = panelVerifyBuckets.get(key);
+  if (!bucket || now - bucket.start >= 60000) {
+    bucket = { start: now, count: 0 };
+    panelVerifyBuckets.set(key, bucket);
+  }
+  bucket.count++;
+  return bucket.count <= 10;
+}
+async function identityToolkitAdmin(env, path, body) {
+  const token = await serviceAccountToken(env,
+    'https://www.googleapis.com/auth/identitytoolkit');
+  if (!token) return { ok: false, status: 503, error: 'service account not configured' };
+  const res = await fetch('https://identitytoolkit.googleapis.com/v1/projects/'
+    + FIREBASE_PROJECT + '/accounts' + path, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  });
+  let data = {};
+  try { data = await res.json(); } catch (e) {}
+  return { ok: res.ok, status: res.status, data,
+    error: (data && data.error && data.error.message) || '' };
+}
+async function handleAdminCreateLogin(request, env) {
+  const auth = request.headers.get('Authorization') || '';
+  const caller = await verifyFirebaseToken(auth.replace(/^Bearer\s+/i, ''));
+  if (!caller || String(caller.email || '').trim().toLowerCase() !== ADMIN_EMAIL
+      || caller.email_verified !== true) {
+    return Response.json({ ok: false, error: 'admin only' }, { status: 403 });
+  }
+  let body;
+  try { body = await request.json(); } catch (e) { body = {}; }
+  const email = String(body.email || '').trim().toLowerCase();
+  const password = String(body.password || '');
+  const mode = body.mode === 'setPassword' ? 'setPassword' : 'create';
+  if (!/^[^@\s]+@quranicskills\.com$/.test(email)) {
+    return Response.json({ ok: false, error: 'academy login email required' }, { status: 400 });
+  }
+  if (password.length < 8) {
+    return Response.json({ ok: false, error: 'password must be at least 8 characters' }, { status: 400 });
+  }
+  if (mode === 'create') {
+    const created = await identityToolkitAdmin(env, '', {
+      email, password, emailVerified: false, disabled: false
+    });
+    if (created.ok) return Response.json({ ok: true, status: 'created' });
+    if (/EMAIL_EXISTS/.test(created.error)) {
+      return Response.json({ ok: true, status: 'exists' });
+    }
+    return Response.json({ ok: false, status: 'failed',
+      error: created.error || ('identity toolkit ' + created.status) },
+      { status: created.status === 503 ? 503 : 502 });
+  }
+  // setPassword: look the account up, then set the new password.
+  const lookup = await identityToolkitAdmin(env, ':lookup', { email: [email] });
+  const users = (lookup.data && lookup.data.users) || [];
+  if (!lookup.ok || !users.length || !users[0].localId) {
+    return Response.json({ ok: false, status: 'failed',
+      error: lookup.error || 'account not found' },
+      { status: lookup.status === 503 ? 503 : 404 });
+  }
+  const updated = await identityToolkitAdmin(env, ':update', {
+    localId: users[0].localId, password, emailVerified: false, disabled: false
+  });
+  if (updated.ok) return Response.json({ ok: true, status: 'updated' });
+  return Response.json({ ok: false, status: 'failed',
+    error: updated.error || ('identity toolkit ' + updated.status) },
+    { status: updated.status === 503 ? 503 : 502 });
+}
+
+// ---- Panel login verify (third audit group 1, item 11) ----
+// The sign-in screen used to fetch the academyLogins doc itself
+// (public single-doc get: hash + internalEmail for anyone who knows
+// a login ID). This endpoint does the same PBKDF2 check server-side
+// with the service account and returns the hidden internal
+// credentials only when the panel password is correct. The client
+// falls back to the public doc while this rolls out; once a teacher
+// sign-in through here is confirmed, the public doc fields can be
+// removed (see migratePanelLoginsToWorker in app.js).
+function b64ToBytes(b64) {
+  const bin = atob(String(b64 || ''));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function handlePanelLoginVerify(request, env) {
+  let body;
+  try { body = await request.json(); } catch (e) { body = {}; }
+  const loginId = String(body.loginId || '').trim().toLowerCase();
+  const password = String(body.password || '');
+  if (!/^[a-z0-9][a-z0-9._-]*@quranicskills\.com$/.test(loginId) || !password) {
+    return Response.json({ ok: false, found: false }, { status: 400 });
+  }
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (!panelVerifyRateAllowed(ip + '|' + loginId)
+      || !panelVerifyRateAllowed(ip)) {
+    return Response.json({ ok: false, found: true, rateLimited: true }, { status: 429 });
+  }
+  const saToken = await serviceAccountToken(env).catch(() => '');
+  if (!saToken) {
+    return Response.json({ ok: false, error: 'service account not configured' }, { status: 503 });
+  }
+  // Scoped doc first, public doc as legacy fallback. The doc id
+  // itself contains %40, hence the double encoding in the URL.
+  let doc = await firestoreGetDoc(saToken, 'settings',
+    'panelLogin_' + encodeURIComponent(loginId)).catch(() => null);
+  if (!doc || !doc.passwordHash) {
+    doc = await firestoreGetDoc(saToken, 'academyLogins',
+      encodeURIComponent(loginId)).catch(() => null);
+  }
+  if (!doc || !doc.passwordHash || !doc.salt || !doc.internalEmail) {
+    return Response.json({ ok: true, found: false });
+  }
+  try {
+    const material = await crypto.subtle.importKey('raw',
+      new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({
+      name: 'PBKDF2', hash: 'SHA-256',
+      salt: b64ToBytes(doc.salt),
+      iterations: Number(doc.iterations) || 310000
+    }, material, 512);
+    const all = new Uint8Array(bits);
+    const expected = b64ToBytes(doc.passwordHash);
+    let diff = all.length >= 32 && expected.length === 32 ? 0 : 1;
+    for (let i = 0; i < 32 && i < expected.length; i++) diff |= all[i] ^ expected[i];
+    if (diff !== 0) return Response.json({ ok: true, found: true, correct: false });
+    const key = await crypto.subtle.importKey('raw', all.slice(32, 64),
+      'AES-GCM', false, ['decrypt']);
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: b64ToBytes(doc.internalIv) },
+      key, b64ToBytes(doc.internalCipher));
+    return Response.json({ ok: true, found: true, correct: true,
+      internalEmail: String(doc.internalEmail),
+      internalPassword: new TextDecoder().decode(plain) });
+  } catch (e) {
+    return Response.json({ ok: false, found: true, error: 'verify failed' }, { status: 500 });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/push-send' && request.method === 'POST') {
       return handlePushSend(request, env);
     }
+    if (url.pathname === '/api/admin-create-login' && request.method === 'POST') {
+      return handleAdminCreateLogin(request, env);
+    }
+    if (url.pathname === '/api/panel-login-verify' && request.method === 'POST') {
+      return handlePanelLoginVerify(request, env);
+    }
     if (url.pathname === '/api/push-health') {
-      return Response.json({ ok: true, configured: !!(env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY), serviceAccount: !!env.FIREBASE_SERVICE_ACCOUNT });
+      return Response.json({ ok: true, configured: !!(env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY), serviceAccount: !!env.FIREBASE_SERVICE_ACCOUNT, adminCreateLogin: !!env.FIREBASE_SERVICE_ACCOUNT, panelLoginVerify: !!env.FIREBASE_SERVICE_ACCOUNT });
     }
     // Everything else is the LMS itself (static files).
     if (env.ASSETS) return env.ASSETS.fetch(request);
@@ -614,4 +884,4 @@ export default {
 };
 
 // Exported for the local harness only; not reachable over HTTP.
-export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole, isAllowedPushEndpoint, badgeCountForSubscription, unreadNoticeCountForSubscription, adminLoginBadgeCount, noticeReadDocIdsForSub };
+export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole, isAllowedPushEndpoint, badgeCountForSubscription, unreadNoticeCountForSubscription, adminLoginBadgeCount, noticeReadDocIdsForSub, pushTitleAllowed, pushRateAllowed, panelVerifyRateAllowed, bindSubscriptionsToLoginIndex };

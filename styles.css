@@ -3576,12 +3576,16 @@ button.btn-saved{background:#17705F!important;color:#fff!important}
 .fee-filter-close{width:32px;height:32px;border-radius:50%;background:#fff;border:1px solid #E3E0D6;color:#5F6D66;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:13px;flex:none}
 .fee-filter-close:active{transform:scale(.94)}
 .fee-filter-label{display:block;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#98A29B;margin-bottom:10px}
-.fee-filter-pills{display:flex;flex-wrap:wrap;gap:10px}
-.fee-filter-pill{min-height:44px;padding:0 22px;border-radius:999px;border:1px solid #E3E0D6;background:#fff;color:#1C2B27;font-size:14px;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;transition:background .15s ease,color .15s ease,border-color .15s ease}
+.fee-filter-pills{display:flex;flex-wrap:wrap;gap:8px}
+.fee-filter-pill{height:36px;min-height:36px;padding:0 16px;border-radius:999px;border:1px solid #E3E0D6;background:#fff;color:#1C2B27;font-size:13.5px;font-weight:600!important;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;transition:background .15s ease,color .15s ease,border-color .15s ease}
 .fee-filter-pill:active{transform:scale(.97)}
 .fee-filter-pill.on{background:#0E4D45;border-color:#0E4D45;color:#fff}
 .fee-filter-select{width:100%;height:48px;border:1px solid #DDD9CE;border-radius:12px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%2398A29B' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 16px center;padding:0 38px 0 16px;font-size:14.5px;font-weight:600;color:#1C2B27;appearance:none;-webkit-appearance:none;cursor:pointer;outline:none}
 .fee-filter-select:focus{border-color:#0E4D45}
+/* Custom dropdown button copies the select class: keep one chevron
+   (its own), drop the select background arrow, normal 48px height. */
+.qs-dd.fee-filter-select{height:48px;min-height:48px;border-radius:12px!important;background:#fff;background-image:none!important;padding:0 10px 0 16px;font-weight:600!important}
+.qs-dd.fee-filter-select .qs-dd-name{font-size:14.5px;font-weight:600;color:#1C2B27}
 .fee-ledger-grid{display:grid;grid-template-columns:1.55fr 1fr 1.1fr;gap:32px}
 .fee-family-row{display:flex;align-items:center;gap:12px;height:48px;background:none;border:0;cursor:pointer;font-size:14px;font-weight:550;color:#3E4A45;padding:0}
 .fee-toggle{width:46px;height:26px;border-radius:999px;background:#CBD5E1;position:relative;flex:none;transition:background .18s ease;display:inline-block}
@@ -3590,7 +3594,7 @@ button.btn-saved{background:#17705F!important;color:#fff!important}
 .fee-toggle.on i{left:23px}
 .mobile-bottom-sheet-content.fee-filter-sheet{background:#FAF8F2!important;padding:20px}
 .fee-sheet-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.fee-sheet-grid .fee-filter-pill{min-height:48px;padding:0 10px}
+.fee-sheet-grid .fee-filter-pill{height:38px;min-height:38px;padding:0 10px}
 .fee-sheet-grid .fee-filter-pill:last-child{grid-column:1/-1}
 .fee-month-stepper{display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 8px;border:1px solid #DDD9CE;border-radius:12px;background:#fff}
 .fee-month-stepper button{width:36px;height:36px;border-radius:50%;border:1px solid #ECE9E1;background:#FAF8F2;color:#0E4D45;font-size:18px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center}
@@ -3603,11 +3607,13 @@ button.btn-saved{background:#17705F!important;color:#fff!important}
  .fee-filter-btn{height:44px;padding:0 20px;font-size:14px}
  .fee-period-pill{height:44px;padding:0 18px;font-size:14px}
  .fee-filter-panel{padding:16px}
- .fee-filter-pill{padding:0 16px}
+ .ovd-period-pills{display:grid!important;grid-template-columns:1fr 1fr}
+ .ovd-period-pills .fee-filter-pill{width:100%}
+ .fee-filter-pill{height:38px;min-height:38px;padding:0 10px}
 }
 .fee-sheet-sections{display:flex;flex-direction:column;gap:20px}
 @media(max-width:640px){
- .fee-filter-pill{display:inline-flex!important;font-size:14px!important;padding:0 16px!important}
+ .fee-filter-pill{display:inline-flex!important;font-size:13.5px!important;padding:0 10px!important}
  .fee-sheet-grid .fee-filter-pill{padding:0 10px!important}
  .fee-period-pill{font-size:14px!important;padding:0 18px!important}
 }

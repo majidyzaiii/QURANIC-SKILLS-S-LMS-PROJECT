@@ -25135,7 +25135,7 @@ function handleKpiCardClick(type) {
 // its Library tab through renderQuranLibraryView() below; the real
 // function in library.js replaces this stub when it loads.
 // ==========================================
-const LIBRARY_JS_VERSION = '04beb59e';
+const LIBRARY_JS_VERSION = 'e3c918d3';
 let __libraryLoadPromise = null;
 let __libraryLoadFailed = false;
 let __libraryPendingScript = null;

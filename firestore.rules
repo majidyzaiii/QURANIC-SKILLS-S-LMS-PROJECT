@@ -358,7 +358,12 @@ service cloud.firestore {
             && request.resource.data.get('studentId', '') == resource.data.get('studentId', '')
             && resource.data.get('teacherId', '') == myTeacherId()
             && request.resource.data.get('teacherId', '') == myTeacherId());
-      allow delete: if isAdmin();
+      // Group 3 migration: a moved/swapped class re-keys its log
+      // (create new id, delete old). Manager any, teacher own only.
+      allow delete: if isAdmin()
+        || (isManager() && deviceApproved())
+        || (isTeacher() && deviceApproved()
+            && resource.data.get('teacherId', '') == myTeacherId());
     }
     match /class_sessions/{docId} {
       allow read: if isAdmin() || (isManager() && staffDeviceGate())
@@ -371,16 +376,19 @@ service cloud.firestore {
         || (isTeacher() && deviceApproved()
             && request.resource.data.get('teacherId', '') == myTeacherId());
       allow update: if isAdmin()
+        // Manager migrates a session with its moved class (group 3),
+        // preserving student + teacher identity.
         || (isManager() && deviceApproved()
-            && (resource.data.get('teacherId', '') == myTeacherId()
-                || resource.data.get('teacherId', '') == myManagerId())
             && request.resource.data.get('teacherId', '') == resource.data.get('teacherId', '')
             && request.resource.data.get('studentId', '') == resource.data.get('studentId', ''))
         || (isTeacher() && deviceApproved()
             && resource.data.get('teacherId', '') == myTeacherId()
             && request.resource.data.get('teacherId', '') == myTeacherId()
             && request.resource.data.get('studentId', '') == resource.data.get('studentId', ''));
-      allow delete: if isAdmin();
+      allow delete: if isAdmin()
+        || (isManager() && deviceApproved())
+        || (isTeacher() && deviceApproved()
+            && resource.data.get('teacherId', '') == myTeacherId());
     }
     match /live_classes/{docId} {
       allow read: if isAdmin() || (isManager() && staffDeviceGate())
@@ -401,6 +409,7 @@ service cloud.firestore {
             && resource.data.get('teacherId', '') == myTeacherId()
             && request.resource.data.get('teacherId', '') == myTeacherId());
       allow delete: if isAdmin()
+        || (isManager() && deviceApproved())
         || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId());
     }
 

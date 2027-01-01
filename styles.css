@@ -3613,3 +3613,6 @@ button.btn-saved{background:#17705F!important;color:#fff!important}
 }
 .fee-panel-open{display:block}
 @media(max-width:767px){.fee-panel-open{display:none}}
+/* KPI tap feedback (Majid 2027-01-01): instant press, no tap delay. */
+.bold-kpi[onclick]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.bold-kpi[onclick]:active{transform:scale(.97);filter:brightness(.96)}

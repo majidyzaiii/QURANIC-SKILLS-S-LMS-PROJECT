@@ -12845,18 +12845,35 @@ function getStudentScheduleSlots(student, refDateIso) {
   // each rebuild every student's slots (with timezone conversion) on
   // every render and every button tap. Cache per student record; the
   // signature catches edits to the same record object.
+  // Fast path (Majid 2027-01-01 hang): stringifying every schedule on
+  // every call cost more than the cache saved — payroll alone asked
+  // for slots thousands of times per dashboard render and taps queued
+  // behind it. Same schedule/history objects + same teacher/timezone
+  // means the same slots; edits replace those objects.
+  const hit0 = _scheduleSlotsCache.get(student);
+  if (hit0 && hit0.scheduleRef === (student.weeklySchedule || null)
+      && hit0.historyRef === (student.unitHistory || null)
+      && hit0.teacherId === (student.teacherId || '')
+      && hit0.timezone === (student.timezone || '')
+      && hit0.country === (student.country || '')
+      && hit0.refDateIso === (refDateIso || '')) return hit0.slots;
   let signature = '';
   try {
     signature = (student.timezone || '') + '|' + (student.country || '') + '|' + (student.teacherId || '') + '|' +
       (refDateIso || '') + '|' + JSON.stringify(student.weeklySchedule || null) + '|' +
       JSON.stringify(student.unitHistory || null);
   } catch (e) { signature = ''; }
-  if (signature) {
-    const hit = _scheduleSlotsCache.get(student);
-    if (hit && hit.signature === signature) return hit.slots;
-  }
+  if (signature && hit0 && hit0.signature === signature) return hit0.slots;
   const slots = computeStudentScheduleSlots(student, refDateIso);
-  if (signature) _scheduleSlotsCache.set(student, { signature, slots });
+  _scheduleSlotsCache.set(student, {
+    signature, slots,
+    scheduleRef: student.weeklySchedule || null,
+    historyRef: student.unitHistory || null,
+    teacherId: student.teacherId || '',
+    timezone: student.timezone || '',
+    country: student.country || '',
+    refDateIso: refDateIso || ''
+  });
   return slots;
 }
 
@@ -24493,6 +24510,7 @@ function placeMonthStepper(inWelcome) {
 }
 
 function renderApp() {
+  _payrollMemoGen++; _payrollMemo.clear();
   _scheduledRenderToken++; // a direct render supersedes a pending one
   // Present (clean) mode hides the header and navigation: leaving
   // the Library route always exits it, so the Dashboard can never
@@ -25040,6 +25058,11 @@ function kpiFluentIcon(name) {
 const KPI_ARROW_HTML = '<span class="bold-kpi-arrow" aria-hidden="true">' + kpiFluentIcon('chevron') + '</span>';
 
 function handleKpiCardClick(type) {
+  // One tap, one navigation: while the destination renders, extra
+  // taps queued behind it and replayed as extra navigations.
+  const nowMs = Date.now();
+  if (window.__kpiNavAt && nowMs - window.__kpiNavAt < 700) return;
+  window.__kpiNavAt = nowMs;
   // Fourth audit group 5: KPI taps go through setNavTab like every
   // other navigation, so the URL hash, history entry and Back step
   // agree with the screen (direct activeNav writes left the hash on
@@ -32361,12 +32384,39 @@ window.deductionInputForEffective = deductionInputForEffective;
 // Full payroll computation for one teacher for the displayed month.
 // Paid months return their recorded snapshot (frozen history); Pending
 // months are computed live from the current settings + bonus.
+// Payroll memo (Majid 2027-01-01 hang): one dashboard render asked
+// for the same teacher payroll up to 15 times (units chart, expenses,
+// totals), each rescanning all 153 students — on the phone the main
+// thread stayed busy and KPI taps felt dead. Results are reused only
+// within one render generation; renderApp starts a new generation,
+// so an edit followed by a render always recomputes.
+let _payrollMemoGen = 0;
+const _payrollMemo = new Map();
+function _payrollMemoKey(kind, person, monthIndex) {
+  return _payrollMemoGen + '|' + kind + '|' + String((person && person.id) || '') + '|' + getPayrollMonthKey(monthIndex);
+}
 function computeTeacherPayroll(teacher, monthIndex) {
+  if (!teacher) return computeTeacherPayrollUncached(teacher, monthIndex);
+  const key = _payrollMemoKey('t', teacher, monthIndex);
+  if (_payrollMemo.has(key)) return _payrollMemo.get(key);
+  const result = computeTeacherPayrollUncached(teacher, monthIndex);
+  _payrollMemo.set(key, result);
+  return result;
+}
+function computeManagerPayroll(manager, monthIndex) {
+  if (!manager) return computeManagerPayrollUncached(manager, monthIndex);
+  const key = _payrollMemoKey('m', manager, monthIndex);
+  if (_payrollMemo.has(key)) return _payrollMemo.get(key);
+  const result = computeManagerPayrollUncached(manager, monthIndex);
+  _payrollMemo.set(key, result);
+  return result;
+}
+function computeTeacherPayrollUncached(teacher, monthIndex) {
   // One person, one salary: a teacher who is also the manager is
   // paid the manager salary, identical in both portals.
   const linkedManager = linkedManagerForTeacher(teacher);
   if (linkedManager) {
-    return { ...computeManagerPayroll(linkedManager, monthIndex), isManagerSalary: true };
+    return { ...computeManagerPayrollUncached(linkedManager, monthIndex), isManagerSalary: true };
   }
   const monthKey = getPayrollMonthKey(monthIndex);
   const settings = getTeacherPayrollSettingsFor(teacher, monthKey);
@@ -32639,7 +32689,7 @@ function teacherTypeTagHtml(teacher) {
     : '';
 }
 
-function computeManagerPayroll(manager, monthIndex) {
+function computeManagerPayrollUncached(manager, monthIndex) {
   const monthKey = getPayrollMonthKey(monthIndex);
   const settings = getManagerPayrollSettings(monthKey);
   // Teaching units belong to the linked teacher record (students are

@@ -1,8 +1,24 @@
 // Firestore Security Rules — Quranic Skills LMS
 // Paste the whole file into Firebase Console -> Firestore Database -> Rules -> Publish.
 //
-// PUBLISH ORDER (fourth audit groups 1+5; final-audit group 1
-// security build, 2027-01-01) — in this order:
+// PUBLISH ORDER (final-audit group 3 timetable/lesson build,
+// 2027-01-01, on top of groups 1+2) — in this order:
+//   A. New app build + worker live first (SW v172). The new app
+//      stamps family-swap kind/familyTag/swapPartnerDocId,
+//      substitute access windows and override substituteTeacherIds;
+//      it also runs on the previous rules.
+//   B. Admin or Manager opens the LMS once and lets the Dashboard
+//      load, then opens Substitutes once. That recomputes every
+//      student's substituteTeacherIds + access window maps and
+//      stamps moved-class overrides for their substitutes.
+//   C. One teacher with a cover class signs in and opens Schedule
+//      (proves the moved cover reaches the substitute), and one
+//      teacher swaps two siblings for today (proves the swap stamps).
+//   D. Only then publish these rules. After publishing, a teacher
+//      on an old cached build cannot swap (the old build does not
+//      stamp the swap shape) until their app refreshes - that is
+//      the intended fail-closed behaviour, not data loss.
+//   Earlier group 1+5 order, for reference:
 //   0. Create the composite indexes in firestore.indexes.json
 //      (Firebase Console -> Firestore -> Indexes, or firebase deploy
 //      --only firestore:indexes). Group 5 date-windowed scoped
@@ -177,7 +193,89 @@ service cloud.firestore {
       let stuPath = /databases/$(database)/documents/students/$(studentId);
       return studentId != '' && exists(stuPath)
         && (myTeacherId() in get(stuPath).data.get('teacherIds', [])
-            || myTeacherId() in get(stuPath).data.get('substituteTeacherIds', []));
+            || substituteAccessOpen(get(stuPath).data));
+    }
+    // Substitute access window (final group 3): granted only from
+    // the PKT day before the covered class until the end of the PKT
+    // day after it. The stored from/until maps are worker/admin
+    // recomputed; a legacy doc without maps keeps the old behaviour
+    // until the next sync stamps them (publish order step B).
+    function substituteAccessOpen(data) {
+      return myTeacherId() != ''
+        && myTeacherId() in data.get('substituteTeacherIds', [])
+        && (!('substituteAccessUntil' in data)
+            || !(myTeacherId() in data.substituteAccessUntil)
+            || (request.time.toMillis()
+                  >= data.get('substituteAccessFrom', {}).get(myTeacherId(), 0)
+                && request.time.toMillis()
+                  <= data.substituteAccessUntil.get(myTeacherId(), 0)));
+    }
+    // PKT calendar date string for today / yesterday, from server
+    // time - a client clock can never move "today".
+    function pktDateString(offsetHours) {
+      let t = request.time + duration.value(offsetHours, 'h');
+      return string(t.year()) + '-'
+        + (t.month() < 10 ? '0' : '') + string(t.month()) + '-'
+        + (t.day() < 10 ? '0' : '') + string(t.day());
+    }
+    function pktToday() { return pktDateString(5); }
+    function pktYesterday() { return pktDateString(-19); }
+    // Family swap shape (final group 3): a teacher-created override
+    // is ONLY a same-day swap inside one family, and its partner
+    // doc in the same batch must mirror it exactly (getAfter).
+    // Cross-family, other-day and one-sided swaps are refused here,
+    // not only in the app.
+    function swapPartner(data) {
+      return getAfter(/databases/$(database)/documents/schedule_overrides/$(data.get('swapPartnerDocId', ''))).data;
+    }
+    function familySwapShape(data) {
+      let stuPath = /databases/$(database)/documents/students/$(data.get('studentId', ''));
+      let partner = swapPartner(data);
+      return data.get('kind', '') == 'family-swap'
+        && data.get('status', '') == 'active'
+        && data.get('familyTag', '') != ''
+        && data.get('originalDate', '') == pktToday()
+        && data.get('newDate', '') == pktToday()
+        && data.get('originalPktStart', -1) is number
+        && data.get('newPktStart', -1) is number
+        && data.get('originalPktStart', -1) >= 0
+        && data.get('originalPktStart', 9999) < 1440
+        && data.get('newPktStart', -1) >= 0
+        && data.get('newPktStart', 9999) < 1440
+        && data.get('originalPktStart', -1) != data.get('newPktStart', -2)
+        && data.get('swapPartnerDocId', '') != ''
+        && exists(stuPath)
+        && (data.get('familyTag', '') == get(stuPath).data.get('familyTag', '')
+            || data.get('familyTag', '') == get(stuPath).data.get('familyId', ''))
+        && (data.get('teacherId', '') == myTeacherId()
+            || substituteAccessOpen(get(stuPath).data))
+        && partner.get('kind', '') == 'family-swap'
+        && partner.get('status', '') == 'active'
+        && partner.get('familyTag', '') == data.get('familyTag', '')
+        && partner.get('originalDate', '') == data.get('originalDate', '')
+        && partner.get('newDate', '') == data.get('newDate', '')
+        && partner.get('studentId', '') != data.get('studentId', '')
+        && partner.get('originalPktStart', -1) == data.get('newPktStart', -2)
+        && partner.get('newPktStart', -1) == data.get('originalPktStart', -2);
+    }
+    function familySwapCancelShape() {
+      let data = request.resource.data;
+      let partner = swapPartner(data);
+      return resource.data.get('status', '') == 'active'
+        && data.get('status', '') == 'cancelled'
+        && data.get('kind', '') == 'family-swap'
+        && data.get('familyTag', '') != ''
+        && data.get('originalDate', '') == pktToday()
+        && data.get('newDate', '') == pktToday()
+        && data.get('swapPartnerDocId', '') != ''
+        && onlyChangedPlusActor(['status', 'cancelledAt', 'kind',
+             'familyTag', 'swapPartnerDocId', 'substituteTeacherIds'])
+        && partner.get('status', '') == 'cancelled'
+        && partner.get('familyTag', '') == data.get('familyTag', '')
+        && partner.get('originalDate', '') == data.get('originalDate', '')
+        && partner.get('studentId', '') != data.get('studentId', '')
+        && partner.get('originalPktStart', -1) == data.get('newPktStart', -2)
+        && partner.get('newPktStart', -1) == data.get('originalPktStart', -2);
     }
     // Staff read gate (fourth audit group 1): a teacher/manager
     // account must hold at least one APPROVED device (hashes copied
@@ -280,7 +378,7 @@ service cloud.firestore {
     match /students/{docId} {
       allow read: if isAdmin() || (isManager() && staffDeviceGate())
         || (isTeacher() && staffDeviceGate() && (myTeacherId() in resource.data.get('teacherIds', [])
-                            || myTeacherId() in resource.data.get('substituteTeacherIds', [])))
+                            || substituteAccessOpen(resource.data)))
         || (isParent() && myFamilyTag() != ''
             && (resource.data.get('familyTag', '') in myFamilyTags()
                 || resource.data.get('familyId', '') in myFamilyTags()))
@@ -307,6 +405,8 @@ service cloud.firestore {
             && request.resource.data.get('parentLoginEmail', '') == ''
             && request.resource.data.get('feeHistory', []).size() == 0
             && request.resource.data.get('substituteTeacherIds', []).size() == 0
+            && request.resource.data.get('substituteAccessUntil', {}).size() == 0
+            && request.resource.data.get('substituteAccessFrom', {}).size() == 0
             && avatarOk(request.resource.data.get('avatar', ''))
             && meetingLinkOk(request.resource.data.get('meetingLink', ''))));
       allow update: if idNotRemapped(docId) && (isAdmin()
@@ -321,7 +421,8 @@ service cloud.firestore {
                   'familyPackage', 'familyPackageFee', 'prePackageFee',
                   'loginEmail', 'parentLoginEmail', 'loginCreatedAt',
                   'parentLoginCreatedAt', 'familyTag', 'familyId',
-                  'academicStatus', 'substituteTeacherIds', 'guardianName',
+                  'academicStatus', 'substituteTeacherIds',
+                  'substituteAccessFrom', 'substituteAccessUntil', 'guardianName',
                   'phone', 'whatsapp', 'email', 'address',
                   'enrollmentDate'])
             && meetingLinkOk(request.resource.data.get('meetingLink', ''))
@@ -329,7 +430,7 @@ service cloud.firestore {
                 || avatarOk(request.resource.data.get('avatar', ''))))
         || (isTeacher() && deviceApproved()
             && (myTeacherId() in resource.data.get('teacherIds', [])
-                || myTeacherId() in resource.data.get('substituteTeacherIds', []))
+                || substituteAccessOpen(resource.data))
             && onlyChangedPlusActor(['lastSabaq', 'sabaqHistory']))
         || (isStudent() && docId == myStudentId() && onlyChanged(['avatar'])
             && avatarOk(request.resource.data.get('avatar', ''))));
@@ -401,9 +502,10 @@ service cloud.firestore {
                         || request.resource.data.get('teacherId', '')
                         in get(/databases/$(database)/documents/students/$(request.resource.data.get('studentId', ''))).data.get('substituteTeacherIds', [])))))
         // A teacher marks attendance only in their OWN name, for a
-        // student assigned to them or covered by them.
+        // student assigned to them or covered by them, never future.
         || (isTeacher() && deviceApproved()
             && request.resource.data.get('teacherId', '') == myTeacherId()
+            && request.resource.data.get('date', '') <= pktToday()
             && (ownStudent(request.resource.data.get('studentId', ''))
                 || coversStudent(request.resource.data.get('studentId', '')))));
       // Update checks the EXISTING record's owner too (item 5): a
@@ -416,7 +518,8 @@ service cloud.firestore {
         || (isTeacher() && deviceApproved()
             && request.resource.data.get('studentId', '') == resource.data.get('studentId', '')
             && resource.data.get('teacherId', '') == myTeacherId()
-            && request.resource.data.get('teacherId', '') == myTeacherId()));
+            && request.resource.data.get('teacherId', '') == myTeacherId()
+            && request.resource.data.get('date', '') <= pktToday()));
       // Group 3 migration: a moved/swapped class re-keys its log
       // (create new id, delete old). Manager any, teacher own only.
       allow delete: if isAdmin()
@@ -432,8 +535,22 @@ service cloud.firestore {
         || (isManager() && deviceApproved()
             && (request.resource.data.get('teacherId', '') == myTeacherId()
                 || request.resource.data.get('teacherId', '') == myManagerId()))
+        // Teacher session ownership (final group 3): own or covered
+        // student only, today's (or last night's) class, started now.
         || (isTeacher() && deviceApproved()
-            && request.resource.data.get('teacherId', '') == myTeacherId()));
+            && request.resource.data.get('teacherId', '') == myTeacherId()
+            && (ownStudent(request.resource.data.get('studentId', ''))
+                || coversStudent(request.resource.data.get('studentId', '')))
+            && request.resource.data.get('status', '') == 'live'
+            && request.resource.data.get('date', '') in [pktToday(), pktYesterday()]
+            && request.resource.data.get('scheduledStart', -1) is number
+            && request.resource.data.get('scheduledStart', -1) >= 0
+            && request.resource.data.get('scheduledStart', 9999) < 1440
+            && request.resource.data.get('startedAt', 0) is number
+            && request.resource.data.get('startedAt', 0)
+                 >= request.time.toMillis() - 600000
+            && request.resource.data.get('startedAt', 0)
+                 <= request.time.toMillis() + 600000));
       allow update: if idNotRemapped(docId) && (isAdmin()
         // Manager migrates a session with its moved class (group 3),
         // preserving student + teacher identity.
@@ -469,7 +586,8 @@ service cloud.firestore {
             && request.resource.data.get('teacherId', '') == myTeacherId()));
       allow delete: if isAdmin()
         || (isManager() && deviceApproved())
-        || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId());
+        || (isTeacher() && deviceApproved()
+            && resource.data.get('teacherId', '') == myTeacherId());
     }
 
     // Notices are audience-scoped (group 5): each role reads only
@@ -622,23 +740,28 @@ service cloud.firestore {
     match /schedule_overrides/{docId} {
       allow read: if isAdmin() || (isManager() && staffDeviceGate())
         || ((isTeacher() || isParent() || isStudent()) && staffDeviceGate() && ownStudent(resource.data.get('studentId', '')))
-        || (isTeacher() && staffDeviceGate() && resource.data.get('teacherId', '') == myTeacherId() && myTeacherId() != '');
+        || (isTeacher() && staffDeviceGate() && resource.data.get('teacherId', '') == myTeacherId() && myTeacherId() != '')
+        // A moved cover class reaches its substitute (final group 3).
+        || (isTeacher() && staffDeviceGate() && myTeacherId() != ''
+            && myTeacherId() in resource.data.get('substituteTeacherIds', []));
       allow create: if idMatchesDoc(docId) && (isAdmin()
         || (isManager() && deviceApproved())
+        // A teacher creates ONLY a same-day, same-family swap whose
+        // partner mirrors it in the same batch (final group 3).
         || (isTeacher() && deviceApproved()
-            && request.resource.data.get('teacherId', '') == myTeacherId()
-            && (ownStudent(request.resource.data.get('studentId', ''))
-                || coversStudent(request.resource.data.get('studentId', '')))));
+            && familySwapShape(request.resource.data)));
       allow update: if idNotRemapped(docId) && (isAdmin()
         || (isManager() && deviceApproved()
             && request.resource.data.get('studentId', '') == resource.data.get('studentId', '')
             && request.resource.data.get('teacherId', '') == resource.data.get('teacherId', ''))
         || (isTeacher() && deviceApproved()
             && request.resource.data.get('studentId', '') == resource.data.get('studentId', '')
-            && resource.data.get('teacherId', '') == myTeacherId()
-            && request.resource.data.get('teacherId', '') == myTeacherId()));
+            && request.resource.data.get('teacherId', '') == resource.data.get('teacherId', '')
+            && (familySwapShape(request.resource.data)
+                || familySwapCancelShape())));
       allow delete: if isAdmin()
-        || (isTeacher() && resource.data.get('teacherId', '') == myTeacherId());
+        || (isTeacher() && deviceApproved()
+            && resource.data.get('teacherId', '') == myTeacherId());
     }
     // Parents request a time change for their own children only;
     // admin/manager decide. A parent can never decide, and the

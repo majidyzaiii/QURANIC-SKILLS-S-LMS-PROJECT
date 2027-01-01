@@ -1117,13 +1117,18 @@ function syncRateAllowed(key) {
   bucket.count++;
   return bucket.count <= 12;
 }
-async function authorizeSyncCaller(request, env) {
+async function authorizeSyncCaller(request, env, allowTeacher) {
   const auth = request.headers.get('Authorization') || '';
   const idToken = auth.replace(/^Bearer\s+/i, '');
   const caller = await verifyFirebaseToken(idToken);
   if (!caller) return null;
   const sender = await resolveCallerRole(caller, idToken, env);
-  if (!sender || (sender.role !== 'manager' && sender.role !== 'admin')) return null;
+  // Final group 3: a teacher may trigger ONLY the substitute-access
+  // recompute (allowTeacher), so a cover window opens/closes on
+  // time without waiting for admin/manager. The worker recomputes
+  // from the real records, so the caller grants themselves nothing.
+  if (!sender || (sender.role !== 'manager' && sender.role !== 'admin'
+      && !(allowTeacher && sender.role === 'teacher'))) return null;
   let body = {};
   try { body = await request.json(); } catch (e) {}
   if (sender.role === 'admin') return { sender, caller, body };
@@ -1315,8 +1320,55 @@ async function handleLoginIndexSync(request, env) {
 function pktTodayIso() {
   return new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10);
 }
+function subEffectiveDate(sub, overrides) {
+  // A cover follows its class when the class moves (final group 3:
+  // the worker used to miss the moved-forward override, so access
+  // was pruned before the moved class ever happened), and returns
+  // with the class when the move is cancelled.
+  const moved = (overrides || []).find(ov => ov && ov.status === 'active'
+    && String(ov.studentId) === String(sub.studentId)
+    && String(ov.originalDate) === String(sub.date)
+    && Number(ov.originalPktStart) === Number(sub.originalPktStart));
+  if (moved) return String(moved.newDate || '');
+  const returned = (overrides || []).find(ov => ov && ov.status === 'cancelled'
+    && String(ov.studentId) === String(sub.studentId)
+    && String(ov.newDate) === String(sub.date)
+    && Number(ov.newPktStart) === Number(sub.originalPktStart));
+  return returned ? String(returned.originalDate || '') : String(sub.date || '');
+}
+function subAccessWindowMs(effectiveDate) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(effectiveDate || ''))) return null;
+  const dayMs = Date.parse(effectiveDate + 'T00:00:00Z') - 5 * 3600000;
+  return { from: dayMs - 86400000, until: dayMs + 2 * 86400000 };
+}
+function isoAddDays(iso, days) {
+  const d = new Date(Date.parse(String(iso) + 'T12:00:00Z') + days * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+// Wanted substitute access per student for one PKT today: only
+// covers inside their window (day before .. day after the class).
+function wantedSubstituteAccess(substitutions, overrides, managerTeacherById, today) {
+  const wantedByStudent = {};
+  (substitutions || []).forEach(sub => {
+    if (!sub || sub.status !== 'active' || !sub.studentId) return;
+    const eff = subEffectiveDate(sub, overrides);
+    const win = subAccessWindowMs(eff);
+    if (!win) return;
+    if (today < isoAddDays(eff, -1) || today > isoAddDays(eff, 1)) return;
+    let tid = String(sub.substituteTeacherId || '').trim();
+    if (managerTeacherById && managerTeacherById[tid]) tid = managerTeacherById[tid];
+    if (!tid) return;
+    const entry = wantedByStudent[String(sub.studentId)]
+      || (wantedByStudent[String(sub.studentId)] = {});
+    const cur = entry[tid] || { from: Infinity, until: 0 };
+    cur.from = Math.min(cur.from, win.from);
+    cur.until = Math.max(cur.until, win.until);
+    entry[tid] = cur;
+  });
+  return wantedByStudent;
+}
 async function handleSubstituteAccessSync(request, env) {
-  const authz = await authorizeSyncCaller(request, env);
+  const authz = await authorizeSyncCaller(request, env, true);
   if (!authz) return Response.json({ ok: false, error: 'forbidden' }, { status: 403 });
   if (!syncRateAllowed('sub|' + authz.sender.email)) {
     return Response.json({ ok: true, rateLimited: true });
@@ -1334,32 +1386,51 @@ async function handleSubstituteAccessSync(request, env) {
     if (m.teacherRecordId) managerTeacherById[String(m.id)] = String(m.teacherRecordId);
   });
   const today = pktTodayIso();
-  const effectiveDate = (sub) => {
-    const returned = (overrides || []).find(ov => ov && ov.status === 'cancelled'
-      && String(ov.studentId) === String(sub.studentId)
-      && String(ov.newDate) === String(sub.date)
-      && Number(ov.newPktStart) === Number(sub.originalPktStart));
-    return returned ? String(returned.originalDate || '') : String(sub.date || '');
-  };
-  const wantedByStudent = {};
-  (substitutions || []).forEach(sub => {
-    if (!sub || sub.status !== 'active' || effectiveDate(sub) < today) return;
-    let tid = String(sub.substituteTeacherId || '').trim();
-    if (managerTeacherById[tid]) tid = managerTeacherById[tid];
-    if (!tid || !sub.studentId) return;
-    const list = wantedByStudent[String(sub.studentId)]
-      || (wantedByStudent[String(sub.studentId)] = []);
-    if (!list.includes(tid)) list.push(tid);
-  });
+  const wantedByStudent = wantedSubstituteAccess(
+    substitutions, overrides, managerTeacherById, today);
   let written = 0;
   const jobs = [];
   (students || []).forEach(st => {
-    const wanted = (wantedByStudent[String(st.id)] || []).slice().sort();
+    const wantedMap = wantedByStudent[String(st.id)] || {};
+    const wanted = Object.keys(wantedMap).sort();
+    const accessFrom = {};
+    const accessUntil = {};
+    wanted.forEach(tid => {
+      accessFrom[tid] = wantedMap[tid].from;
+      accessUntil[tid] = wantedMap[tid].until;
+    });
     const have = (Array.isArray(st.substituteTeacherIds)
       ? st.substituteTeacherIds.map(String) : []).slice().sort();
-    if (JSON.stringify(wanted) === JSON.stringify(have)) return;
+    if (JSON.stringify(wanted) === JSON.stringify(have)
+        && JSON.stringify(st.substituteAccessUntil || {}) === JSON.stringify(accessUntil)
+        && JSON.stringify(st.substituteAccessFrom || {}) === JSON.stringify(accessFrom)) return;
     jobs.push(firestorePatchDoc(saToken, 'students', String(st.id),
-      { substituteTeacherIds: wanted }, ['substituteTeacherIds'])
+      { substituteTeacherIds: wanted,
+        substituteAccessFrom: accessFrom,
+        substituteAccessUntil: accessUntil },
+      ['substituteTeacherIds', 'substituteAccessFrom', 'substituteAccessUntil'])
+      .then(ok => { if (ok) written++; }));
+  });
+  // Stamp moved-class overrides for their substitute, so the cover
+  // class reaches the substitute's scoped queries (final group 3).
+  (overrides || []).forEach(ov => {
+    if (!ov || !ov.id || !ov.studentId) return;
+    const subs = (substitutions || []).filter(sub => sub && sub.status === 'active'
+      && String(sub.studentId) === String(ov.studentId)
+      && ((String(ov.originalDate) === String(sub.date)
+            && Number(ov.originalPktStart) === Number(sub.originalPktStart))
+          || (String(ov.newDate) === String(sub.date)
+            && Number(ov.newPktStart) === Number(sub.originalPktStart))));
+    const want = [...new Set(subs.map(sub => {
+      let tid = String(sub.substituteTeacherId || '').trim();
+      if (managerTeacherById[tid]) tid = managerTeacherById[tid];
+      return tid;
+    }).filter(Boolean))].sort();
+    const have = (Array.isArray(ov.substituteTeacherIds)
+      ? ov.substituteTeacherIds.map(String) : []).slice().sort();
+    if (JSON.stringify(want) === JSON.stringify(have)) return;
+    jobs.push(firestorePatchDoc(saToken, 'schedule_overrides', String(ov.id),
+      { substituteTeacherIds: want }, ['substituteTeacherIds'])
       .then(ok => { if (ok) written++; }));
   });
   await Promise.all(jobs);
@@ -1418,4 +1489,4 @@ export default {
 };
 
 // Exported for the local harness only; not reachable over HTTP.
-export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole, isAllowedPushEndpoint, badgeCountForSubscription, unreadNoticeCountForSubscription, adminLoginBadgeCount, noticeReadDocIdsForSub, pushTitleAllowed, pushRateAllowed, panelVerifyRateAllowed, bindSubscriptionsToLoginIndex, buildLoginIndexEntries, indexNotificationKeys };
+export const _test = { encryptPayload, vapidAuthorization, subscriptionMatchesAudience, verifyFirebaseToken, b64urlToBytes, bytesToB64url, audienceAllowedForRole, safeNotificationUrl, resolveCallerRole, isAllowedPushEndpoint, badgeCountForSubscription, unreadNoticeCountForSubscription, adminLoginBadgeCount, noticeReadDocIdsForSub, pushTitleAllowed, pushRateAllowed, panelVerifyRateAllowed, bindSubscriptionsToLoginIndex, buildLoginIndexEntries, indexNotificationKeys, subEffectiveDate, subAccessWindowMs, wantedSubstituteAccess };

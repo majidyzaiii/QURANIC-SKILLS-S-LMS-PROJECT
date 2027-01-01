@@ -2132,6 +2132,15 @@ function scopedQueriesFor(name) {
       if (scope.role === 'manager') return operationalQueries();
       const qs = windowed('newDate', 45) || [];
       (windowed('originalDate', 45) || []).forEach(q => qs.push(q));
+      // Final group 3: a moved cover class must reach its substitute.
+      // The override is stamped with substituteTeacherIds (at move
+      // time, at assignment time, and by the worker sync), because
+      // the teacherId query only ever reaches the assigned teacher.
+      if (scope.role === 'teacher') {
+        myTeacherIds.forEach(id => {
+          qs.push(col().where('substituteTeacherIds', 'array-contains', id));
+        });
+      }
       return qs.length ? qs : null;
     }
     case 'time_change_requests': {
@@ -2213,7 +2222,12 @@ function scopedOnSnapshot(name, onNext, onError) {
   // was always true and every reconnect/own-write ack reprocessed
   // and re-rendered the whole portal. Firestore's own docChanges
   // per query now decide: no changes anywhere = no re-render.
-  let lastChanged = true;
+  // Final group 3: change is tracked PER QUERY. One shared flag was
+  // overwritten by whichever query emitted last, so a move/swap/
+  // cancel modified in the newDate query was reported as "no change"
+  // when the originalDate query emitted after it with no changes,
+  // and the handler kept the stale list (same count, new content).
+  const perQueryChanged = queries.map(() => true);
   const emit = () => {
     if (perQuery.some(x => x === null)) return;
     const byId = {};
@@ -2249,8 +2263,11 @@ function scopedOnSnapshot(name, onNext, onError) {
         empty: docs.length === 0, size: docs.length, docs,
         metadata: { fromCache, hasPendingWrites },
         forEach: function (cb) { docs.forEach(cb); },
-        docChanges: function () { return lastChanged ? [{ type: 'modified' }] : []; }
+        docChanges: function () {
+          return perQueryChanged.some(Boolean) ? [{ type: 'modified' }] : [];
+        }
       });
+      perQueryChanged.fill(false);
     } catch (e) { console.warn('[ScopedListener] ' + name, e && e.message); }
   };
   const unsubs = queries.map((q, i) => q.onSnapshot((snapshot) => {
@@ -2263,8 +2280,8 @@ function scopedOnSnapshot(name, onNext, onError) {
       hasPendingWrites: !!meta.hasPendingWrites,
       errored: false
     };
-    try { lastChanged = !delivered || snapshot.docChanges().length > 0; }
-    catch (e) { lastChanged = true; }
+    try { perQueryChanged[i] = !delivered || snapshot.docChanges().length > 0; }
+    catch (e) { perQueryChanged[i] = true; }
     emit();
   }, (err) => {
     // Ek query deny ho jaye (purana data, index stale) to baqi scope
@@ -2274,7 +2291,7 @@ function scopedOnSnapshot(name, onNext, onError) {
     console.warn('[ScopedListener] ' + name + ' query denied:', err && err.code, err && err.message);
     perQueryMeta[i] = { fromCache: true, hasPendingWrites: false, errored: true };
     if (perQuery[i] === null) perQuery[i] = [];
-    lastChanged = true;
+    perQueryChanged[i] = true;
     // A denied query is never swallowed silently: the handler's
     // onError runs (once) so the portal can say the list could not
     // load instead of showing a convincing empty list.
@@ -4437,7 +4454,7 @@ window.getStudentClassJoinLink = getStudentClassJoinLink;
 // attendance: it only says "this student joined at this time", so the
 // teacher can be offered a family order swap.
 async function dbSaveStudentJoin(join) {
-  if (!join || !join.id) return;
+  if (!join || !join.id) return false;
   if (!AppState.studentJoins) AppState.studentJoins = [];
   const idx = AppState.studentJoins.findIndex(j => j.id === join.id);
   if (idx >= 0) AppState.studentJoins[idx] = join;
@@ -4449,8 +4466,10 @@ async function dbSaveStudentJoin(join) {
       console.log(`[Firestore] Student join ${join.id} synced to Firestore`);
     } catch (e) {
       console.warn(`[Firestore] Error saving student join ${join.id}:`, e.message);
+      return false;
     }
   }
+  return true;
 }
 window.dbSaveStudentJoin = dbSaveStudentJoin;
 
@@ -4536,6 +4555,13 @@ function buildFamilySwapOverride(student, fromStart, toStart, dateIso, teacher) 
     newDate: dateIso, newPktStart: Number(toStart), newPktLabel: formatMinutesTo12h(Number(toStart)) + ' PKT', newPktDay,
     newStudentDate: newLocal.date, newStudentTime: newLocal.timeLabel, newStudentDay: newLocal.dayLabel,
     duration, reason: 'Family order swap confirmed by teacher',
+    kind: 'family-swap',
+    familyTag: String(student.familyTag || student.familyId || ''),
+    substituteTeacherIds: (() => {
+      const sub = (typeof findSubstitutionForClassSlot === 'function')
+        ? findSubstitutionForClassSlot(student.id, dateIso, Number(fromStart)) : null;
+      return sub ? [canonicalTeacherId(sub.substituteTeacherId)].filter(Boolean) : [];
+    })(),
     movedBy: mover, movedByRole: 'teacher', movedAt: new Date().toISOString(),
     status: 'active', requestId: ''
   };
@@ -4548,6 +4574,33 @@ function buildFamilySwapOverride(student, fromStart, toStart, dateIso, teacher) 
 // pair is back at the usual order — or null when the swap is refused
 // (another class already sits at one of the two times).
 async function swapFamilySiblingsToday(studentA, currentStartA, studentB, currentStartB, dateIso) {
+  // Final group 3: a swap is TODAY only, ONE family only, and only
+  // by the teacher who owns both classes (or the covering
+  // substitute, or the Manager). The rules enforce the same shape
+  // server-side; this gate keeps the app honest before any write.
+  const familyTagOf = (st) => String((st && (st.familyTag || st.familyId)) || '').trim();
+  if (!studentA || !studentB || studentA.id === studentB.id
+      || dateIso !== getPktTodayIso()
+      || !familyTagOf(studentA) || familyTagOf(studentA) !== familyTagOf(studentB)
+      || !getFamilySiblings(studentA).some(x => x.id === studentB.id)) {
+    showToastNotification('Only siblings in the same family can swap, and only for today.', 'error');
+    return null;
+  }
+  const occA = classOccurrenceFor(studentA, dateIso, Number(currentStartA));
+  const occB = classOccurrenceFor(studentB, dateIso, Number(currentStartB));
+  if (!occA || !occB
+      || !occA.teacher.id || !occB.teacher.id
+      || !sameTeacherPerson(occA.teacher.id, occB.teacher.id)
+      || isMovedInFromAnotherDay(studentA, Number(currentStartA), dateIso)
+      || isMovedInFromAnotherDay(studentB, Number(currentStartB), dateIso)) {
+    showToastNotification('These two classes cannot be swapped.', 'error');
+    return null;
+  }
+  if (AppState.authRole !== 'manager'
+      && !(currentTeacherOwnsOccurrence(occA) && currentTeacherOwnsOccurrence(occB))) {
+    showToastNotification('Only the teacher of these classes can swap their order.', 'error');
+    return null;
+  }
   const slotA = studentSessionsForDate(studentA, dateIso).find(x => x.start === Number(currentStartA));
   const teacher = getStudentTeacher(studentA, slotA ? slotA.slot : null) || getCurrentTeacher();
   if (!teacher) return null;
@@ -4607,18 +4660,36 @@ async function swapFamilySiblingsToday(studentA, currentStartA, studentB, curren
       }
     }
   }
+  // Every swap doc names its partner, family and kind, so the
+  // Firestore rules can prove the pair mirrors each other in the
+  // same family on the same day (final group 3).
+  if (docs.length === 2) {
+    docs[0].swapPartnerDocId = docs[1].id;
+    docs[1].swapPartnerDocId = docs[0].id;
+  }
+  docs.forEach((d, i) => {
+    d.kind = 'family-swap';
+    d.familyTag = familyTagOf(pairs[i] ? pairs[i].student : studentA);
+    if (!Array.isArray(d.substituteTeacherIds)) {
+      const sub = findSubstitutionForClassSlot(d.studentId, dateIso, Number(d.originalPktStart));
+      d.substituteTeacherIds = sub
+        ? [canonicalTeacherId(sub.substituteTeacherId)].filter(Boolean) : [];
+    }
+  });
+  let conflicts = 0;
   try {
     await dbSaveScheduleOverridesBatch(docs);
     // Attendance/session/lesson follow each sibling to the swapped
     // time (group 3 orphan fix), and back when order is restored.
     for (const p of pairs) {
-      await migrateClassRecords(p.student.id, dateIso, Number(p.currentStart), dateIso, Number(p.targetStart));
+      const mig = await migrateClassRecords(p.student.id, dateIso, Number(p.currentStart), dateIso, Number(p.targetStart));
+      if (mig) conflicts += (mig.conflicts || 0) + (mig.failed || 0);
     }
   } catch (e) {
     showToastNotification('The swap could not be saved. The usual order is unchanged.', 'error');
     return null;
   }
-  return { swapped: !restored };
+  return { swapped: !restored, conflicts };
 }
 
 // A student joins their class from the Student Portal. Joining only
@@ -4754,9 +4825,10 @@ async function confirmFamilySwap(eventId) {
   if (!res) return false;
   ev.status = 'confirmed';
   await dbSaveStudentJoin(ev);
-  showToastNotification(res.swapped
+  showToastNotification((res.swapped
     ? `Order swapped — ${studentFirstName(suggestion.joiner)} now at ${formatMinutesTo12h(suggestion.siblingStart)}, ${studentFirstName(suggestion.sibling)} at ${formatMinutesTo12h(suggestion.joinerStart)}.`
-    : 'Usual order restored.');
+    : 'Usual order restored.')
+    + (res.conflicts ? ' An existing attendance record was kept as it was.' : ''));
   renderApp();
   return true;
 }
@@ -4788,9 +4860,10 @@ async function handleFamilySwap(studentId, startMinutes, siblingId, siblingStart
   if (!student || !sibling) return false;
   const res = await swapFamilySiblingsToday(student, Number(startMinutes), sibling, Number(siblingStart), dateIso);
   if (!res) return false;
-  showToastNotification(res.swapped
+  showToastNotification((res.swapped
     ? `Order swapped — ${studentFirstName(student)} now at ${formatMinutesTo12h(Number(siblingStart))}, ${studentFirstName(sibling)} at ${formatMinutesTo12h(Number(startMinutes))}.`
-    : 'Usual order restored.');
+    : 'Usual order restored.')
+    + (res.conflicts ? ' An existing attendance record was kept as it was.' : ''));
   renderApp();
   return true;
 }
@@ -7081,7 +7154,7 @@ async function dbSaveTrial(trial) {
 
 // Save attendance log doc to Firestore & cache
 async function dbSaveAttendanceLog(logDoc) {
-  if (!logDoc || !logDoc.id) return;
+  if (!logDoc || !logDoc.id) return false;
   if (!logDoc.teacherId && (AppState.authRole === 'teacher' || AppState.authRole === 'manager')) {
     const me = (typeof getCurrentTeacher === 'function') ? getCurrentTeacher() : null;
     if (me) { logDoc.teacherId = me.id; logDoc.teacherName = logDoc.teacherName || me.name || ''; }
@@ -7101,16 +7174,21 @@ async function dbSaveAttendanceLog(logDoc) {
       console.log(`[Firestore] Attendance log ${logDoc.id} synced to Firestore`);
     } catch (e) {
       console.warn(`[Firestore] Error saving attendance log ${logDoc.id}:`, e.message);
+      if (typeof updateAttendanceVsPassChartSmoothly === 'function') {
+        updateAttendanceVsPassChartSmoothly();
+      }
+      return false;
     }
   }
   if (typeof updateAttendanceVsPassChartSmoothly === 'function') {
     updateAttendanceVsPassChartSmoothly();
   }
+  return true;
 }
 
 // Save class session doc to Firestore & cache
 async function dbSaveClassSession(sessionDoc) {
-  if (!sessionDoc || !sessionDoc.id) return;
+  if (!sessionDoc || !sessionDoc.id) return false;
   if (!AppState.classSessions) AppState.classSessions = [];
   const idx = AppState.classSessions.findIndex(s => s.id === sessionDoc.id);
   if (idx >= 0) {
@@ -7126,14 +7204,16 @@ async function dbSaveClassSession(sessionDoc) {
       console.log(`[Firestore] Class session ${sessionDoc.id} synced to Firestore`);
     } catch (e) {
       console.warn(`[Firestore] Error saving class session ${sessionDoc.id}:`, e.message);
+      return false;
     }
   }
+  return true;
 }
 window.dbSaveClassSession = dbSaveClassSession;
 
 // Save live class doc to Firestore & cache
 async function dbSaveLiveClass(clsDoc) {
-  if (!clsDoc || !clsDoc.id) return;
+  if (!clsDoc || !clsDoc.id) return false;
   if (!AppState.liveClasses) AppState.liveClasses = [];
   const idx = AppState.liveClasses.findIndex(c => c.id === clsDoc.id);
   if (idx >= 0) {
@@ -7149,16 +7229,19 @@ async function dbSaveLiveClass(clsDoc) {
       console.log(`[Firestore] Live class ${clsDoc.id} synced to Firestore`);
     } catch (e) {
       console.warn(`[Firestore] Error saving live class ${clsDoc.id}:`, e.message);
+      if (AppState.activeNav === 'dashboard') renderApp();
+      return false;
     }
   }
   if (AppState.activeNav === 'dashboard') {
     renderApp();
   }
+  return true;
 }
 
 // Delete live class doc from Firestore & cache
 async function dbDeleteLiveClass(clsId) {
-  if (!clsId) return;
+  if (!clsId) return false;
   if (!AppState.liveClasses) AppState.liveClasses = [];
   AppState.liveClasses = AppState.liveClasses.filter(c => c.id !== clsId);
   saveCache('lms_live_classes', AppState.liveClasses);
@@ -7169,11 +7252,14 @@ async function dbDeleteLiveClass(clsId) {
       console.log(`[Firestore] Live class ${clsId} deleted from Firestore`);
     } catch (e) {
       console.warn(`[Firestore] Error deleting live class ${clsId}:`, e.message);
+      if (AppState.activeNav === 'dashboard') renderApp();
+      return false;
     }
   }
   if (AppState.activeNav === 'dashboard') {
     renderApp();
   }
+  return true;
 }
 
 // Generic sync router that maps state arrays directly to Firestore collections
@@ -7791,6 +7877,14 @@ function setupFirestoreRealtimeListeners(deferredPhase) {
       AppState.substitutions = liveList;
       _substitutionsDelivered = true;
       if (typeof pruneExpiredSubstituteAccess === 'function') pruneExpiredSubstituteAccess();
+      // A teacher with a cover in its access window (or an expired
+      // grant still on a student) asks the worker to recompute
+      // access now, so a future cover opens on time and an ended
+      // cover closes promptly without waiting for admin/manager.
+      if (AppState.authRole === 'teacher'
+          && typeof maybeSyncSubstituteAccessAsTeacher === 'function') {
+        maybeSyncSubstituteAccessAsTeacher();
+      }
       saveCache('lms_substitutions', liveList);
       refreshIfNavIn(['teacher-schedule', 'dashboard', 'manager-radar',
         'manager-substitute', 'parent-portal', 'student-portal',
@@ -12358,6 +12452,20 @@ function zonedWallTimeToUtcMs(timeZone, dateIso, minutes) {
     const get = (t) => Number(parts.find(x => x.type === t).value);
     const shown = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'));
     if (shown < wallAsUtc) utc += (wallAsUtc - shown);
+    else if (shown === wallAsUtc) {
+      // Autumn overlap: the same wall time occurs twice. The class
+      // is the FIRST occurrence (final group 3 - London 1:30 AM used
+      // to resolve to the second, GMT, occurrence). An earlier
+      // instant showing the same wall time proves the overlap.
+      const wallOf = (ms) => {
+        const pp = new Intl.DateTimeFormat('en-US', { timeZone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms));
+        const gg = (t) => Number(pp.find(x => x.type === t).value);
+        return Date.UTC(gg('year'), gg('month') - 1, gg('day'), gg('hour') % 24, gg('minute'));
+      };
+      for (const back of [7200000, 3600000, 1800000]) {
+        if (wallOf(utc - back) === wallAsUtc) { utc -= back; break; }
+      }
+    }
     else if (shown > wallAsUtc) {
       const earlier = utc - (shown - wallAsUtc);
       const parts2 = new Intl.DateTimeFormat('en-US', { timeZone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(earlier));
@@ -12394,17 +12502,22 @@ function parseTimezoneOffset(tzStr, refDate) {
     const total = hours + (hours < 0 ? -mins : mins) / 60;
     return Math.max(-12, Math.min(14, total));
   }
+  // Abbreviations are ambiguous (final group 3): BST is London +1
+  // AND Dhaka +6, CST is US Central -6 AND China +8. A bare
+  // abbreviation with no GMT offset and no country cannot be read
+  // safely here - studentTimezoneValue resolves it by country
+  // (migrateLegacyTimezone) before any conversion. Longer names are
+  // checked first: CEST/AEST/WEST all contain "EST".
   if (tzStr.includes('NPT')) return 5.75;
-  if (tzStr.includes('BST')) return 1;
+  if (tzStr.includes('CEST') || tzStr.includes('CEDT')) return 2;
+  if (tzStr.includes('WEST')) return 1;
+  if (tzStr.includes('AEST')) return 10;
   if (tzStr.includes('EDT')) return -4;
   if (tzStr.includes('EST') || tzStr.includes('CDT')) return -5;
-  if (tzStr.includes('CST')) return -6;
   if (tzStr.includes('PDT')) return -7;
   if (tzStr.includes('PST')) return -8;
   if (tzStr.includes('GST')) return 4;
-  if (tzStr.includes('CEST') || tzStr.includes('CEDT')) return 2;
   if (tzStr.includes('CET')) return 1;
-  if (tzStr.includes('AEST')) return 10;
   if (tzStr.includes('PKT')) return 5;
   if (tzStr.includes('AST')) return 3;
   // IANA zones (Europe/London, America/New_York, Asia/Dubai, ...): compute
@@ -12892,16 +13005,37 @@ function applyScheduleOverridesToClasses(classes, dateIso, teacher) {
     if (ov.newDate !== dateIso) return;
     const student = (AppState.students || []).find(s => s.id === ov.studentId);
     if (!student) return;
-    const origSlot = (getStudentScheduleSlots(student, ov.originalDate) || []).find(x => parsePktTimeToMinutes(x.pktTime) === Number(ov.originalPktStart));
-    if (!origSlot) return;
+    // The slot of the ORIGINAL weekday at the original start - not
+    // any weekday that happens to share the time (group identity).
+    const origDayLabel = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(String(ov.originalDate) + 'T12:00:00Z').getUTCDay()];
+    const slots = getStudentScheduleSlots(student, ov.originalDate) || [];
+    let origSlot = slots.find(x => parsePktTimeToMinutes(x.pktTime) === Number(ov.originalPktStart)
+        && (x.pktDay || x.day) === origDayLabel)
+      || slots.find(x => parsePktTimeToMinutes(x.pktTime) === Number(ov.originalPktStart));
+    if (!origSlot) {
+      // Final group 3: the timetable was edited after the move was
+      // made, so the original slot no longer exists. The moved class
+      // must not vanish - it is rebuilt from the override itself
+      // (its stored teacher, duration and labels).
+      origSlot = {
+        day: ov.newStudentDay || '', pktDay: ov.newPktDay || '',
+        time: ov.newStudentTime || '', pktTime: ov.newPktLabel || '',
+        duration: (Number(ov.duration) || 45) + 'm',
+        teacherId: ov.teacherId || student.teacherId || '',
+        teacherName: ov.teacherName || ''
+      };
+    }
     // Slot-aware (Majid 2026-12-11): a moved class lands on the day of
     // the teacher who teaches THAT slot, not necessarily the student's
     // assigned teacher.
     if (teacher && !slotTeacherMatches(teacher, origSlot, student)) return;
-    if (out.some(c => c.student.id === ov.studentId && parsePktTimeToMinutes(c.slot.pktTime) === Number(ov.newPktStart))) return;
+    // Only the same override already applied is a duplicate. A
+    // genuine other class at the same start (different teacher or
+    // duration) never swallows the moved class.
+    if (out.some(c => c.slot && c.slot.overrideId === ov.id)) return;
     out.push({
       student,
-      slot: { ...origSlot, pktTime: ov.newPktLabel, pktDay: ov.newPktDay, day: ov.newStudentDay, time: ov.newStudentTime, movedFromLabel: ov.originalPktLabel, overrideId: ov.id }
+      slot: { ...origSlot, pktTime: ov.newPktLabel, pktDay: ov.newPktDay, day: ov.newStudentDay, time: ov.newStudentTime, duration: (Number(ov.duration) || scheduleDurationMinutes(origSlot.duration)) + 'm', movedFromLabel: ov.originalPktLabel, overrideId: ov.id }
     });
   });
   out.sort((a, b) => parsePktTimeToMinutes(a.slot.pktTime) - parsePktTimeToMinutes(b.slot.pktTime));
@@ -13029,43 +13163,98 @@ function groupClassOccurrences(student, dateIso, start) {
   return out;
 }
 window.groupClassOccurrences = groupClassOccurrences;
+// Final group 3: precise group identity. Every batch that moves or
+// covers a group class stamps one shared groupKey on its docs;
+// cancelling then touches ONLY that batch. The old cancel matched
+// date+start+teacher, so cancelling one child's move/substitute
+// also cancelled an unrelated class that merely shared the time.
+// Legacy docs without a groupKey cancel alone (safe), never a guess.
+function groupBatchKey(kind, dateIso, start, teacherId, studentIds) {
+  const ids = [...new Set((studentIds || []).map(String).filter(Boolean))].sort();
+  return kind + '-' + dateIso + '-' + Number(start) + '-'
+    + String(teacherId || '') + '-' + ids.join('_');
+}
+window.groupBatchKey = groupBatchKey;
+function sameGroupBatch(doc, list) {
+  if (!doc) return [];
+  if (doc.groupKey) return (list || []).filter(o => o && o.groupKey === doc.groupKey);
+  return [doc];
+}
+window.sameGroupBatch = sameGroupBatch;
 // Attendance / session / lesson records follow their class when it
 // moves or swaps (group 3 orphan fix): keyed by student+date+start,
 // they are re-keyed to the new date+start instead of being stranded
 // on a slot that no longer holds the class. Lesson history entries
 // for that session move with it; lastSabaq is re-mirrored newest.
 async function migrateClassRecords(studentId, fromDate, fromStart, toDate, toStart, opts) {
-  if (!studentId || !fromDate || !toDate) return;
-  if (fromDate === toDate && Number(fromStart) === Number(toStart)) return;
+  const result = { moved: 0, conflicts: 0, failed: 0 };
+  if (!studentId || !fromDate || !toDate) return result;
+  if (fromDate === toDate && Number(fromStart) === Number(toStart)) return result;
   const student = (AppState.students || []).find(x => x.id === studentId);
   const writes = [];
+  // A legacy day-only log belongs to the day's earliest nominal
+  // class only: moving the second class must not drag it along.
+  const nominalStarts = student
+    ? (getStudentScheduleSlots(student, fromDate) || [])
+        .filter(x => (x.pktDay || x.day) === ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(String(fromDate) + 'T12:00:00Z').getUTCDay()])
+        .map(x => parsePktTimeToMinutes(x.pktTime)).sort((a, b) => a - b)
+    : [];
+  const legacyBelongsHere = !nominalStarts.length
+    || Number(fromStart) === nominalStarts[0]
+    || !nominalStarts.includes(Number(fromStart));
   (AppState.attendanceLogs || []).slice().forEach(log => {
     if (!log || log.studentId !== studentId || log.date !== fromDate) return;
-    if (log.scheduledStart !== undefined && log.scheduledStart !== null
-        && Number(log.scheduledStart) !== Number(fromStart)) return;
+    const legacy = log.scheduledStart === undefined || log.scheduledStart === null;
+    if (legacy && !legacyBelongsHere) return;
+    if (!legacy && Number(log.scheduledStart) !== Number(fromStart)) return;
+    const movedId = 'ATT-' + studentId + '-' + toDate + '-' + Number(toStart);
+    // Final group 3: migration never overwrites attendance already
+    // recorded at the destination. The destination record stands;
+    // the source record is kept too (nothing is silently lost) and
+    // the conflict is reported to the caller.
+    const destination = (AppState.attendanceLogs || []).find(l => l
+      && l.id !== log.id && l.studentId === studentId && l.date === toDate
+      && ((l.scheduledStart !== undefined && l.scheduledStart !== null
+            && Number(l.scheduledStart) === Number(toStart))
+          || l.id === movedId));
+    if (destination) { result.conflicts++; return; }
     const oldId = log.id;
-    const moved = { ...log, date: toDate, scheduledStart: Number(toStart),
-      id: 'ATT-' + studentId + '-' + toDate + '-' + Number(toStart) };
-    AppState.attendanceLogs = (AppState.attendanceLogs || []).filter(l => l.id !== oldId && l.id !== moved.id);
+    const moved = { ...log, date: toDate, scheduledStart: Number(toStart), id: movedId };
+    AppState.attendanceLogs = (AppState.attendanceLogs || []).filter(l => l.id !== oldId);
     AppState.attendanceLogs.unshift(moved);
-    writes.push(dbSaveAttendanceLog(moved));
+    result.moved++;
+    writes.push(Promise.resolve(dbSaveAttendanceLog(moved)).then(ok => {
+      if (ok === false) result.failed++;
+    }));
     if (db && oldId !== moved.id) {
-      writes.push(db.collection('attendance_logs').doc(String(oldId)).delete().catch(() => {}));
+      writes.push(db.collection('attendance_logs').doc(String(oldId)).delete()
+        .catch(() => { result.failed++; }));
     }
   });
   saveCache('lms_attendance_logs', AppState.attendanceLogs || []);
   if (!(opts && opts.attendanceOnly)) (AppState.classSessions || []).slice().forEach(sn => {
     if (!sn || sn.studentId !== studentId || sn.date !== fromDate
         || Number(sn.scheduledStart) !== Number(fromStart)) return;
+    const destination = (AppState.classSessions || []).find(x => x && x.id !== sn.id
+      && x.studentId === studentId && x.date === toDate
+      && Number(x.scheduledStart) === Number(toStart));
+    if (destination) { result.conflicts++; return; }
     sn.date = toDate;
     sn.scheduledStart = Number(toStart);
-    writes.push(dbSaveClassSession(sn));
+    result.moved++;
+    writes.push(Promise.resolve(dbSaveClassSession(sn)).then(ok => {
+      if (ok === false) result.failed++;
+    }));
   });
   if (student && !(opts && opts.attendanceOnly)) {
     let lessonChanged = false;
     (student.sabaqHistory || []).forEach(e => {
       if (e && e.date === fromDate && e.scheduledStart !== undefined
           && e.scheduledStart !== null && Number(e.scheduledStart) === Number(fromStart)) {
+        const destination = (student.sabaqHistory || []).some(x => x && x !== e
+          && x.date === toDate && x.scheduledStart !== undefined
+          && x.scheduledStart !== null && Number(x.scheduledStart) === Number(toStart));
+        if (destination) { result.conflicts++; return; }
         e.date = toDate; e.scheduledStart = Number(toStart); lessonChanged = true;
       }
     });
@@ -13079,10 +13268,12 @@ async function migrateClassRecords(studentId, fromDate, fromStart, toDate, toSta
       const list = getStudentLessonList(student);
       if (list.length) student.lastSabaq = list[0];
       saveToStorage('lms_students', AppState.students);
-      writes.push(dbSaveStudentLesson(student, null, null, { localWins: true }));
+      writes.push(Promise.resolve(dbSaveStudentLesson(student, null, null, { localWins: true }))
+        .then(ok => { if (ok === false) result.failed++; }));
     }
   }
   await Promise.all(writes);
+  return result;
 }
 window.migrateClassRecords = migrateClassRecords;
 // A live session whose window has passed ends itself (group 3):
@@ -13119,8 +13310,15 @@ window.sweepExpiredClassSessions = sweepExpiredClassSessions;
 // covers C) cannot loop forever. Payroll is untouched by this: units come
 // from assigned students, so the assigned teacher keeps the credit and the
 // substitute earns nothing extra.
-function addSubstitutedClassesForDate(classes, teacher, dateIso, depth) {
-  if ((depth || 0) >= 2) return classes;
+function addSubstitutedClassesForDate(classes, teacher, dateIso, depth, seen) {
+  // Final group 3: a cover chain (A covers B covers C covers D)
+  // resolves to depth 4, with a visited set so a cycle of covers
+  // can never loop or blow up the schedule render.
+  if ((depth || 0) >= 4) return classes;
+  const seenSet = seen || new Set();
+  const myKey = String(canonicalTeacherId(teacher) || (teacher && teacher.id) || '') + '|' + dateIso;
+  if (seenSet.has(myKey)) return classes;
+  seenSet.add(myKey);
   const out = classes.slice();
   getActiveSubstitutions().forEach(sub => {
     if (!sameTeacherPerson(sub.substituteTeacherId, teacher)) return;
@@ -13139,9 +13337,15 @@ function addSubstitutedClassesForDate(classes, teacher, dateIso, depth) {
     if (sub.date !== dateIso && !followsMove && !returnsFromCancelledMove) return;
     const assignedTeacher = resolveStaffRecord(sub.teacherId);
     if (!assignedTeacher) return;
-    const dayClasses = getTeacherClassesForDate(assignedTeacher, dateIso, depth + 1);
+    const dayClasses = getTeacherClassesForDate(assignedTeacher, dateIso, (depth || 0) + 1, seenSet);
     const returnedOv = returnsFromCancelledMove ? (AppState.scheduleOverrides || []).find(ov => ov && ov.status === 'cancelled' && ov.studentId === sub.studentId && ov.newDate === sub.date && Number(ov.newPktStart) === Number(sub.originalPktStart) && ov.originalDate === dateIso) : null;
-    const match = dayClasses.find(c => c.student.id === sub.studentId && (parsePktTimeToMinutes(c.slot.pktTime) === Number(sub.originalPktStart) || c.slot.movedFromLabel === sub.originalPktLabel || (returnedOv && parsePktTimeToMinutes(c.slot.pktTime) === Number(returnedOv.originalPktStart))));
+    // Final group 3: when the cover follows a move, the MOVED slot
+    // is the class - never a recurring slot at the original start
+    // that also happens to sit on the new day.
+    const followOv = followsMove ? getActiveScheduleOverrides().find(ov => ov.studentId === sub.studentId && ov.originalDate === sub.date && Number(ov.originalPktStart) === Number(sub.originalPktStart) && ov.newDate === dateIso) : null;
+    const match = (followOv && dayClasses.find(c => c.student.id === sub.studentId
+        && c.slot && c.slot.overrideId === followOv.id))
+      || dayClasses.find(c => c.student.id === sub.studentId && (parsePktTimeToMinutes(c.slot.pktTime) === Number(sub.originalPktStart) || c.slot.movedFromLabel === sub.originalPktLabel || (returnedOv && parsePktTimeToMinutes(c.slot.pktTime) === Number(returnedOv.originalPktStart))));
     if (!match) return;
     if (out.some(c => c.student.id === sub.studentId && parsePktTimeToMinutes(c.slot.pktTime) === parsePktTimeToMinutes(match.slot.pktTime))) return;
     out.push({ student: match.student, slot: { ...match.slot, substitutedFrom: sub.teacherName, substitutionId: sub.id } });
@@ -13183,7 +13387,7 @@ function slotTeacherMatches(teacher, slot, student) {
   return false;
 }
 
-function getTeacherClassesForDate(teacher, dateIso, depth) {
+function getTeacherClassesForDate(teacher, dateIso, depth, seen) {
   const dayIdx = new Date(dateIso + 'T12:00:00Z').getUTCDay();
   const dayLabel = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dayIdx];
   let classes = [];
@@ -13200,7 +13404,7 @@ function getTeacherClassesForDate(teacher, dateIso, depth) {
   });
   classes = classes.filter(c => slotTeacherMatches(teacher, c.slot, c.student));
   classes = applyScheduleOverridesToClasses(classes, dateIso, teacher);
-  classes = addSubstitutedClassesForDate(classes, teacher, dateIso, depth || 0);
+  classes = addSubstitutedClassesForDate(classes, teacher, dateIso, depth || 0, seen);
   classes.sort((a, b) => parsePktTimeToMinutes(a.slot.pktTime) - parsePktTimeToMinutes(b.slot.pktTime));
   return classes;
 }
@@ -13217,7 +13421,9 @@ function getMovedAwayEntries(teacher, dateIso) {
     // only when the slot on the original date was theirs.
     const origDayLabel = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(ov.originalDate + 'T12:00:00Z').getUTCDay()];
     const hadSlot = (getStudentScheduleSlots(student, ov.originalDate) || []).some(x => (x.pktDay || x.day) === origDayLabel && parsePktTimeToMinutes(x.pktTime) === Number(ov.originalPktStart) && slotTeacherMatches(teacher, x, student));
-    if (!hadSlot) return;
+    // Timetable edited after the move: the override's own teacher
+    // still sees the moved-away row (final group 3).
+    if (!hadSlot && !(ov.teacherId && sameTeacherPerson(ov.teacherId, teacher))) return;
     out.push({ student, override: ov });
   });
   out.sort((a, b) => Number(a.override.originalPktStart) - Number(b.override.originalPktStart));
@@ -13414,9 +13620,28 @@ function classSessionLine(session) {
   return `Ended ${session.startedAtLabel || ''}-${session.endedAtLabel || ''} • ${session.minutesTaught || 0} min${late}${early}`;
 }
 
+// Final group 3: Start Class opens 60 minutes before the scheduled
+// start and closes 60 minutes after the scheduled end (the same
+// window a live session is judged by). Outside it, no session is
+// recorded - a class hours away, or yesterday's/tomorrow's class,
+// can never be started into a fake live session.
+function classStartWindowState(occ, nowMs) {
+  if (!occ) return { state: 'passed', opensAt: 0, closesAt: 0 };
+  const schedMs = Date.parse(String(occ.dateIso) + 'T00:00:00Z')
+    + (Number(occ.start) - 300) * 60000;
+  const opensAt = schedMs - 60 * 60000;
+  const closesAt = schedMs + ((Number(occ.duration) || 45) + 60) * 60000;
+  const now = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
+  return {
+    state: now < opensAt ? 'early' : (now > closesAt ? 'passed' : 'open'),
+    opensAt, closesAt, schedMs
+  };
+}
+window.classStartWindowState = classStartWindowState;
+
 // Start a class: record the session, then open the real meeting room.
 // Without a meeting link nothing is recorded — the teacher cannot join.
-function startClassSession(studentId, pktTime, dateHint) {
+async function startClassSession(studentId, pktTime, dateHint) {
   const student = (AppState.students || []).find(x => x.id === studentId);
   if (!student) return;
   sweepExpiredClassSessions();
@@ -13453,6 +13678,16 @@ function startClassSession(studentId, pktTime, dateHint) {
     showToastNotification('Only the teacher of this class can start it.', 'error');
     return;
   }
+  const windowState = classStartWindowState(occ);
+  if (windowState.state === 'early') {
+    showToastNotification('This class starts at ' + formatMinutesTo12h(occ.start)
+      + ' PKT. Start Class opens 1 hour before.', 'error');
+    return;
+  }
+  if (windowState.state === 'passed') {
+    showToastNotification('This class time has passed. Log the lesson instead.', 'error');
+    return;
+  }
   const teacher = getCurrentTeacher();
   const now = Date.now();
   const session = {
@@ -13471,15 +13706,19 @@ function startClassSession(studentId, pktTime, dateHint) {
     minutesTaught: null,
     status: 'live'
   };
-  dbSaveClassSession(session);
-  showToastNotification('Class started');
+  const saved = await dbSaveClassSession(session);
+  // Honest toast (final group 3): the room still opens - the class
+  // must happen - but a failed record is never reported as saved.
+  showToastNotification(saved === false
+    ? 'Class room opened, but the session could not be saved. Please check the connection.'
+    : 'Class started', saved === false ? 'error' : undefined);
   joinClassRoom(studentId, pktTime, dateIso);
   renderApp();
 }
 window.startClassSession = startClassSession;
 
 // End a live class: freeze the end time and the minutes actually taught.
-function endClassSession(studentId, pktTime, dateHint) {
+async function endClassSession(studentId, pktTime, dateHint) {
   sweepExpiredClassSessions();
   const occ = resolveClassOccurrence(studentId, pktTime, dateHint);
   const scheduledStart = occ ? occ.start : parsePktTimeToMinutes(pktTime);
@@ -13505,10 +13744,13 @@ function endClassSession(studentId, pktTime, dateHint) {
   live.endedAtLabel = formatSessionClock(now);
   live.minutesTaught = calcSessionMinutesTaught(live.startedAt, now);
   live.status = 'completed';
-  dbSaveClassSession(live);
+  const saved = await dbSaveClassSession(live);
   const late = (live.lateMinutes || 0) > LATE_AFTER_MINUTES ? ` • Started ${live.lateMinutes} min late` : '';
   const early = (live.earlyMinutes || 0) > LATE_AFTER_MINUTES ? ` • Started ${live.earlyMinutes} min early` : '';
-  showToastNotification(`Class ended - ${live.minutesTaught} minutes taught${late}${early}`);
+  showToastNotification(saved === false
+    ? 'The class end could not be saved. Please check the connection and tap End Class again.'
+    : `Class ended - ${live.minutesTaught} minutes taught${late}${early}`,
+    saved === false ? 'error' : undefined);
   renderApp();
 }
 window.endClassSession = endClassSession;
@@ -13849,6 +14091,8 @@ function renderTeacherScheduleTimeline(teacher) {
       // still be started — the session records the lateness. A class
       // with a completed session keeps '+ Log Lesson' only.
       : isToday && (status === 'Scheduled' || (status === 'Not logged' && !session))
+        && calcSessionStartDiffMinutes(nowMinutes, r.start) >= -60
+        && calcSessionStartDiffMinutes(nowMinutes, r.start) <= durationMin + 60
       ? `<button onclick="startClassSession('${jsArgAttr(s.id)}', '${jsArgAttr(slot.pktTime)}', '${jsArgAttr(selDay.iso)}')" class="uol-join"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Start Class</button>`
       : (status === 'Completed' || status === 'Not logged')
       ? `<button onclick="openSabaqLoggerModal('${jsArgAttr(s.id)}', ${r.start}, '${jsArgAttr(selDay.iso)}')" class="uol-join ghost">Log Lesson</button>`
@@ -14196,7 +14440,14 @@ function studentSessionsForDate(student, dateIso) {
     signature = (student.timezone || '') + '|' + (student.country || '') + '|' + (student.teacherId || '')
       + '|' + JSON.stringify(student.weeklySchedule || null)
       + '|' + JSON.stringify(student.unitHistory || null)
-      + '|' + (AppState.scheduleOverrides || []).length;
+      // Final group 3: override CONTENT, never the count. Cancelling
+      // a move, editing its new time, or swapping siblings changes no
+      // count, so a length-only signature served the stale sessions.
+      + '|' + (AppState.scheduleOverrides || [])
+        .filter(o => o && String(o.studentId) === String(student.id))
+        .map(o => [o.id, o.status, o.originalDate, o.originalPktStart,
+          o.newDate, o.newPktStart, o.duration, o.teacherId].join(':'))
+        .sort().join(';');
   } catch (e) { signature = ''; }
   if (signature) {
     const hit = _studentSessionsCache.get(student);
@@ -14331,7 +14582,7 @@ function attendancePillLabel(log) {
 // tapping a different status later updates the same record instead of
 // adding another. Admin preview cannot mark — the teacher must do it
 // themselves, the same guard as Start / End Class.
-function markClassAttendance(studentId, dateIso, status, pktStart) {
+async function markClassAttendance(studentId, dateIso, status, pktStart) {
   if (!studentId || !dateIso || !['Present', 'Absent', 'Late', 'Leave'].includes(status)) return;
   if (AppState.authRole !== 'teacher' && AppState.authRole !== 'manager') {
     showToastNotification('Preview - attendance is not recorded. The teacher must mark it themselves.');
@@ -14342,8 +14593,12 @@ function markClassAttendance(studentId, dateIso, status, pktStart) {
     return;
   }
   const student = (AppState.students || []).find(x => x.id === studentId);
-  if (student && pktStart !== undefined && pktStart !== null
-      && !currentTeacherOwnsOccurrence(classOccurrenceFor(student, dateIso, Number(pktStart)))) {
+  // Final group 3: no student / no exact class / not the owner =
+  // no mark. The old guard skipped ownership entirely when the
+  // student or start was missing.
+  if (!student || pktStart === undefined || pktStart === null
+      || !isFinite(Number(pktStart))
+      || !currentTeacherOwnsOccurrence(classOccurrenceFor(student, dateIso, Number(pktStart)))) {
     showToastNotification('Only the teacher of this class can mark its attendance.', 'error');
     return;
   }
@@ -14363,7 +14618,12 @@ function markClassAttendance(studentId, dateIso, status, pktStart) {
     status,
     timestamp: new Date().toISOString()
   };
-  dbSaveAttendanceLog(logDoc);
+  const saved = await dbSaveAttendanceLog(logDoc);
+  if (saved === false) {
+    showToastNotification('Attendance could not be saved. Please check the connection and tap again.', 'error');
+    renderApp();
+    return;
+  }
   if (typeof addSystemNotification === 'function') {
     addSystemNotification({
       title: 'Attendance marked',
@@ -14391,12 +14651,19 @@ window.studentEnrolledFromIso = studentEnrolledFromIso;
 // not before enrolment, not in the future, and not later today
 // (group 3 - today's not-yet class read as absent all morning).
 // A session already marked/taught today counts at once.
-function attendanceSessionCountable(student, dateIso, start) {
+function attendanceSessionCountable(student, dateIso, start, duration) {
   const enrolledFrom = studentEnrolledFromIso(student);
   if (enrolledFrom && dateIso < enrolledFrom) return false;
-  const todayIso = getPktTodayIso();
-  if (dateIso > todayIso) return false;
-  if (dateIso === todayIso && Number(start) > getNowPktMinutes()) {
+  // Final group 3: a class still RUNNING is not yet countable -
+  // the % used to drop the moment the class started, before the
+  // teacher could mark attendance or log the lesson. It counts
+  // once it has ended, or at once when real evidence exists
+  // (attendance mark, completed session, logged lesson). This also
+  // covers a late-night class running past midnight into today.
+  const dur = Math.max(5, Math.min(240, Number(duration) || 45));
+  const endMs = Date.parse(String(dateIso) + 'T00:00:00Z')
+    + (Number(start) - 300 + dur) * 60000;
+  if (isFinite(endMs) && Date.now() < endMs) {
     if (getAttendanceLogFor(student.id, dateIso, start)) return true;
     if ((AppState.classSessions || []).some(sn => sn && sn.studentId === student.id
         && sn.date === dateIso && Number(sn.scheduledStart) === Number(start)
@@ -14422,7 +14689,7 @@ function getStudentExcusedDaysThisMonth(student) {
   for (let d = 1; d <= Number(todayIso.slice(8, 10)); d++) {
     const dateIso = monthPrefix + '-' + String(d).padStart(2, '0');
     const sessions = studentSessionsForDate(student, dateIso)
-      .filter(x => attendanceSessionCountable(student, dateIso, x.start));
+      .filter(x => attendanceSessionCountable(student, dateIso, x.start, x.duration));
     if (!sessions.length) continue;
     const allLeave = sessions.every(x => {
       const log = getAttendanceLogFor(student.id, dateIso, x.start);
@@ -14444,7 +14711,7 @@ function getStudentScheduledDaysThisMonth(student) {
   for (let d = 1; d <= Number(todayIso.slice(8, 10)); d++) {
     const dateIso = monthPrefix + '-' + String(d).padStart(2, '0');
     if (studentSessionsForDate(student, dateIso)
-        .some(x => attendanceSessionCountable(student, dateIso, x.start))) count++;
+        .some(x => attendanceSessionCountable(student, dateIso, x.start, x.duration))) count++;
   }
   return count;
 }
@@ -14519,7 +14786,7 @@ function getStudentProgress(student) {
     for (let d = 1; d <= Number(todayIso.slice(8, 10)); d++) {
       const dateIso = monthPrefix + '-' + String(d).padStart(2, '0');
       studentSessionsForDate(student, dateIso).forEach(x => {
-        if (!attendanceSessionCountable(student, dateIso, x.start)) return;
+        if (!attendanceSessionCountable(student, dateIso, x.start, x.duration)) return;
         const log = getAttendanceLogFor(student.id, dateIso, x.start);
         if (log && log.status === 'Leave') return;
         scheduledDays++;
@@ -14581,7 +14848,7 @@ function getStudentMonthlyClassAttendance(student, monthIndex, year) {
   for (let d = 1; d <= lastDay; d++) {
     const dateIso = `${monthPrefix}-${String(d).padStart(2, '0')}`;
     studentSessionsForDate(student, dateIso).forEach(x => {
-      if (!attendanceSessionCountable(student, dateIso, x.start)) return;
+      if (!attendanceSessionCountable(student, dateIso, x.start, x.duration)) return;
       scheduled++;
       if (sessionAttended(student, dateIso, x.start)) attended++;
     });
@@ -14784,7 +15051,7 @@ async function dbSaveLeaveRequest(req) {
 
 // Save a schedule override doc to Firestore & cache (same pattern as leave requests).
 async function dbSaveScheduleOverride(ov) {
-  if (!ov || !ov.id) return;
+  if (!ov || !ov.id) return false;
   if (!AppState.scheduleOverrides) AppState.scheduleOverrides = [];
   const idx = AppState.scheduleOverrides.findIndex(o => o.id === ov.id);
   if (idx >= 0) AppState.scheduleOverrides[idx] = ov;
@@ -14796,8 +15063,10 @@ async function dbSaveScheduleOverride(ov) {
       console.log(`[Firestore] Schedule override ${ov.id} synced to Firestore`);
     } catch (e) {
       console.warn(`[Firestore] Error saving schedule override ${ov.id}:`, e.message);
+      return false;
     }
   }
+  return true;
 }
 
 // Save several schedule overrides in ONE Firestore batch: a family
@@ -14825,7 +15094,7 @@ async function dbSaveScheduleOverridesBatch(docs) {
 
 // Save a time change request doc to Firestore & cache (same pattern as leave requests).
 async function dbSaveTimeChangeRequest(req) {
-  if (!req || !req.id) return;
+  if (!req || !req.id) return false;
   if (!AppState.timeChangeRequests) AppState.timeChangeRequests = [];
   const idx = AppState.timeChangeRequests.findIndex(r => r.id === req.id);
   if (idx >= 0) AppState.timeChangeRequests[idx] = req;
@@ -14837,8 +15106,10 @@ async function dbSaveTimeChangeRequest(req) {
       console.log(`[Firestore] Time change request ${req.id} synced to Firestore`);
     } catch (e) {
       console.warn(`[Firestore] Error saving time change request ${req.id}:`, e.message);
+      return false;
     }
   }
+  return true;
 }
 
 // The PKT date a cover actually teaches (finding 20): a class moved
@@ -14857,13 +15128,28 @@ function effectiveSubstitutionDate(sub) {
   return String(sub.date || '');
 }
 window.effectiveSubstitutionDate = effectiveSubstitutionDate;
+// Final group 3: substitute access is time-bound. The window opens
+// the PKT day before the covered class (so the substitute can see
+// the student and prepare) and closes at the end of the PKT day
+// after it (so the lesson can still be logged). A cover assigned
+// weeks ahead grants NOTHING until its window opens, and access
+// ends promptly after - it never waits for an admin to open the app
+// (the substitute's own sign-in triggers the worker sync, and the
+// rules enforce the stored window on reads and lesson writes).
+function substitutionAccessWindow(sub) {
+  const eff = effectiveSubstitutionDate(sub);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(eff)) return null;
+  const dayMs = Date.parse(eff + 'T00:00:00Z') - 5 * 3600000; // PKT midnight
+  return { from: dayMs - 86400000, until: dayMs + 2 * 86400000, effectiveDate: eff };
+}
+window.substitutionAccessWindow = substitutionAccessWindow;
 function substitutionAccessActive(sub, dateIso) {
-  // Group 3: a future cover grants access at assignment, so the
-  // substitute can read the student on the day even if no admin or
-  // manager opens the app that morning to grant it. Past/cancelled
-  // covers grant nothing.
-  return !!sub && sub.status === 'active'
-    && effectiveSubstitutionDate(sub) >= (dateIso || getPktTodayIso());
+  if (!sub || sub.status !== 'active') return false;
+  const win = substitutionAccessWindow(sub);
+  if (!win) return false;
+  const today = dateIso || getPktTodayIso();
+  return today >= addDaysToIso(win.effectiveDate, -1)
+    && today <= addDaysToIso(win.effectiveDate, 1);
 }
 window.substitutionAccessActive = substitutionAccessActive;
 // Recompute one student's substituteTeacherIds from every active
@@ -14888,18 +15174,27 @@ function syncSubstituteAccessForStudent(studentId) {
   if (AppState.authRole === 'manager') { syncSubstituteAccessViaWorker(); return; }
   const stu = (AppState.students || []).find(x => String(x.id) === String(studentId));
   if (!stu) return;
-  const wanted = [...new Set(getActiveSubstitutions()
+  const accessFrom = {};
+  const accessUntil = {};
+  getActiveSubstitutions()
     .filter(sub => String(sub.studentId) === String(studentId) && substitutionAccessActive(sub))
-    .map(sub => canonicalTeacherId(sub.substituteTeacherId)).filter(Boolean))];
-  const before = Array.isArray(stu.substituteTeacherIds) ? stu.substituteTeacherIds.map(String) : [];
-  const expired = before.filter(id => !wanted.includes(id));
-  const missing = wanted.filter(id => !before.includes(id));
+    .forEach(sub => {
+      const tid = canonicalTeacherId(sub.substituteTeacherId);
+      const win = substitutionAccessWindow(sub);
+      if (!tid || !win) return;
+      accessFrom[tid] = Math.min(accessFrom[tid] || Infinity, win.from);
+      accessUntil[tid] = Math.max(accessUntil[tid] || 0, win.until);
+    });
+  const wanted = Object.keys(accessUntil).sort();
   stu.substituteTeacherIds = wanted;
-  if (db && typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.FieldValue) {
-    const fv = firebase.firestore.FieldValue;
-    const ref = db.collection('students').doc(String(studentId));
-    if (expired.length && fv.arrayRemove) ref.set({ substituteTeacherIds: fv.arrayRemove(...expired) }, { merge: true }).catch(() => {});
-    if (missing.length && fv.arrayUnion) ref.set({ substituteTeacherIds: fv.arrayUnion(...missing) }, { merge: true }).catch(() => {});
+  stu.substituteAccessFrom = accessFrom;
+  stu.substituteAccessUntil = accessUntil;
+  if (db) {
+    db.collection('students').doc(String(studentId)).set({
+      substituteTeacherIds: wanted,
+      substituteAccessFrom: accessFrom,
+      substituteAccessUntil: accessUntil
+    }, { merge: true }).catch(() => {});
   }
 }
 window.syncSubstituteAccessForStudent = syncSubstituteAccessForStudent;
@@ -14947,6 +15242,7 @@ async function dbSaveSubstitutionsBatch(subs) {
   [...new Set(list.map(x => x.studentId))].forEach(id => {
     try { syncSubstituteAccessForStudent(id); } catch (e) {}
   });
+  try { await syncOverrideSubstituteIds(list); } catch (e) {}
   return true;
 }
 window.dbSaveSubstitutionsBatch = dbSaveSubstitutionsBatch;
@@ -14980,26 +15276,83 @@ function pruneExpiredSubstituteAccess(force) {
   getActiveSubstitutions().forEach(sub => {
     if (!substitutionAccessActive(sub, todayIso)) return;
     const canonId = canonicalTeacherId(sub.substituteTeacherId);
-    if (!canonId) return;
-    if (!live.has(sub.studentId)) live.set(sub.studentId, new Set());
-    live.get(sub.studentId).add(canonId);
+    const win = substitutionAccessWindow(sub);
+    if (!canonId || !win) return;
+    if (!live.has(sub.studentId)) live.set(sub.studentId, new Map());
+    const entry = live.get(sub.studentId).get(canonId) || { from: Infinity, until: 0 };
+    entry.from = Math.min(entry.from, win.from);
+    entry.until = Math.max(entry.until, win.until);
+    live.get(sub.studentId).set(canonId, entry);
   });
   (AppState.students || []).forEach(stu => {
-    const ids = Array.isArray(stu.substituteTeacherIds) ? stu.substituteTeacherIds.map(String) : [];
-    const wanted = [...(live.get(stu.id) || [])];
-    const expired = ids.filter(id => !wanted.includes(id));
-    const missing = wanted.filter(id => !ids.includes(id));
-    if (!expired.length && !missing.length) return;
+    const wantedMap = live.get(stu.id) || new Map();
+    const wanted = [...wantedMap.keys()].sort();
+    const accessFrom = {};
+    const accessUntil = {};
+    wantedMap.forEach((win, tid) => { accessFrom[tid] = win.from; accessUntil[tid] = win.until; });
+    const same = JSON.stringify((stu.substituteTeacherIds || []).map(String).slice().sort()) === JSON.stringify(wanted)
+      && JSON.stringify(stu.substituteAccessUntil || {}) === JSON.stringify(accessUntil);
+    if (same) return;
     stu.substituteTeacherIds = wanted;
-    if (db && typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.FieldValue) {
-      const fv = firebase.firestore.FieldValue;
-      const ref = db.collection('students').doc(String(stu.id));
-      if (expired.length && fv.arrayRemove) ref.set({ substituteTeacherIds: fv.arrayRemove(...expired) }, { merge: true }).catch(() => {});
-      if (missing.length && fv.arrayUnion) ref.set({ substituteTeacherIds: fv.arrayUnion(...missing) }, { merge: true }).catch(() => {});
+    stu.substituteAccessFrom = accessFrom;
+    stu.substituteAccessUntil = accessUntil;
+    if (db) {
+      db.collection('students').doc(String(stu.id)).set({
+        substituteTeacherIds: wanted,
+        substituteAccessFrom: accessFrom,
+        substituteAccessUntil: accessUntil
+      }, { merge: true }).catch(() => {});
     }
   });
 }
 window.pruneExpiredSubstituteAccess = pruneExpiredSubstituteAccess;
+let _teacherSubAccessSyncAt = 0;
+function maybeSyncSubstituteAccessAsTeacher() {
+  if (Date.now() - _teacherSubAccessSyncAt < 5 * 60000) return;
+  const me = (typeof getCurrentTeacher === 'function') ? getCurrentTeacher() : null;
+  if (!me) return;
+  const todayIso = getPktTodayIso();
+  const relevant = getActiveSubstitutions().some(sub =>
+    sameTeacherPerson(sub.substituteTeacherId, me)
+    && effectiveSubstitutionDate(sub) >= addDaysToIso(todayIso, -2)
+    && effectiveSubstitutionDate(sub) <= addDaysToIso(todayIso, 2));
+  const staleGrant = (AppState.students || []).some(stu =>
+    Array.isArray(stu.substituteTeacherIds)
+    && stu.substituteTeacherIds.some(id => sameTeacherPerson(id, me))
+    && stu.substituteAccessUntil
+    && Object.keys(stu.substituteAccessUntil).some(id =>
+      sameTeacherPerson(id, me) && Number(stu.substituteAccessUntil[id]) < Date.now()));
+  if (!relevant && !staleGrant) return;
+  _teacherSubAccessSyncAt = Date.now();
+  if (typeof callWorkerSync === 'function') {
+    callWorkerSync('/api/substitute-access-sync').catch(() => {});
+  }
+}
+window.maybeSyncSubstituteAccessAsTeacher = maybeSyncSubstituteAccessAsTeacher;
+// Stamp the covering substitute onto every override of the class, so
+// the moved class reaches the substitute's own scoped queries.
+async function syncOverrideSubstituteIds(subs) {
+  const patches = [];
+  (subs || []).forEach(sub => {
+    if (!sub) return;
+    (AppState.scheduleOverrides || []).forEach(ov => {
+      if (!ov || String(ov.studentId) !== String(sub.studentId)) return;
+      const matches = (ov.originalDate === sub.date
+          && Number(ov.originalPktStart) === Number(sub.originalPktStart))
+        || (ov.newDate === sub.date
+          && Number(ov.newPktStart) === Number(sub.originalPktStart));
+      if (!matches) return;
+      const want = sub.status === 'active'
+        ? [canonicalTeacherId(sub.substituteTeacherId)].filter(Boolean) : [];
+      const have = Array.isArray(ov.substituteTeacherIds) ? ov.substituteTeacherIds.map(String) : [];
+      if (JSON.stringify(have.slice().sort()) === JSON.stringify(want.slice().sort())) return;
+      patches.push({ ...ov, substituteTeacherIds: want });
+    });
+  });
+  if (patches.length) await dbSaveScheduleOverridesBatch(patches);
+  return patches.length;
+}
+window.syncOverrideSubstituteIds = syncOverrideSubstituteIds;
 
 // Own leave requests for the signed-in teacher, newest first.
 function getMyLeaveRequests(teacher) {
@@ -15300,8 +15653,18 @@ function handleLeaveRequestDecision(requestId, decision) {
         continue;
       }
       docs.push({
+        // Deterministic per occurrence (final group 3): a leave
+        // cover and a manual assignment for the same class write
+        // the same doc, never two active covers.
         id: existing ? existing.id
-          : 'SUB-LV-' + req.id + '-' + c.date + '-' + String(c.student.id).replace(/[^A-Za-z0-9-]/g, '') + '-' + c.start,
+          : 'SUB-' + String(c.student.id).replace(/[^A-Za-z0-9-]/g, '')
+            + '-' + c.date + '-' + c.start,
+        groupKey: groupBatchKey('SUBGRP', c.date, c.start,
+          c.teacherId || req.teacherId,
+          leaveCover.classes.filter(x => x.date === c.date && x.start === c.start
+            && String(x.teacherId || req.teacherId) === String(c.teacherId || req.teacherId))
+            .map(x => x.student.id)),
+        duration: scheduleDurationMinutes(c.slot.duration),
         studentId: c.student.id, studentName: studentFullName(c.student),
         teacherId: c.teacherId || req.teacherId,
         teacherName: c.teacherName || req.teacherName || (leaveCover.teacher ? leaveCover.teacher.name : ''),
@@ -15902,8 +16265,15 @@ async function handleSaveTimeChange() {
       const existingMove = getActiveScheduleOverrides().find(o => o.studentId === groupStudent.id
         && ((o.newDate === ctx.dateIso && Number(o.newPktStart) === ctx.pktStart)
             || (o.originalDate === ctx.dateIso && Number(o.originalPktStart) === ctx.pktStart)));
+      const existingSubForMove = findSubstitutionForClassSlot(groupStudent.id, ctx.dateIso, ctx.pktStart);
       const override = {
         id: existingMove ? existingMove.id : 'OV-' + Date.now() + '-' + String(groupStudent.id).replace(/[^A-Za-z0-9-]/g, ''),
+        groupKey: groupBatchKey('OVGRP', ctx.dateIso, ctx.pktStart,
+          teacher ? teacher.id : '', groupStudents.map(x => x.id)),
+        substituteTeacherIds: existingSubForMove
+          ? [canonicalTeacherId(existingSubForMove.substituteTeacherId)].filter(Boolean)
+          : (existingMove && Array.isArray(existingMove.substituteTeacherIds)
+              ? existingMove.substituteTeacherIds : []),
         studentId: groupStudent.id, studentName: gDisplay.displayName,
         teacherId: teacher ? teacher.id : '', teacherName,
         originalDate: existingMove ? existingMove.originalDate : ctx.dateIso,
@@ -15921,9 +16291,19 @@ async function handleSaveTimeChange() {
         fromDate: existingMove ? existingMove.newDate : ctx.dateIso,
         fromStart: existingMove ? Number(existingMove.newPktStart) : ctx.pktStart });
     }
-    await dbSaveScheduleOverridesBatch(overrides);
+    try {
+      await dbSaveScheduleOverridesBatch(overrides);
+    } catch (e) {
+      showToastNotification('The class could not be moved. Nothing was changed.', 'error');
+      return;
+    }
+    let moveConflicts = 0;
     for (const m of migrations) {
-      await migrateClassRecords(m.studentId, m.fromDate, m.fromStart, newDate, newPktStart);
+      const mig = await migrateClassRecords(m.studentId, m.fromDate, m.fromStart, newDate, newPktStart);
+      if (mig) moveConflicts += (mig.conflicts || 0) + (mig.failed || 0);
+    }
+    if (moveConflicts) {
+      showToastNotification('Class moved. An existing attendance record was kept as it was.', 'error');
     }
     addSystemNotification({ title: 'Class moved', desc: `${display.displayName} - moved to ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}`, type: 'teacher', recipientRole: 'parent', recipientId: String(student.familyTag || student.familyId || ''), openTarget: { kind: 'tab', tab: 'parent-portal' } });
     if (teacher) addSystemNotification({ title: 'Class moved', desc: `${display.displayName} - moved to ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}`, type: 'teacher', recipientRole: (AppState.managers || []).some(m => m.id === teacher.id) ? 'manager' : 'teacher', recipientId: teacher.id, openTarget: { kind: 'tab', tab: 'teacher-schedule' } });
@@ -15944,6 +16324,8 @@ async function handleSaveTimeChange() {
     const gOrigLocal = convertPktToStudentLocal(ctx.dateIso, ctx.pktStart, gTz);
     const req = {
       id: 'TCR-' + Date.now() + '-' + String(groupStudent.id).replace(/[^A-Za-z0-9-]/g, ''),
+      groupKey: groupBatchKey('TCRGRP', ctx.dateIso, ctx.pktStart,
+        teacher ? teacher.id : '', groupStudents.map(x => x.id)),
       studentId: groupStudent.id, studentName: studentFullName(groupStudent),
       teacherId: teacher ? teacher.id : '', teacherName,
       requestedByRole: 'parent',
@@ -15956,7 +16338,11 @@ async function handleSaveTimeChange() {
       status: 'Pending', createdAt: new Date().toISOString(),
       decidedBy: '', decidedByRole: '', decidedAt: null
     };
-    await dbSaveTimeChangeRequest(req);
+    const reqSaved = await dbSaveTimeChangeRequest(req);
+    if (reqSaved === false) {
+      showToastNotification('The request could not be sent. Please check the connection and tap again.', 'error');
+      return;
+    }
     createdRequestIds.push(req.id);
     }
     // Fourth audit group 5: relatedId must be the REAL request id
@@ -16006,8 +16392,12 @@ async function handleTimeChangeDecision(requestId, decision) {
       showToastNotification('That time now clashes with another class for this student. The request cannot be approved as asked.');
       return Promise.resolve(false);
     }
+    const reqSub = findSubstitutionForClassSlot(req.studentId, req.originalDate, Number(req.originalPktStart));
     const override = {
       id: 'OV-' + Date.now(),
+      groupKey: req.groupKey || '',
+      substituteTeacherIds: reqSub
+        ? [canonicalTeacherId(reqSub.substituteTeacherId)].filter(Boolean) : [],
       studentId: req.studentId, studentName: req.studentName,
       teacherId: req.teacherId, teacherName: req.teacherName,
       originalDate: req.originalDate, originalPktStart: req.originalPktStart, originalPktLabel: req.originalPktLabel, originalStudentDate: req.originalStudentDate,
@@ -16020,16 +16410,25 @@ async function handleTimeChangeDecision(requestId, decision) {
     // Group request (group 3): approving one child moves every
     // child in the group class and approves their requests too.
     const relatedReqs = (AppState.timeChangeRequests || []).filter(r => r && r.status === 'Pending'
-      && r.id !== req.id && r.originalDate === req.originalDate
-      && Number(r.originalPktStart) === Number(req.originalPktStart)
-      && r.newDate === req.newDate && Number(r.newPktStart) === Number(req.newPktStart)
-      && String(r.teacherId || '') === String(req.teacherId || ''));
+      && r.id !== req.id
+      // Precise group identity: the same request batch only. Legacy
+      // requests without a groupKey must also share the duration.
+      && (req.groupKey ? r.groupKey === req.groupKey
+          : (!r.groupKey && r.originalDate === req.originalDate
+            && Number(r.originalPktStart) === Number(req.originalPktStart)
+            && r.newDate === req.newDate && Number(r.newPktStart) === Number(req.newPktStart)
+            && String(r.teacherId || '') === String(req.teacherId || '')
+            && Number(r.duration || 45) === Number(req.duration || 45))));
     const groupOverrides = [override];
     relatedReqs.forEach(r => {
       if (getActiveScheduleOverrides().some(o => o.studentId === r.studentId
           && o.originalDate === r.originalDate && Number(o.originalPktStart) === Number(r.originalPktStart))) return;
+      const rSub = findSubstitutionForClassSlot(r.studentId, r.originalDate, Number(r.originalPktStart));
       groupOverrides.push({
         id: 'OV-' + Date.now() + '-' + String(r.studentId).replace(/[^A-Za-z0-9-]/g, ''),
+        groupKey: r.groupKey || req.groupKey || '',
+        substituteTeacherIds: rSub
+          ? [canonicalTeacherId(rSub.substituteTeacherId)].filter(Boolean) : [],
         studentId: r.studentId, studentName: r.studentName,
         teacherId: r.teacherId, teacherName: r.teacherName,
         originalDate: r.originalDate, originalPktStart: r.originalPktStart,
@@ -16041,7 +16440,12 @@ async function handleTimeChangeDecision(requestId, decision) {
         status: 'active', requestId: r.id
       });
     });
-    await dbSaveScheduleOverridesBatch(groupOverrides);
+    try {
+      await dbSaveScheduleOverridesBatch(groupOverrides);
+    } catch (e) {
+      showToastNotification('The class could not be moved. The request is still pending.', 'error');
+      return Promise.resolve(false);
+    }
     for (const ov of groupOverrides) {
       await migrateClassRecords(ov.studentId, ov.originalDate, Number(ov.originalPktStart), ov.newDate, Number(ov.newPktStart));
     }
@@ -16086,13 +16490,18 @@ async function cancelScheduleMove(overrideId) {
   }
   const ov = (AppState.scheduleOverrides || []).find(o => o.id === overrideId);
   if (!ov || ov.status !== 'active') return Promise.resolve(false);
-  // Group move cancels for every child together (group 3).
-  const groupOvs = getActiveScheduleOverrides().filter(o =>
-    o.originalDate === ov.originalDate && Number(o.originalPktStart) === Number(ov.originalPktStart)
-    && o.newDate === ov.newDate && Number(o.newPktStart) === Number(ov.newPktStart)
-    && String(o.teacherId || '') === String(ov.teacherId || ''));
-  const cancelledOvs = (groupOvs.length ? groupOvs : [ov]).map(o => ({ ...o, status: 'cancelled' }));
-  await dbSaveScheduleOverridesBatch(cancelledOvs);
+  // Group move cancels for every child of THAT batch together -
+  // precise groupKey identity; an unrelated move sharing the same
+  // times is never cancelled with it (final group 3). Legacy docs
+  // without a groupKey cancel alone.
+  const groupOvs = sameGroupBatch(ov, getActiveScheduleOverrides());
+  const cancelledOvs = groupOvs.map(o => ({ ...o, status: 'cancelled' }));
+  try {
+    await dbSaveScheduleOverridesBatch(cancelledOvs);
+  } catch (e) {
+    showToastNotification('The move could not be cancelled. Please check the connection and tap again.', 'error');
+    return Promise.resolve(false);
+  }
   const liveOv = (AppState.scheduleOverrides || []).find(o => o.id === overrideId) || ov;
   Object.assign(ov, liveOv);
   for (const co of cancelledOvs) {
@@ -16795,18 +17204,18 @@ function copyWeeklyScheduleToClipboard() {
   text += `Course: ${student.course}\n`;
   text += `Assigned Teacher: ${teacher.name} (PKT GMT+5)\n`;
   text += `Student Timezone: ${student.country} • ${student.timezone}\n`;
-  text += `Time Difference: ${getTimezoneDiffLabel(student.timezone)}\n\n`;
+  text += `Time Difference: ${getTimezoneDiffLabel(studentTimezoneValue(student))}\n\n`;
   text += `WEEKLY CLASS SLOTS:\n`;
 
   WEEK_DAYS.forEach(dayKey => {
     const day = sched[dayKey];
     const label = WEEK_DAY_LABELS[dayKey].full;
     if (day && day.active) {
-      const pkt = convertStudentTimeToPkt(day.time, student.timezone);
+      const pkt = convertStudentTimeToPkt(day.time, studentTimezoneValue(student));
       text += `• ${label}: ${day.time} ${student.timezone.split(' ')[0]} ⇄ PKT: ${pkt} — ${timetableSlotTeacherName(student, day.teacherId)}\n`;
       (day.extraSlots || []).forEach((x, i) => {
         if (!x || !x.time) return;
-        const pktX = convertStudentTimeToPkt(x.time, student.timezone);
+        const pktX = convertStudentTimeToPkt(x.time, studentTimezoneValue(student));
         text += `• ${label} (class ${i + 2}): ${x.time} ${student.timezone.split(' ')[0]} ⇄ PKT: ${pktX} — ${timetableSlotTeacherName(student, x.teacherId)}\n`;
       });
     } else {
@@ -17161,6 +17570,28 @@ const LEGACY_TZ_BY_COUNTRY = {
 function migrateLegacyTimezone(value, country) {
   const v = (value || '').trim();
   if (!v) return '';
+  // Bare abbreviations (final group 3): BST/CST/IST/AST mean
+  // different places in different countries, so the country decides
+  // - never a fixed guess. Without a known country the value stays
+  // as stored and studentTimezoneValue falls back honestly.
+  const bareAbbr = {
+    'Bangladesh': { BST: 'Asia/Dhaka' },
+    'United Kingdom': { BST: 'Europe/London', GMT: 'Europe/London' },
+    'UK': { BST: 'Europe/London', GMT: 'Europe/London' },
+    'China': { CST: 'Asia/Shanghai' },
+    'USA': { CST: 'America/Chicago', CDT: 'America/Chicago', EST: 'America/New_York', EDT: 'America/New_York', PST: 'America/Los_Angeles', PDT: 'America/Los_Angeles' },
+    'United States': { CST: 'America/Chicago', CDT: 'America/Chicago', EST: 'America/New_York', EDT: 'America/New_York', PST: 'America/Los_Angeles', PDT: 'America/Los_Angeles' },
+    'Canada': { CST: 'America/Winnipeg', EST: 'America/Toronto', PST: 'America/Vancouver' },
+    'Mexico': { CST: 'America/Mexico_City' },
+    'India': { IST: 'Asia/Kolkata' },
+    'Ireland': { IST: 'Europe/Dublin' },
+    'Israel': { IST: 'Asia/Jerusalem' },
+    'Saudi Arabia': { AST: 'Asia/Riyadh' },
+    'Pakistan': { PKT: 'Asia/Karachi' }
+  };
+  const abbrCountry = bareAbbr[(country || '').trim()]
+    || bareAbbr[COUNTRY_CODE_ALIASES[(country || '').trim()] || ''];
+  if (abbrCountry && abbrCountry[v.toUpperCase()]) return abbrCountry[v.toUpperCase()];
   // Already a real IANA zone (the schedule engine's own validity check) —
   // keep it exactly as stored.
   if (v.indexOf('/') !== -1 && getIanaOffsetHours(v) !== null) return v;
@@ -18662,9 +19093,9 @@ async function handleSaveNewStudent() {
       type: 'Initial Enrollment',
       surah: 'Surah Al-Fatiha',
       status: 'Enrolled',
-      rating: 5,
-      tags: ['MashaAllah Good'],
-      teacherNote: 'New student orientation and baseline assessment.'
+      rating: 0,
+      tags: [],
+      teacherNote: ''
     }
   };
 
@@ -25740,9 +26171,24 @@ window.resetLiveClassFilters = resetLiveClassFilters;
 
 async function markLiveClassStatus(clsId, newStatus) {
   if (AppState.authRole !== 'admin' && AppState.authRole !== 'manager' && AppState.authRole !== 'teacher') return;
-  if (!clsId || !newStatus) return;
+  if (!clsId || !['Taken', 'Absent', 'Leave', 'Cancelled', 'Still to go'].includes(newStatus)) return;
   const cls = (AppState.liveClasses || []).find(c => c.id === clsId);
   if (!cls) return;
+  // Final group 3 (manual live checks): a teacher marks only their
+  // OWN class, never a future class. Admin/Manager check any class.
+  if (AppState.authRole === 'teacher') {
+    const me = getCurrentTeacher();
+    if (!me || !sameTeacherPerson(cls.teacherId, me)) {
+      showToastNotification('Only the teacher of this class can mark it.', 'error');
+      return;
+    }
+  }
+  if (['Taken', 'Absent', 'Leave'].includes(newStatus)
+      && String(cls.date || '') > getPktTodayIso()) {
+    showToastNotification('A future class cannot be marked yet.', 'error');
+    return;
+  }
+  const previousStatus = cls.status;
   cls.status = newStatus;
 
   if (['Taken', 'Absent', 'Leave'].includes(newStatus)) {
@@ -25761,14 +26207,21 @@ async function markLiveClassStatus(clsId, newStatus) {
       status: attendanceStatus,
       timestamp: new Date().toISOString()
     };
-    if (typeof dbSaveAttendanceLog === 'function') {
-      dbSaveAttendanceLog(logDoc);
+    const attSaved = await dbSaveAttendanceLog(logDoc);
+    if (attSaved === false) {
+      cls.status = previousStatus;
+      showToastNotification('Attendance could not be saved. Please check the connection and tap again.', 'error');
+      renderApp();
+      return;
     }
   }
 
-  await dbSaveLiveClass(cls);
+  const saved = await dbSaveLiveClass(cls);
   if (typeof showToastNotification === 'function') {
-    showToastNotification(`✓ Status updated to ${newStatus} for ${cls.studentName}`);
+    showToastNotification(saved === false
+      ? 'The status could not be saved. Please check the connection and tap again.'
+      : `✓ Status updated to ${newStatus} for ${cls.studentName}`,
+      saved === false ? 'error' : undefined);
   }
 }
 window.markLiveClassStatus = markLiveClassStatus;
@@ -25901,9 +26354,12 @@ async function handleSaveLiveClass() {
   };
 
   closeAddLiveClassModal();
-  await dbSaveLiveClass(newCls);
+  const savedCls = await dbSaveLiveClass(newCls);
   if (typeof showToastNotification === 'function') {
-    showToastNotification(`✓ Scheduled class session for ${studentName}`);
+    showToastNotification(savedCls === false
+      ? 'The class could not be saved. Please check the connection and add it again.'
+      : `✓ Scheduled class session for ${studentName}`,
+      savedCls === false ? 'error' : undefined);
   }
 }
 window.handleSaveLiveClass = handleSaveLiveClass;
@@ -26018,6 +26474,9 @@ async function generateTodayLiveClasses() {
       await batch.commit();
     } catch (e) {
       console.warn('[Firestore] Batch save live_classes error:', e.message);
+      showToastNotification('Live classes could not be saved. Please check the connection and tap Generate again.', 'error');
+      renderApp();
+      return;
     }
   }
   if (typeof showToastNotification === 'function') {
@@ -30138,12 +30597,12 @@ function getTeacherAbsentDays(teacherId, monthKey) {
     return v;
   }, (list || []).length);
   const cacheKey = teacherId + '|' + monthKey + '|' +
-    (AppState.students || []).length + '|' +
-    fingerprint(AppState.attendanceLogs, ['id', 'status', 'timestamp']) + '|' +
-    fingerprint(AppState.classSessions, ['id', 'status', 'startedAt']) + '|' +
-    fingerprint(AppState.leaveRequests, ['id', 'status', 'fromDate', 'toDate']) + '|' +
-    fingerprint(AppState.substitutions, ['id', 'status', 'date']) + '|' +
-    fingerprint(AppState.scheduleOverrides, ['id', 'status', 'newDate']);
+    fingerprint(AppState.students, ['id', 'teacherId', 'timezone', 'country']) + '|' +
+    fingerprint(AppState.attendanceLogs, ['id', 'studentId', 'teacherId', 'date', 'scheduledStart', 'status', 'timestamp']) + '|' +
+    fingerprint(AppState.classSessions, ['id', 'studentId', 'teacherId', 'date', 'scheduledStart', 'status', 'startedAt']) + '|' +
+    fingerprint(AppState.leaveRequests, ['id', 'teacherId', 'status', 'fromDate', 'toDate']) + '|' +
+    fingerprint(AppState.substitutions, ['id', 'studentId', 'teacherId', 'substituteTeacherId', 'status', 'date', 'originalPktStart']) + '|' +
+    fingerprint(AppState.scheduleOverrides, ['id', 'studentId', 'teacherId', 'status', 'originalDate', 'originalPktStart', 'newDate', 'newPktStart']);
   const hit = _absentDaysCache[cacheKey];
   if (hit && Date.now() - hit.at < 60000) return hit.days;
   const days = computeTeacherAbsentDays(teacherId, monthKey);
@@ -39267,9 +39726,8 @@ window.onLoggerLessonDateChange = onLoggerLessonDateChange;
 function resetLoggerForm() {
   // The simple form (Majid 2026-12-09 03:33 PKT) starts completely
   // empty: no course track, no surah field, no attendance, no tags,
-  // no stars — and one empty heading box to write in. Saving still
-  // defaults an untouched attendance to Present and untouched tags
-  // to MashaAllah Good (handleSaveSabaq), so the counts are unchanged.
+  // no stars — and one empty heading box to write in. An empty
+  // lesson cannot be saved at all (final group 3).
   const noteInput = document.getElementById('logger-note-input');
   if (noteInput) noteInput.value = '';
   const remarksInput = document.getElementById('logger-remarks-input');
@@ -39885,12 +40343,29 @@ async function handleSaveSabaqOnce() {
     ? getAttendanceLogFor(student.id, lessonDate, sessionStart)
     : getAttendanceLogFor(student.id, lessonDate);
   const attendanceStatus = (markedOnDate && markedOnDate.status) || 'Present';
+  // Final group 3: an EMPTY lesson saves nothing. It used to save
+  // as Present with a default "MashaAllah Good" remark the teacher
+  // never wrote. Real content is a filled heading section, a
+  // teacher note, or a written remark.
+  const tags = String(document.getElementById('logger-remarks-input')?.value || '')
+    .split(/[,\n]+/).map(x => x.trim()).filter(Boolean);
+  const earlySections = collectLoggerSections();
+  if (!earlySections.length && !note && !tags.length) {
+    showToastNotification('Please write the lesson first — an empty lesson cannot be saved.', 'error');
+    return;
+  }
+  // Session ownership: a lesson tied to a class session is logged
+  // only by that class's teacher (or its covering substitute).
+  if (AppState.authRole === 'teacher' && sessionStart !== null
+      && currentLoggerScheduledStart !== null
+      && !currentTeacherOwnsOccurrence(classOccurrenceFor(student, lessonDate, Number(sessionStart)))) {
+    showToastNotification('Only the teacher of this class can log its lesson.', 'error');
+    return;
+  }
   const lessonTeacher = getCurrentTeacher();
 
-  // Quick Remarks are written manually (2026-12-22): comma or new
-  // line separates remarks; they save in the existing tags list.
-  const tags = String(document.getElementById('logger-remarks-input')?.value || '')
-    .split(/[,\n]+/).map(s => s.trim()).filter(Boolean);
+  // Quick Remarks are written manually (2026-12-22) and read above
+  // with the empty-lesson guard; they save in the existing tags list.
 
   if (student) {
     const nowIso = new Date().toISOString();
@@ -39970,7 +40445,7 @@ async function handleSaveSabaqOnce() {
       surah: '',
       status: attendanceStatus,
       rating: currentLoggerRating || 0,
-      tags: tags.length ? tags : ['MashaAllah Good'],
+      tags: tags.slice(),
       teacherNote: note || ''
     };
     const newSections = collectLoggerSections();
@@ -40011,7 +40486,14 @@ async function handleSaveSabaqOnce() {
       surah: '',
       timestamp: Date.now()
     };
-    dbSaveAttendanceLog(logDoc);
+    const attSaved = await dbSaveAttendanceLog(logDoc);
+    if (attSaved === false) {
+      closeModalAfterFold('sabaq-logger-modal', () => {
+        renderApp();
+        showToastNotification('Lesson saved, but attendance could not be saved. Please mark attendance on the schedule.', 'error');
+      });
+      return;
+    }
   }
 
   closeModalAfterFold('sabaq-logger-modal', () => {
@@ -40523,11 +41005,31 @@ async function handleAssignSubstitute() {
   const teacher = (AppState.teachers || []).find(t => t.id === ctx.teacherId) || (AppState.managers || []).find(m => m.id === ctx.teacherId) || null;
   const display = getStudentDisplay(student, AppState.currentRole || 'teacher');
   const assigner = AppState.authRole === 'admin' ? 'Admin' : ((getCurrentManager() || {}).name || 'Manager');
+  // Final group 3: double substitute is impossible atomically.
+  // The doc id is deterministic per class occurrence, so two
+  // simultaneous assignments write the SAME doc (last wins, one
+  // active record), never two active covers. A cover that appeared
+  // after this modal opened is not silently replaced either.
+  const appeared = groupOccs
+    .map(occ => findSubstitutionForClassSlot(occ.student.id, ctx.dateIso, ctx.pktStart))
+    .find(x => x && x.id !== ctx.changeSubstitutionId
+      && !sameTeacherPerson(x.substituteTeacherId, target));
+  if (appeared && !ctx.changeSubstitutionId) {
+    showToastNotification('This class already has a substitute: '
+      + (appeared.substituteTeacherName || 'another teacher')
+      + '. Open Change substitute to replace them.', 'error');
+    return;
+  }
+  const subGroupKey = groupBatchKey('SUBGRP', ctx.dateIso, ctx.pktStart,
+    ctx.teacherId, groupOccs.map(o => o.student.id));
   const subs = groupOccs.map(occ => {
     const existingSub = findSubstitutionForClassSlot(occ.student.id, ctx.dateIso, ctx.pktStart);
     return {
       id: existingSub ? existingSub.id
-        : 'SUB-' + Date.now() + '-' + String(occ.student.id).replace(/[^A-Za-z0-9-]/g, ''),
+        : 'SUB-' + String(occ.student.id).replace(/[^A-Za-z0-9-]/g, '')
+          + '-' + ctx.dateIso + '-' + ctx.pktStart,
+      groupKey: subGroupKey,
+      duration: occ.duration || duration,
       studentId: occ.student.id, studentName: studentFullName(occ.student),
       teacherId: ctx.teacherId, teacherName: teacher ? teacher.name : (student.teacherName || ''),
       substituteTeacherId: canonicalTeacherId(target), substituteTeacherName: target.name,
@@ -40552,6 +41054,9 @@ async function handleAssignSubstitute() {
       overrides.push({
         id: existingMove ? existingMove.id
           : 'OV-' + Date.now() + '-' + String(occ.student.id).replace(/[^A-Za-z0-9-]/g, ''),
+        groupKey: groupBatchKey('OVGRP', ctx.dateIso, ctx.pktStart,
+          ctx.teacherId, groupOccs.map(o => o.student.id)),
+        substituteTeacherIds: [canonicalTeacherId(target)].filter(Boolean),
         studentId: occ.student.id, studentName: studentFullName(occ.student),
         teacherId: teacher ? teacher.id : '', teacherName: teacher ? teacher.name : (student.teacherName || ''),
         originalDate: existingMove ? existingMove.originalDate : ctx.dateIso,
@@ -40568,12 +41073,22 @@ async function handleAssignSubstitute() {
         fromDate: existingMove ? existingMove.newDate : ctx.dateIso,
         fromStart: existingMove ? Number(existingMove.newPktStart) : ctx.pktStart });
     }
-    await dbSaveScheduleOverridesBatch(overrides);
+    try {
+      await dbSaveScheduleOverridesBatch(overrides);
+    } catch (e) {
+      showToastNotification('The class could not be moved. Nothing was changed.', 'error');
+      return;
+    }
     for (const m of migrations) {
       await migrateClassRecords(m.studentId, m.fromDate, m.fromStart, newDate, newPktStart);
     }
   }
-  await dbSaveSubstitutionsBatch(subs);
+  try {
+    await dbSaveSubstitutionsBatch(subs);
+  } catch (e) {
+    showToastNotification('The substitute could not be saved. Please check the connection and tap again.', 'error');
+    return;
+  }
   if (moveOn) {
     addSystemNotification({ title: 'Substitute assigned and class moved', desc: `${target.name} will cover ${display.displayName} — moved to ${formatShortDate(newDate)}, ${formatMinutesTo12h(newPktStart)}`, type: 'teacher', recipientRole: (AppState.managers || []).some(m => m.id === target.id) ? 'manager' : 'teacher', recipientId: target.id, openTarget: { kind: 'tab', tab: 'teacher-schedule' } });
   } else {
@@ -40593,13 +41108,31 @@ async function cancelSubstitution(substitutionId) {
   }
   const sub = (AppState.substitutions || []).find(o => o && o.id === substitutionId && o.status === 'active');
   if (!sub) return false;
-  // Group cover cancels for every child together (group 3).
-  const groupSubs = getActiveSubstitutions().filter(o =>
-    o.date === sub.date && Number(o.originalPktStart) === Number(sub.originalPktStart)
-    && String(o.teacherId || '') === String(sub.teacherId || '')
-    && sameTeacherPerson(o.substituteTeacherId, sub.substituteTeacherId));
-  await dbSaveSubstitutionsBatch((groupSubs.length ? groupSubs : [sub])
-    .map(o => ({ ...o, status: 'cancelled', cancelledAt: new Date().toISOString() })));
+  // Group cover cancels for every child of THAT batch together -
+  // precise groupKey identity, never an unrelated class that merely
+  // shares date/start/teacher/substitute (final group 3). Legacy
+  // docs without a groupKey cancel only with their exact group
+  // peers (same duration class, same teacher, same substitute).
+  let groupSubs = sameGroupBatch(sub, getActiveSubstitutions());
+  if (!sub.groupKey) {
+    const stu = (AppState.students || []).find(x => x.id === sub.studentId);
+    const peerIds = stu
+      ? groupClassOccurrences(stu, sub.date, Number(sub.originalPktStart)).map(o => o.student.id)
+      : [sub.studentId];
+    groupSubs = getActiveSubstitutions().filter(o =>
+      peerIds.includes(o.studentId)
+      && o.date === sub.date && Number(o.originalPktStart) === Number(sub.originalPktStart)
+      && String(o.teacherId || '') === String(sub.teacherId || '')
+      && sameTeacherPerson(o.substituteTeacherId, sub.substituteTeacherId));
+    if (!groupSubs.length) groupSubs = [sub];
+  }
+  try {
+    await dbSaveSubstitutionsBatch(groupSubs
+      .map(o => ({ ...o, status: 'cancelled', cancelledAt: new Date().toISOString() })));
+  } catch (e) {
+    showToastNotification('The substitute could not be cancelled. Please check the connection and tap again.', 'error');
+    return false;
+  }
   if (typeof pruneExpiredSubstituteAccess === 'function') pruneExpiredSubstituteAccess(true);
   showToastNotification('Substitute cancelled — the class is back with ' + (sub.teacherName || 'the assigned teacher') + '.');
   renderApp();
@@ -41913,7 +42446,7 @@ function timetableImport20261219SlotsFor(id) {
 // their PKT timetable slots.
 function timetableImport20261219Schedule(student, slots) {
   const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-  const diffMin = Math.round((parseTimezoneOffset(student.timezone || 'Asia/Karachi') - 5) * 60);
+  const diffMin = Math.round((parseTimezoneOffset(studentTimezoneValue(student)) - 5) * 60);
   const byDay = {};
   slots.forEach(function (slot) {
     const localStart = slot[0] * 1440 + slot[1] + diffMin;

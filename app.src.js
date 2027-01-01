@@ -25774,7 +25774,33 @@ function renderAdminDashboardView() {
   const attendanceRateStr = hasAttendanceLogs ? `${attendanceMonthData.avgPassingRate}%`
     : (attendancePending ? 'Loading…' : 'No data');
 
-  const totalOverdueSummary = summarizeOverdue(collectOverdueEntries());
+  // Dashboard front card (Majid 2027-01-01): the VIEWED month's
+  // overdue only, so the front shows this month at a glance. The
+  // all-months total stays inside Fee Ledger behind its filter.
+  const monthOverdueSummary = (() => {
+    let pkrRaw = 0;
+    const studentIds = new Set();
+    const familyIds = new Set();
+    if (isPeriodDue(CURRENT_YEAR, CURRENT_MONTH_INDEX)) {
+      periodStudents.forEach(s => {
+        const m = (Array.isArray(s.months) && s.months[CURRENT_MONTH_INDEX]) || null;
+        if (!m || m.waived || m.status === 'not_enrolled'
+          || m.status === 'inactive' || m.status === 'on_leave') return;
+        const amt = Number(m.remainingDue) || 0;
+        if (!(amt > 0)) return;
+        const conv = convertToPKR(amt,
+          studentCurrencyForPeriod(s, CURRENT_YEAR, CURRENT_MONTH_INDEX));
+        if (conv.hasRate) pkrRaw += conv.pkr;
+        studentIds.add(String(s.id));
+        familyIds.add(String(s.familyId || s.familyTag || ('student:' + s.id)));
+      });
+    }
+    return {
+      totalPKR: Math.round(pkrRaw),
+      students: studentIds.size,
+      families: familyIds.size
+    };
+  })();
   const periodTeachers = teachersVisibleInPeriod(AppState.teachers || []);
   const periodManagers = teachersVisibleInPeriod(AppState.managers || []);
   const staffTeacherCount = periodTeachers.filter(t => t && t.id && !isTeacherInactive(t) && !isTeacherOnLeave(t)).length;
@@ -25849,9 +25875,9 @@ function renderAdminDashboardView() {
       </div>
       <div onclick="handleKpiCardClick('defaulters')" class="bold-kpi" title="Click to view overdue student accounts">
         <span class="bold-kpi-ic rust">${kpiFluentIcon('warning')}</span>${KPI_ARROW_HTML}
-        <small>Total Overdue</small>
-        <b>${ledgerPending ? '—' : `<span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${totalOverdueSummary.totalPKR}" data-countup-format="pkr">${formatPKRNumber(totalOverdueSummary.totalPKR)}</span>`}</b>
-        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : `${totalOverdueSummary.students} students · ${totalOverdueSummary.families} families, all past months together`}</span>
+        <small>Overdue</small>
+        <b>${ledgerPending ? '—' : `<span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${monthOverdueSummary.totalPKR}" data-countup-format="pkr">${formatPKRNumber(monthOverdueSummary.totalPKR)}</span>`}</b>
+        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : `${monthOverdueSummary.students} students · ${monthOverdueSummary.families} families · ${activeFullMonthName} ${activeYear}`}</span>
       </div>
       <div onclick="handleKpiCardClick('staff')" class="bold-kpi" title="Click to view staff payroll">
         <span class="bold-kpi-ic">${kpiFluentIcon('peopleTeam')}</span>${KPI_ARROW_HTML}

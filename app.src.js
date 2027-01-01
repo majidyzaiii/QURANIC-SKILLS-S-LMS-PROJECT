@@ -25853,19 +25853,19 @@ function renderAdminDashboardView() {
         <span class="bold-kpi-ic">${kpiFluentIcon('hat')}</span>${KPI_ARROW_HTML}
         <small>Students</small>
         <b><span class="kpi-countup" data-countup="${dynamicTotalStudents}">${dynamicTotalStudents}</span></b>
-        <span class="bold-kpi-sub">${boldAssignedCount} assigned · ${Math.max(0, boldActiveStudents.length - boldAssignedCount)} unassigned</span>
+        <span class="bold-kpi-sub">${boldAssignedCount} assigned</span>
       </div>
       <div onclick="handleKpiCardClick('estimated-fees')" class="bold-kpi" title="Click to view fee ledger">
         <span class="bold-kpi-ic gold">${kpiFluentIcon('receipt')}</span>${KPI_ARROW_HTML}
         <small>Estimated Fees</small>
         <b>${ledgerPending ? '—' : `<span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${boldEstimatedFeesPKR}" data-countup-format="pkr">${formatPKRNumber(boldEstimatedFeesPKR)}</span>`}</b>
-        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : (boldEstimatedFeesPKR > 0 ? activeFullMonthName + ' ' + activeYear + (arrearsDuePKR > 0 ? ' · arrears ' + formatPKRAmount(arrearsDuePKR) + ' separate' : '') : 'Fee not set yet')}</span>
+        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : (boldEstimatedFeesPKR > 0 ? activeFullMonthName + ' ' + activeYear : 'Fee not set')}</span>
       </div>
       <div onclick="handleKpiCardClick('fee-collected')" class="bold-kpi" title="Click to view paid fee ledger">
         <span class="bold-kpi-ic">${kpiFluentIcon('money')}</span>${KPI_ARROW_HTML}
         <small>Fee Collected</small>
         <b>${ledgerPending ? '—' : `<span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${dynamicFeeCollectedPKR}" data-countup-format="pkr">${formatPKRNumber(dynamicFeeCollectedPKR)}</span>${amountCollectionPct > 0 ? `<span class="bold-kpi-badge">${amountCollectionPct}%</span>` : ''}`}</b>
-        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : `${paidHeadcount} of ${grandTotal} students paid · Cash received ${formatPKRAmount(cashCollectedPKR)}`}</span>
+        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : `${paidHeadcount} of ${grandTotal} paid`}</span>
       </div>
       <div onclick="handleKpiCardClick('partial-due')" class="bold-kpi" title="Click to view partial & pending balances">
         <span class="bold-kpi-ic gold">${kpiFluentIcon('clock')}</span>${KPI_ARROW_HTML}
@@ -25877,7 +25877,7 @@ function renderAdminDashboardView() {
         <span class="bold-kpi-ic rust">${kpiFluentIcon('warning')}</span>${KPI_ARROW_HTML}
         <small>Overdue</small>
         <b>${ledgerPending ? '—' : `<span class="kpi-amount-cur">Rs.</span><span class="kpi-countup" data-countup="${monthOverdueSummary.totalPKR}" data-countup-format="pkr">${formatPKRNumber(monthOverdueSummary.totalPKR)}</span>`}</b>
-        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : `${monthOverdueSummary.students} students · ${monthOverdueSummary.families} families · ${activeFullMonthName} ${activeYear}`}</span>
+        <span class="bold-kpi-sub">${ledgerPending ? 'Loading fees…' : `${activeFullMonthName} ${activeYear}`}</span>
       </div>
       <div onclick="handleKpiCardClick('staff')" class="bold-kpi" title="Click to view staff payroll">
         <span class="bold-kpi-ic">${kpiFluentIcon('peopleTeam')}</span>${KPI_ARROW_HTML}

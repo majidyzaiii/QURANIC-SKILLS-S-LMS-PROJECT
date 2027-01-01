@@ -24962,7 +24962,7 @@ function handleKpiCardClick(type) {
 // its Library tab through renderQuranLibraryView() below; the real
 // function in library.js replaces this stub when it loads.
 // ==========================================
-const LIBRARY_JS_VERSION = 'd59325f8';
+const LIBRARY_JS_VERSION = '04beb59e';
 let __libraryLoadPromise = null;
 let __libraryLoadFailed = false;
 let __libraryPendingScript = null;
@@ -28335,7 +28335,7 @@ function renderFamilyLedgerPill(fam, isCollapsed = false) {
       : `${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote}`);
   return `
     <div class="bg-white rounded-2xl border border-[#ECEAE4] shadow-2xs">
-      <div class="ledger-family-header flex items-center gap-2.5 px-4 py-3 cursor-pointer hover:bg-[#F8F6F1] transition-colors select-none flex-wrap ${isCollapsed ? 'rounded-2xl' : 'rounded-t-2xl'}" onclick="toggleFamilyCollapse('${jsArgAttr(fam.familyId)}', event)">
+      <div class="ledger-family-header flex items-center gap-2.5 px-4 py-3 cursor-pointer transition-colors select-none flex-wrap ${isCollapsed ? 'rounded-2xl' : 'rounded-t-2xl'}" style="background:#E1EEE7;border-left:4px solid #0E4D45" onclick="toggleFamilyCollapse('${jsArgAttr(fam.familyId)}', event)">
         <button type="button"
           onclick="toggleFamilyCollapse('${jsArgAttr(fam.familyId)}', event)"
           class="w-5 h-5 rounded flex items-center justify-center text-[#9CA3AF] hover:text-[#0E4D45] hover:bg-black/5 transition-transform ${isCollapsed ? '-rotate-90' : 'rotate-0'} cursor-pointer shrink-0"
@@ -28343,9 +28343,9 @@ function renderFamilyLedgerPill(fam, isCollapsed = false) {
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
         </button>
         <div class="min-w-0 flex-1 flex items-center gap-2.5 flex-wrap">
-          <span class="text-[15.5px] font-bold text-[#141F1E] ledger-guardian-name">${escapeHtmlText(fam.guardianName)}</span>
-          <span class="text-[11px] font-bold px-2 py-[3px] rounded-full bg-[#EEF3F1] text-[#0E4D45] shrink-0">${escapeHtmlText(fam.familyId)}</span>
-          <span class="text-[12.5px] text-[#7A8684] ledger-family-meta">${subline}</span>
+          <span class="text-[15.5px] font-bold ledger-guardian-name" style="color:#0B3D37">${escapeHtmlText(fam.guardianName)}</span>
+          <span class="text-[11px] font-bold px-2 py-[3px] rounded-full bg-white border text-[#0E4D45] shrink-0" style="border-color:#C9DCD2">${escapeHtmlText(fam.familyId)}</span>
+          <span class="text-[12.5px] ledger-family-meta" style="color:#5F7370">${subline}</span>
         </div>
         <div class="flex items-center gap-2.5 shrink-0 flex-wrap" onclick="event.stopPropagation()">
           ${renderFamilyLedgerStatus(fam)}
@@ -28947,7 +28947,8 @@ function renderMobileFamilyLedgerGroup(fam) {
   const showingNote = fam.students.length < childCount ? ` (showing ${fam.students.length})` : '';
 
   return `
-    <div class="bg-white rounded-xl border border-[#ECEAE4] p-3.5 shadow-2xs space-y-3">
+    <div class="bg-white rounded-xl border border-[#ECEAE4] shadow-2xs overflow-hidden">
+      <div class="p-3.5 space-y-3" style="background:#E1EEE7;border-left:4px solid #0E4D45">
       <!-- Family header: guardian name only, no avatar (approved preview) -->
       <div class="ledger-family-header flex items-center gap-[7px] flex-wrap">
         <button type="button" onclick="toggleFamilyCollapse('${jsArgAttr(fam.familyId)}', event)"
@@ -28955,9 +28956,9 @@ function renderMobileFamilyLedgerGroup(fam) {
           title="${isCollapsed ? 'Expand family rows' : 'Collapse family rows'}">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
         </button>
-        <span class="font-bold text-[15px] text-[#141F1E] min-w-0 ledger-guardian-name">${escapeHtmlText(fam.guardianName)}</span>
-        <span class="px-2 py-[3px] rounded-full bg-[#EEF3F1] text-[#0E4D45] text-[11px] font-bold whitespace-nowrap shrink-0">${escapeHtmlText(fam.familyId)}</span>
-        <span class="text-[12.5px] text-[#7A8684] ledger-family-meta">${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote}${fam.totalMonthlyFee > 0 ? ` · ${escapeHtmlText(fam.currency)}${formatFeeAmount(fam.totalMonthlyFee)}/mo` : ''}</span>
+        <span class="font-bold text-[15px] min-w-0 ledger-guardian-name" style="color:#0B3D37">${escapeHtmlText(fam.guardianName)}</span>
+        <span class="px-2 py-[3px] rounded-full bg-white border text-[#0E4D45] text-[11px] font-bold whitespace-nowrap shrink-0" style="border-color:#C9DCD2">${escapeHtmlText(fam.familyId)}</span>
+        <span class="text-[12.5px] ledger-family-meta" style="color:#5F7370">${childCount} child${childCount > 1 ? 'ren' : ''}${showingNote}${fam.totalMonthlyFee > 0 ? ` · ${escapeHtmlText(fam.currency)}${formatFeeAmount(fam.totalMonthlyFee)}/mo` : ''}</span>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
         ${renderFamilyLedgerStatus(fam)}
@@ -28975,9 +28976,10 @@ function renderMobileFamilyLedgerGroup(fam) {
         </button>
       </div>
 
+      </div>
       <!-- Sibling Student Cards -->
       ${!isCollapsed ? `
-        <div class="space-y-2.5 pt-1">
+        <div class="space-y-2.5 p-3.5" style="background:#FDFBF7">
           ${fam.students.map(st => renderMobileStudentFeeCard(st, true)).join('')}
         </div>
       ` : ''}

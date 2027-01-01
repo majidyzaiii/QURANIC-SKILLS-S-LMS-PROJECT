@@ -210,7 +210,7 @@ function loadMushafData() {
   const fetchPart = n => {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 25000) : null;
-    return fetch('mushaf-data-' + n + '.json', ctrl ? { signal: ctrl.signal } : undefined)
+    return fetch('mushaf-data-' + n + '.json?v=694375db43', ctrl ? { signal: ctrl.signal } : undefined) // group 4: content-hash version, bump with data
       .then(r => { if (!r.ok) throw new Error('load failed'); return r.json(); })
       .finally(() => { if (timer) clearTimeout(timer); });
   };
@@ -827,7 +827,7 @@ function loadTaleemDataOnce() {
   if (__taleemDataState === 'loading' || __taleemDataState === 'ready') return;
   __taleemDataState = 'loading';
   const sc = document.createElement('script');
-  sc.src = 'taleem-data.js?v=20261226-listen-first';
+  sc.src = 'taleem-data.js?v=8dd7293a2b';
   const timer = setTimeout(function () {
     if (__taleemDataState === 'loading') { __taleemDataState = 'error'; if (typeof renderApp === 'function') renderApp(); }
   }, 25000);
@@ -921,7 +921,7 @@ function loadSeeratDataOnce() {
   if (__seeratDataState === 'loading' || __seeratDataState === 'ready') return;
   __seeratDataState = 'loading';
   const sc = document.createElement('script');
-  sc.src = 'seerat-data.js?v=20261226-questions-10';
+  sc.src = 'seerat-data.js?v=9d630e572d';
   const timer = setTimeout(function () {
     if (__seeratDataState === 'loading') { __seeratDataState = 'error'; if (typeof renderApp === 'function') renderApp(); }
   }, 25000);
@@ -3419,7 +3419,7 @@ function libraryEmojiLoadLottie() {
   if (!libraryEmojiLottiePromise) {
     libraryEmojiLottiePromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = 'lottie.min.js?v=20261230';
+      s.src = 'lottie.min.js?v=276cc4f1fa';
       s.onload = () => resolve(window.lottie);
       s.onerror = () => { libraryEmojiLottiePromise = null; reject(new Error('lottie load failed')); };
       document.head.appendChild(s);
@@ -3584,7 +3584,7 @@ window.libraryEmojiSetSize = libraryEmojiSetSize;
 function libraryEmojiLoadPicker() {
   if (libraryEmojiData || libraryEmojiLoading) return;
   libraryEmojiLoading = true;
-  fetch('emoji-data.json?v=20261230-noto881')
+  fetch('emoji-data.json?v=fcf0077dd9')
     .then(r => { if (!r.ok) throw new Error('emoji data ' + r.status); return r.json(); })
     .then(d => { libraryEmojiData = d; libraryEmojiLoading = false; if (libraryEditorPanel === 'emoji') libraryEditorRender(); })
     .catch(() => { libraryEmojiLoading = false; if (libraryEditorPanel === 'emoji') libraryEditorRender(); });
@@ -5350,7 +5350,7 @@ function loadQuranData() {
   const fetchPart = n => {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 25000) : null;
-    return fetch('quran-data-' + n + '.json', ctrl ? { signal: ctrl.signal } : undefined)
+    return fetch('quran-data-' + n + '.json?v=39016130a6', ctrl ? { signal: ctrl.signal } : undefined) // group 4: content-hash version, bump with data
       .then(r => { if (!r.ok) throw new Error('load failed'); return r.json(); })
       .finally(() => { if (timer) clearTimeout(timer); });
   };
@@ -8668,7 +8668,7 @@ function loadLibraryDataOnce() {
   if (__libraryDataState === 'loading' || __libraryDataState === 'ready') return;
   __libraryDataState = 'loading';
   const s = document.createElement('script');
-  s.src = 'library-data.js?v=20261226-dua-new-garment';
+  s.src = 'library-data.js?v=2ff610be52';
   const timer = setTimeout(function () {
     if (__libraryDataState === 'loading') { __libraryDataState = 'error'; if (typeof renderApp === 'function') renderApp(); }
   }, 25000);

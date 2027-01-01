@@ -199,6 +199,10 @@ service cloud.firestore {
         || (isParent() && myFamilyTag() != ''
             && (resource.data.get('familyTag', '') == myFamilyTag()
                 || resource.data.get('familyId', '') == myFamilyTag()))
+        // Group 4 (29): a parent whose family tag is empty still
+        // reads exactly their own children by login-index studentIds
+        // — never every family-less student.
+        || (isParent() && ownStudent(docId))
         || (isStudent() && (docId == myStudentId()
                             || resource.data.get('loginEmail', '') == request.auth.token.email));
       allow create: if isAdmin()

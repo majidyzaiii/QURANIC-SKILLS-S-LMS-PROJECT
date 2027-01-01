@@ -33,6 +33,22 @@
 /lottie.min.js
   Cache-Control: public, max-age=31536000, immutable
 
+# Group 4 (medium): every code/data file the app loads now carries a
+# content-hash ?v=, so immutable is safe; the manifest and any
+# unversioned JSON must revalidate instead of staying cached forever.
+/chart.min.js
+  Cache-Control: public, max-age=31536000, immutable
+/quran-data-*.json
+  Cache-Control: public, max-age=31536000, immutable
+/mushaf-data-*.json
+  Cache-Control: public, max-age=31536000, immutable
+/emoji-data.json
+  Cache-Control: public, max-age=31536000, immutable
+/manifest.webmanifest
+  Cache-Control: no-cache, must-revalidate
+/*.json
+  Cache-Control: no-cache, must-revalidate
+
 # Security group 1 (2027-01-01): CSP + hardening headers.
 # script-src keeps 'unsafe-inline' because the app uses inline
 # onclick handlers and two inline boot scripts; external script

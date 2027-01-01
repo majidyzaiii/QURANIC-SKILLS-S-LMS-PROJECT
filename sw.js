@@ -6,7 +6,7 @@
 // pages, fonts, Firebase, audio) are never intercepted or cached:
 // caching opaque cross-origin images stalled loads on the phone in
 // December 2026, so that stays removed.
-const CACHE = 'qs-pwa-v161';
+const CACHE = 'qs-pwa-v162';
 // Static code/assets live in a cache that survives deploys
 // (2026-12-31 speed fix). Before this, every deploy bumped CACHE
 // and activate deleted the old cache, so the first open after
@@ -106,7 +106,7 @@ self.addEventListener('fetch', event => {
     // the background on EVERY warm open, competing with Auth and
     // Firestore for a slow connection. Versioned URLs never change
     // under the same name, so revalidating them buys nothing.
-    if (isStatic) {
+    if (isStatic && /[?&]v=/.test(url.search)) {
       const hit = await caches.match(req);
       if (hit) return hit;
       const fresh = await fetch(req);
@@ -115,6 +115,24 @@ self.addEventListener('fetch', event => {
         caches.open(STATIC_CACHE).then(cache => cache.put(req, copy)).catch(() => {});
       }
       return fresh;
+    }
+    // Group 4 (medium): an UNVERSIONED static file must never be
+    // cache-first — its content can change under the same name and
+    // the old copy would be served forever. Network first, cache
+    // only as the offline fallback.
+    if (isStatic) {
+      try {
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok && !fresh.redirected) {
+          const copy = fresh.clone();
+          caches.open(STATIC_CACHE).then(cache => cache.put(req, copy)).catch(() => {});
+        }
+        return fresh;
+      } catch (e) {
+        const hit = await caches.match(req);
+        if (hit) return hit;
+        throw e;
+      }
     }
     // Navigation: network-first, cache only as offline fallback.
     // The 1.8s slow-network race added 2026-12-31 served the saved

@@ -365,7 +365,10 @@ function badgeCountForSubscription(sub, items) {
     if (!rr) return sub.role === 'admin';
     if (!roles.includes(rr)) return false;
     const rid = String(n.recipientId || '');
-    return !rid || ids.includes(rid);
+    // Group 4 (29): empty recipient on a many-person role counts for
+    // nobody; only single-person admin/manager cards are whole-role.
+    if (!rid) return rr === 'admin' || rr === 'manager';
+    return ids.includes(rid);
   }).length;
 }
 function noticeVisibleForSub(notice, sub) {

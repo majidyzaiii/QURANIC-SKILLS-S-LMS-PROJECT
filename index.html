@@ -16,10 +16,10 @@
     document.documentElement.classList.remove('qs-dark');
   </script>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="preload" as="script" href="app.js?v=e2638d01f8">
-  <link rel="preload" as="script" href="firebase-app-compat.js?v=1">
-  <link rel="preload" as="script" href="firebase-auth-compat.js?v=1">
-  <link rel="preload" as="script" href="firebase-firestore-compat.js?v=1">
+  <link rel="preload" as="script" href="app.js?v=a6f6e8b2c1">
+  <link rel="preload" as="script" href="firebase-app-compat.js?v=6d523983cf">
+  <link rel="preload" as="script" href="firebase-auth-compat.js?v=9d92ee2b10">
+  <link rel="preload" as="script" href="firebase-firestore-compat.js?v=4ae31206f0">
   <link rel="preconnect" href="https://firestore.googleapis.com">
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com">
   <link rel="preconnect" href="https://securetoken.googleapis.com">
@@ -39,7 +39,24 @@
       // browser does no hard update check, so a broken worker
       // could stay in control. reg.update() forces that check.
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
-        .then(function (reg) { if (reg) reg.update().catch(function () {}); })
+        .then(function (reg) {
+          if (!reg) return;
+          reg.update().catch(function () {});
+          // Group 4: an installed app left open for days must still
+          // notice a new deploy. Check hourly and whenever the app
+          // comes back to the foreground (throttled); the new worker
+          // takes over on the next navigation, never by auto-reload.
+          var lastCheck = Date.now();
+          var checkForUpdate = function () {
+            if (Date.now() - lastCheck < 3600000) return;
+            lastCheck = Date.now();
+            reg.update().catch(function () {});
+          };
+          setInterval(checkForUpdate, 3600000);
+          document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) checkForUpdate();
+          });
+        })
         .catch(function () {});
     }
   </script>
@@ -3776,14 +3793,14 @@
 
 
   <!-- Firebase Cloud Firestore SDK (Compat v10) -->
-  <script defer src="firebase-app-compat.js?v=1"></script>
-  <script defer src="firebase-auth-compat.js?v=1"></script>
-  <script defer src="firebase-firestore-compat.js?v=1"></script>
+  <script defer src="firebase-app-compat.js?v=6d523983cf"></script>
+  <script defer src="firebase-auth-compat.js?v=9d92ee2b10"></script>
+  <script defer src="firebase-firestore-compat.js?v=4ae31206f0"></script>
 
   <!-- Chart.js loads on demand (ensureChartJs in app.js): 210 KB off the first open. -->
 
   <!-- Application Logic -->
-  <script defer src="app.js?v=e2638d01f8"></script>
+  <script defer src="app.js?v=a6f6e8b2c1"></script>
   <!-- ==========================================================================
        COMMAND PALETTE (Ctrl+K) — shared across all portals
        ========================================================================== -->

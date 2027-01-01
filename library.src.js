@@ -197,16 +197,29 @@ function libraryTogglePause() {
     libraryAudioGen++;
     LibraryState.playing = true;
     LibraryState.paused = true;
-    LibraryState._resumeIdx = pending.idx;
-    LibraryState.playingKey = pending.surah + ':' + (pending.idx + 1);
+    if (pending.kind === 'page') {
+      LibraryState._resumePageKey = pending.pageKey;
+      LibraryState._resumePage = pending.page;
+      LibraryState.playingKey = pending.pageKey;
+    } else {
+      LibraryState._resumeIdx = pending.idx;
+      LibraryState.playingKey = pending.surah + ':' + (pending.idx + 1);
+    }
     renderApp();
     return;
   }
   if (!libraryAudio) {
     if (LibraryState.playing && LibraryState.paused) {
+      LibraryState.paused = false;
+      if (LibraryState._resumePageKey) {
+        const key = LibraryState._resumePageKey;
+        if (LibraryState._resumePage) LibraryState.mushafPage = LibraryState._resumePage;
+        LibraryState._resumePageKey = null;
+        libraryPlayPageFrom(key);
+        return;
+      }
       const idx = LibraryState._resumeIdx != null ? LibraryState._resumeIdx
         : (LibraryState.playingKey ? Number(LibraryState.playingKey.split(':')[1]) - 1 : 0);
-      LibraryState.paused = false;
       LibraryState._resumeIdx = idx;
       libraryPlayFrom(Math.max(0, idx || 0));
     }
@@ -227,7 +240,6 @@ function libraryTogglePause() {
   renderApp();
 }
 window.libraryTogglePause = libraryTogglePause;
-
 
 let __mushafDataLoading = false;
 function loadMushafData() {
@@ -562,11 +574,19 @@ function libraryFolderToolbar(folder) {
     + '</select></label></div>';
 }
 function librarySetListenVoice(v) {
-  const wasFolder = __libraryListen.state === 'playing' ? __libraryListen.folder : null;
+  // Changing voice keeps the exact place: a paused Listen stays
+  // paused at the same second in the new voice (the old code only
+  // restarted a playing one, from the start, and dropped a paused
+  // one back to idle).
+  const active = (__libraryListen.state === 'playing' || __libraryListen.state === 'paused')
+    ? __libraryListen : null;
+  const wasFolder = active ? active.folder : null;
+  const wasPaused = active ? active.state === 'paused' : false;
+  const at = active && active.audio ? (active.audio.currentTime || 0) : 0;
   libraryStopListen(false);
   LibraryState.listenVoice = [4,5,6,7].includes(Number(v)) ? Number(v) : 4; LibraryState.listenVoiceChosen = true;
   try { localStorage.setItem('qs-library-listen-voice', String(LibraryState.listenVoice)); } catch (e) {}
-  if (wasFolder) { libraryStartListen(wasFolder); return; }
+  if (wasFolder) { libraryStartListen(wasFolder, { startAt: at, paused: wasPaused }); return; }
   renderApp();
 }
 window.librarySetListenVoice = librarySetListenVoice;
@@ -729,12 +749,24 @@ function libraryListenText(folder) {
     parts: qa.map(item => (ur ? 'سوال: ' : 'Question: ') + item.q + ' ' + (ur ? 'جواب: ' : 'Answer: ') + item.a)
   };
 }
-function libraryStartListen(folder) {
+function libraryStartListen(folder, opts) {
   if (true) {
     libraryStopListen(false);
     const audio = new Audio(libraryRecordedAudioUrl(folder));
     audio.playbackRate = LibraryState.audioSpeed;
-    __libraryListen = { folder, state: 'playing', audio };
+    const startAt = opts && opts.startAt ? Math.max(0, opts.startAt) : 0;
+    const startPaused = !!(opts && opts.paused);
+    __libraryListen = { folder, state: startPaused ? 'paused' : 'playing', audio };
+    if (startAt > 0) {
+      const seek = () => {
+        try {
+          audio.currentTime = audio.duration && isFinite(audio.duration)
+            ? Math.min(startAt, Math.max(0, audio.duration - 0.25)) : startAt;
+        } catch (e) {}
+      };
+      if (audio.readyState >= 1) seek();
+      else audio.addEventListener('loadedmetadata', seek, { once: true });
+    }
     const fail = () => {
       if (__libraryListen.audio !== audio) return;
       __libraryListen = { folder, state: 'error' };
@@ -742,12 +774,17 @@ function libraryStartListen(folder) {
     };
     audio.onended = function () { if (__libraryListen.audio === audio) { __libraryListen = { folder: null, state: 'idle' }; renderApp(); } };
     audio.onerror = fail;
-    const played = audio.play();
-    if (played && played.catch) played.catch(err => {
-      // AbortError is our own pause/stop interrupting play().
-      if (err && err.name === 'AbortError') return;
-      fail();
-    });
+    if (!startPaused) {
+      const played = audio.play();
+      if (played && played.catch) played.catch(err => {
+        // AbortError is our own pause/stop interrupting play().
+        if (err && err.name === 'AbortError') return;
+        fail();
+      });
+    } else {
+      // Paused restore still loads metadata so Resume seeks first.
+      try { audio.load(); } catch (e) {}
+    }
     renderApp();
     return;
   }
@@ -851,22 +888,34 @@ const LIBRARY_TALEEM_GROUPS = [
 let LIBRARY_TALEEM = [];
 let __taleemDataState = 'idle';
 function libraryTaleemReady() { return __taleemDataState === 'ready'; }
+let __taleemPendingScript = null;
 function loadTaleemDataOnce() {
   if (__taleemDataState === 'loading' || __taleemDataState === 'ready') return;
+  // Timed out but still downloading: Retry waits on the same
+  // script instead of executing the data file a second time.
+  if (__taleemPendingScript) {
+    __taleemDataState = 'loading';
+    if (typeof renderApp === 'function') renderApp();
+    return;
+  }
   __taleemDataState = 'loading';
   const sc = document.createElement('script');
   sc.src = 'taleem-data.js?v=8dd7293a2b';
   const timer = setTimeout(function () {
     if (__taleemDataState === 'loading') { __taleemDataState = 'error'; if (typeof renderApp === 'function') renderApp(); }
   }, 25000);
+  __taleemPendingScript = sc;
   sc.onload = function () {
     clearTimeout(timer);
+    __taleemPendingScript = null;
     LIBRARY_TALEEM = window.__TALEEM_DATA__ || [];
     __taleemDataState = LIBRARY_TALEEM.length ? 'ready' : 'error';
     if (typeof renderApp === 'function') renderApp();
   };
   sc.onerror = function () {
     clearTimeout(timer);
+    __taleemPendingScript = null;
+    sc.remove();
     __taleemDataState = 'error';
     if (typeof renderApp === 'function') renderApp();
   };
@@ -945,22 +994,34 @@ const LIBRARY_SEERAT_GRADES = [
 let LIBRARY_SEERAT = [];
 let __seeratDataState = 'idle';
 function librarySeeratReady() { return __seeratDataState === 'ready'; }
+let __seeratPendingScript = null;
 function loadSeeratDataOnce() {
   if (__seeratDataState === 'loading' || __seeratDataState === 'ready') return;
+  // Timed out but still downloading: Retry waits on the same
+  // script instead of executing the data file a second time.
+  if (__seeratPendingScript) {
+    __seeratDataState = 'loading';
+    if (typeof renderApp === 'function') renderApp();
+    return;
+  }
   __seeratDataState = 'loading';
   const sc = document.createElement('script');
   sc.src = 'seerat-data.js?v=9d630e572d';
   const timer = setTimeout(function () {
     if (__seeratDataState === 'loading') { __seeratDataState = 'error'; if (typeof renderApp === 'function') renderApp(); }
   }, 25000);
+  __seeratPendingScript = sc;
   sc.onload = function () {
     clearTimeout(timer);
+    __seeratPendingScript = null;
     LIBRARY_SEERAT = window.__SEERAT_DATA__ || [];
     __seeratDataState = LIBRARY_SEERAT.length ? 'ready' : 'error';
     if (typeof renderApp === 'function') renderApp();
   };
   sc.onerror = function () {
     clearTimeout(timer);
+    __seeratPendingScript = null;
+    sc.remove();
     __seeratDataState = 'error';
     if (typeof renderApp === 'function') renderApp();
   };
@@ -1279,22 +1340,15 @@ function libraryMushafPanApply() {
     const ar = area.getBoundingClientRect();
     head.style.transform = 'translateX(' + Math.round(ar.left + layoutLeft + tx - hr.left) + 'px)';
   }
-  // Editor marks are a screen-space bitmap: shift them by the same
-  // amount so ink already on the page travels with the page.
-  if (__mushafPanPx !== null && tx !== __mushafPanPx) {
-    const c = document.getElementById('library-pen-canvas');
-    if (c && c.width && c.height) {
-      const keep = document.createElement('canvas');
-      keep.width = c.width; keep.height = c.height;
-      keep.getContext('2d').drawImage(c, 0, 0);
-      const ctx = libraryEditorCtx(c);
-      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-      ctx.clearRect(0, 0, innerWidth, innerHeight);
-      ctx.drawImage(keep, tx - __mushafPanPx, 0, innerWidth, innerHeight);
-      if (typeof libraryEditorSave === 'function') libraryEditorSave();
-    }
-  }
+  // Editor ink follows through the tile offset (see
+  // libraryEditorOffsetRead): commit at the old pan, render at the
+  // new one. Shifting only the visible bitmap and saving it split
+  // marks at the screen edge and rewrote their stored position on
+  // every pan.
+  const panChanged = __mushafPanPx !== null && tx !== __mushafPanPx;
   __mushafPanPx = tx;
+  if (panChanged && document.getElementById('library-pen-canvas')
+      && typeof libraryEditorAnchorQueue === 'function') libraryEditorAnchorQueue();
 }
 window.libraryMushafPanApply = libraryMushafPanApply;
 function libraryMushafPanSet(ratio) {
@@ -1500,6 +1554,65 @@ function libraryMushafSize(delta) {
   renderApp();
 }
 window.libraryMushafSize = libraryMushafSize;
+function libraryMushafPageKeys(pageNumber) {
+  if (!LibraryState.mushafData) return null;
+  const page = LibraryState.mushafData[pageNumber - 2];
+  if (!page) return null;
+  const seen = [];
+  page.forEach(line => (line.k || []).forEach(key => {
+    if (!seen.includes(key)) seen.push(key);
+  }));
+  return seen;
+}
+function libraryPlayPageKeys(keys, startPos) {
+  const pageNumber = LibraryState.mushafPage;
+  let pos = Math.max(0, startPos || 0);
+  const session = {
+    kind: 'page', page: pageNumber, pageKeys: keys, pagePos: pos,
+    surah: null, idx: null, repeatTotal: 1, repeatRemaining: 1
+  };
+  libraryAudioSession = session;
+  LibraryState._audioError = null;
+  LibraryState.playing = true;
+  LibraryState.paused = false;
+  const finish = () => {
+    if (libraryAudioSession === session) libraryAudioSession = null;
+    LibraryState.playing = false;
+    LibraryState.paused = false;
+    LibraryState.playingKey = null;
+    renderApp();
+  };
+  const next = () => {
+    if (libraryAudioSession !== session) return;
+    if (pos >= keys.length) { finish(); return; }
+    session.pagePos = pos;
+    const [surahNumber, ayahNumber] = keys[pos].split(':').map(Number);
+    session.surah = surahNumber;
+    session.idx = ayahNumber - 1;
+    session.pageKey = keys[pos];
+    LibraryState.playingKey = keys[pos];
+    if (LibraryState.reciter === LIBRARY_KURDI_RECITER) {
+      // One continuous Kurdi segment per run of ayahs from the same
+      // surah on this page, addressed by the page's own surah - never
+      // by whatever surah the Noble Quran folder last opened.
+      let endPos = pos;
+      while (endPos + 1 < keys.length
+          && Number(keys[endPos + 1].split(':')[0]) === surahNumber
+          && Number(keys[endPos + 1].split(':')[1]) === Number(keys[endPos].split(':')[1]) + 1) endPos++;
+      const endIdx = Number(keys[endPos].split(':')[1]) - 1;
+      session.pageEndPos = endPos;
+      libraryPlayKurdiSegment({
+        surahNumber, startIdx: ayahNumber - 1, endIdx, repeats: 1, session,
+        onDone: () => { pos = endPos + 1; next(); }
+      });
+      return;
+    }
+    const globalNumber = LibraryState.data.surahs[surahNumber - 1].ayahs[ayahNumber - 1][3];
+    libraryPlayAyah(globalNumber, 1, () => { pos++; next(); },
+      { surah: surahNumber, idx: ayahNumber - 1, session });
+  };
+  next();
+}
 function libraryPlayPage() {
   if (!LibraryState.mushafData || !LibraryState.data) {
     loadMushafData();
@@ -1509,24 +1622,19 @@ function libraryPlayPage() {
     renderApp();
     return;
   }
-  const page = LibraryState.mushafData[LibraryState.mushafPage - 1];
-  if (!page) { LibraryState.playing = false; renderApp(); return; }
-  const seen = [];
-  page.forEach(line => (line.k || []).forEach(key => {
-    if (!seen.includes(key)) seen.push(key);
-  }));
-  let idx = 0;
-  if (LibraryState.playingKey && seen.includes(LibraryState.playingKey)) {
-    idx = seen.indexOf(LibraryState.playingKey);
+  if (LibraryState.mushafPage <= 1) {
+    LibraryState.playing = false;
+    if (typeof showToastNotification === 'function') showToastNotification('This is the cover page. Page audio starts from page 2.', 'error');
+    renderApp();
+    return;
   }
-  const next = () => {
-    if (idx >= seen.length) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return; }
-    const [s, a] = seen[idx].split(':').map(Number);
-    LibraryState.playingKey = seen[idx];
-    const globalNumber = LibraryState.data.surahs[s - 1].ayahs[a - 1][3];
-    libraryPlayAyah(globalNumber, 1, () => { idx++; next(); });
-  };
-  next();
+  const keys = libraryMushafPageKeys(LibraryState.mushafPage);
+  if (!keys || !keys.length) { LibraryState.playing = false; renderApp(); return; }
+  let pos = 0;
+  if (LibraryState.playingKey && keys.includes(LibraryState.playingKey)) {
+    pos = keys.indexOf(LibraryState.playingKey);
+  }
+  libraryPlayPageKeys(keys, pos);
 }
 window.libraryPlayPage = libraryPlayPage;
 function libraryMushafWordWrap(html, meta) {
@@ -1592,14 +1700,39 @@ function libraryPlayFrom(startIdx) {
     return;
   }
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
+  const endIdx = LibraryState.rangeTo ? LibraryState.rangeTo - 1 : surah.ayahs.length - 1;
+  LibraryState._audioError = null;
+  if (LibraryState.reciter === LIBRARY_KURDI_RECITER) {
+    const session = {
+      kind: 'surah', surah: LibraryState.surah, idx: startIdx, endIdx,
+      repeatTotal: Math.max(1, Number(LibraryState.repeat) || 1),
+      repeatRemaining: Math.max(1, Number(LibraryState.repeat) || 1)
+    };
+    libraryAudioSession = session;
+    libraryPlayKurdiSegment({
+      surahNumber: LibraryState.surah, startIdx, endIdx,
+      repeats: session.repeatTotal, session, onDone: null
+    });
+    return;
+  }
   let idx = startIdx;
   const next = () => {
-    const endIdx = LibraryState.rangeTo ? LibraryState.rangeTo - 1 : surah.ayahs.length - 1;
-    if (idx > endIdx) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return; }
+    const end = LibraryState.rangeTo ? LibraryState.rangeTo - 1 : surah.ayahs.length - 1;
+    if (idx > end) {
+      libraryAudioSession = null;
+      LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return;
+    }
     LibraryState.playingKey = LibraryState.surah + ':' + (idx + 1);
     const card = document.getElementById('library-ayah-' + idx);
     if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    libraryPlayAyah(surah.ayahs[idx][3], LibraryState.repeat, () => { idx++; next(); });
+    const session = {
+      kind: 'surah', surah: LibraryState.surah, idx, endIdx: end,
+      repeatTotal: Math.max(1, Number(LibraryState.repeat) || 1),
+      repeatRemaining: Math.max(1, Number(LibraryState.repeat) || 1)
+    };
+    libraryAudioSession = session;
+    libraryPlayAyah(surah.ayahs[idx][3], session.repeatTotal, () => { idx++; next(); },
+      { surah: LibraryState.surah, idx, session });
   };
   next();
 }
@@ -1611,17 +1744,9 @@ function libraryPlayPageFrom(key) {
     renderApp();
     return;
   }
-  const page = LibraryState.mushafData[LibraryState.mushafPage - 1];
-  const seen = [];
-  page.forEach(line => (line.k || []).forEach(k => { if (!seen.includes(k)) seen.push(k); }));
-  let idx = Math.max(0, seen.indexOf(key));
-  const next = () => {
-    if (idx >= seen.length) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); return; }
-    const [s, a] = seen[idx].split(':').map(Number);
-    LibraryState.playingKey = seen[idx];
-    libraryPlayAyah(LibraryState.data.surahs[s - 1].ayahs[a - 1][3], 1, () => { idx++; next(); });
-  };
-  next();
+  const keys = libraryMushafPageKeys(LibraryState.mushafPage);
+  if (!keys || !keys.length) { LibraryState.playing = false; renderApp(); return; }
+  libraryPlayPageKeys(keys, Math.max(0, keys.indexOf(key)));
 }
 window.libraryPlayPageFrom = libraryPlayPageFrom;
 
@@ -1708,6 +1833,7 @@ let libraryMagnifierPointerId = null, libraryMagnifierRaf = null;
 let libraryMagnifierMetrics = null, libraryMagnifierChromeCache = null;
 
 let libraryEditorCurrentKey = null;
+let libraryEditorStrokeState = null;
 let libraryEditorLoadPending = null;
 // Which page/surah the in-memory undo/redo stacks belong to, and whether
 // they still need writing to storage. Undo history is kept per page/surah
@@ -1753,31 +1879,19 @@ function libraryEditorLayoutSig() {
   // set is part of the layout identity. Marks drawn with a section
   // open belong to that layout and come back when it is reopened;
   // they never slide onto another ayah. No open section keeps the
-  // exact old key, so existing marks are not orphaned. Tafsir also
-  // carries its load state: the loading line and the loaded text
-  // have different heights.
+  // exact old key, so existing marks are not orphaned. The tafsir
+  // LOAD state is not part of the key: loading -> loaded used to
+  // change the key and orphan ink drawn while it loaded.
   const openKeys = (map, prefix) => Object.keys(map || {}).filter(k => map[k])
     .sort((a, b) => (Number(a) - Number(b)) || String(a).localeCompare(String(b)))
     .map(k => prefix + k).join('.');
   let open = '';
   if (v === 'surah' || v === 'juz' || v === 'list') {
-    const tfState = i => {
-      const key = (LibraryState.lang === 'ur' ? 'ur:' : 'en:') + LibraryState.surah;
-      if (LibraryState.tafsirLoading[key + ':' + (Number(i) + 1)]) return 'l';
-      if (LibraryState.tafsirCache[key] && LibraryState.tafsirCache[key][LibraryState.surah + ':' + (Number(i) + 1)]) return 't';
-      if (LibraryState.tafsirError[key]) return 'e';
-      return 'n';
-    };
     open = [openKeys(LibraryState.openTranslation, 'tr'),
       Object.keys(LibraryState.openTafsir || {}).filter(k => LibraryState.openTafsir[k])
-        .sort((a, b) => Number(a) - Number(b)).map(k => 'tf' + k + tfState(k)).join('.')]
+        .sort((a, b) => Number(a) - Number(b)).map(k => 'tf' + k).join('.')]
       .filter(Boolean).join('.');
     if (LibraryState.tab && LibraryState.tab !== 'all') open += (open ? '.' : '') + 'tab' + LibraryState.tab;
-    if (String(LibraryState.query || '').trim()) {
-      let h = 5381; const q = String(LibraryState.query);
-      for (let i = 0; i < q.length; i++) h = ((h << 5) + h + q.charCodeAt(i)) >>> 0;
-      open += (open ? '.' : '') + 'q' + h.toString(36);
-    }
   } else if (v === 'duas') open = [openKeys(LibraryState.duaShowTr, 'tr'), openKeys(LibraryState.duaShowWhen, 'wh'), openKeys(LibraryState.duaShowPic, 'pic')].filter(Boolean).join('.');
   else if (v === 'kalimas') open = [openKeys(LibraryState.kalimaShowTr, 'tr'), openKeys(LibraryState.kalimaShowPurpose, 'pu')].filter(Boolean).join('.');
   else if (v === 'hadith') open = [openKeys(LibraryState.hadithShowTr, 'tr'), openKeys(LibraryState.hadithShowExplain, 'ex')].filter(Boolean).join('.');
@@ -1787,6 +1901,27 @@ function libraryEditorLayoutSig() {
   else if (v === 'taleem' || v === 'taleem-group' || v === 'taleem-topic') open = openKeys(LibraryState.taleemShowPoints, 'po');
   else if (v === 'seerat' || v === 'seerat-grade' || v === 'seerat-topic') open = [openKeys(LibraryState.seeratShowLesson, 'le'), openKeys(LibraryState.seeratShowPoints, 'po'), openKeys(LibraryState.seeratOpenQ, 'q')].filter(Boolean).join('.');
   if (open) sig += (sig ? '-' : '') + 'o' + open;
+  // A search filter hides cards, so every later card moves up: the
+  // filtered layout is its own marks set in EVERY folder, not only
+  // the surah list. Ink drawn unfiltered must never land on the
+  // different card a filter pulls into its place, and clearing the
+  // search brings the unfiltered marks back exactly.
+  const queryByView = {
+    list: LibraryState.query, surah: LibraryState.query, juz: LibraryState.query,
+    duas: LibraryState.duaQuery, kalimas: LibraryState.kalimaQuery,
+    hadith: LibraryState.hadithQuery, wudu: LibraryState.wuduQuery,
+    salah: LibraryState.salahQuery, prophets: LibraryState.prophetQuery,
+    'prophet-story': LibraryState.prophetQuery, taleem: LibraryState.taleemQuery,
+    'taleem-group': LibraryState.taleemQuery, 'taleem-topic': LibraryState.taleemQuery,
+    seerat: LibraryState.seeratQuery, 'seerat-grade': LibraryState.seeratQuery,
+    'seerat-topic': LibraryState.seeratQuery
+  };
+  const searchQ = String(queryByView[v] || '').trim();
+  if (searchQ) {
+    let h = 5381;
+    for (let i = 0; i < searchQ.length; i++) h = ((h << 5) + h + searchQ.charCodeAt(i)) >>> 0;
+    sig += (sig ? '-' : '') + 'q' + h.toString(36);
+  }
   const w = Math.round(Math.min(innerWidth, 900) / 40) * 40;
   return (sig ? sig + '-' : '') + 'w' + w;
 }
@@ -1803,6 +1938,11 @@ function libraryEditorLegacyKey() {
   if (LibraryState.view === 'prophet-story') return 'qs-editor-prophet-' + (LIBRARY_PROPHETS[LibraryState.prophetStory] || {}).key;
   if (LibraryState.view === 'taleem-topic') return 'qs-editor-taleem-' + LibraryState.taleemGroup + '-' + LibraryState.taleemTopic;
   if (LibraryState.view === 'seerat-topic') return 'qs-editor-seerat-' + LibraryState.seeratGrade + '-' + LibraryState.seeratTopic;
+  // Grade/group list pages carry their own identity: Grade-I and
+  // Grade-II (and every Taleem group) used to share one key, so ink
+  // drawn on one grade's list appeared on the other grade's list.
+  if (LibraryState.view === 'seerat-grade') return 'qs-editor-seerat-' + LibraryState.seeratGrade + '-list';
+  if (LibraryState.view === 'taleem-group') return 'qs-editor-taleem-' + LibraryState.taleemGroup + '-list';
   if (LibraryState.view === 'surah' && LibraryState.surah) return 'qs-editor-surah-' + LibraryState.surah;
   if (LibraryState.view === 'juz' && LibraryState.juz) return 'qs-editor-juz-' + LibraryState.juz;
   return 'qs-editor-' + LibraryState.view;
@@ -1817,6 +1957,20 @@ function libraryEditorKey() {
 // page first, so one person's ink can never become another's.
 function libraryEditorClaimLegacy(key) {
   try {
+    // Marks saved under the old shared grade/group list key cannot
+    // be told apart by grade, so they are quarantined - kept in
+    // storage, never shown on the wrong grade.
+    const owner = libraryEditorOwnerId().replace(/[^A-Za-z0-9-]/g, '') || 'guest';
+    ['seerat-grade', 'taleem-group'].forEach(shared => {
+      const sig = libraryEditorLayoutSig();
+      const sharedKey = 'qs-editor-u-' + owner + '-' + shared + '-' + sig;
+      const savedShared = localStorage.getItem(sharedKey);
+      if (savedShared) {
+        const q = 'qs-editor-quarantine-' + shared + '-' + sig;
+        if (!localStorage.getItem(q)) localStorage.setItem(q, savedShared);
+        localStorage.removeItem(sharedKey);
+      }
+    });
     const legacy = libraryEditorLegacyKey();
     const saved = localStorage.getItem(legacy);
     if (saved) {
@@ -1968,8 +2122,13 @@ function libraryEditorTileHasInk(tile) {
 }
 function libraryEditorOffsetRead() {
   const area = document.getElementById('mushaf-page-area');
+  // The top-strip pan translates the printed page itself, so it is
+  // part of the content offset: tiles stay addressed by page
+  // content and the whole mark set - visible and offscreen alike -
+  // travels with the page at any pan position.
+  const panPx = area && typeof __mushafPanPx !== 'undefined' && __mushafPanPx ? __mushafPanPx : 0;
   return {
-    x: (window.scrollX || 0) + (area ? area.scrollLeft : 0),
+    x: (window.scrollX || 0) + (area ? area.scrollLeft : 0) - panPx,
     y: (window.scrollY || 0) + (area ? area.scrollTop : 0)
   };
 }
@@ -2722,6 +2881,27 @@ function libraryEditorLoad() {
   if (libraryEditorStacksKey !== key) libraryEditorLoadHistory(key);
   let saved = null;
   try { saved = libraryEditorOwnerId() ? localStorage.getItem(key) : null; } catch (e) {}
+  if (!saved && /tf\d+(\.|-|$)/.test(key)) {
+    // Ink saved while a tafsir was loading/loaded/error under the
+    // old load-state key moves to the stable key, never orphaned.
+    try {
+      for (const st of ['l', 't', 'e', 'n']) {
+        const oldKey = key.replace(/tf(\d+)(?=\.|-|$)/g, 'tf$1' + st);
+        const oldSaved = localStorage.getItem(oldKey);
+        if (oldSaved) {
+          saved = oldSaved;
+          localStorage.setItem(key, oldSaved);
+          localStorage.removeItem(oldKey);
+          const oldHist = localStorage.getItem(oldKey + '-history');
+          if (oldHist && !localStorage.getItem(key + '-history')) {
+            localStorage.setItem(key + '-history', oldHist);
+            localStorage.removeItem(oldKey + '-history');
+          }
+          break;
+        }
+      }
+    } catch (e) {}
+  }
   if (saved) {
     libraryEditorLoadPending = key;
     libraryEditorDecodeStore(saved, gen, key, tiles => {
@@ -2972,8 +3152,8 @@ function libraryEditorApplyPos() {
     const f = document.getElementById(id); if (!f) return;
     libraryBarsZoomVar(f);
     if (libraryEmojiPickerOverlay(f, v, z)) return;
-    f.style.left = p.side === 'left' ? (v.x + 54 / z) + 'px' : 'auto';
-    f.style.right = p.side === 'right' ? (offR + 54 / z) + 'px' : 'auto';
+    f.style.left = p.side === 'left' ? (v.x + 62 / z) + 'px' : 'auto';
+    f.style.right = p.side === 'right' ? (offR + 62 / z) + 'px' : 'auto';
     f.style.bottom = 'auto';
     f.style.top = (v.y + v.h * [0.12, 0.24, 0.10, 0.42, 0.52][i]) + 'px';
   });
@@ -3308,8 +3488,9 @@ function libraryEditorRender() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar'); if (!bar) return;
   libraryEditorBarEl = bar;
   libraryMagnifierEnsure();
-  const toolBtn = (tool, label, inner) => '<button type="button" onclick="libraryEditorSetTool(\'' + tool + '\')" title="' + label + '" aria-label="' + label + '" aria-pressed="' + (libraryEditorTool === tool ? 'true' : 'false') + '" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (libraryEditorTool === tool ? '#0E4D45' : 'transparent') + ';color:' + (libraryEditorTool === tool ? '#fff' : '#55625C') + '">' + inner + '</button>';
-  bar.innerHTML = '<div data-editor-drag="1" title="Drag to move. Double-tap to reset" style="width:calc(32px/var(--bz,1));height:calc(26px/var(--bz,1));margin-bottom:calc(3px/var(--bz,1));display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;color:#9AA5A0"><svg width="18" height="12" style="width:calc(18px/var(--bz,1));height:calc(12px/var(--bz,1))" viewBox="0 0 16 10" fill="currentColor"><circle cx="4" cy="2.5" r="1.4"/><circle cx="8" cy="2.5" r="1.4"/><circle cx="12" cy="2.5" r="1.4"/><circle cx="4" cy="7.5" r="1.4"/><circle cx="8" cy="7.5" r="1.4"/><circle cx="12" cy="7.5" r="1.4"/></svg></div>'
+  const eb = innerHeight >= 700 ? 40 : 36;
+  const toolBtn = (tool, label, inner) => '<button type="button" onclick="libraryEditorSetTool(\'' + tool + '\')" title="' + label + '" aria-label="' + label + '" aria-pressed="' + (libraryEditorTool === tool ? 'true' : 'false') + '" style="width:calc(' + eb + 'px/var(--bz,1));height:calc(' + eb + 'px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (libraryEditorTool === tool ? '#0E4D45' : 'transparent') + ';color:' + (libraryEditorTool === tool ? '#fff' : '#55625C') + '">' + inner + '</button>';
+  bar.innerHTML = '<div data-editor-drag="1" title="Drag to move. Double-tap to reset" style="width:calc(' + eb + 'px/var(--bz,1));height:calc(40px/var(--bz,1));margin-bottom:calc(3px/var(--bz,1));display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;color:#9AA5A0"><svg width="18" height="12" style="width:calc(18px/var(--bz,1));height:calc(12px/var(--bz,1))" viewBox="0 0 16 10" fill="currentColor"><circle cx="4" cy="2.5" r="1.4"/><circle cx="8" cy="2.5" r="1.4"/><circle cx="12" cy="2.5" r="1.4"/><circle cx="4" cy="7.5" r="1.4"/><circle cx="8" cy="7.5" r="1.4"/><circle cx="12" cy="7.5" r="1.4"/></svg></div>'
     + toolBtn('pen', 'Pen', libraryFluentIcon('pen'))
     + toolBtn('highlighter', 'Highlighter', libraryFluentIcon('highlighter'))
     + toolBtn('eraser', 'Eraser', libraryFluentIcon('eraser'))
@@ -3321,10 +3502,10 @@ function libraryEditorRender() {
     + toolBtn('laser', 'Laser', '<svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3.5-6 6-6 8.5-1.5C13.5 20 16 20 18 16"/><circle cx="20.6" cy="13.4" r="1.5" fill="currentColor" stroke="none"/><path d="M20.6 8.6v1.6M17.2 10.2l1.1 1.1M23.2 10.2l-1.1 1.1" stroke-width="1.5"/></svg>')
     + toolBtn('magnifier', 'Magnifier', '<svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3L21 21"/><path d="M10.5 7.8v5.4M7.8 10.5h5.4" stroke-width="1.6"/></svg>')
     + '<div style="width:calc(22px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(4px/var(--bz,1)) 0"></div>'
-    + '<button type="button" onclick="libraryEditorUndo()" title="Undo" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#55625C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M9 7L5 11l4 4M5 11h9a5 5 0 015 5v1', 20) + '</button>'
-    + '<button type="button" onclick="libraryEditorRedo()" title="Redo" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#55625C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M15 7l4 4-4 4M19 11h-9a5 5 0 00-5 5v1', 20) + '</button>'
-    + '<button type="button" onclick="libraryPenClear()" title="Clear all" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#55625C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryFluentIcon('clear') + '</button>'
-    + '<button type="button" onclick="libraryTogglePen()" title="Close" style="width:calc(32px/var(--bz,1));height:calc(32px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#55625C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryFluentIcon('close') + '</button>';
+    + '<button type="button" onclick="libraryEditorUndo()" title="Undo" style="width:calc(' + eb + 'px/var(--bz,1));height:calc(' + eb + 'px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#55625C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M9 7L5 11l4 4M5 11h9a5 5 0 015 5v1', 20) + '</button>'
+    + '<button type="button" onclick="libraryEditorRedo()" title="Redo" style="width:calc(' + eb + 'px/var(--bz,1));height:calc(' + eb + 'px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#55625C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryEditorIcon('M15 7l4 4-4 4M19 11h-9a5 5 0 00-5 5v1', 20) + '</button>'
+    + '<button type="button" onclick="libraryPenClear()" title="Clear all" style="width:calc(' + eb + 'px/var(--bz,1));height:calc(' + eb + 'px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#55625C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryFluentIcon('clear') + '</button>'
+    + '<button type="button" onclick="libraryTogglePen()" title="Close" style="width:calc(' + eb + 'px/var(--bz,1));height:calc(' + eb + 'px/var(--bz,1));border:none;border-radius:calc(8px/var(--bz,1));background:transparent;color:#55625C;cursor:pointer;display:flex;align-items:center;justify-content:center">' + libraryFluentIcon('close') + '</button>';
   const penFly = document.getElementById('library-editor-pen-flyout');
   if (penFly) {
     penFly.style.display = (libraryPenOn && (libraryEditorPanel === 'pen' || libraryEditorPanel === 'highlighter')) ? 'block' : 'none';
@@ -3333,19 +3514,19 @@ function libraryEditorRender() {
       // Special highlight colours in front, then every pen colour and
       // the colour wheel, with opacity and weight below (Majid
       // 2026-12-18, preview v2). No heading or instruction text.
-      const hlSwatch = c => '<button type="button" onclick="libraryHighlightSet(\'' + c + '\')" title="' + c + '" style="width:calc(30px/var(--bz,1));height:calc(30px/var(--bz,1));border:1px solid rgba(0,0,0,.12);border-radius:calc(3px/var(--bz,1));background:' + c + ';cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:' + (lightCols.includes(c) || LIBRARY_HIGHLIGHT_COLORS.includes(c) ? '#222' : '#fff') + '">' + (libraryHighlightColor === c ? '<svg width="16" height="16" style="width:calc(16px/var(--bz,1));height:calc(16px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>' : '') + '</button>';
-      penFly.innerHTML = '<div style="display:grid;grid-template-columns:repeat(6,calc(30px/var(--bz,1)));gap:calc(6px/var(--bz,1))">'
+      const hlSwatch = c => '<button type="button" onclick="libraryHighlightSet(\'' + c + '\')" title="' + c + '" style="width:calc(40px/var(--bz,1));height:calc(40px/var(--bz,1));border:1px solid rgba(0,0,0,.12);border-radius:calc(3px/var(--bz,1));background:' + c + ';cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:' + (lightCols.includes(c) || LIBRARY_HIGHLIGHT_COLORS.includes(c) ? '#222' : '#fff') + '">' + (libraryHighlightColor === c ? '<svg width="16" height="16" style="width:calc(16px/var(--bz,1));height:calc(16px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>' : '') + '</button>';
+      penFly.innerHTML = '<div style="display:grid;grid-template-columns:repeat(6,calc(40px/var(--bz,1)));gap:calc(6px/var(--bz,1))">'
         + LIBRARY_HIGHLIGHT_COLORS.map(hlSwatch).join('')
         + '</div><div style="height:1px;background:#E5E5E5;margin:calc(10px/var(--bz,1)) 0"></div>'
-        + '<div style="display:grid;grid-template-columns:repeat(6,calc(30px/var(--bz,1)));gap:calc(6px/var(--bz,1))">'
+        + '<div style="display:grid;grid-template-columns:repeat(6,calc(40px/var(--bz,1)));gap:calc(6px/var(--bz,1))">'
         + LIBRARY_EDITOR_COLORS.map(hlSwatch).join('')
-        + '<label title="Any colour" style="width:calc(30px/var(--bz,1));height:calc(30px/var(--bz,1));border-radius:calc(3px/var(--bz,1));background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:1px solid rgba(0,0,0,.12);cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + (/^#[0-9a-fA-F]{6}$/.test(libraryHighlightColor) ? libraryHighlightColor : '#FFE000') + '" oninput="libraryHighlightSet(this.value, true)" onchange="libraryHighlightSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
+        + '<label title="Any colour" style="width:calc(40px/var(--bz,1));height:calc(40px/var(--bz,1));border-radius:calc(3px/var(--bz,1));background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:1px solid rgba(0,0,0,.12);cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + (/^#[0-9a-fA-F]{6}$/.test(libraryHighlightColor) ? libraryHighlightColor : '#FFE000') + '" oninput="libraryHighlightSet(this.value, true)" onchange="libraryHighlightSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
         + '</div><div style="font-size:calc(14px/var(--bz,1));color:#222;margin:calc(14px/var(--bz,1)) 0 calc(6px/var(--bz,1))">Opacity</div><div style="display:flex;align-items:center;gap:calc(10px/var(--bz,1))"><input type="range" min="10" max="100" value="' + Math.round(libraryHighlightOpacity * 100) + '" oninput="libraryHighlightSetOpacity(this.value)" title="Opacity" style="flex:1;accent-color:#555;height:calc(4px/var(--bz,1));cursor:pointer;min-width:0"><span id="library-highlight-opacity-val" style="font-size:calc(13px/var(--bz,1));color:#222;min-width:calc(38px/var(--bz,1));text-align:right">' + Math.round(libraryHighlightOpacity * 100) + '%</span></div>'
         + '<div style="font-size:calc(14px/var(--bz,1));color:#222;margin:calc(14px/var(--bz,1)) 0 calc(6px/var(--bz,1))">Line thickness</div><div style="display:flex;align-items:center;gap:calc(10px/var(--bz,1))"><input type="range" min="8" max="48" step="1" value="' + libraryHighlightWeight + '" oninput="libraryHighlightSetWeight(this.value)" title="Line thickness" style="flex:1;accent-color:#555;height:calc(4px/var(--bz,1));cursor:pointer;min-width:0"><span id="library-highlight-weight-val" style="font-size:calc(13px/var(--bz,1));color:#222;min-width:calc(38px/var(--bz,1));text-align:right">' + libraryHighlightWeight + ' pt</span></div>'
         + '<div style="min-height:calc(34px/var(--bz,1));display:flex;align-items:center;justify-content:center;margin-top:calc(8px/var(--bz,1))"><div id="library-highlight-band" style="width:100%;height:calc(' + libraryHighlightWeight + 'px/var(--bz,1));background:' + libraryHighlightColor + ';opacity:' + libraryHighlightOpacity + ';border-radius:calc(4px/var(--bz,1))"></div></div>';
-    } else penFly.innerHTML = '<div style="font-size:calc(14px/var(--bz,1));color:#222;margin-bottom:calc(10px/var(--bz,1))">Pen colour</div><div style="display:grid;grid-template-columns:repeat(6,calc(30px/var(--bz,1)));gap:calc(6px/var(--bz,1))">'
-      + LIBRARY_EDITOR_COLORS.map(c => '<button type="button" onclick="libraryPenSet(\'' + c + '\')" title="' + c + '" style="width:calc(30px/var(--bz,1));height:calc(30px/var(--bz,1));border:1px solid rgba(0,0,0,.12);border-radius:calc(3px/var(--bz,1));background:' + c + ';cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:' + (lightCols.includes(c) ? '#222' : '#fff') + '">' + (libraryPenColor === c ? '<svg width="16" height="16" style="width:calc(16px/var(--bz,1));height:calc(16px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>' : '') + '</button>').join('')
-      + '<label title="Any colour" style="width:calc(30px/var(--bz,1));height:calc(30px/var(--bz,1));border-radius:calc(3px/var(--bz,1));background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:1px solid rgba(0,0,0,.12);cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value, true)" onchange="libraryPenSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
+    } else penFly.innerHTML = '<div style="font-size:calc(14px/var(--bz,1));color:#222;margin-bottom:calc(10px/var(--bz,1))">Pen colour</div><div style="display:grid;grid-template-columns:repeat(6,calc(40px/var(--bz,1)));gap:calc(6px/var(--bz,1))">'
+      + LIBRARY_EDITOR_COLORS.map(c => '<button type="button" onclick="libraryPenSet(\'' + c + '\')" title="' + c + '" style="width:calc(40px/var(--bz,1));height:calc(40px/var(--bz,1));border:1px solid rgba(0,0,0,.12);border-radius:calc(3px/var(--bz,1));background:' + c + ';cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:' + (lightCols.includes(c) ? '#222' : '#fff') + '">' + (libraryPenColor === c ? '<svg width="16" height="16" style="width:calc(16px/var(--bz,1));height:calc(16px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>' : '') + '</button>').join('')
+      + '<label title="Any colour" style="width:calc(40px/var(--bz,1));height:calc(40px/var(--bz,1));border-radius:calc(3px/var(--bz,1));background:conic-gradient(red,orange,yellow,green,blue,purple,red);border:1px solid rgba(0,0,0,.12);cursor:pointer;display:block;overflow:hidden"><input type="color" value="' + libraryPenColor + '" oninput="libraryPenSet(this.value, true)" onchange="libraryPenSet(this.value, true)" style="opacity:0;width:100%;height:100%;cursor:pointer;padding:0;border:none"></label>'
       + '</div><div style="font-size:calc(14px/var(--bz,1));color:#222;margin:calc(14px/var(--bz,1)) 0 calc(6px/var(--bz,1))">Opacity</div><div style="display:flex;align-items:center;gap:calc(10px/var(--bz,1))"><input type="range" min="10" max="100" value="' + Math.round(libraryEditorOpacity * 100) + '" oninput="libraryEditorSetOpacity(this.value)" title="Opacity" style="flex:1;accent-color:#555;height:calc(4px/var(--bz,1));cursor:pointer"><span id="library-editor-opacity-val" style="font-size:calc(13px/var(--bz,1));color:#222;min-width:calc(38px/var(--bz,1));text-align:right">' + Math.round(libraryEditorOpacity * 100) + '%</span></div>'
       + '<div style="font-size:calc(14px/var(--bz,1));color:#222;margin:calc(16px/var(--bz,1)) 0 calc(6px/var(--bz,1))">Line thickness</div><div style="display:flex;align-items:center;gap:calc(10px/var(--bz,1))"><span style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1));display:flex;align-items:center;justify-content:center;flex:none"><span id="library-editor-weight-dot" style="display:block;width:calc(' + Math.min(20, libraryPenWidth) + 'px/var(--bz,1));height:calc(' + Math.min(20, libraryPenWidth) + 'px/var(--bz,1));border-radius:50%;background:' + libraryPenColor + '"></span></span><input type="range" min="1" max="16" step="0.5" value="' + libraryPenWidth + '" oninput="libraryEditorSetWeight(this.value)" title="Line thickness" style="flex:1;accent-color:#555;height:calc(4px/var(--bz,1));cursor:pointer"><span id="library-editor-weight-val" style="font-size:calc(13px/var(--bz,1));color:#222;min-width:calc(38px/var(--bz,1));text-align:right">' + libraryPenWidth + ' pt</span></div>';
   }
@@ -3389,7 +3570,7 @@ function libraryEditorRender() {
       ['sun', 'Sun', '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.5 4.5l2 2M17.5 17.5l2 2M19.5 4.5l-2 2M6.5 17.5l-2 2"/>'],
       ['wave', 'Wave', 'M2 12c3-6 6-6 10 0s7 6 10 0'],
       ['dashed-circle', 'Dashed circle', '<circle cx="12" cy="12" r="9" stroke-dasharray="3.5 3"/>']];
-    shapeFly.style.width = 'calc(232px/var(--bz,1))';
+    shapeFly.style.width = 'calc(272px/var(--bz,1))';
     shapeFly.style.maxWidth = 'calc(100vw - 60px/var(--bz,1))';
     shapeFly.style.background = '#fff';
     shapeFly.style.border = '1px solid #DDD';
@@ -3450,7 +3631,7 @@ function libraryEditorRender() {
     magFly.style.boxSizing = 'border-box';
     magFly.innerHTML = [1.5, 2, 3, 4].map(z => {
       const on = libraryMagnifierZoom === z;
-      return '<button type="button" onclick="libraryMagnifierSet(' + z + ')" title="Zoom ' + z + 'x" aria-label="Zoom ' + z + 'x" data-zoom="' + z + '" style="width:calc(' + (small ? 46 : 52) + 'px/var(--bz,1));height:calc(' + (small ? 36 : 40) + 'px/var(--bz,1));border:1px solid ' + (on ? '#0E4D45' : '#E8E6DF') + ';border-radius:calc(10px/var(--bz,1));background:' + (on ? '#0E4D45' : '#fff') + ';color:' + (on ? '#fff' : '#33524C') + ';font-family:inherit;font-size:calc(' + (small ? 14 : 15) + 'px/var(--bz,1));font-weight:700;cursor:pointer;padding:0">' + z + '\u00D7</button>';
+      return '<button type="button" onclick="libraryMagnifierSet(' + z + ')" title="Zoom ' + z + 'x" aria-label="Zoom ' + z + 'x" data-zoom="' + z + '" style="width:calc(' + (small ? 46 : 52) + 'px/var(--bz,1));height:calc(' + (small ? 40 : 44) + 'px/var(--bz,1));border:1px solid ' + (on ? '#0E4D45' : '#E8E6DF') + ';border-radius:calc(10px/var(--bz,1));background:' + (on ? '#0E4D45' : '#fff') + ';color:' + (on ? '#fff' : '#33524C') + ';font-family:inherit;font-size:calc(' + (small ? 14 : 15) + 'px/var(--bz,1));font-weight:700;cursor:pointer;padding:0">' + z + '\u00D7</button>';
     }).join('');
   }
   libraryEditorRenderEmoji();
@@ -3566,7 +3747,7 @@ function libraryEmojiEnsureStyles() {
     '.lib-emoji-chip img{width:100%;height:100%;display:block;pointer-events:none}',
     '.lib-emoji-chip svg{width:calc(21px/var(--bz,1));height:calc(21px/var(--bz,1));max-width:100%;display:block;pointer-events:none}',
     '.lib-emoji-mode{display:flex;background:#F1F4F2;border-radius:calc(11px/var(--bz,1));padding:calc(3px/var(--bz,1))}',
-    '.lib-emoji-mode button{border:0;background:transparent;border-radius:calc(8px/var(--bz,1));width:calc(44px/var(--bz,1));height:calc(32px/var(--bz,1));padding:0;color:#6B7A76;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s ease,color .15s ease}',
+    '.lib-emoji-mode button{border:0;background:transparent;border-radius:calc(8px/var(--bz,1));width:calc(44px/var(--bz,1));height:calc(40px/var(--bz,1));padding:0;color:#6B7A76;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s ease,color .15s ease}',
     '.lib-emoji-mode button svg{width:calc(19px/var(--bz,1));height:calc(19px/var(--bz,1));display:block;pointer-events:none}',
     '.lib-emoji-mode button.on{background:#0E4D45;color:#fff}',
     '@keyframes libReactionLife{0%,88%{opacity:1}100%{opacity:0}}',
@@ -4254,11 +4435,11 @@ function libraryEditorDrawShape(ctx, x0, y0, x1, y1) {
     ctx.moveTo(lx + aw * 0.78, ty + ah * 0.2); ctx.lineTo(lx + aw * 0.78 - head * 0.25, ty + ah * 0.2 + head * 0.85);
   } else if (libraryEditorShape === 'double-curved') {
     // Double curved follows the drag itself (Majid 2026-12-20): the
-    // start point carries one arrowhead and the end point the other,
+    // S.start point carries one arrowhead and the end point the other,
     // whichever way he drags - from below, from the top, or from the
     // sides. The arc bows to the left of the drag direction, and
     // both arrowheads follow the arc tangent at their tip, pointing
-    // outward to the start and end points.
+    // outward to the S.start and end points.
     const dx = x1 - x0, dy = y1 - y0;
     const len = Math.max(Math.hypot(dx, dy), 1);
     const nx = dy / len, ny = -dx / len;
@@ -4529,6 +4710,53 @@ function libraryEditorCommitText() {
   libraryEditorCloseText();
   libraryEditorSave();
 }
+function libraryEditorEnsureDocListeners() {
+  if (window.__libraryEditorDocOn) return;
+  window.__libraryEditorDocOn = true;
+  document.addEventListener('pointermove', e => {
+    const S = libraryEditorStrokeState;
+    if (S && libraryPenDrawing && e.target !== S.canvas && e.pointerId === S.activePointerId) S.last = null;
+    if (libraryPenOn && libraryEditorTool === 'spotlight') {
+      const spot = document.getElementById('library-editor-spotlight');
+      if (spot) spot.style.background = 'radial-gradient(circle 110px at ' + e.clientX + 'px ' + e.clientY + 'px, transparent 0 100px, rgba(0,0,0,.55) 115px)';
+    }
+  });
+  // End the stroke on document, not only on the canvas: a stroke
+  // released over the right side bar never reaches the canvas, so
+  // it stayed "drawing" and unsaved (Majid 2026-12-18).
+  ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, e => {
+    const S = libraryEditorStrokeState;
+    if (libraryLaserDrawing) {
+      if (S && S.laserPointerId !== null && e.pointerId !== S.laserPointerId) return;
+      libraryLaserDrawing.born = Date.now();
+      libraryLaserDrawing = null;
+      if (S) S.laserPointerId = null;
+      libraryLaserKick();
+    }
+    if (!S) return;
+    if (!libraryPenDrawing) {
+      if (S.activePointerId === e.pointerId) S.activePointerId = null;
+      return;
+    }
+    if (S.activePointerId !== null && e.pointerId !== S.activePointerId) return;
+    // Finish the shape at the exact release point before saving,
+    // so a fast hold-drag-release never saves a stale preview.
+    // Released over the toolbar, the last on-page point stands.
+    if (libraryEditorTool === 'shape') {
+      if (ev === 'pointerup' && !libraryEditorOverChrome(e.clientX, e.clientY)) S.shapePoint = [e.clientX, e.clientY];
+      if (S.drawShapePreview) S.drawShapePreview();
+    }
+    libraryEditorSave();
+    libraryPenDrawing = false; S.last = null; S.start = null; S.hlPoints = null; S.hlBefore = null;
+    S.shapeBefore = null; S.shapePoint = null; S.activePointerId = null;
+  }));
+  document.addEventListener('pointerdown', e => {
+    if (!libraryPenOn || !libraryEditorPanel || libraryEditorTool === 'magnifier') return;
+    if (e.target.closest && e.target.closest('#library-pen-bar, #library-editor-pen-flyout, #library-editor-shape-flyout, #library-editor-emoji-flyout, #library-editor-laser-flyout, #library-editor-magnifier-flyout, #library-editor-emoji-placed, button[title="Pen"]')) return;
+    libraryEditorPanel = null;
+    libraryEditorRender();
+  }, true);
+}
 function libraryTogglePen() {
   libraryPenOn = !libraryPenOn;
   if (!libraryPenOn) { libraryPenDrawing = false; libraryLaserClear(); libraryMagnifierHide(); libraryEditorCommitText(); libraryEmojiCommit(); const fxEl = document.getElementById('library-editor-effect'); if (fxEl) fxEl.remove(); }
@@ -4544,30 +4772,39 @@ function libraryTogglePen() {
     libraryEditorCanvasEl = c;
     document.body.appendChild(c);
     const ctx = libraryEditorSizeCanvas(c);
-    let last = null, start = null, hlPoints = null, hlBefore = null;
-    let shapeBefore = null, shapePoint = null, activePointerId = null;
+    const S = {
+      last: null, start: null, hlPoints: null, hlBefore: null,
+      shapeBefore: null, shapePoint: null, activePointerId: null,
+      laserPointerId: null, canvas: c, drawShapePreview: null
+    };
+    libraryEditorStrokeState = S;
     // Shape preview redraws from an offscreen copy of the canvas taken
     // at pointerdown, synchronously on every move. The old preview
     // reloaded a full-screen data URL image on each move: decoding
     // lagged behind the mouse, loads finished out of order, and a
     // load landing after pointerup cleared the canvas and threw on
-    // the nulled start point, so the shape vanished (Majid
+    // the nulled S.start point, so the shape vanished (Majid
     // 2026-12-24: sometimes it drew, sometimes it did not).
-    const drawShapePreview = () => {
-      if (!start || !shapeBefore || !shapePoint) return;
+    const drawShapePreview = S.drawShapePreview = () => {
+      if (!S.start || !S.shapeBefore || !S.shapePoint) return;
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, innerWidth, innerHeight);
-      ctx.drawImage(shapeBefore, 0, 0, innerWidth, innerHeight);
-      libraryEditorDrawShape(ctx, start[0], start[1], shapePoint[0], shapePoint[1]);
+      ctx.drawImage(S.shapeBefore, 0, 0, innerWidth, innerHeight);
+      libraryEditorDrawShape(ctx, S.start[0], S.start[1], S.shapePoint[0], S.shapePoint[1]);
     };
     c.addEventListener('pointerdown', e => {
-      if (!libraryPenOn) { libraryPenDrawing = false; last = null; start = null; return; }
+      // One stroke at a time: a second finger (palm, pinch start)
+      // must not reset the stroke, snapshot again, or steal the
+      // active pointer from the finger already drawing.
+      if (S.activePointerId !== null || S.laserPointerId !== null || libraryPenDrawing || libraryLaserDrawing) return;
+      if (!libraryPenOn) { libraryPenDrawing = false; S.last = null; S.start = null; return; }
       if (libraryEditorLoadPending) return;
-      if (libraryEditorOverChrome(e.clientX, e.clientY)) { libraryPenDrawing = false; last = null; start = null; return; }
+      if (libraryEditorOverChrome(e.clientX, e.clientY)) { libraryPenDrawing = false; S.last = null; S.start = null; return; }
       try { c.releasePointerCapture(e.pointerId); } catch (err) {}
       if (libraryEditorPanel && libraryEditorTool !== 'magnifier') { libraryEditorPanel = null; libraryEditorRender(); }
       if (libraryEditorTool === 'pointer' || libraryEditorTool === 'spotlight') return;
       if (libraryEditorTool === 'text') {
+        S.activePointerId = e.pointerId;
         e.preventDefault();
         libraryEditorOpenText(e.clientX, e.clientY);
         const sx = e.clientX, sy = e.clientY;
@@ -4583,11 +4820,13 @@ function libraryTogglePen() {
         return;
       }
       if (libraryEditorTool === 'emoji') {
+        S.activePointerId = e.pointerId;
         e.preventDefault();
         libraryEmojiPlace(e.clientX, e.clientY);
         return;
       }
       if (libraryEditorTool === 'laser') {
+        S.laserPointerId = e.pointerId;
         e.preventDefault();
         libraryLaserDrawing = { color: libraryLaserColor, born: Date.now(), pts: [[e.clientX, e.clientY]] };
         libraryLaserStrokes.push(libraryLaserDrawing);
@@ -4600,26 +4839,27 @@ function libraryTogglePen() {
         return;
       }
       libraryEditorSnapshot();
-      libraryPenDrawing = true; last = [e.clientX, e.clientY]; start = [e.clientX, e.clientY];
-      activePointerId = e.pointerId;
+      libraryPenDrawing = true; S.last = [e.clientX, e.clientY]; S.start = [e.clientX, e.clientY];
+      S.activePointerId = e.pointerId;
       // Capture so moves and the release keep reaching the canvas
       // even over the toolbar or outside the window edge; without
       // it a fast drag could lose its final point.
       try { c.setPointerCapture(e.pointerId); } catch (err) {}
       if (libraryEditorTool === 'shape') {
-        shapeBefore = document.createElement('canvas'); shapeBefore.width = c.width; shapeBefore.height = c.height;
-        shapeBefore.getContext('2d').drawImage(c, 0, 0);
-        shapePoint = [e.clientX, e.clientY];
+        S.shapeBefore = document.createElement('canvas'); S.shapeBefore.width = c.width; S.shapeBefore.height = c.height;
+        S.shapeBefore.getContext('2d').drawImage(c, 0, 0);
+        S.shapePoint = [e.clientX, e.clientY];
       } else if (libraryEditorTool === 'highlighter') {
-        hlPoints = [[e.clientX, e.clientY]];
-        hlBefore = document.createElement('canvas'); hlBefore.width = c.width; hlBefore.height = c.height;
-        hlBefore.getContext('2d').drawImage(c, 0, 0);
+        S.hlPoints = [[e.clientX, e.clientY]];
+        S.hlBefore = document.createElement('canvas'); S.hlBefore.width = c.width; S.hlBefore.height = c.height;
+        S.hlBefore.getContext('2d').drawImage(c, 0, 0);
       }
     });
-    document.addEventListener('pointermove', e => { if (libraryPenDrawing && e.target !== c && e.pointerId === activePointerId) last = null; });
+    libraryEditorEnsureDocListeners();
     c.addEventListener('pointermove', e => {
       if (libraryLaserDrawing) {
         if (!libraryPenOn) return;
+        if (S.laserPointerId !== null && e.pointerId !== S.laserPointerId) return;
         // Every coalesced point, like the pen: fast turns are
         // followed exactly instead of being cut across.
         const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
@@ -4634,31 +4874,31 @@ function libraryTogglePen() {
         return;
       }
       if (!libraryPenOn || !libraryPenDrawing) return;
-      if (activePointerId !== null && e.pointerId !== activePointerId) return;
-      if (libraryEditorOverChrome(e.clientX, e.clientY)) { last = null; return; }
+      if (S.activePointerId !== null && e.pointerId !== S.activePointerId) return;
+      if (libraryEditorOverChrome(e.clientX, e.clientY)) { S.last = null; return; }
       if (libraryEditorTool === 'shape') {
         // Latest coalesced point, drawn now: the preview tracks the
         // mouse/finger with no decode lag and no out-of-order loads.
         const pts = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
         const pt = pts && pts.length ? pts[pts.length - 1] : e;
-        shapePoint = [pt.clientX, pt.clientY];
-        last = shapePoint;
+        S.shapePoint = [pt.clientX, pt.clientY];
+        S.last = S.shapePoint;
         drawShapePreview();
         return;
       }
-      if (!last) { last = [e.clientX, e.clientY]; return; }
+      if (!S.last) { S.last = [e.clientX, e.clientY]; return; }
       if (libraryEditorTool === 'highlighter') {
-        if (!hlPoints) hlPoints = [start];
-        hlPoints.push([e.clientX, e.clientY]);
+        if (!S.hlPoints) S.hlPoints = [S.start];
+        S.hlPoints.push([e.clientX, e.clientY]);
         ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
         ctx.clearRect(0, 0, innerWidth, innerHeight);
-        if (hlBefore) ctx.drawImage(hlBefore, 0, 0, innerWidth, innerHeight);
+        if (S.hlBefore) ctx.drawImage(S.hlBefore, 0, 0, innerWidth, innerHeight);
         ctx.globalAlpha = libraryHighlightOpacity; ctx.strokeStyle = libraryHighlightColor;
         ctx.lineWidth = libraryHighlightWidth(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.beginPath(); ctx.moveTo(hlPoints[0][0], hlPoints[0][1]);
-        hlPoints.forEach(pt => ctx.lineTo(pt[0], pt[1]));
+        ctx.beginPath(); ctx.moveTo(S.hlPoints[0][0], S.hlPoints[0][1]);
+        S.hlPoints.forEach(pt => ctx.lineTo(pt[0], pt[1]));
         ctx.stroke(); ctx.globalAlpha = 1;
-        last = [e.clientX, e.clientY];
+        S.last = [e.clientX, e.clientY];
         return;
       }
       ctx.globalCompositeOperation = libraryEditorTool === 'eraser' ? 'destination-out' : 'source-over';
@@ -4669,44 +4909,18 @@ function libraryTogglePen() {
       // followed exactly instead of being cut across.
       const evs = (libraryEditorTool === 'pen' && e.getCoalescedEvents) ? e.getCoalescedEvents() : null;
       (evs && evs.length ? evs : [e]).forEach(ev => {
-        ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(ev.clientX, ev.clientY); ctx.stroke();
-        last = [ev.clientX, ev.clientY];
+        ctx.beginPath(); ctx.moveTo(S.last[0], S.last[1]); ctx.lineTo(ev.clientX, ev.clientY); ctx.stroke();
+        S.last = [ev.clientX, ev.clientY];
       });
     });
-    // End the stroke on document, not only on the canvas: a stroke
-    // released over the right side bar never reaches the canvas, so
-    // it stayed "drawing" and unsaved (Majid 2026-12-18).
-    ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, e => {
-      if (libraryLaserDrawing) { libraryLaserDrawing.born = Date.now(); libraryLaserDrawing = null; libraryLaserKick(); }
-      if (!libraryPenDrawing) return;
-      if (activePointerId !== null && e.pointerId !== activePointerId) return;
-      // Finish the shape at the exact release point before saving,
-      // so a fast hold-drag-release never saves a stale preview.
-      // Released over the toolbar, the last on-page point stands.
-      if (libraryEditorTool === 'shape') {
-        if (ev === 'pointerup' && !libraryEditorOverChrome(e.clientX, e.clientY)) shapePoint = [e.clientX, e.clientY];
-        drawShapePreview();
-      }
-      libraryEditorSave();
-      libraryPenDrawing = false; last = null; start = null; hlPoints = null; hlBefore = null;
-      shapeBefore = null; shapePoint = null; activePointerId = null;
-    }));
     c.addEventListener('wheel', e => { const a = document.getElementById('mushaf-page-area'); if (a) { a.scrollTop += e.deltaY; a.scrollLeft += e.deltaX; } else { window.scrollBy(e.deltaX, e.deltaY); } }, { passive: true });
-    document.addEventListener('pointerdown', e => {
-      if (!libraryPenOn || !libraryEditorPanel || libraryEditorTool === 'magnifier') return;
-      if (e.target.closest && e.target.closest('#library-pen-bar, #library-editor-pen-flyout, #library-editor-shape-flyout, #library-editor-emoji-flyout, #library-editor-laser-flyout, #library-editor-magnifier-flyout, #library-editor-emoji-placed, button[title="Pen"]')) return;
-      libraryEditorPanel = null;
-      libraryEditorRender();
-    }, true);
     const spot = document.createElement('div');
     spot.id = 'library-editor-spotlight';
     spot.style.cssText = 'position:fixed;inset:0;z-index:199;pointer-events:none;display:none;background:radial-gradient(circle 110px at 50% 50%, transparent 0 100px, rgba(0,0,0,.55) 115px)';
     libraryEditorSpotEl = spot;
     document.body.appendChild(spot);
-    document.addEventListener('pointermove', e => {
-      if (!libraryPenOn || libraryEditorTool !== 'spotlight') return;
-      spot.style.background = 'radial-gradient(circle 110px at ' + e.clientX + 'px ' + e.clientY + 'px, transparent 0 100px, rgba(0,0,0,.55) 115px)';
-    });
+    libraryEditorEnsureDocListeners();
+    // Spotlight follow lives in libraryEditorEnsureDocListeners.
     bar = document.createElement('div');
     bar.id = 'library-pen-bar';
     libraryEditorBarEl = bar;
@@ -5222,9 +5436,20 @@ function libraryTeardownForSignOut() {
   libraryEmojiDiscard();
   libraryEditorCloseText();
   libraryLaserClear();
+  // The magnifier lens holds a clone of the page INCLUDING this
+  // person's marks; hiding it left that clone in the DOM for the
+  // next sign-in. Remove lens and outer circle outright.
   libraryMagnifierHide();
+  if (libraryMagnifierRefreshTimer) { clearTimeout(libraryMagnifierRefreshTimer); libraryMagnifierRefreshTimer = null; }
+  if (libraryMagnifierRaf) { cancelAnimationFrame(libraryMagnifierRaf); libraryMagnifierRaf = null; }
+  libraryMagnifierCloneKey = null;
+  libraryMagnifierPoint = null;
+  libraryMagnifierPointerId = null;
+  libraryMagnifierChromeCache = null;
+  libraryMagnifierMetrics = null;
   libraryPenOn = false;
   libraryPenDrawing = false;
+  libraryEditorStrokeState = null;
   // Pending stamp loads and deferred mark saves die with the
   // session: nothing may write this person's ink back after
   // sign-out has cleared it.
@@ -5245,6 +5470,7 @@ function libraryTeardownForSignOut() {
   ['library-pen-canvas', 'library-pen-bar', 'library-editor-spotlight', 'library-laser-canvas',
    'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout',
    'library-editor-laser-flyout', 'library-editor-magnifier-flyout', 'library-editor-effect',
+   'library-editor-magnifier', 'library-editor-magnifier-dot',
    'library-editor-emoji-placed', 'library-editor-textbox'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.remove();
@@ -5638,6 +5864,8 @@ function librarySearch(value) {
   const grid = document.getElementById('library-surah-grid');
   if (grid) grid.innerHTML = renderLibrarySurahCards();
   if (typeof libraryPanelSync === 'function') libraryPanelSync();
+  if (typeof libraryEditorAfterPage === 'function' && document.getElementById('library-pen-canvas')
+      && libraryEditorKey() !== libraryEditorCurrentKey) libraryEditorAfterPage();
 }
 window.librarySearch = librarySearch;
 
@@ -5672,7 +5900,7 @@ const LIBRARY_COPY_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill=
 const LIBRARY_COPY_TICK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
 function libraryCopyCardBtn() {
   return '<button type="button" class="qs-copy-card-btn" aria-label="Copy card image" title="Copy card image" onclick="libraryCopyCardImage(this, event)" '
-    + 'style="position:absolute;top:49px;right:12px;z-index:3;width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;background:#fff;border:1.5px solid #0E4D45;color:#0E4D45;border-radius:50%;padding:0;cursor:pointer;box-shadow:0 3px 10px rgba(20,31,30,0.14)">'
+    + 'style="position:absolute;top:49px;right:12px;z-index:3;width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;background:#fff;border:1.5px solid #0E4D45;color:#0E4D45;border-radius:50%;padding:0;cursor:pointer;box-shadow:0 3px 10px rgba(20,31,30,0.14)">'
     + LIBRARY_COPY_ICON + '</button>';
 }
 window.libraryCopyCardBtn = libraryCopyCardBtn;
@@ -5958,6 +6186,31 @@ function librarySetReciter(v) {
   LibraryState.reciter = v;
   const wasPlaying = (LibraryState.playing || !!libraryAudioPending) && !LibraryState.paused;
   const wasPaused = LibraryState.playing && LibraryState.paused;
+  const session = libraryAudioSession;
+  // Mushaf page audio: restart the same page at the same ayah with
+  // the new reciter (the old code only handled the surah view, so a
+  // page kept playing in the previous reciter's voice).
+  const pageKey = (session && session.kind === 'page' && session.pageKey)
+    || LibraryState._resumePageKey
+    || (libraryAudioPending && libraryAudioPending.kind === 'page' ? libraryAudioPending.pageKey : null)
+    || (LibraryState._audioError && LibraryState._audioError.kind === 'page' ? LibraryState._audioError.pageKey : null);
+  if ((wasPlaying || wasPaused) && pageKey && LibraryState.view === 'mushaf') {
+    const page = (session && session.page) || LibraryState._resumePage || LibraryState.mushafPage;
+    libraryStopAudio(true);
+    LibraryState.mushafPage = page;
+    LibraryState.playingKey = pageKey;
+    LibraryState.playing = true;
+    if (wasPlaying) {
+      LibraryState.paused = false;
+      libraryPlayPageFrom(pageKey);
+    } else {
+      LibraryState.paused = true;
+      LibraryState._resumePageKey = pageKey;
+      LibraryState._resumePage = page;
+      renderApp();
+    }
+    return;
+  }
   const key = LibraryState.playingKey
     || (libraryAudioPending ? libraryAudioPending.surah + ':' + (libraryAudioPending.idx + 1) : null);
   if ((wasPlaying || wasPaused) && key && LibraryState.view === 'surah') {
@@ -5982,7 +6235,18 @@ function librarySetReciter(v) {
   renderApp();
 }
 window.librarySetReciter = librarySetReciter;
-function librarySetRepeat(v) { LibraryState.repeat = Number(v) || 1; }
+function librarySetRepeat(v) {
+  LibraryState.repeat = Math.max(1, Number(v) || 1);
+  // Apply at once to the ayah/segment playing now: repeats already
+  // heard count towards the new total, so raising Repeat mid-play
+  // adds the extra rounds and lowering it ends after this round.
+  const session = libraryAudioSession;
+  if (session && session.kind === 'surah') {
+    const played = Math.max(0, (session.repeatTotal || 1) - (session.repeatRemaining || 1));
+    session.repeatTotal = LibraryState.repeat;
+    session.repeatRemaining = Math.max(1, LibraryState.repeat - played);
+  }
+}
 window.librarySetRepeat = librarySetRepeat;
 function librarySetLang(v) {
   LibraryState.lang = v === 'ur' ? 'ur' : 'en';
@@ -6165,23 +6429,88 @@ function libraryLoadMaArifTafsir(surahNumber, ayahIndex) {
 window.libraryLoadMaArifTafsir = libraryLoadMaArifTafsir;
 
 let libraryAudioGen = 0;
+let libraryAudioSession = null;
 function libraryAudioError() {
   libraryAudioPending = null;
+  const session = libraryAudioSession;
+  // Keep the exact place and offer Retry there: the old error wiped
+  // playingKey, so a failed ayah lost the position and Play started
+  // again from the range start / ayah 1.
+  if (session && session.kind === 'page') {
+    LibraryState._audioError = {
+      kind: 'page', page: session.page, pageKey: session.pageKey || LibraryState.playingKey
+    };
+  } else if (session && session.surah) {
+    LibraryState._audioError = {
+      kind: 'surah', surah: session.surah,
+      idx: session.idx != null ? session.idx
+        : (LibraryState.playingKey ? Number(LibraryState.playingKey.split(':')[1]) - 1 : 0),
+      rangeFrom: LibraryState.rangeFrom, rangeTo: LibraryState.rangeTo
+    };
+  } else if (LibraryState.playingKey) {
+    const parts = LibraryState.playingKey.split(':').map(Number);
+    LibraryState._audioError = LibraryState.view === 'mushaf'
+      ? { kind: 'page', page: LibraryState.mushafPage, pageKey: LibraryState.playingKey }
+      : { kind: 'surah', surah: parts[0], idx: Math.max(0, parts[1] - 1),
+          rangeFrom: LibraryState.rangeFrom, rangeTo: LibraryState.rangeTo };
+  }
+  libraryAudioSession = null;
   LibraryState.playing = false;
   LibraryState.paused = false;
-  LibraryState.playingKey = null;
   if (typeof showToastNotification === 'function') {
-    showToastNotification('Audio could not be loaded. Check your connection and tap Play again.', 'error');
+    showToastNotification('Audio could not be loaded. Tap Retry to play from the same ayah.', 'error');
   }
   renderApp();
 }
-function libraryStopAudio(keepKey) {
+function libraryRetryAudio() {
+  const err = LibraryState._audioError;
+  if (!err) return;
+  LibraryState._audioError = null;
+  LibraryState.playing = true;
+  LibraryState.paused = false;
+  if (err.kind === 'page') {
+    LibraryState.mushafPage = err.page || LibraryState.mushafPage;
+    LibraryState.playingKey = err.pageKey;
+    libraryPlayPageFrom(err.pageKey);
+    return;
+  }
+  LibraryState.surah = err.surah || LibraryState.surah;
+  LibraryState.rangeFrom = err.rangeFrom || null;
+  LibraryState.rangeTo = err.rangeTo || null;
+  LibraryState._resumeIdx = err.idx || 0;
+  LibraryState.playingKey = LibraryState.surah + ':' + ((err.idx || 0) + 1);
+  libraryPlayFrom(err.idx || 0);
+}
+window.libraryRetryAudio = libraryRetryAudio;
+// A stalled stream (no error event, position frozen) must also land
+// in the Retry state instead of spinning as "playing" forever.
+function libraryAudioWatch(audio, gen) {
+  let lastTime = -1, still = 0;
+  const tick = () => {
+    if (libraryAudio !== audio || gen !== libraryAudioGen) return;
+    if (LibraryState.paused || audio.ended) { setTimeout(tick, 5000); return; }
+    if (audio.currentTime === lastTime) {
+      still++;
+      if (still >= 3) { libraryAudio = null; libraryAudioError(); return; }
+    } else still = 0;
+    lastTime = audio.currentTime;
+    setTimeout(tick, 5000);
+  };
+  setTimeout(tick, 5000);
+}
+function libraryStopAudio(keepKey, keepSession) {
   // Stop cancels anything still loading (audit 30): a Kurdi server
   // lookup or timings fetch that finishes after Stop must not start
   // playing on its own.
   libraryAudioGen++;
   libraryAudioPending = null;
   libraryAudioRestoreView = null;
+  if (!keepSession) {
+    libraryAudioSession = null;
+    LibraryState._audioError = null;
+    LibraryState._resumePageKey = null;
+    LibraryState._resumePage = null;
+  }
   LibraryState._kurdiSegmentEnd = null;
   LibraryState._kurdiBounds = null;
   if (typeof libraryStopListen === 'function') libraryStopListen(false);
@@ -6211,8 +6540,14 @@ function libraryPauseAudioForLeave() {
     libraryAudioGen++;
     LibraryState.playing = true;
     LibraryState.paused = true;
-    LibraryState._resumeIdx = pending.idx;
-    LibraryState.playingKey = pending.surah + ':' + (pending.idx + 1);
+    if (pending.kind === 'page') {
+      LibraryState._resumePageKey = pending.pageKey;
+      LibraryState._resumePage = pending.page;
+      LibraryState.playingKey = pending.pageKey;
+    } else {
+      LibraryState._resumeIdx = pending.idx;
+      LibraryState.playingKey = pending.surah + ':' + (pending.idx + 1);
+    }
     pausedSomething = true;
   } else if (libraryAudio && LibraryState.playing && !LibraryState.paused) {
     LibraryState.paused = true;
@@ -6244,6 +6579,15 @@ const LIBRARY_KURDI_RECITER = 'ar.raadalkurdi';
 let libraryKurdiServer = null;
 let libraryKurdiMoshafId = null;
 const libraryKurdiTimings = {};
+// Every Kurdi lookup is time-boxed: a hung mp3quran request used to
+// leave the player in its loading state forever with no Retry.
+function libraryFetchTimeout(url, ms) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), ms || 15000) : null;
+  return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+    .then(r => { if (!r.ok) throw new Error('load failed'); return r.json(); })
+    .finally(() => { if (timer) clearTimeout(timer); });
+}
 // Word-count share of the file, used only when real ayah timings
 // cannot be loaded: the start/end are then approximate, and the user
 // is told so instead of silently hearing ayah 1 under a range chip.
@@ -6255,8 +6599,9 @@ function libraryKurdiEstimateTime(surah, idx, duration) {
   for (let i = 0; i < Math.min(idx, weights.length); i++) acc += weights[i];
   return duration * acc / total;
 }
-function libraryKurdiSyncHighlight(audio, surahNumber, timings, startIdx, endIdx) {
-  if (!audio || libraryAudio !== audio || LibraryState.surah !== surahNumber) return;
+function libraryKurdiSyncHighlight(audio, surahNumber, timings, startIdx, endIdx, session) {
+  if (!audio || libraryAudio !== audio) return;
+  if (LibraryState.view === 'surah' && LibraryState.surah !== surahNumber) return;
   const ms = audio.currentTime * 1000;
   let idx = null;
   if (timings && timings.length) {
@@ -6282,18 +6627,27 @@ function libraryKurdiSyncHighlight(audio, surahNumber, timings, startIdx, endIdx
     return;
   }
   if (idx < startIdx) idx = startIdx;
+  if (session) {
+    session.idx = idx;
+    if (session.kind === 'page') session.pageKey = surahNumber + ':' + (idx + 1);
+    const t = timings ? timings.find(x => x[0] === idx + 1) : null;
+    session.ayahOffset = t ? Math.max(0, audio.currentTime - t[1] / 1000) : 0;
+  }
   const key = surahNumber + ':' + (idx + 1);
   if (LibraryState.playingKey !== key) {
     LibraryState.playingKey = key;
     renderApp();
-    const card = document.getElementById('library-ayah-' + idx);
-    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (LibraryState.view === 'surah') {
+      const card = document.getElementById('library-ayah-' + idx);
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   }
 }
+let libraryKurdiServerPromise = null;
 function libraryKurdiFetchServer() {
   if (libraryKurdiServer && libraryKurdiMoshafId) return Promise.resolve(libraryKurdiServer);
-  return fetch('https://www.mp3quran.net/api/v3/reciters?language=eng')
-    .then(r => { if (!r.ok) throw new Error('reciters load failed'); return r.json(); })
+  if (libraryKurdiServerPromise) return libraryKurdiServerPromise;
+  libraryKurdiServerPromise = libraryFetchTimeout('https://www.mp3quran.net/api/v3/reciters?language=eng', 15000)
     .then(data => {
       const reciter = (data.reciters || []).find(r => /kurdi/i.test(r.name || ''));
       const moshaf = reciter && (reciter.moshaf || [])[0];
@@ -6301,13 +6655,17 @@ function libraryKurdiFetchServer() {
       libraryKurdiMoshafId = moshaf && moshaf.id ? moshaf.id : null;
       return libraryKurdiServer;
     })
-    .catch(() => libraryKurdiServer);
+    .catch(() => libraryKurdiServer)
+    .finally(() => { libraryKurdiServerPromise = null; });
+  return libraryKurdiServerPromise;
 }
+const libraryKurdiTimingsPromise = {};
 function libraryKurdiFetchTimings(surahNumber) {
   if (libraryKurdiTimings[surahNumber]) return Promise.resolve(libraryKurdiTimings[surahNumber]);
   if (!libraryKurdiMoshafId) return Promise.resolve(null);
-  return fetch('https://www.mp3quran.net/api/v3/ayat_timing?surah=' + surahNumber + '&read=' + libraryKurdiMoshafId)
-    .then(r => { if (!r.ok) throw new Error('timings load failed'); return r.json(); })
+  if (libraryKurdiTimingsPromise[surahNumber]) return libraryKurdiTimingsPromise[surahNumber];
+  libraryKurdiTimingsPromise[surahNumber] =
+    libraryFetchTimeout('https://www.mp3quran.net/api/v3/ayat_timing?surah=' + surahNumber + '&read=' + libraryKurdiMoshafId, 15000)
     .then(data => {
       const rows = Array.isArray(data) ? data : (data.data || data.ayat_timing || data.timings || []);
       const parsed = rows.map(t => Array.isArray(t)
@@ -6318,38 +6676,44 @@ function libraryKurdiFetchTimings(surahNumber) {
       libraryKurdiTimings[surahNumber] = parsed;
       return parsed;
     })
-    .catch(() => null);
+    .catch(() => null)
+    .finally(() => { delete libraryKurdiTimingsPromise[surahNumber]; });
+  return libraryKurdiTimingsPromise[surahNumber];
 }
-function libraryPlayKurdiSurah() {
-  // Raad Muhammad Abdul Rahman Al-Kurdi plays as one full-surah file
-  // (mp3quran catalogue). The segment is clamped to the From-To range
-  // (audit 31): a selected ayah outside the range never starts
-  // playback beyond it, and timings are fetched BEFORE playing when
-  // a seek or an early end is needed, so a range never silently
-  // starts at ayah 1.
-  const surahNumber = LibraryState.surah;
+// One explicit Kurdi segment: the caller names the surah and the
+// ayah span. The surah view passes its range, the Mushaf page passes
+// each run of ayahs printed on that page. Nothing here reads
+// LibraryState.surah, so page audio can never drift to the surah
+// the Noble Quran folder happened to open last.
+function libraryPlayKurdiSegment(opts) {
+  const surahNumber = opts.surahNumber;
   const surah = LibraryState.data && LibraryState.data.surahs[surahNumber - 1];
+  const session = opts.session || libraryAudioSession;
   if (!surah) { libraryAudioError(); return; }
-  const bounds = libraryRangeBounds(surah);
-  const fromIdx = bounds ? bounds.from - 1 : 0;
-  const endIdx = bounds ? bounds.to - 1 : surah.ayahs.length - 1;
-  let startIdx = fromIdx;
-  if (LibraryState._resumeIdx != null) {
-    startIdx = Math.max(fromIdx, Math.min(endIdx, LibraryState._resumeIdx));
-    LibraryState._resumeIdx = null;
-  } else if (LibraryState.playingKey && LibraryState.playingKey.split(':')[0] === String(surahNumber)) {
-    const sel = Number(LibraryState.playingKey.split(':')[1]) - 1;
-    if (sel >= fromIdx && sel <= endIdx) startIdx = sel;
+  const startIdx = Math.max(0, Math.min(surah.ayahs.length - 1, opts.startIdx || 0));
+  const endIdx = Math.max(startIdx, Math.min(surah.ayahs.length - 1,
+    opts.endIdx != null ? opts.endIdx : surah.ayahs.length - 1));
+  if (session) {
+    session.surah = surahNumber;
+    session.idx = startIdx;
+    session.endIdx = endIdx;
+    if (session.repeatRemaining == null) session.repeatRemaining = Math.max(1, opts.repeats || 1);
+    if (session.repeatTotal == null) session.repeatTotal = session.repeatRemaining;
   }
   const gen = ++libraryAudioGen;
   // Pending from this moment: the player shows Pause/Stop while the
   // server/timings fetch runs, and Pause/reciter/range can cancel it.
-  libraryAudioPending = { gen, idx: startIdx, surah: surahNumber };
+  libraryAudioPending = {
+    gen, idx: startIdx, surah: surahNumber,
+    kind: session && session.kind === 'page' ? 'page' : 'surah',
+    page: session ? session.page : null,
+    pageKey: surahNumber + ':' + (startIdx + 1)
+  };
   LibraryState.playing = true;
   LibraryState.paused = false;
   LibraryState.playingKey = surahNumber + ':' + (startIdx + 1);
   renderApp();
-  const needsTimings = startIdx > 0 || endIdx < surah.ayahs.length - 1;
+  const needsTimings = startIdx > 0 || endIdx < surah.ayahs.length - 1 || (opts.seekOffset || 0) > 0;
   libraryKurdiFetchServer()
     .then(server => needsTimings && server
       ? libraryKurdiFetchTimings(surahNumber).then(timings => ({ server, timings }))
@@ -6357,13 +6721,15 @@ function libraryPlayKurdiSurah() {
     .then(({ server, timings }) => {
       if (gen !== libraryAudioGen) return; // paused/stopped/switched while loading
       if (libraryAudioPending && libraryAudioPending.gen === gen) libraryAudioPending = null;
-      if (!server || LibraryState.surah !== surahNumber) {
-        LibraryState.playing = false; LibraryState.playingKey = null;
-        if (!server) libraryAudioError(); else renderApp();
+      if (!server) { libraryAudioError(); return; }
+      if (LibraryState.view === 'surah' && session && session.kind === 'surah'
+          && LibraryState.surah !== surahNumber) {
+        LibraryState.playing = false; LibraryState.playingKey = null; renderApp();
         return;
       }
-      libraryStopAudio(true);
+      libraryStopAudio(true, true);
       libraryAudioGen = gen;
+      libraryAudioSession = session;
       const audio = new Audio(server + String(surahNumber).padStart(3, '0') + '.mp3');
       audio.playbackRate = LibraryState.audioSpeed;
       libraryAudio = audio;
@@ -6371,9 +6737,9 @@ function libraryPlayKurdiSurah() {
       const timingAt = idx => timings ? timings.find(x => x[0] === idx + 1) : null;
       const startTime = () => {
         const t = timingAt(startIdx);
-        if (t) return t[1] / 1000;
-        if (startIdx === 0) return 0;
-        return libraryKurdiEstimateTime(surah, startIdx, audio.duration);
+        const base = t ? t[1] / 1000
+          : (startIdx === 0 ? 0 : libraryKurdiEstimateTime(surah, startIdx, audio.duration));
+        return base + (opts.seekOffset || 0);
       };
       const endTime = () => {
         const t = timingAt(endIdx);
@@ -6381,7 +6747,7 @@ function libraryPlayKurdiSurah() {
         if (endIdx >= surah.ayahs.length - 1) return audio.duration || Infinity;
         return libraryKurdiEstimateTime(surah, endIdx + 1, audio.duration);
       };
-      let seeked = startIdx === 0;
+      let seeked = startIdx === 0 && !(opts.seekOffset > 0);
       let announcedEstimate = false;
       const applyBounds = () => {
         LibraryState._kurdiBounds = { audio, start: startTime(), end: endTime() };
@@ -6400,23 +6766,28 @@ function libraryPlayKurdiSurah() {
       };
       audio.onloadedmetadata = maybeSeek;
       if (audio.readyState >= 1) maybeSeek();
-      let repeatsLeft = Math.max(1, Number(LibraryState.repeat) || 1);
       let segmentEnding = false;
       const segmentEnd = () => {
         if (libraryAudio !== audio || gen !== libraryAudioGen || segmentEnding) return;
-        if (repeatsLeft > 1) {
-          repeatsLeft--;
+        const remaining = session ? (session.repeatRemaining || 1) : 1;
+        if (remaining > 1) {
+          if (session) session.repeatRemaining = remaining - 1;
           segmentEnding = true;
+          if (session) { session.idx = startIdx; session.ayahOffset = 0; }
           LibraryState.playingKey = surahNumber + ':' + (startIdx + 1);
-          try { audio.currentTime = startTime(); } catch (e) {}
+          try { audio.currentTime = startTime() - (opts.seekOffset || 0); } catch (e) {}
           const played = audio.play();
           if (played && played.catch) played.catch(err => {
             if (err && err.name !== 'AbortError' && libraryAudio === audio) libraryAudioError();
           });
           renderApp();
-          const card = document.getElementById('library-ayah-' + startIdx);
-          if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (LibraryState.view === 'surah') {
+            const card = document.getElementById('library-ayah-' + startIdx);
+            if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
           setTimeout(() => { segmentEnding = false; }, 600);
+        } else if (opts.onDone) {
+          opts.onDone();
         } else {
           libraryStopAudio();
         }
@@ -6429,7 +6800,7 @@ function libraryPlayKurdiSurah() {
         // playback never runs past the selected range.
         const end = endTime();
         if (isFinite(end) && end > 0 && audio.currentTime >= end && seeked) { segmentEnd(); return; }
-        libraryKurdiSyncHighlight(audio, surahNumber, timings, startIdx, endIdx);
+        libraryKurdiSyncHighlight(audio, surahNumber, timings, startIdx, endIdx, session);
       };
       audio.onerror = () => { if (libraryAudio === audio) { libraryAudio = null; libraryAudioError(); } };
       LibraryState.playing = true;
@@ -6439,9 +6810,12 @@ function libraryPlayKurdiSurah() {
         if (err && err.name === 'AbortError') return;
         if (libraryAudio === audio && gen === libraryAudioGen && !LibraryState.paused) libraryAudioError();
       });
+      libraryAudioWatch(audio, gen);
       renderApp();
-      const card = document.getElementById('library-ayah-' + startIdx);
-      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (LibraryState.view === 'surah') {
+        const card = document.getElementById('library-ayah-' + startIdx);
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       // Whole-surah play still loads timings in the background so the
       // highlight is exact; a late arrival only refines the bounds.
       if (!timings && !needsTimings) {
@@ -6452,24 +6826,72 @@ function libraryPlayKurdiSurah() {
           }
         });
       }
+    })
+    .catch(() => {
+      if (gen !== libraryAudioGen) return;
+      if (libraryAudioPending && libraryAudioPending.gen === gen) libraryAudioPending = null;
+      libraryAudioError();
     });
 }
-function libraryPlayAyah(globalNumber, repeatsLeft, onDone) {
-  if (LibraryState.reciter === LIBRARY_KURDI_RECITER) { libraryPlayKurdiSurah(); return; }
+function libraryPlayKurdiSurah() {
+  const surahNumber = LibraryState.surah;
+  const surah = LibraryState.data && LibraryState.data.surahs[surahNumber - 1];
+  if (!surah) { libraryAudioError(); return; }
+  const bounds = libraryRangeBounds(surah);
+  const fromIdx = bounds ? bounds.from - 1 : 0;
+  const endIdx = bounds ? bounds.to - 1 : surah.ayahs.length - 1;
+  let startIdx = fromIdx;
+  if (LibraryState._resumeIdx != null) {
+    startIdx = Math.max(fromIdx, Math.min(endIdx, LibraryState._resumeIdx));
+    LibraryState._resumeIdx = null;
+  } else if (LibraryState.playingKey && LibraryState.playingKey.split(':')[0] === String(surahNumber)) {
+    const sel = Number(LibraryState.playingKey.split(':')[1]) - 1;
+    if (sel >= fromIdx && sel <= endIdx) startIdx = sel;
+  }
+  const session = {
+    kind: 'surah', surah: surahNumber, idx: startIdx, endIdx,
+    repeatTotal: Math.max(1, Number(LibraryState.repeat) || 1),
+    repeatRemaining: Math.max(1, Number(LibraryState.repeat) || 1)
+  };
+  libraryAudioSession = session;
+  libraryPlayKurdiSegment({
+    surahNumber, startIdx, endIdx, repeats: session.repeatTotal, session, onDone: null
+  });
+}
+function libraryPlayAyah(globalNumber, repeatsLeft, onDone, ctx) {
+  if (LibraryState.reciter === LIBRARY_KURDI_RECITER) {
+    // Addressed by the caller's own surah/ayah, never by the folder
+    // state: a Mushaf page ayah plays that page's surah.
+    if (ctx && ctx.surah) {
+      libraryPlayKurdiSegment({
+        surahNumber: ctx.surah, startIdx: ctx.idx || 0, endIdx: ctx.idx || 0,
+        repeats: repeatsLeft, session: ctx.session || libraryAudioSession, onDone
+      });
+    } else libraryPlayKurdiSurah();
+    return;
+  }
   libraryAudioPending = null;
   const gen = ++libraryAudioGen;
-  libraryStopAudio(true);
+  const session = (ctx && ctx.session) || libraryAudioSession;
+  libraryStopAudio(true, true);
   libraryAudioGen = gen;
+  libraryAudioSession = session;
+  if (session && ctx) { session.surah = ctx.surah; session.idx = ctx.idx; }
   const audio = new Audio('https://cdn.islamic.network/quran/audio/128/' + LibraryState.reciter + '/' + globalNumber + '.mp3');
   audio.playbackRate = LibraryState.audioSpeed;
   libraryAudio = audio;
   audio.onended = () => {
     if (libraryAudio !== audio || gen !== libraryAudioGen) return;
-    if (repeatsLeft <= 1 && !onDone) { LibraryState.playing = false; LibraryState.playingKey = null; renderApp(); }
-    if (repeatsLeft > 1) {
-      libraryPlayAyah(globalNumber, repeatsLeft - 1, onDone);
+    const remaining = session && session.kind === 'surah'
+      ? (session.repeatRemaining || 1) : repeatsLeft;
+    if (remaining > 1) {
+      if (session) session.repeatRemaining = remaining - 1;
+      libraryPlayAyah(globalNumber, remaining - 1, onDone, ctx);
     } else if (onDone) {
       onDone();
+    } else {
+      libraryAudioSession = null;
+      LibraryState.playing = false; LibraryState.playingKey = null; renderApp();
     }
   };
   // A failed ayah stops with a reason (audit 30) — it must not
@@ -6477,9 +6899,12 @@ function libraryPlayAyah(globalNumber, repeatsLeft, onDone) {
   audio.onerror = () => { if (libraryAudio === audio) { libraryAudio = null; libraryAudioError(); } };
   LibraryState.playing = true;
   LibraryState.paused = false;
-  audio.play().catch(() => {
+  const played = audio.play();
+  if (played && played.catch) played.catch(err => {
+    if (err && err.name === 'AbortError') return;
     if (libraryAudio === audio && gen === libraryAudioGen && !LibraryState.paused) libraryAudioError();
   });
+  libraryAudioWatch(audio, gen);
   renderApp();
 }
 window.libraryPlayAyah = libraryPlayAyah;
@@ -6506,6 +6931,57 @@ function libraryRestartPendingForRange(pending) {
   LibraryState.playingKey = LibraryState.surah + ':' + (idx + 1);
   libraryPlayFrom(idx);
 }
+// A range change while audio is playing (or paused) applies now,
+// not at the next Play: Kurdi restarts its segment inside the new
+// range at the current ayah (keeping the place inside the ayah),
+// a per-ayah reciter jumps only when the current ayah fell outside.
+function libraryApplyRangeToPlayback() {
+  if (libraryAudioPending && !LibraryState.paused) {
+    libraryRestartPendingForRange(libraryAudioPending);
+    return true;
+  }
+  const session = libraryAudioSession;
+  if (!session || session.kind !== 'surah' || LibraryState.view !== 'surah') return false;
+  if (!LibraryState.playing) return false;
+  const surah = LibraryState.data && LibraryState.data.surahs[LibraryState.surah - 1];
+  if (!surah) return false;
+  const bounds = libraryRangeBounds(surah);
+  const fromIdx = bounds ? bounds.from - 1 : 0;
+  const toIdx = bounds ? bounds.to - 1 : surah.ayahs.length - 1;
+  const current = session.idx != null ? session.idx : fromIdx;
+  const idx = Math.max(fromIdx, Math.min(toIdx, current));
+  if (LibraryState.paused) {
+    libraryStopAudio(true, true);
+    LibraryState.playing = true;
+    LibraryState.paused = true;
+    LibraryState._resumeIdx = idx;
+    LibraryState.playingKey = LibraryState.surah + ':' + (idx + 1);
+    libraryAudioSession = session;
+    session.idx = idx;
+    session.endIdx = toIdx;
+    renderApp();
+    return true;
+  }
+  if (LibraryState.reciter === LIBRARY_KURDI_RECITER) {
+    const offset = idx === current ? (session.ayahOffset || 0) : 0;
+    session.idx = idx;
+    session.endIdx = toIdx;
+    LibraryState.playingKey = LibraryState.surah + ':' + (idx + 1);
+    libraryPlayKurdiSegment({
+      surahNumber: LibraryState.surah, startIdx: idx, endIdx: toIdx,
+      repeats: session.repeatRemaining || 1, session, onDone: null, seekOffset: offset
+    });
+    return true;
+  }
+  if (idx !== current) {
+    LibraryState.playing = true;
+    LibraryState.paused = false;
+    libraryPlayFrom(idx);
+    return true;
+  }
+  session.endIdx = toIdx;
+  return false;
+}
 function librarySetRange(which, value) {
   const surah = LibraryState.data.surahs[LibraryState.surah - 1];
   const n = Number(value);
@@ -6514,7 +6990,7 @@ function librarySetRange(which, value) {
   if (LibraryState.rangeFrom && LibraryState.rangeTo && LibraryState.rangeTo < LibraryState.rangeFrom) {
     LibraryState.rangeTo = LibraryState.rangeFrom;
   }
-  if (libraryAudioPending && !LibraryState.paused) { libraryRestartPendingForRange(libraryAudioPending); return; }
+  if (libraryApplyRangeToPlayback()) return;
   renderApp();
 }
 window.librarySetRange = librarySetRange;
@@ -6527,7 +7003,7 @@ window.libraryToggleRange = libraryToggleRange;
 function libraryClearRange() {
   LibraryState.rangeFrom = null;
   LibraryState.rangeTo = null;
-  if (libraryAudioPending && !LibraryState.paused) { libraryRestartPendingForRange(libraryAudioPending); return; }
+  if (libraryApplyRangeToPlayback()) return;
   renderApp();
 }
 window.libraryClearRange = libraryClearRange;
@@ -6545,16 +7021,9 @@ function libraryPlayAll() {
     LibraryState._resumeIdx = null;
     if (r >= from && r <= (LibraryState.rangeTo ? LibraryState.rangeTo - 1 : surah.ayahs.length - 1)) from = r;
   }
-  const to = LibraryState.rangeTo ? LibraryState.rangeTo - 1 : surah.ayahs.length - 1;
-  let idx = from;
-  const next = () => {
-    if (idx > to) { LibraryState.playing = false; LibraryState.paused = false; LibraryState.playingKey = null; renderApp(); return; }
-    LibraryState.playingKey = LibraryState.surah + ':' + (idx + 1);
-    const card = document.getElementById('library-ayah-' + idx);
-    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    libraryPlayAyah(surah.ayahs[idx][3], LibraryState.repeat, () => { idx++; next(); });
-  };
-  next();
+  LibraryState.playing = true;
+  LibraryState.paused = false;
+  libraryPlayFrom(from);
 }
 window.libraryPlayAll = libraryPlayAll;
 
@@ -7548,7 +8017,7 @@ function renderQuranLibraryViewInner() {
     return `
     <div class="bg-white flex flex-col" style="position:fixed;inset:0;height:100dvh;width:100vw;z-index:30">
       <div class="relative flex items-center px-2" style="flex:none;z-index:60;background:#fff;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px;min-height:36px">
-        <button type="button" onclick="${isQaida ? 'libraryShowQaidaFolders()' : 'libraryShowHome()'}" aria-label="Back" title="Back" class="absolute left-2 w-8 h-8 rounded-[9px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none;z-index:2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" onclick="${isQaida ? 'libraryShowQaidaFolders()' : 'libraryShowHome()'}" aria-label="Back" title="Back" class="absolute left-2 w-10 h-10 rounded-[9px] border border-[#E8E6DF] bg-white text-[#0E4D45] cursor-pointer flex items-center justify-center" style="flex:none;z-index:2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div id="mushaf-header-text" class="w-full text-center text-[13px] sm:text-[14px] leading-tight text-[#333] truncate" style="padding-left:44px;padding-right:44px${isQaida2 ? ';white-space:normal;line-height:1.3;overflow:visible;text-overflow:clip;font-size:12px;min-width:0;max-width:100%' : ''}"><b>${isAhsanul ? 'Ahsanul Qawaid' : isQaida2 ? 'Noorani Qaida with English Instructions' : isQaida ? 'Qaida Noorania' : 'Al-Quran ul Kareem'}</b></div>
         <div id="mushaf-top-scroll" class="mushaf-top-scroll" role="slider" aria-label="Move page left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="${Math.round(libraryMushafPanRatio() * 100)}" tabindex="0" onpointerdown="libraryMushafPanStart(event)" onpointermove="libraryMushafPanMove(event)" onpointerup="libraryMushafPanEnd()" onpointercancel="libraryMushafPanEnd()" onkeydown="libraryMushafPanKey(event)"><div id="mushaf-top-scroll-thumb" class="mushaf-top-scroll-thumb"></div></div>
       </div>
@@ -7570,6 +8039,7 @@ function renderQuranLibraryViewInner() {
           ${sideBtn('libraryMushafZoom(-0.1)', 'Zoom out', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M8 11h6"/>')}
         </div>
       </div>
+      ${LibraryState._audioError && LibraryState._audioError.kind === 'page' ? `<button type="button" onclick="libraryRetryAudio()" style="position:fixed;left:16px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:65;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:#0E4D45;color:#fff;font-weight:800;cursor:pointer;box-shadow:0 8px 22px rgba(14,77,69,.35)">Retry page audio</button>` : ''}
       ${libraryPenButton(true)}
     </div>`;
   }
@@ -7683,12 +8153,14 @@ function renderQuranLibraryViewInner() {
         </select>` : ''}
       </div>
       <style>.library-player button{transition:transform .08s ease,opacity .08s ease;-webkit-tap-highlight-color:transparent}.library-player button:active{transform:scale(.94);opacity:.85}.library-player .library-share-btn{border-color:rgba(255,255,255,.35);color:#fff;background:transparent}.library-settings-sheet label{display:block;font-size:12px;color:#5C6B66;margin:10px 0 4px}.library-settings-sheet select{width:100%;height:40px;padding:0 10px;border:1px solid #E8E6DF;border-radius:8px;background:#fff;color:#141F1E;font-size:13px;cursor:pointer}
-      @media(max-width:640px){.qs-player-wrap{left:8px!important;right:8px!important}.qs-player-bar{padding:7px 6px!important;gap:0!important}.qs-player-bar .qs-quran-seek,.qs-player-bar .qs-quran-stop,.qs-player-settings{width:40px!important;min-width:40px!important;height:44px!important}.qs-player-bar .qs-speed-cycle-quran{min-width:40px!important;height:40px!important;padding:0 2px!important}.qs-player-bar .qs-range-chip{min-width:40px!important;height:40px!important;padding:0 4px!important}}</style>
+      @media(max-width:640px){.qs-player-wrap{left:8px!important;right:8px!important}.qs-player-bar{padding:7px 6px!important;gap:0!important}.qs-player-bar .qs-quran-seek,.qs-player-bar .qs-quran-stop,.qs-player-settings{width:40px!important;min-width:40px!important;height:44px!important}.qs-player-bar .qs-speed-cycle-quran{min-width:40px!important;height:40px!important;padding:0 2px!important}.qs-player-bar .qs-range-chip{min-width:40px!important;height:40px!important;padding:0 4px!important}.qs-player-bar>button.qs-player-play{width:44px!important;height:44px!important;min-width:44px!important;flex:0 0 44px!important}}</style>
       <div class="library-player qs-player-wrap fixed z-50">
         ${LibraryState.playerSettingsOpen ? `<div class="library-settings-sheet absolute bottom-[72px] left-0 w-[300px] max-w-[calc(100vw-24px)] max-h-[65vh] overflow-y-auto bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">${LibraryState.lang === 'ur' ? 'ترتیبات' : 'Settings'}</b><label>${LibraryState.lang === 'ur' ? 'قاری' : 'Reciter'}</label><select onchange="librarySetReciter(this.value)"><option value="ar.raadalkurdi" ${LibraryState.reciter === 'ar.raadalkurdi' ? 'selected' : ''}>Raad Al-Kurdi</option><option value="ar.husary" ${LibraryState.reciter === 'ar.husary' ? 'selected' : ''}>Al-Husary</option><option value="ar.minshawi" ${LibraryState.reciter === 'ar.minshawi' ? 'selected' : ''}>Al-Minshawi</option><option value="ar.alafasy" ${LibraryState.reciter === 'ar.alafasy' ? 'selected' : ''}>Alafasy</option><option value="ar.mahermuaiqly" ${LibraryState.reciter === 'ar.mahermuaiqly' ? 'selected' : ''}>Maher Al-Muaiqly</option></select><label>${LibraryState.lang === 'ur' ? 'رفتار' : 'Speed'}</label><button type="button" aria-label="Speed ${LibraryState.audioSpeed}x. Tap to change speed" title="Tap to change speed" onclick="libraryCycleAudioSpeed()" class="qs-speed-cycle qs-speed-cycle-sheet">${LibraryState.audioSpeed}x</button><label>${LibraryState.lang === 'ur' ? 'تکرار' : 'Repeat'}</label><select onchange="librarySetRepeat(this.value)">${[1, 3, 5, 10].map(n => `<option value="${n}" ${LibraryState.repeat === n ? 'selected' : ''}>${n} time${n > 1 ? 's' : ''}</option>`).join('')}</select><label>${LibraryState.lang === 'ur' ? 'ترجمہ' : 'Translation'}</label><select onchange="librarySetLang(this.value)"><option value="en" ${LibraryState.lang === 'en' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'انگریزی' : 'English'}</option><option value="ur" ${LibraryState.lang === 'ur' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'اردو' : 'Urdu'}</option></select><label>${LibraryState.lang === 'ur' ? 'فونٹ' : 'Font'}</label><select onchange="librarySetFont(this.value)"><option value="A" ${LibraryState.font === 'A' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'ایپ فونٹ' : 'App font'}</option><option value="C" ${LibraryState.font === 'C' ? 'selected' : ''}>${LibraryState.lang === 'ur' ? 'مصحف فونٹ' : 'Mushaf font'}</option><option value="D" ${LibraryState.font === 'D' ? 'selected' : ''}>Digital Khatt V2</option></select><label>${LibraryState.lang === 'ur' ? 'تجوید' : 'Tajweed'}</label><select onchange="librarySetTajweed(this.value)"><option value="off" ${!LibraryState.tajweed ? 'selected' : ''}>Off</option><option value="on" ${LibraryState.tajweed ? 'selected' : ''}>On</option></select></div>` : ''}
         ${LibraryState.rangeOpen ? `<div class="library-settings-sheet qs-range-sheet absolute bottom-[72px] left-0 w-[270px] max-w-[calc(100vw-24px)] bg-white text-[#141F1E] border border-[#E8E6DF] rounded-[18px] shadow-[0_12px_36px_rgba(20,31,30,0.18)] p-3.5"><b class="text-[15px]">${LibraryState.lang === 'ur' ? 'آیات کی حد' : 'Ayah range'}</b><div class="flex items-end gap-2 mt-2"><label class="flex-1" style="margin:0">${LibraryState.lang === 'ur' ? 'سے' : 'From'}<input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeFrom || ''}" placeholder="1" title="From ayah" onchange="librarySetRange('from', this.value)" class="w-full h-11 px-2.5 mt-1 border border-[#E8E6DF] rounded-[10px] text-[14px] font-bold bg-white text-[#141F1E]"></label><span class="pb-3 text-[#5C6B66] font-bold">–</span><label class="flex-1" style="margin:0">${LibraryState.lang === 'ur' ? 'تک' : 'To'}<input type="number" min="1" max="${surah.ayahs.length}" value="${LibraryState.rangeTo || ''}" placeholder="${surah.ayahs.length}" title="To ayah" onchange="librarySetRange('to', this.value)" class="w-full h-11 px-2.5 mt-1 border border-[#E8E6DF] rounded-[10px] text-[14px] font-bold bg-white text-[#141F1E]"></label></div><div class="flex gap-2 mt-3"><button type="button" onclick="libraryClearRange()" class="flex-1 h-10 rounded-full border border-[#CFE0DA] bg-white text-[#0E4D45] text-[13px] font-bold cursor-pointer">${LibraryState.lang === 'ur' ? 'مکمل سورت' : 'Full Surah'}</button><button type="button" onclick="libraryToggleRange()" class="flex-1 h-10 rounded-full border-0 bg-[#0E4D45] text-white text-[13px] font-bold cursor-pointer">${LibraryState.lang === 'ur' ? 'ٹھیک ہے' : 'Done'}</button></div></div>` : ''}
         <div class="audit-noble-pill qs-player-bar ${LibraryState.playing ? 'audit-noble-pill-playing' : 'audit-noble-pill-idle'}">
-          ${LibraryState.playing
+          ${LibraryState._audioError
+            ? `<button type="button" class="qs-player-retry" onclick="libraryRetryAudio()" title="Retry from the same ayah" style="min-width:76px;height:44px;padding:0 16px;border:0;border-radius:999px;background:#0E4D45;color:#fff;font-weight:800;cursor:pointer;flex:none">${LibraryState.lang === 'ur' ? 'دوبارہ کوشش کریں' : 'Retry'}</button>`
+            : LibraryState.playing
             ? `<button type="button" onclick="libraryTogglePause()" class="qs-player-play" title="${LibraryState.paused ? 'Resume' : 'Pause'}">${LibraryState.paused ? '▶' : '❚❚'}</button>`
             : `<button type="button" onclick="libraryPlayAll()" class="qs-player-play" title="Play">▶</button>`}
           ${LibraryState.playing ? `
@@ -7743,6 +8215,18 @@ const LIBRARY_LESSON_DRAFT_KEY = 'qs-library-lesson-drafts-v1';
 // stays and reopening resumes again; Save clears the draft, the
 // dot and this pointer.
 const LIBRARY_LESSON_RESUME_KEY = 'qs-library-lesson-resume-v1';
+// When device storage is full the draft must not vanish silently:
+// it is kept in memory for this session and the teacher is told.
+let libraryLessonDraftMemory = {};
+let libraryLessonResumeMemory = {};
+let libraryLessonDraftWarnAt = 0;
+function libraryLessonDraftStorageWarn() {
+  if (Date.now() - libraryLessonDraftWarnAt < 60000) return;
+  libraryLessonDraftWarnAt = Date.now();
+  if (typeof showToast === 'function') {
+    showToast('Draft could not be saved on this device (storage full). It is kept while the app stays open - save the lesson before closing.', 'error');
+  }
+}
 function libraryLessonResumeMap() {
   try {
     const all = JSON.parse(localStorage.getItem(LIBRARY_LESSON_RESUME_KEY) || '{}');
@@ -7756,7 +8240,13 @@ function libraryLessonSetResume(studentId) {
   if (studentId) all[ownerId] = studentId;
   else delete all[ownerId];
   libraryLessonDraftOwnerKeys(ownerId).forEach(k => { if (k !== ownerId) delete all[k]; });
-  try { localStorage.setItem(LIBRARY_LESSON_RESUME_KEY, JSON.stringify(all)); } catch (e) {}
+  try {
+    localStorage.setItem(LIBRARY_LESSON_RESUME_KEY, JSON.stringify(all));
+    delete libraryLessonResumeMemory[ownerId];
+  } catch (e) {
+    if (studentId) libraryLessonResumeMemory[ownerId] = studentId;
+    else delete libraryLessonResumeMemory[ownerId];
+  }
 }
 // Selecting a student is itself resume state (Majid 2026-12-25):
 // on mobile he opens the lesson, goes to share the screen, and
@@ -7816,6 +8306,9 @@ function libraryLessonDraftOwnerKeys(ownerId) {
   return [...new Set([ownerId].concat(ids))];
 }
 function libraryLessonResumeFor(ownerId) {
+  for (const k of libraryLessonDraftOwnerKeys(ownerId)) {
+    if (libraryLessonResumeMemory[k]) return libraryLessonResumeMemory[k];
+  }
   const map = libraryLessonResumeMap();
   for (const k of libraryLessonDraftOwnerKeys(ownerId)) {
     if (map[k]) return map[k];
@@ -7835,6 +8328,7 @@ function libraryLessonTeacherDrafts() {
   // Legacy 'admin' drafts first, this admin's own on top.
   libraryLessonDraftOwnerKeys(ownerId).slice().reverse().forEach(k => {
     if (all[k] && typeof all[k] === 'object') Object.assign(out, all[k]);
+    if (libraryLessonDraftMemory[k]) Object.assign(out, libraryLessonDraftMemory[k]);
   });
   return out;
 }
@@ -8035,6 +8529,7 @@ function libraryLessonNormalizeDraft(draft, baseline) {
   if (!draft) return null;
   if (Array.isArray(draft.sections)) {
     return {
+      _baselineKey: draft._baselineKey || '',
       sections: libraryLessonCloneSections(draft.sections),
       lessonDate: /^\d{4}-\d{2}-\d{2}$/.test(String(draft.lessonDate || ''))
         ? draft.lessonDate
@@ -8136,6 +8631,13 @@ function libraryLessonStudentEntry(student, type, meta, context, drafts) {
     && sessionsToday.length > 1 && lessonsToday.length < sessionsToday.length);
   const baseline = isNewSession ? libraryLessonBlankFields() : libraryLessonFieldsOf(latest, context);
   if (!isNewSession && latest && latest.date !== todayIso) baseline.stars = 0;
+  // Identity of the lesson this form was opened on. If another
+  // save lands while the window is open, Save must not replace
+  // that newer lesson with this stale form.
+  const latestKey = (latest && typeof sabaqLessonKey === 'function')
+    ? JSON.stringify(sabaqLessonKey(latest)) + (isNewSession ? '|new' : '')
+    : '';
+  baseline._baselineKey = latestKey;
   let dateLabel = '';
   if (latest) {
     const parts = lessonViewerDateParts(latest, 'Asia/Karachi');
@@ -8143,6 +8645,7 @@ function libraryLessonStudentEntry(student, type, meta, context, drafts) {
   }
   const name = studentFullName(student);
   let draft = libraryLessonNormalizeDraft(drafts[student.id], baseline);
+  if (draft && !draft._baselineKey) draft._baselineKey = latestKey;
   if (draft) {
     const isPrefill = libraryLessonIsOldPrefill(drafts[student.id], draft);
     // Stars 0 means unset (the form cannot pick 0), so it never
@@ -8173,6 +8676,7 @@ function libraryLessonStudentEntry(student, type, meta, context, drafts) {
     latest: (latest && !isNewSession) ? { dateLabel } : null,
     sessionStart: nextSessionStart,
     isNewSession,
+    latestKey,
     baseline,
     draft
   };
@@ -8262,6 +8766,9 @@ function libraryLessonSetDraft(studentId, fields) {
   const data = libraryLessonWindowData();
   const entry = data.students.find(s => s.id === studentId);
   const clean = libraryLessonNormalizeDraft(fields, entry ? entry.baseline : libraryLessonFieldsOf(null, data.context));
+  clean._baselineKey = fields._baselineKey
+    || (libraryLessonTeacherDrafts()[studentId] || {})._baselineKey
+    || (entry ? entry.latestKey : '') || '';
   if (!clean.lessonDate) {
     const existingDraft = libraryLessonTeacherDrafts()[studentId];
     clean.lessonDate = (existingDraft && existingDraft.lessonDate)
@@ -8282,7 +8789,17 @@ function libraryLessonSetDraft(studentId, fields) {
     }
   });
   if (!Object.keys(all[ownerId]).length) delete all[ownerId];
-  try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
+  try {
+    localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all));
+    if (libraryLessonDraftMemory[ownerId]) delete libraryLessonDraftMemory[ownerId][studentId];
+  } catch (e) {
+    // Storage full: keep the draft in memory and say so, instead
+    // of losing the teacher's unsaved work without a word.
+    if (!libraryLessonDraftMemory[ownerId]) libraryLessonDraftMemory[ownerId] = {};
+    if (isDraft) libraryLessonDraftMemory[ownerId][studentId] = { ...clean, v: 2 };
+    else delete libraryLessonDraftMemory[ownerId][studentId];
+    if (isDraft) libraryLessonDraftStorageWarn();
+  }
   // The last edited draft is the one reopening resumes. Editing
   // back to the saved lesson ends the draft and the dot, but the
   // student stays selected until Save, so reopening still lands
@@ -8303,6 +8820,9 @@ function libraryLessonPruneStaleDrafts(entries) {
     if (entry && !entry.draft && all[ownerId][entry.id]) {
       delete all[ownerId][entry.id];
       changed = true;
+    }
+    if (entry && !entry.draft && libraryLessonDraftMemory[ownerId]) {
+      delete libraryLessonDraftMemory[ownerId][entry.id];
     }
   });
   // A draft for a student who no longer exists can never be opened
@@ -8339,6 +8859,10 @@ function libraryLessonClearDraft(studentId) {
   if (changed) {
     try { localStorage.setItem(LIBRARY_LESSON_DRAFT_KEY, JSON.stringify(all)); } catch (e) {}
   }
+  keys.forEach(k => {
+    if (libraryLessonDraftMemory[k]) delete libraryLessonDraftMemory[k][studentId];
+    if (libraryLessonResumeMemory[k] === studentId) delete libraryLessonResumeMemory[k];
+  });
   const resume = libraryLessonResumeMap();
   let resumeChanged = false;
   keys.forEach(k => {
@@ -8430,8 +8954,11 @@ async function libraryLessonSaveFromWindow(studentId, fields) {
   const inFlight = libraryLessonSaveInFlight[studentId];
   if (inFlight) {
     // A second save (double tap, or edits made during the first)
-    // queues behind the first with its own fields, in order.
-    return inFlight.catch(() => null).then(() => libraryLessonSaveFromWindow(studentId, fields));
+    // queues behind the first with its own fields, in order. It is
+    // this teacher's own save landing, not a stale form, so the
+    // stale-baseline guard lets it through.
+    const queued = { ...fields, _afterOwnSave: true };
+    return inFlight.catch(() => null).then(() => libraryLessonSaveFromWindow(studentId, queued));
   }
   const run = libraryLessonSaveFromWindowOnce(studentId, fields);
   libraryLessonSaveInFlight[studentId] = run;
@@ -8459,6 +8986,27 @@ async function libraryLessonSaveFromWindowOnce(studentId, fields) {
   if ((!teacher && !libraryLessonIsAdmin()) || !student || !fields || !ownerId) return { ok: false, error: 'Student not found.' };
   const windowEntry = libraryLessonWindowData().students.find(s => s.id === studentId);
   if (!windowEntry) return { ok: false, error: 'This student is not assigned to you.' };
+  // Stale form guard: this window was opened on an older lesson
+  // and a newer save has landed since (another device, the Lesson
+  // Logger, a second teacher). Replacing it with this form would
+  // silently erase that save, so keep the draft and say so.
+  const baselineKey = fields._baselineKey
+    || (libraryLessonTeacherDrafts()[studentId] || {})._baselineKey || '';
+  if (baselineKey && windowEntry.latestKey && baselineKey !== windowEntry.latestKey
+      && !fields._afterOwnSave) {
+    const pending = libraryLessonPendingSaveMap()[ownerId + '|' + studentId];
+    const listNow = getStudentLessonList(student);
+    const latestNow = listNow.length ? listNow[0] : (student.lastSabaq || null);
+    const ownLanded = pending && latestNow && latestNow.loggedAt === pending.id;
+    if (!ownLanded) {
+      if (libraryLessonCanonicalFields(fields) === libraryLessonCanonicalFields(windowEntry.baseline)) {
+        libraryLessonClearDraft(studentId);
+        return { ok: true };
+      }
+      libraryLessonSetDraft(studentId, { ...fields, _baselineKey: baselineKey });
+      return { ok: false, error: 'A newer lesson was saved for this student while this form was open, so it was not overwritten. Your draft is kept - close and reopen the lesson to see the newest copy, then add your changes.' };
+    }
+  }
   const lessonDate = /^\d{4}-\d{2}-\d{2}$/.test(String(fields.lessonDate || ''))
       && fields.lessonDate <= getPktTodayIso()
     ? fields.lessonDate : getPktTodayIso();
@@ -8577,7 +9125,7 @@ body{background:#fff;color:#17302b;min-height:100vh;display:flex;flex-direction:
 .dot{width:9px;height:9px;border-radius:50%;background:#d97706;flex:none;display:none}
 .dot.on{display:block}
 .p-head .sub{color:#7a8a85;font-size:13px;margin-top:3px}
-.x{width:34px;height:34px;border-radius:50%;border:0;background:#f1f4f2;color:#40534e;font-size:16px;cursor:pointer;flex:none}
+.x{width:40px;height:40px;border-radius:50%;border:0;background:#f1f4f2;color:#40534e;font-size:16px;cursor:pointer;flex:none}
 .p-body{padding:4px 22px 18px;overflow-y:auto;flex:1;min-height:0}
 .student{display:flex;align-items:center;gap:12px;background:#f9f8f5;border:1px solid #e8e6df;border-radius:16px;padding:10px 14px;margin-bottom:14px}
 .avatar{width:40px;height:40px;border-radius:50%;background:#0e4d45;color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px;flex:none}
@@ -8638,7 +9186,7 @@ details.more .chev{color:#7a8a85}
 .opt-grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .opt-lbl{display:block;font-size:13px;font-weight:700;color:#40534E;margin-bottom:9px}
 .swatches{display:flex;gap:10px}
-.sw{width:34px;height:34px;border-radius:50%;border:1px solid rgba(0,0,0,.12);cursor:pointer;position:relative;padding:0;flex:none}
+.sw{width:40px;height:40px;border-radius:50%;border:1px solid rgba(0,0,0,.12);cursor:pointer;position:relative;padding:0;flex:none}
 .sw.sel{box-shadow:0 0 0 2px #fff,0 0 0 4px #0E4D45}
 .sw.sel::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:15px;font-weight:800}
 .sw.light.sel::after{color:#0E4D45}
@@ -9149,16 +9697,24 @@ window.openLibraryLessonWindow = openLibraryLessonWindow;
 // the first LMS open does not download it. Added 2026-12-22 for speed.
 let __libraryDataState = 'idle';
 function libraryDataReady() { return __libraryDataState === 'ready'; }
+let __libraryDataPendingScript = null;
 function loadLibraryDataOnce() {
   if (__libraryDataState === 'loading' || __libraryDataState === 'ready') return;
+  if (__libraryDataPendingScript) {
+    __libraryDataState = 'loading';
+    if (typeof renderApp === 'function') renderApp();
+    return;
+  }
   __libraryDataState = 'loading';
   const s = document.createElement('script');
   s.src = 'library-data.js?v=2ff610be52';
   const timer = setTimeout(function () {
     if (__libraryDataState === 'loading') { __libraryDataState = 'error'; if (typeof renderApp === 'function') renderApp(); }
   }, 25000);
+  __libraryDataPendingScript = s;
   s.onload = function () {
     clearTimeout(timer);
+    __libraryDataPendingScript = null;
     const d = window.__LIBRARY_DATA__ || {};
     LIBRARY_DUAS = d.LIBRARY_DUAS || [];
     LIBRARY_WUDU_MEN = d.LIBRARY_WUDU_MEN || [];
@@ -9170,6 +9726,8 @@ function loadLibraryDataOnce() {
   };
   s.onerror = function () {
     clearTimeout(timer);
+    __libraryDataPendingScript = null;
+    s.remove();
     __libraryDataState = 'error';
     if (typeof renderApp === 'function') renderApp();
   };

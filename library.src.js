@@ -1931,6 +1931,17 @@ let libraryEditorLoadPending = null;
 // so closing the editor (X) and reopening it does not lose undo
 // (Majid 2026-12-17: marks, close, reopen, undo must still erase).
 let libraryEditorStacksKey = null, libraryEditorHistoryDirty = false;
+// Every page keeps its own undo/redo stacks in memory as well as in
+// storage (Majid 2027-01-02): write on one page, move to another,
+// come back, and undo still removes that page's latest writing
+// first, then the one before it, in order. The other page's stacks
+// are never touched by this page's undo/redo.
+let libraryEditorStacksByKey = {};
+// The mark set an undo/redo restore is still decoding. Rapid undo
+// taps used to read the not-yet-restored canvas, so every redo entry
+// became the full page and one redo brought everything back at once
+// instead of one step at a time.
+let libraryEditorPendingRestore = null;
 // Marks belong to one signed-in user (audit 29): the storage key
 // carries the owner, so on a shared device the next user opens their
 // own marks, never the previous user's. Sign-out also clears them.
@@ -2079,8 +2090,8 @@ function libraryEditorClaimLegacy(key) {
 }
 function libraryEditorHistoryKey(key) { return key + '-history'; }
 function libraryEditorSaveHistory() {
-  const key = libraryEditorCurrentKey || libraryEditorKey();
-  if (libraryEditorStacksKey && libraryEditorStacksKey !== key) return;
+  const key = libraryEditorStacksKey || libraryEditorCurrentKey || libraryEditorKey();
+  libraryEditorStacksByKey[key] = { undo: libraryUndoStack.slice(), redo: libraryRedoStack.slice() };
   // Trimmed to a size budget so history can never crowd the marks
   // themselves out of storage; newest steps are kept.
   let undo = libraryUndoStack.slice(-15), redo = libraryRedoStack.slice(-15);
@@ -2109,13 +2120,24 @@ function libraryEditorSaveHistory() {
   }
 }
 function libraryEditorLoadHistory(key) {
+  if (libraryEditorStacksKey && libraryEditorStacksKey !== key) {
+    libraryEditorStacksByKey[libraryEditorStacksKey] =
+      { undo: libraryUndoStack.slice(), redo: libraryRedoStack.slice() };
+  }
   libraryUndoStack = []; libraryRedoStack = [];
   libraryEditorStacksKey = key;
   libraryEditorHistoryDirty = false;
+  const mine = libraryEditorStacksByKey[key];
+  if (mine) {
+    libraryUndoStack = mine.undo.slice(); libraryRedoStack = mine.redo.slice();
+    return;
+  }
   try {
     const h = JSON.parse(localStorage.getItem(libraryEditorHistoryKey(key)) || 'null');
     if (h) {
-      const clean = a => Array.isArray(a) ? a.filter(s => typeof s === 'string' && (s.indexOf('data:image/') === 0 || s.charAt(0) === '{')).slice(-30) : [];
+      // An empty string is the blank page before the first stroke;
+      // dropping it lost the last undo step after a page change.
+      const clean = a => Array.isArray(a) ? a.filter(s => typeof s === 'string' && (s === '' || s.indexOf('data:image/') === 0 || s.charAt(0) === '{')).slice(-30) : [];
       libraryUndoStack = clean(h.undo); libraryRedoStack = clean(h.redo);
     }
   } catch (e) { /* no usable history: start fresh */ }
@@ -2970,6 +2992,7 @@ function libraryEditorLoad() {
   }
   libraryEditorCurrentKey = key;
   libraryEditorStoreKey = key;
+  libraryEditorPendingRestore = null;
   const gen = ++libraryEditorGen;
   libraryEditorTileScale = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
   libraryEditorTiles = {};
@@ -3036,9 +3059,12 @@ function libraryEditorAfterPage() {
 }
 function libraryEditorSnapshot() {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
-  if (!libraryEditorStacksKey) libraryEditorStacksKey = libraryEditorCurrentKey || libraryEditorKey();
+  const snapKey = libraryEditorCurrentKey || libraryEditorKey();
+  if (libraryEditorStacksKey !== snapKey) libraryEditorLoadHistory(snapKey);
   let snap;
-  if (libraryEditorLoadPending && libraryEditorLoadPending === libraryEditorStoreKey) {
+  if (libraryEditorPendingRestore !== null) {
+    snap = libraryEditorPendingRestore;
+  } else if (libraryEditorLoadPending && libraryEditorLoadPending === libraryEditorStoreKey) {
     try { snap = localStorage.getItem(libraryEditorStoreKey) || ''; } catch (e) { snap = ''; }
   } else {
     libraryEditorCommitVisible();
@@ -3055,7 +3081,9 @@ function libraryEditorRestore(raw) {
   libraryEditorStoreKey = key;
   const gen = ++libraryEditorGen;
   libraryEditorLoadPending = key;
+  libraryEditorPendingRestore = raw || '';
   libraryEditorDecodeStore(raw || '', gen, key, tiles => {
+    if (gen === libraryEditorGen) libraryEditorPendingRestore = null;
     libraryEditorTiles = tiles;
     libraryEditorLoadPending = null;
     libraryEditorOffset = libraryEditorOffsetRead();
@@ -3064,14 +3092,21 @@ function libraryEditorRestore(raw) {
     if (libraryMagnifierActive()) libraryMagnifierScheduleRefresh();
   });
 }
+function libraryEditorCurrentMarks() {
+  if (libraryEditorPendingRestore !== null) return libraryEditorPendingRestore;
+  libraryEditorCommitVisible();
+  return libraryEditorSerialize();
+}
 function libraryEditorUndo() {
   libraryEmojiCommit();
-  const c = document.getElementById('library-pen-canvas'); if (!c || !libraryUndoStack.length) return;
+  const c = document.getElementById('library-pen-canvas'); if (!c) return;
+  const key = libraryEditorCurrentKey || libraryEditorKey();
+  if (libraryEditorStacksKey !== key) libraryEditorLoadHistory(key);
+  if (!libraryUndoStack.length) return;
   // Undoing the step a still-loading stamp created cancels that
   // stamp; its late image load must not paint it back.
   libraryEditorCancelPendingStamps(t => t.undoDepth === libraryUndoStack.length);
-  libraryEditorCommitVisible();
-  libraryRedoStack.push(libraryEditorSerialize());
+  libraryRedoStack.push(libraryEditorCurrentMarks());
   if (libraryRedoStack.length > 30) libraryRedoStack.shift();
   libraryEditorRestore(libraryUndoStack.pop());
   libraryEditorHistoryDirty = true; libraryEditorSaveHistory();
@@ -3079,9 +3114,11 @@ function libraryEditorUndo() {
 window.libraryEditorUndo = libraryEditorUndo;
 function libraryEditorRedo() {
   libraryEmojiCommit();
-  const c = document.getElementById('library-pen-canvas'); if (!c || !libraryRedoStack.length) return;
-  libraryEditorCommitVisible();
-  libraryUndoStack.push(libraryEditorSerialize());
+  const c = document.getElementById('library-pen-canvas'); if (!c) return;
+  const key = libraryEditorCurrentKey || libraryEditorKey();
+  if (libraryEditorStacksKey !== key) libraryEditorLoadHistory(key);
+  if (!libraryRedoStack.length) return;
+  libraryUndoStack.push(libraryEditorCurrentMarks());
   if (libraryUndoStack.length > 30) libraryUndoStack.shift();
   libraryEditorRestore(libraryRedoStack.pop());
   libraryEditorHistoryDirty = true; libraryEditorSaveHistory();
@@ -5114,20 +5151,65 @@ window.libraryEditorSetOpacity = libraryEditorSetOpacity;
 window.libraryEditorClosePanel = libraryEditorClosePanel;
 function libraryPenSize(d) { libraryPenWidth = Math.max(1, Math.min(16, libraryPenWidth + d)); }
 window.libraryPenSize = libraryPenSize;
-function libraryPenClear() {
+function libraryPenClearAllConfirmed() {
   libraryLaserClear(); libraryMagnifierCloneKey = null;
   if (libraryMagnifierActive()) libraryMagnifierScheduleRefresh();
   libraryEmojiDiscard();
-  libraryEditorSnapshot();
   const key = libraryEditorCurrentKey || libraryEditorKey();
-  libraryEditorCancelPendingStamps(t => t.key === key);
+  // Every page's writing goes, not only this page (Majid 2027-01-02).
+  // Pending stamp loads are cancelled so nothing paints back, and
+  // undo/redo stacks are emptied so undo cannot resurrect one page.
+  libraryEditorStampGen++;
+  libraryEditorPendingStamps.forEach(t => { t.cancelled = true; });
+  libraryEditorPendingStamps = [];
   libraryEditorGen++;
   libraryEditorClearGen[key] = (libraryEditorClearGen[key] || 0) + 1;
   libraryEditorLoadPending = null;
+  libraryEditorPendingRestore = null;
   libraryEditorTiles = {};
+  libraryUndoStack = []; libraryRedoStack = [];
+  libraryEditorStacksByKey = {};
+  libraryEditorHistoryDirty = false;
   const c = document.getElementById('library-pen-canvas');
   if (c) { const ctx = libraryEditorCtx(c); ctx.clearRect(0, 0, innerWidth, innerHeight); }
-  try { localStorage.removeItem(key); } catch (e) {}
+  try {
+    const owner = libraryEditorOwnerId().replace(/[^A-Za-z0-9-]/g, '') || 'guest';
+    const prefix = 'qs-editor-u-' + owner + '-';
+    const drop = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.indexOf(prefix) === 0) drop.push(k);
+    }
+    drop.forEach(k => localStorage.removeItem(k));
+    localStorage.removeItem(key);
+    localStorage.removeItem(libraryEditorHistoryKey(key));
+  } catch (e) {}
+}
+function libraryPenClear() {
+  // Delete clears all pages, so it always asks first: a stray tap
+  // must never wipe the writing on every page (Majid 2027-01-02).
+  const old = document.getElementById('library-editor-clearall');
+  if (old) old.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'library-editor-clearall';
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:210;background:rgba(14,31,28,.65);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+  wrap.innerHTML = '<style>#library-editor-clearall button{transition:transform .08s ease,background .12s ease}#library-editor-clearall button:active{transform:scale(.97)}</style>'
+    + '<div data-clearall-card="1" role="alertdialog" aria-modal="true" aria-labelledby="library-clearall-title" style="width:100%;max-width:400px;background:#fff;border-radius:18px;padding:24px;box-sizing:border-box;box-shadow:0 18px 48px rgba(0,0,0,.28)">'
+    + '<h3 id="library-clearall-title" style="margin:0;font-size:16px;font-weight:700;color:#141F1E">Clear all pages?</h3>'
+    + '<p style="margin:8px 0 0;font-size:13px;line-height:1.55;color:#55625C">All writing on every page will be removed.</p>'
+    + '<div style="margin-top:22px;display:flex;align-items:center;justify-content:flex-end;gap:10px">'
+    + '<button type="button" data-clearall-cancel="1" style="height:44px;padding:0 18px;border:1px solid #E8E6DF;border-radius:12px;background:#fff;color:#141F1E;font-size:14px;font-weight:600;cursor:pointer">Cancel</button>'
+    + '<button type="button" data-clearall-confirm="1" style="height:44px;padding:0 18px;border:none;border-radius:12px;background:#0E4D45;color:#fff;font-size:14px;font-weight:700;cursor:pointer">Clear All</button>'
+    + '</div></div>';
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  wrap.addEventListener('pointerdown', e => { if (e.target === wrap) close(); });
+  wrap.querySelector('[data-clearall-cancel]').addEventListener('click', close);
+  wrap.querySelector('[data-clearall-confirm]').addEventListener('click', () => { close(); libraryPenClearAllConfirmed(); });
+  document.body.appendChild(wrap);
+  const cancelBtn = wrap.querySelector('[data-clearall-cancel]');
+  if (cancelBtn) cancelBtn.focus();
 }
 window.libraryPenClear = libraryPenClear;
 function libraryPenButton(mushaf) {
@@ -5594,6 +5676,10 @@ function libraryTeardownForSignOut() {
   libraryEditorStacksKey = null;
   libraryUndoStack = [];
   libraryRedoStack = [];
+  libraryEditorStacksByKey = {};
+  libraryEditorPendingRestore = null;
+  const clearAllEl = document.getElementById('library-editor-clearall');
+  if (clearAllEl) clearAllEl.remove();
   libraryEditorLoadPending = null;
   ['library-pen-canvas', 'library-pen-bar', 'library-editor-spotlight', 'library-laser-canvas',
    'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout',

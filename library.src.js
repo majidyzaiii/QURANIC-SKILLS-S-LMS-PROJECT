@@ -1942,6 +1942,172 @@ let libraryEditorStacksByKey = {};
 // became the full page and one redo brought everything back at once
 // instead of one step at a time.
 let libraryEditorPendingRestore = null;
+
+// Marks storage (Majid 2027-01-02): marks and undo history used to
+// live in localStorage, whose whole-origin quota is only about 5MB
+// and is shared with the LMS data caches. One page's marks are PNG
+// tiles and its saved undo history alone could reach 1.2MB, so a
+// few annotated pages filled the quota; every later stroke failed
+// to save and showed "Storage is full" again and again. Marks and
+// history now live in IndexedDB (far larger quota) behind a
+// synchronous in-memory cache, so every existing save/load path
+// keeps its exact behaviour. Old localStorage marks migrate into
+// IndexedDB on first use and are then removed from localStorage,
+// which also frees that space for the LMS caches. If a save ever
+// fails in both stores, the warning shows once until a save works
+// again, never on every stroke; the ink stays on screen regardless.
+const __edCache = new Map();
+const __edFetching = new Map();
+let __edDbPromise = null, __edMigratePromise = null;
+let __edStoreGen = 0, __edSaveWarned = false;
+function __edIsMarksKey(k) {
+  return !!k && k.indexOf('qs-editor-') === 0 &&
+    ['qs-editor-bar-pos','qs-editor-bar-moved','qs-editor-fab-pos-v2','qs-editor-pen-fab-dpr-base'].indexOf(k) < 0;
+}
+function __edDb() {
+  if (__edDbPromise) return __edDbPromise;
+  __edDbPromise = new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open('qs-editor-marks', 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('kv'); };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+      r.onblocked = () => rej(new Error('blocked'));
+    } catch (e) { rej(e); }
+  });
+  __edDbPromise.catch(() => { __edDbPromise = null; });
+  return __edDbPromise;
+}
+function __edTx(mode, fn) {
+  return __edDb().then(db => new Promise((res, rej) => {
+    let req = null;
+    const tx = db.transaction('kv', mode);
+    try { req = fn(tx.objectStore('kv')); } catch (e) { rej(e); return; }
+    tx.oncomplete = () => res(req ? req.result : undefined);
+    tx.onerror = () => rej(tx.error);
+    tx.onabort = () => rej(tx.error);
+  }));
+}
+function __edMigrate() {
+  if (__edMigratePromise) return __edMigratePromise;
+  const gen = __edStoreGen;
+  __edMigratePromise = (async () => {
+    const items = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!__edIsMarksKey(k)) continue;
+        const v = localStorage.getItem(k);
+        if (v !== null) { items.push([k, v]); if (!__edCache.has(k)) __edCache.set(k, v); }
+      }
+    } catch (e) {}
+    if (!items.length) return;
+    await __edTx('readwrite', st => {
+      if (gen !== __edStoreGen) return;
+      items.forEach(([k, v]) => { if (__edCache.get(k) === v) st.put(v, k); });
+    });
+    items.forEach(([k, v]) => {
+      try {
+        if (__edCache.get(k) === v && localStorage.getItem(k) === v) localStorage.removeItem(k);
+      } catch (e) {}
+    });
+  })();
+  __edMigratePromise.catch(() => { __edMigratePromise = null; });
+  return __edMigratePromise;
+}
+// Synchronous read: string, null (known absent), or undefined
+// (not fetched yet - use libraryEditorStoreFetch).
+function libraryEditorStoreGet(key) {
+  if (__edCache.has(key)) return __edCache.get(key);
+  try {
+    const v = localStorage.getItem(key);
+    if (v !== null) { __edCache.set(key, v); __edMigrate(); return v; }
+  } catch (e) {}
+  return undefined;
+}
+function libraryEditorStoreFetch(key, cb) {
+  const v = libraryEditorStoreGet(key);
+  if (v !== undefined) { cb(v); return; }
+  if (__edFetching.has(key)) { __edFetching.get(key).push(cb); return; }
+  __edFetching.set(key, [cb]);
+  const gen = __edStoreGen;
+  const done = val => {
+    if (gen === __edStoreGen && !__edCache.has(key)) __edCache.set(key, val);
+    const cbs = __edFetching.get(key) || [];
+    __edFetching.delete(key);
+    const out = __edCache.has(key) ? __edCache.get(key) : null;
+    cbs.forEach(f => f(out));
+  };
+  __edMigrate()
+    .then(() => __edTx('readonly', st => st.get(key)))
+    .then(val => done(typeof val === 'string' ? val : null))
+    .catch(() => {
+      let s2 = null;
+      try { s2 = localStorage.getItem(key); } catch (e) {}
+      done(s2);
+    });
+}
+function libraryEditorStorePut(key, value) {
+  __edCache.set(key, value || null);
+  const gen = __edStoreGen;
+  __edMigrate()
+    .then(() => {
+      if (gen !== __edStoreGen) return undefined;
+      return __edTx('readwrite', st => value ? st.put(value, key) : st.delete(key));
+    })
+    .then(() => {
+      __edSaveWarned = false;
+      try { localStorage.removeItem(key); } catch (e) {}
+    })
+    .catch(() => {
+      // IndexedDB unavailable/full: localStorage is the last resort.
+      try {
+        if (value) localStorage.setItem(key, value);
+        else localStorage.removeItem(key);
+        __edSaveWarned = false;
+      } catch (e) {
+        if (!__edSaveWarned) {
+          __edSaveWarned = true;
+          if (typeof showToastNotification === 'function') {
+            showToastNotification('Marks could not be saved on this device. Storage is full.', 'error');
+          }
+        }
+      }
+    });
+}
+function libraryEditorStoreClearPrefix(prefix) {
+  __edStoreGen++;
+  __edCache.forEach((v, k) => { if (k.indexOf(prefix) === 0) __edCache.set(k, null); });
+  try {
+    const drop = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.indexOf(prefix) === 0) drop.push(k);
+    }
+    drop.forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+  __edMigrate().then(() => __edTx('readwrite', st => {
+    const req = st.getAllKeys();
+    req.onsuccess = () => {
+      req.result.forEach(k => { if (String(k).indexOf(prefix) === 0) st.delete(k); });
+    };
+  })).catch(() => {});
+}
+// Sign-out (app.js): every user's marks leave the device.
+window.libraryEditorStoreClearAll = function () {
+  __edStoreGen++;
+  __edCache.clear();
+  try {
+    const drop = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.indexOf('qs-editor-') === 0) drop.push(k);
+    }
+    drop.forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+  __edTx('readwrite', st => st.clear()).catch(() => {});
+};
+
 // Marks belong to one signed-in user (audit 29): the storage key
 // carries the owner, so on a shared device the next user opens their
 // own marks, never the previous user's. Sign-out also clears them.
@@ -2058,35 +2224,26 @@ function libraryEditorKey() {
 // under their own key, never silently claimed by whoever opens the
 // page first, so one person's ink can never become another's.
 function libraryEditorClaimLegacy(key) {
-  try {
-    // Marks saved under the old shared grade/group list key cannot
-    // be told apart by grade, so they are quarantined - kept in
-    // storage, never shown on the wrong grade.
-    const owner = libraryEditorOwnerId().replace(/[^A-Za-z0-9-]/g, '') || 'guest';
-    ['seerat-grade', 'taleem-group'].forEach(shared => {
-      const sig = libraryEditorLayoutSig();
-      const sharedKey = 'qs-editor-u-' + owner + '-' + shared + '-' + sig;
-      const savedShared = localStorage.getItem(sharedKey);
-      if (savedShared) {
-        const q = 'qs-editor-quarantine-' + shared + '-' + sig;
-        if (!localStorage.getItem(q)) localStorage.setItem(q, savedShared);
-        localStorage.removeItem(sharedKey);
-      }
+  // Marks saved under the old shared grade/group list key cannot
+  // be told apart by grade, so they are quarantined - kept in
+  // storage, never shown on the wrong grade.
+  const owner = libraryEditorOwnerId().replace(/[^A-Za-z0-9-]/g, '') || 'guest';
+  const move = (from, to) => libraryEditorStoreFetch(from, saved => {
+    if (!saved) return;
+    libraryEditorStoreFetch(to, existing => {
+      if (!existing) libraryEditorStorePut(to, saved);
+      libraryEditorStorePut(from, null);
     });
-    const legacy = libraryEditorLegacyKey();
-    const saved = localStorage.getItem(legacy);
-    if (saved) {
-      const q = 'qs-editor-quarantine-' + legacy.slice('qs-editor-'.length);
-      if (!localStorage.getItem(q)) localStorage.setItem(q, saved);
-      localStorage.removeItem(legacy);
-    }
-    const hist = localStorage.getItem(legacy + '-history');
-    if (hist) {
-      const qh = 'qs-editor-quarantine-' + legacy.slice('qs-editor-'.length) + '-history';
-      if (!localStorage.getItem(qh)) localStorage.setItem(qh, hist);
-      localStorage.removeItem(legacy + '-history');
-    }
-  } catch (e) {}
+  });
+  ['seerat-grade', 'taleem-group'].forEach(shared => {
+    const sig = libraryEditorLayoutSig();
+    move('qs-editor-u-' + owner + '-' + shared + '-' + sig,
+         'qs-editor-quarantine-' + shared + '-' + sig);
+  });
+  const legacy = libraryEditorLegacyKey();
+  move(legacy, 'qs-editor-quarantine-' + legacy.slice('qs-editor-'.length));
+  move(legacy + '-history',
+       'qs-editor-quarantine-' + legacy.slice('qs-editor-'.length) + '-history');
 }
 function libraryEditorHistoryKey(key) { return key + '-history'; }
 function libraryEditorSaveHistory() {
@@ -2098,26 +2255,9 @@ function libraryEditorSaveHistory() {
   const size = () => undo.reduce((n, s) => n + s.length, 0) + redo.reduce((n, s) => n + s.length, 0);
   while (size() > 1200000 && undo.length > 1) undo.shift();
   while (size() > 1200000 && redo.length) redo.shift();
-  try {
-    if (!undo.length && !redo.length) localStorage.removeItem(libraryEditorHistoryKey(key));
-    else localStorage.setItem(libraryEditorHistoryKey(key), JSON.stringify({ undo: undo, redo: redo }));
-    libraryEditorHistoryDirty = false;
-  } catch (e) {
-    // Storage full: drop other pages' histories (never their marks) and
-    // retry with only the newest steps. If even that fails, the stacks
-    // stay in memory, so reopening the editor on this page still undoes.
-    try {
-      const mine = libraryEditorHistoryKey(key), drop = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k !== mine && k.indexOf('qs-editor-') === 0 && /-history$/.test(k)) drop.push(k);
-      }
-      drop.forEach(k => localStorage.removeItem(k));
-      while (undo.length > 3) undo.shift();
-      localStorage.setItem(mine, JSON.stringify({ undo: undo, redo: [] }));
-      libraryEditorHistoryDirty = false;
-    } catch (e2) { libraryEditorHistoryDirty = true; }
-  }
+  libraryEditorStorePut(libraryEditorHistoryKey(key),
+    (!undo.length && !redo.length) ? null : JSON.stringify({ undo: undo, redo: redo }));
+  libraryEditorHistoryDirty = false;
 }
 function libraryEditorLoadHistory(key) {
   if (libraryEditorStacksKey && libraryEditorStacksKey !== key) {
@@ -2132,15 +2272,31 @@ function libraryEditorLoadHistory(key) {
     libraryUndoStack = mine.undo.slice(); libraryRedoStack = mine.redo.slice();
     return;
   }
-  try {
-    const h = JSON.parse(localStorage.getItem(libraryEditorHistoryKey(key)) || 'null');
-    if (h) {
-      // An empty string is the blank page before the first stroke;
-      // dropping it lost the last undo step after a page change.
-      const clean = a => Array.isArray(a) ? a.filter(s => typeof s === 'string' && (s === '' || s.indexOf('data:image/') === 0 || s.charAt(0) === '{')).slice(-30) : [];
-      libraryUndoStack = clean(h.undo); libraryRedoStack = clean(h.redo);
+  const applyHist = raw => {
+    let h = null;
+    try { h = JSON.parse(raw || 'null'); } catch (e) {}
+    if (!h) return;
+    // An empty string is the blank page before the first stroke;
+    // dropping it lost the last undo step after a page change.
+    const clean = a => Array.isArray(a) ? a.filter(s2 => typeof s2 === 'string' && (s2 === '' || s2.indexOf('data:image/') === 0 || s2.charAt(0) === '{')).slice(-30) : [];
+    const fu = clean(h.undo), fr = clean(h.redo);
+    if (libraryEditorStacksKey !== key) {
+      // Page changed again while fetching: keep it for the return.
+      if (!libraryEditorStacksByKey[key]) libraryEditorStacksByKey[key] = { undo: fu, redo: fr };
+      return;
     }
-  } catch (e) { /* no usable history: start fresh */ }
+    if (!libraryUndoStack.length && !libraryRedoStack.length && !libraryEditorHistoryDirty) {
+      libraryUndoStack = fu; libraryRedoStack = fr;
+    } else if (libraryEditorHistoryDirty) {
+      // Drew before the saved history arrived: older steps go
+      // underneath the new ones, order preserved.
+      libraryUndoStack = fu.concat(libraryUndoStack).slice(-30);
+      libraryEditorSaveHistory();
+    }
+  };
+  const rawHist = libraryEditorStoreGet(libraryEditorHistoryKey(key));
+  if (rawHist !== undefined) applyHist(rawHist);
+  else libraryEditorStoreFetch(libraryEditorHistoryKey(key), applyHist);
 }
 // Crisp canvas, old pen feel (Majid 2026-12-30):
 // the annotation canvas backing store now matches the screen
@@ -2418,29 +2574,8 @@ function libraryEditorSave(opts) {
   if (libraryEditorLoadPending === key) { libraryEditorSaveDeferred = true; return; }
   if (libraryEditorStoreKey === key && !(opts && opts.skipCommit)) libraryEditorCommitVisible();
   if (!libraryEditorOwnerId()) return; // guest ink is never persisted
-  try {
-    const raw = libraryEditorStoreKey === key ? libraryEditorSerialize() : null;
-    if (raw === '') localStorage.removeItem(key);
-    else if (raw) localStorage.setItem(key, raw);
-  } catch (e) {
-    // Storage full: drop other pages' undo histories (never marks)
-    // and retry once; if it still fails, say so instead of silently
-    // losing the ink on the next open.
-    try {
-      const drop = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.indexOf('qs-editor-') === 0 && /-history$/.test(k)) drop.push(k);
-      }
-      drop.forEach(k => localStorage.removeItem(k));
-      const raw = libraryEditorSerialize();
-      if (raw) localStorage.setItem(key, raw); else localStorage.removeItem(key);
-    } catch (e2) {
-      if (typeof showToastNotification === 'function') {
-        showToastNotification('Marks could not be saved on this device. Storage is full.', 'error');
-      }
-    }
-  }
+  const raw = libraryEditorStoreKey === key ? libraryEditorSerialize() : null;
+  if (raw !== null) libraryEditorStorePut(key, raw || null);
   if (libraryEditorHistoryDirty) libraryEditorSaveHistory();
 }
 let __libraryEditorAnchor = null;
@@ -3004,28 +3139,51 @@ function libraryEditorLoad() {
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   if (libraryEditorStacksKey !== key) libraryEditorLoadHistory(key);
-  let saved = null;
-  try { saved = libraryEditorOwnerId() ? localStorage.getItem(key) : null; } catch (e) {}
+  let saved = libraryEditorOwnerId() ? libraryEditorStoreGet(key) : null;
+  if (saved === undefined) {
+    // Marks live in IndexedDB now: fetch, then load again. Drawing
+    // is held by LoadPending until they arrive, exactly as while a
+    // saved page was decoding before.
+    libraryEditorLoadPending = key;
+    libraryEditorStoreFetch(key, () => {
+      if (libraryEditorCurrentKey === key && document.getElementById('library-pen-canvas')) libraryEditorLoad();
+    });
+    c.style.display = '';
+    c.style.pointerEvents = 'none';
+    libraryEditorApplyCursor(c);
+    return;
+  }
   if (!saved && /tf\d+(\.|-|$)/.test(key)) {
     // Ink saved while a tafsir was loading/loaded/error under the
     // old load-state key moves to the stable key, never orphaned.
-    try {
-      for (const st of ['l', 't', 'e', 'n']) {
-        const oldKey = key.replace(/tf(\d+)(?=\.|-|$)/g, 'tf$1' + st);
-        const oldSaved = localStorage.getItem(oldKey);
-        if (oldSaved) {
-          saved = oldSaved;
-          localStorage.setItem(key, oldSaved);
-          localStorage.removeItem(oldKey);
-          const oldHist = localStorage.getItem(oldKey + '-history');
-          if (oldHist && !localStorage.getItem(key + '-history')) {
-            localStorage.setItem(key + '-history', oldHist);
-            localStorage.removeItem(oldKey + '-history');
-          }
-          break;
+    for (const st of ['l', 't', 'e', 'n']) {
+      const oldKey = key.replace(/tf(\d+)(?=\.|-|$)/g, 'tf$1' + st);
+      const oldSaved = libraryEditorStoreGet(oldKey);
+      if (oldSaved) {
+        saved = oldSaved;
+        libraryEditorStorePut(key, oldSaved);
+        libraryEditorStorePut(oldKey, null);
+        const oldHist = libraryEditorStoreGet(oldKey + '-history');
+        if (oldHist && !libraryEditorStoreGet(key + '-history')) {
+          libraryEditorStorePut(key + '-history', oldHist);
+          libraryEditorStorePut(oldKey + '-history', null);
         }
+        break;
       }
-    } catch (e) {}
+      if (oldSaved === undefined) {
+        // Not fetched yet: if ink turns up under the old key and
+        // this page is still open with no marks, move and reload.
+        libraryEditorStoreFetch(oldKey, found => {
+          if (found && libraryEditorCurrentKey === key && !libraryEditorStoreGet(key)
+              && document.getElementById('library-pen-canvas')) {
+            libraryEditorStorePut(key, found);
+            libraryEditorStorePut(oldKey, null);
+            libraryEditorLoadPending = key;
+            libraryEditorLoad();
+          }
+        });
+      }
+    }
   }
   if (saved) {
     libraryEditorLoadPending = key;
@@ -3048,8 +3206,8 @@ function libraryEditorBeforePage() { libraryEmojiCommit(); if (document.getEleme
 function libraryEditorAfterPage() {
   libraryMagnifierCloneKey = null;
   if (libraryMagnifierActive()) libraryMagnifierScheduleRefresh();
-  let saved = null;
-  try { saved = libraryEditorOwnerId() ? localStorage.getItem(libraryEditorKey()) : null; } catch (e) {}
+  let saved = libraryEditorOwnerId() ? libraryEditorStoreGet(libraryEditorKey()) : null;
+  if (saved === undefined) saved = 'pending'; // fetch in Load decides
   if (!document.getElementById('library-pen-canvas') && !libraryEditorCanvasEl) {
     if (!saved && !libraryPenOn) { libraryEditorCurrentKey = libraryEditorKey(); return; }
     libraryTogglePen(); libraryTogglePen();
@@ -3065,7 +3223,7 @@ function libraryEditorSnapshot() {
   if (libraryEditorPendingRestore !== null) {
     snap = libraryEditorPendingRestore;
   } else if (libraryEditorLoadPending && libraryEditorLoadPending === libraryEditorStoreKey) {
-    try { snap = localStorage.getItem(libraryEditorStoreKey) || ''; } catch (e) { snap = ''; }
+    snap = libraryEditorStoreGet(libraryEditorStoreKey) || '';
   } else {
     libraryEditorCommitVisible();
     snap = libraryEditorSerialize();
@@ -4312,10 +4470,8 @@ function libraryEmojiCommit() {
     // page's stored tiles at its document place, never onto the
     // page now on screen.
     if (!libraryEditorOwnerId()) return;
-    let raw = null;
-    try { raw = localStorage.getItem(key); } catch (e) {}
     const keepScale = libraryEditorTileScale;
-    libraryEditorDecodeStore(raw || '', 0, key, tiles => {
+    const drawStored = raw => libraryEditorDecodeStore(raw || '', 0, key, tiles => {
       if (!stampAlive()) { libraryEditorTileScale = keepScale; return; }
       const ts = libraryEditorTileScale, T = LIBRARY_EDITOR_TILE;
       const x0 = docX - st.size / 2, y0 = docY - st.size / 2;
@@ -4346,13 +4502,14 @@ function libraryEmojiCommit() {
       }
       const keepTiles = libraryEditorTiles;
       libraryEditorTiles = tiles;
-      try {
-        const out = libraryEditorSerialize(stZoom);
-        if (out) localStorage.setItem(key, out);
-      } catch (e) {}
+      const out = libraryEditorSerialize(stZoom);
+      if (out) libraryEditorStorePut(key, out);
       libraryEditorTiles = keepTiles;
       libraryEditorTileScale = keepScale;
     }, true);
+    const rawNow = libraryEditorStoreGet(key);
+    if (rawNow !== undefined) drawStored(rawNow);
+    else libraryEditorStoreFetch(key, drawStored);
   };
   let img = libraryEmojiImage(st.emoji);
   if (img.complete && img.naturalWidth) draw(img);
@@ -5248,18 +5405,10 @@ function libraryPenClearAllConfirmed() {
   libraryEditorHistoryDirty = false;
   const c = document.getElementById('library-pen-canvas');
   if (c) { const ctx = libraryEditorCtx(c); ctx.clearRect(0, 0, innerWidth, innerHeight); }
-  try {
-    const owner = libraryEditorOwnerId().replace(/[^A-Za-z0-9-]/g, '') || 'guest';
-    const prefix = 'qs-editor-u-' + owner + '-';
-    const drop = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.indexOf(prefix) === 0) drop.push(k);
-    }
-    drop.forEach(k => localStorage.removeItem(k));
-    localStorage.removeItem(key);
-    localStorage.removeItem(libraryEditorHistoryKey(key));
-  } catch (e) {}
+  const owner = libraryEditorOwnerId().replace(/[^A-Za-z0-9-]/g, '') || 'guest';
+  libraryEditorStoreClearPrefix('qs-editor-u-' + owner + '-');
+  libraryEditorStorePut(key, null);
+  libraryEditorStorePut(libraryEditorHistoryKey(key), null);
 }
 function libraryPenClear() {
   // Delete clears all pages, so it always asks first: a stray tap

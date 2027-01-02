@@ -3625,12 +3625,22 @@ if (window.visualViewport) { window.visualViewport.addEventListener('resize', li
 // leaving the Library page screen returns to portrait by itself.
 // Touch devices only; on a PC with a mouse the button is not shown.
 let libraryRotateOn = false, libraryRotateBusy = false, libraryRotateWatch = null;
+let libraryRotatePortraitHeld = false, libraryRotateReleasing = false;
+function libraryRotateIsLandscape() {
+  try {
+    if (screen.orientation && screen.orientation.type) return /^landscape/.test(screen.orientation.type);
+  } catch (e) {}
+  try { return !!(window.matchMedia && window.matchMedia('(orientation: landscape)').matches); } catch (e) { return false; }
+}
+function libraryRotateEffectiveOn() {
+  return libraryRotateOn || (!!document.fullscreenElement && libraryRotateIsLandscape());
+}
 function libraryRotateAvailable() {
   return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 }
 function libraryRotateBtnHtml(id) {
   if (!libraryRotateAvailable()) return '';
-  const on = libraryRotateOn;
+  const on = libraryRotateEffectiveOn();
   return '<button type="button" id="' + id + '" class="library-rotate-btn" onclick="libraryRotateToggle()" title="Rotate screen" aria-label="Rotate screen" aria-pressed="' + (on ? 'true' : 'false') + '" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:' + (on ? '#0E4D45' : 'transparent') + ';color:' + (on ? '#fff' : '#55625C') + ';display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .08s ease,background .12s ease"><svg width="22" height="22" style="width:calc(22px/var(--bz,1));height:calc(22px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(28 12 12)"><rect x="8.4" y="4.6" width="7.2" height="14.8" rx="1.9"/><path d="M10.9 6.9h2.2M10.9 17.3h2.2"/></g><path d="M4.4 15.6A8.7 8.7 0 0 1 7.9 4.3"/><path d="M5.1 4.1h3.1L7.4 7"/><path d="M19.6 8.4A8.7 8.7 0 0 1 16.1 19.7"/><path d="M18.9 19.9h-3.1l.8-2.9"/></svg></button>';
 }
 function libraryPenSidebarBtnHtml() {
@@ -3651,45 +3661,126 @@ function libraryPenSidebarSync() {
   });
 }
 function libraryRotateSync() {
+  const on = libraryRotateEffectiveOn();
   document.querySelectorAll('.library-rotate-btn').forEach(b => {
-    b.style.background = libraryRotateOn ? '#0E4D45' : 'transparent';
-    b.style.color = libraryRotateOn ? '#fff' : '#55625C';
-    b.setAttribute('aria-pressed', libraryRotateOn ? 'true' : 'false');
+    b.style.background = on ? '#0E4D45' : 'transparent';
+    b.style.color = on ? '#fff' : '#55625C';
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
 }
-async function libraryRotateOff() {
-  try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
-  try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
-  libraryRotateOn = false;
-  if (libraryRotateWatch) { clearInterval(libraryRotateWatch); libraryRotateWatch = null; }
-  libraryRotateSync();
+function libraryRotateWaitPortrait(ms) {
+  return new Promise(resolve => {
+    if (!libraryRotateIsLandscape()) { resolve(true); return; }
+    const t0 = Date.now();
+    const iv = setInterval(() => {
+      if (!libraryRotateIsLandscape() || Date.now() - t0 > ms) {
+        clearInterval(iv);
+        resolve(!libraryRotateIsLandscape());
+      }
+    }, 60);
+  });
+}
+async function libraryRotateLock(type) {
+  if (!screen.orientation || !screen.orientation.lock) throw new Error('no orientation lock');
+  try { await screen.orientation.lock(type); }
+  catch (e) { await screen.orientation.lock(type === 'portrait-primary' ? 'portrait' : type); }
+}
+async function libraryRotateFullscreen() {
+  if (document.fullscreenElement) return true;
+  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); return true; }
+  catch (e) {
+    try { await document.documentElement.requestFullscreen(); return true; }
+    catch (e2) { return false; }
+  }
+}
+function libraryRotateStartWatch() {
+  if (libraryRotateWatch) return;
+  // Leaving the Library page screen (Dashboard, another tab, sign-out,
+  // back to the folders) removes the button; force portrait then
+  // instead of leaving the whole app landscape. The watch stays alive
+  // while the screen is really landscape or portrait is being held,
+  // even if a flag and the real orientation ever disagree.
+  libraryRotateWatch = setInterval(() => {
+    if (libraryRotateBusy || libraryRotateReleasing) return;
+    const active = libraryRotateOn || libraryRotatePortraitHeld ||
+      (!!document.fullscreenElement && libraryRotateIsLandscape());
+    if (!active) {
+      clearInterval(libraryRotateWatch); libraryRotateWatch = null;
+      return;
+    }
+    if (!document.querySelector('.library-rotate-btn')) libraryRotateOff(true);
+  }, 400);
+}
+async function libraryRotateOff(leaving) {
+  // Majid 2027-01-02: unlock alone never turned the screen portrait
+  // again. Unlock only hands orientation back to the sensor, and the
+  // phone is still held sideways, so it stayed landscape; the flag
+  // was then false, so the next tap locked landscape again and the
+  // watch was gone, leaving Dashboard landscape too. Force a real
+  // portrait lock first, let it settle, only then release.
+  if (libraryRotateReleasing) return;
+  libraryRotateReleasing = true;
+  try {
+    await libraryRotateFullscreen();
+    try { await libraryRotateLock('portrait-primary'); } catch (e) {}
+    await libraryRotateWaitPortrait(700);
+    libraryRotateOn = false;
+    if (!leaving && document.querySelector('.library-rotate-btn')) {
+      // Release and check: installed app holds portrait from the
+      // manifest. In a browser tab with auto-rotate on and the phone
+      // still sideways the sensor can flip it straight back; if so,
+      // hold the portrait lock in fullscreen until the user leaves
+      // the Library page screen or taps rotate again.
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+      try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
+      await new Promise(r => setTimeout(r, 350));
+      if (libraryRotateIsLandscape() && document.querySelector('.library-rotate-btn')) {
+        if (await libraryRotateFullscreen()) {
+          try {
+            await libraryRotateLock('portrait-primary');
+            await libraryRotateWaitPortrait(700);
+            libraryRotatePortraitHeld = !libraryRotateIsLandscape();
+          } catch (e) { libraryRotatePortraitHeld = false; }
+        }
+      } else {
+        libraryRotatePortraitHeld = false;
+      }
+    } else {
+      libraryRotatePortraitHeld = false;
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+      try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
+    }
+  } finally {
+    libraryRotateReleasing = false;
+    if (libraryRotateOn || libraryRotatePortraitHeld ||
+        (!!document.fullscreenElement && libraryRotateIsLandscape())) {
+      libraryRotateStartWatch();
+    }
+    libraryRotateSync();
+  }
 }
 async function libraryRotateToggle() {
-  if (libraryRotateBusy) return;
+  if (libraryRotateBusy || libraryRotateReleasing) return;
   libraryRotateBusy = true;
   try {
-    if (libraryRotateOn) {
-      await libraryRotateOff();
+    // Decide from the real orientation, never the flag alone: if the
+    // screen is landscape for any reason, this tap means portrait.
+    if (libraryRotateOn || libraryRotateIsLandscape()) {
+      await libraryRotateOff(false);
     } else {
-      if (!document.fullscreenElement) {
-        try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); }
-        catch (e) { await document.documentElement.requestFullscreen(); }
-      }
-      await screen.orientation.lock('landscape');
+      libraryRotatePortraitHeld = false;
+      if (!(await libraryRotateFullscreen())) throw new Error('no fullscreen');
+      await libraryRotateLock('landscape');
       libraryRotateOn = true;
-      if (libraryRotateWatch) clearInterval(libraryRotateWatch);
-      // Leaving the Library page screen (another tab, sign-out, back
-      // to the folders) removes the button; return to portrait then
-      // instead of leaving the whole app landscape.
-      libraryRotateWatch = setInterval(() => {
-        if (libraryRotateOn && !document.querySelector('.library-rotate-btn')) libraryRotateOff();
-      }, 700);
+      libraryRotateStartWatch();
     }
   } catch (e) {
     // No false teal: the button shows the real state, and a device
     // that cannot rotate says so once, plainly.
-    libraryRotateOn = !!(document.fullscreenElement && screen.orientation && /^landscape/.test(screen.orientation.type || ''));
-    if (!libraryRotateOn && document.fullscreenElement) { try { await document.exitFullscreen(); } catch (err) {} }
+    libraryRotateOn = !!(document.fullscreenElement && libraryRotateIsLandscape());
+    if (!libraryRotateOn && !libraryRotatePortraitHeld && document.fullscreenElement) {
+      try { await document.exitFullscreen(); } catch (err) {}
+    }
     if (typeof showToastNotification === 'function') showToastNotification('Rotate is not available on this device.', 'error');
   } finally {
     libraryRotateBusy = false;
@@ -3697,13 +3788,30 @@ async function libraryRotateToggle() {
   }
 }
 window.libraryRotateToggle = libraryRotateToggle;
+window.libraryRotateOff = libraryRotateOff;
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && libraryRotateOn) {
+  if (document.fullscreenElement || libraryRotateReleasing) return;
+  if (!libraryRotateOn && !libraryRotatePortraitHeld) return;
+  if (libraryRotateIsLandscape()) {
+    // Fullscreen was exited while still landscape (swipe/back). Do
+    // not pretend it is off: keep the state and the watch so the
+    // next tap, or leaving Library, still forces portrait.
+    libraryRotateOn = true;
+    libraryRotateStartWatch();
+    libraryRotateSync();
+  } else {
     libraryRotateOn = false;
-    if (libraryRotateWatch) { clearInterval(libraryRotateWatch); libraryRotateWatch = null; }
+    libraryRotatePortraitHeld = false;
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
     libraryRotateSync();
   }
 });
+window.addEventListener('hashchange', () => setTimeout(() => {
+  if ((libraryRotateOn || libraryRotatePortraitHeld) &&
+      !document.querySelector('.library-rotate-btn') && !libraryRotateBusy) {
+    libraryRotateOff(true);
+  }
+}, 60));
 // Lesson round button keeps one physical size under browser zoom and
 // pinch, exactly like the pen button (Majid 2027-01-02: Ctrl+wheel
 // made the pen and lesson circles grow while the page shrank; the

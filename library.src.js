@@ -2447,6 +2447,64 @@ function libraryEditorReaderPageEl() {
   if (!libraryEditorIsReader()) return null;
   return document.getElementById('mushaf-page-' + libraryReaderPage());
 }
+// One stroke, one page (Majid 2027-01-02 video, page 189 se 190 tak
+// line chali gayi): a stroke belongs only to the printed page it
+// started on. The live ink is clipped to that page's rectangle and
+// the segment breaks at the boundary, so dragging into the gap or
+// onto the next page draws nothing there and re-entering does not
+// join a line across. Starting a stroke on the neighbouring page
+// switches the editor to that page first, so the new stroke is
+// that page's own, never joined to the previous page's ink.
+function libraryEditorAnchorRect() {
+  if (!libraryEditorIsReader() || !libraryEditorAnchorPage) return null;
+  const el = document.getElementById('mushaf-page-' + libraryEditorAnchorPage);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? r : null;
+}
+function libraryEditorPointInRect(x, y, r) {
+  return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+function libraryEditorPageAtPoint(x, y) {
+  if (!libraryEditorIsReader()) return null;
+  const seen = {};
+  const cands = [libraryEditorAnchorPage, libraryReaderPage()];
+  [libraryEditorAnchorPage, libraryReaderPage()].forEach(n => {
+    if (n) { cands.push(n - 1); cands.push(n + 1); }
+  });
+  for (const n of cands) {
+    if (!n || seen[n] || n < 1 || n > libraryReaderTotal()) continue;
+    seen[n] = true;
+    const el = document.getElementById('mushaf-page-' + n);
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    if (libraryEditorPointInRect(x, y, r)) return n;
+  }
+  return null;
+}
+// Drop any ink stored outside the anchor page's own bounds: old
+// cross-page lines saved before this fix must not show in the gap
+// or on the next page, in the full-canvas stroke view or in the
+// next save. Page coordinates run 0..pageWidth, 0..pageHeight.
+function libraryEditorClipTilesToPage() {
+  const r = libraryEditorAnchorRect();
+  if (!r) return;
+  const pw = r.width, ph = r.height, T = LIBRARY_EDITOR_TILE, ts = libraryEditorTileScale;
+  Object.keys(libraryEditorTiles).forEach(k => {
+    const parts = k.split(','), tx = Number(parts[0]), ty = Number(parts[1]);
+    const x0 = tx * T, y0 = ty * T, x1 = x0 + T, y1 = y0 + T;
+    if (x1 <= 0 || y1 <= 0 || x0 >= pw || y0 >= ph) { delete libraryEditorTiles[k]; return; }
+    if (x0 >= 0 && y0 >= 0 && x1 <= pw && y1 <= ph) return;
+    const tctx = libraryEditorTiles[k].getContext('2d');
+    tctx.setTransform(1, 0, 0, 1, 0, 0);
+    tctx.globalCompositeOperation = 'source-over'; tctx.globalAlpha = 1;
+    if (x0 < 0) tctx.clearRect(0, 0, -x0 * ts, T * ts);
+    if (x1 > pw) tctx.clearRect((pw - x0) * ts, 0, (x1 - pw) * ts, T * ts);
+    if (y0 < 0) tctx.clearRect(0, 0, T * ts, -y0 * ts);
+    if (y1 > ph) tctx.clearRect(0, (ph - y0) * ts, T * ts, (y1 - ph) * ts);
+  });
+}
+let libraryEditorDecodedCache = {};
 // Page-anchored ink (Majid 2027-01-02): on reader pages a mark's
 // stored place is measured from the printed page's own top-left
 // corner, never from the document/scroll position. Document
@@ -2514,7 +2572,16 @@ function libraryEditorCommitVisible(viewW, viewH) {
   // the bitmap no longer holds and erase off-screen marks.
   const vwDev = Math.max(0, Math.min(Math.round((viewW || innerWidth) * sc), c.width));
   const vhDev = Math.max(0, Math.min(Math.round((viewH || innerHeight) * sc), c.height));
-  const x0 = off.x, y0 = off.y, x1 = off.x + vwDev / sc, y1 = off.y + vhDev / sc;
+  let x0 = off.x, y0 = off.y, x1 = off.x + vwDev / sc, y1 = off.y + vhDev / sc;
+  // Reader ink commits only inside its own page: the part of a
+  // stroke dragged into the gap/next page is never written into
+  // this page's tiles (Majid 2027-01-02 cross-page line).
+  const pageRect = libraryEditorAnchorRect();
+  if (pageRect) {
+    x0 = Math.max(x0, 0); y0 = Math.max(y0, 0);
+    x1 = Math.min(x1, pageRect.width); y1 = Math.min(y1, pageRect.height);
+    if (x1 <= x0 || y1 <= y0) { libraryEditorCanvasDirty = false; return; }
+  }
   const tx0 = Math.floor(x0 / LIBRARY_EDITOR_TILE), tx1 = Math.floor((x1 - 1) / LIBRARY_EDITOR_TILE);
   const ty0 = Math.floor(y0 / LIBRARY_EDITOR_TILE), ty1 = Math.floor((y1 - 1) / LIBRARY_EDITOR_TILE);
   for (let ty = ty0; ty <= ty1; ty++) {
@@ -2556,6 +2623,7 @@ function libraryEditorRenderVisible() {
     libraryEditorPageDisplaySync();
     return;
   }
+  libraryEditorClipTilesToPage();
   const ctx = libraryEditorCtx(c);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, innerWidth, innerHeight);
@@ -2657,6 +2725,7 @@ function libraryEditorNeighborPaint(n) {
       const settle = () => {
         if (--left !== 0) return;
         if (!pageEl.isConnected || n === libraryEditorAnchorPage) return;
+        libraryEditorDecodedCache[key] = { raw: raw, tiles: tiles, ts: ts, pw: parsed.pw };
         const cv = libraryEditorPaintPageTiles(pageEl, tiles, ts, pageEl.offsetWidth / parsed.pw);
         if (cv) cv.dataset.sig = sig;
       };
@@ -2727,6 +2796,7 @@ function libraryEditorRemovePageMarks() {
   libraryEditorNeighborSig = {};
 }
 function libraryEditorSerialize(zoomOverride) {
+  libraryEditorClipTilesToPage();
   const tiles = {};
   Object.keys(libraryEditorTiles).forEach(k => {
     const tile = libraryEditorTiles[k];
@@ -2890,7 +2960,13 @@ function libraryEditorSave(opts) {
   if (libraryEditorStoreKey === key && !(opts && opts.skipCommit)) libraryEditorCommitVisible();
   if (!libraryEditorOwnerId()) return; // guest ink is never persisted
   const raw = libraryEditorStoreKey === key ? libraryEditorSerialize() : null;
-  if (raw !== null) libraryEditorStorePut(key, raw || null);
+  if (raw !== null) {
+    libraryEditorStorePut(key, raw || null);
+    if (raw) libraryEditorDecodedCache[key] = {
+      raw: raw, tiles: libraryEditorTiles, ts: libraryEditorTileScale,
+      pw: libraryEditorIsReader() ? (__libraryEditorPageW || 0) : 0
+    }; else delete libraryEditorDecodedCache[key];
+  }
   if (libraryEditorHistoryDirty) libraryEditorSaveHistory();
   // Ink is committed to tiles now: hand the display back to the
   // page-embedded canvas and blank the fixed overlay.
@@ -3620,10 +3696,38 @@ function libraryEditorLoad() {
   }
   if (saved === '__merged__') {
     // Merging old bucket marks asynchronously; canvas stays held.
+  } else if (saved && libraryEditorDecodedCache[key]
+      && libraryEditorDecodedCache[key].raw === saved) {
+    // Already decoded (neighbour paint or this page a moment ago):
+    // load synchronously so a stroke starting on this page can
+    // begin at once instead of being dropped while images decode.
+    const cached = libraryEditorDecodedCache[key];
+    if (cached.ts) libraryEditorTileScale = cached.ts;
+    let tiles = cached.tiles;
+    const pageEl = libraryEditorReaderPageEl();
+    if (pageEl && cached.pw) {
+      const pwNow = pageEl.getBoundingClientRect().width;
+      __libraryEditorPageW = pwNow;
+      if (pwNow > 0 && Math.abs(pwNow / cached.pw - 1) > 0.001) {
+        tiles = libraryEditorTransformTiles(tiles, pwNow / cached.pw, { x: 0, y: 0 }, { x: 0, y: 0 });
+        cached.tiles = tiles; cached.pw = pwNow;
+      }
+    }
+    libraryEditorTilesVersion++; libraryEditorTiles = tiles;
+    libraryEditorCanvasDirty = false;
+    libraryEditorLoadPending = null;
+    libraryEditorOffset = libraryEditorOffsetRead();
+    libraryEditorRenderVisible();
+    if (libraryEditorSaveDeferred) { libraryEditorSaveDeferred = false; libraryEditorSave(); }
+    if (libraryMagnifierActive()) libraryMagnifierScheduleRefresh();
   } else if (saved) {
     libraryEditorLoadPending = key;
     libraryEditorDecodeStore(saved, gen, key, tiles => {
       libraryEditorTilesVersion++; libraryEditorTiles = tiles;
+      libraryEditorDecodedCache[key] = {
+        raw: saved, tiles: tiles, ts: libraryEditorTileScale,
+        pw: libraryEditorIsReader() ? (__libraryEditorPageW || 0) : 0
+      };
       libraryEditorCanvasDirty = false;
       libraryEditorLoadPending = null;
       libraryEditorOffset = libraryEditorOffsetRead();
@@ -5780,7 +5884,9 @@ function libraryEditorEnsureDocListeners() {
     // Finish the highlighter at the exact release point, so a fast
     // drag never saves a band that stops short of the finger.
     if (libraryEditorTool === 'highlighter' && ev === 'pointerup' && S.hlPoints
-        && !libraryEditorOverChrome(e.clientX, e.clientY)) {
+        && !libraryEditorOverChrome(e.clientX, e.clientY)
+        && (!libraryEditorAnchorRect()
+          || libraryEditorPointInRect(e.clientX, e.clientY, libraryEditorAnchorRect()))) {
       S.hlPoints.push([e.clientX, e.clientY]);
       if (S.drawHighlighter) S.drawHighlighter();
     }
@@ -5828,7 +5934,14 @@ function libraryTogglePen() {
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       ctx.drawImage(S.shapeBefore, 0, 0, innerWidth, innerHeight);
-      libraryEditorDrawShape(ctx, S.start[0], S.start[1], S.shapePoint[0], S.shapePoint[1], S.shapePath);
+      const shapeRect = libraryEditorAnchorRect();
+      if (shapeRect) {
+        ctx.save(); ctx.beginPath();
+        ctx.rect(shapeRect.left, shapeRect.top, shapeRect.width, shapeRect.height);
+        ctx.clip();
+        libraryEditorDrawShape(ctx, S.start[0], S.start[1], S.shapePoint[0], S.shapePoint[1], S.shapePath);
+        ctx.restore();
+      } else libraryEditorDrawShape(ctx, S.start[0], S.start[1], S.shapePoint[0], S.shapePoint[1], S.shapePath);
     };
     // Highlighter redraw (Majid 2027-01-02: dot dot ban raha tha).
     // The old redraw joined every raw pointer point with straight
@@ -5844,7 +5957,7 @@ function libraryTogglePen() {
       if (!S.hlPoints || !S.hlPoints.length) return;
       const pts = S.hlPoints, w = libraryHighlightWidth(), pad = w / 2 + 2;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      pts.forEach(pt => { x0 = Math.min(x0, pt[0]); y0 = Math.min(y0, pt[1]); x1 = Math.max(x1, pt[0]); y1 = Math.max(y1, pt[1]); });
+      pts.forEach(pt => { if (!pt) return; x0 = Math.min(x0, pt[0]); y0 = Math.min(y0, pt[1]); x1 = Math.max(x1, pt[0]); y1 = Math.max(y1, pt[1]); });
       x0 = Math.max(0, Math.floor(x0 - pad)); y0 = Math.max(0, Math.floor(y0 - pad));
       x1 = Math.min(innerWidth, Math.ceil(x1 + pad)); y1 = Math.min(innerHeight, Math.ceil(y1 + pad));
       if (x1 <= x0 || y1 <= y0) return;
@@ -5854,46 +5967,63 @@ function libraryTogglePen() {
       if (S.hlBefore) ctx.drawImage(S.hlBefore, x0 * sc, y0 * sc, (x1 - x0) * sc, (y1 - y0) * sc, x0, y0, x1 - x0, y1 - y0);
       ctx.globalAlpha = libraryHighlightOpacity; ctx.strokeStyle = libraryHighlightColor;
       ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      // Resample the finger path every 10px, then smooth it twice:
-      // hand jitter at this width otherwise scallops the band into
-      // a row of blobs. Endpoints stay exact, so the band still
-      // starts and ends where the finger did.
-      let path = pts;
-      if (pts.length > 2) {
-        path = [pts[0]];
-        let acc = 0;
-        for (let i = 1; i < pts.length; i++) {
-          let [ax, ay] = pts[i - 1]; const [bx, by] = pts[i];
-          let seg = Math.hypot(bx - ax, by - ay);
-          while (acc + seg >= 10 && seg > 0) {
-            const t = (10 - acc) / seg;
-            ax = ax + (bx - ax) * t; ay = ay + (by - ay) * t;
-            path.push([ax, ay]);
-            seg = Math.hypot(bx - ax, by - ay); acc = 0;
+      // A null point is a page-boundary break: the band stops at
+      // the page edge and never joins across the gap/next page.
+      const hlRect = libraryEditorAnchorRect();
+      if (hlRect) {
+        ctx.save(); ctx.beginPath();
+        ctx.rect(hlRect.left, hlRect.top, hlRect.width, hlRect.height);
+        ctx.clip();
+      }
+      const drawRun = runPts => {
+        // Resample the finger path every 10px, then smooth it twice:
+        // hand jitter at this width otherwise scallops the band into
+        // a row of blobs. Endpoints stay exact, so the band still
+        // starts and ends where the finger did.
+        let path = runPts;
+        if (runPts.length > 2) {
+          path = [runPts[0]];
+          let acc = 0;
+          for (let i = 1; i < runPts.length; i++) {
+            let [ax, ay] = runPts[i - 1]; const [bx, by] = runPts[i];
+            let seg = Math.hypot(bx - ax, by - ay);
+            while (acc + seg >= 10 && seg > 0) {
+              const t = (10 - acc) / seg;
+              ax = ax + (bx - ax) * t; ay = ay + (by - ay) * t;
+              path.push([ax, ay]);
+              seg = Math.hypot(bx - ax, by - ay); acc = 0;
+            }
+            acc += seg;
           }
-          acc += seg;
+          path.push(runPts[runPts.length - 1]);
+          for (let pass = 0; pass < 2; pass++) {
+            path = path.map((pt, i) => (i === 0 || i === path.length - 1) ? pt
+              : [path[i - 1][0] * 0.25 + pt[0] * 0.5 + path[i + 1][0] * 0.25,
+                 path[i - 1][1] * 0.25 + pt[1] * 0.5 + path[i + 1][1] * 0.25]);
+          }
         }
-        path.push(pts[pts.length - 1]);
-        for (let pass = 0; pass < 2; pass++) {
-          path = path.map((pt, i) => (i === 0 || i === path.length - 1) ? pt
-            : [path[i - 1][0] * 0.25 + pt[0] * 0.5 + path[i + 1][0] * 0.25,
-               path[i - 1][1] * 0.25 + pt[1] * 0.5 + path[i + 1][1] * 0.25]);
+        ctx.beginPath();
+        if (path.length === 1) {
+          ctx.moveTo(path[0][0], path[0][1]); ctx.lineTo(path[0][0] + 0.01, path[0][1]);
+        } else if (path.length === 2) {
+          ctx.moveTo(path[0][0], path[0][1]); ctx.lineTo(path[1][0], path[1][1]);
+        } else {
+          ctx.moveTo(path[0][0], path[0][1]);
+          for (let i = 1; i < path.length - 1; i++) {
+            const mx = (path[i][0] + path[i + 1][0]) / 2, my = (path[i][1] + path[i + 1][1]) / 2;
+            ctx.quadraticCurveTo(path[i][0], path[i][1], mx, my);
+          }
+          ctx.lineTo(path[path.length - 1][0], path[path.length - 1][1]);
         }
-      }
-      ctx.beginPath();
-      if (path.length === 1) {
-        ctx.moveTo(path[0][0], path[0][1]); ctx.lineTo(path[0][0] + 0.01, path[0][1]);
-      } else if (path.length === 2) {
-        ctx.moveTo(path[0][0], path[0][1]); ctx.lineTo(path[1][0], path[1][1]);
-      } else {
-        ctx.moveTo(path[0][0], path[0][1]);
-        for (let i = 1; i < path.length - 1; i++) {
-          const mx = (path[i][0] + path[i + 1][0]) / 2, my = (path[i][1] + path[i + 1][1]) / 2;
-          ctx.quadraticCurveTo(path[i][0], path[i][1], mx, my);
-        }
-        ctx.lineTo(path[path.length - 1][0], path[path.length - 1][1]);
-      }
-      ctx.stroke(); ctx.globalAlpha = 1;
+        ctx.stroke();
+      };
+      let run = [];
+      pts.concat([null]).forEach(pt => {
+        if (pt) run.push(pt);
+        else if (run.length) { drawRun(run); run = []; }
+      });
+      if (hlRect) ctx.restore();
+      ctx.globalAlpha = 1;
     };
     c.addEventListener('pointerdown', e => {
       if (c.style.transform) { libraryEditorAnchorSync(); if (c.style.transform) return; }
@@ -5907,6 +6037,22 @@ function libraryTogglePen() {
       try { c.releasePointerCapture(e.pointerId); } catch (err) {}
       if (libraryEditorPanel && libraryEditorTool !== 'magnifier') { libraryEditorPanel = null; libraryEditorRender(); }
       if (libraryEditorTool === 'pointer' || libraryEditorTool === 'spotlight') return;
+      // Reader: the stroke belongs to the page under the finger.
+      // Starting on the neighbouring page switches the editor to
+      // that page first (its ink is usually already decoded from
+      // the neighbour paint, so the stroke begins at once); a
+      // start in the gap between pages draws nothing.
+      if (libraryEditorIsReader()
+          && ['pen', 'highlighter', 'eraser', 'shape', 'text', 'emoji'].indexOf(libraryEditorTool) >= 0) {
+        const targetPage = libraryEditorPageAtPoint(e.clientX, e.clientY);
+        if (!targetPage) { libraryPenDrawing = false; S.last = null; S.start = null; return; }
+        if (targetPage !== libraryEditorAnchorPage) {
+          libraryMushafSetCurrentPage(targetPage, true);
+          if (libraryEditorLoadPending || libraryEditorAnchorPage !== targetPage) {
+            libraryPenDrawing = false; S.last = null; S.start = null; return;
+          }
+        }
+      }
       if (libraryEditorTool === 'text') {
         S.activePointerId = e.pointerId;
         e.preventDefault();
@@ -6010,7 +6156,12 @@ function libraryTogglePen() {
         // and dropping them is what left gaps between blobs. Points
         // closer than 3px to the last kept one are jitter, not path.
         const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+        const hlMoveRect = libraryEditorAnchorRect();
         (evs && evs.length ? evs : [e]).forEach(ev => {
+          if (hlMoveRect && !libraryEditorPointInRect(ev.clientX, ev.clientY, hlMoveRect)) {
+            if (S.hlPoints.length && S.hlPoints[S.hlPoints.length - 1]) S.hlPoints.push(null);
+            return;
+          }
           const lastPt = S.hlPoints[S.hlPoints.length - 1];
           if (!lastPt || Math.hypot(ev.clientX - lastPt[0], ev.clientY - lastPt[1]) >= 3) {
             S.hlPoints.push([ev.clientX, ev.clientY]);
@@ -6020,7 +6171,11 @@ function libraryTogglePen() {
         S.last = [e.clientX, e.clientY];
         return;
       }
-      if (!S.last) { S.last = [e.clientX, e.clientY]; return; }
+      const penRect = libraryEditorAnchorRect();
+      if (!S.last) {
+        if (!penRect || libraryEditorPointInRect(e.clientX, e.clientY, penRect)) S.last = [e.clientX, e.clientY];
+        return;
+      }
       ctx.globalCompositeOperation = libraryEditorTool === 'eraser' ? 'destination-out' : 'source-over';
       ctx.globalAlpha = libraryEditorTool === 'pen' ? libraryEditorOpacity : (libraryEditorTool === 'highlighter' ? libraryHighlightOpacity : 1);
       ctx.strokeStyle = libraryEditorTool === 'highlighter' ? libraryHighlightColor : libraryPenColor;
@@ -6028,10 +6183,22 @@ function libraryTogglePen() {
       // Every coalesced point, segment by segment: fast turns are
       // followed exactly instead of being cut across.
       const evs = (libraryEditorTool === 'pen' && e.getCoalescedEvents) ? e.getCoalescedEvents() : null;
+      if (penRect) {
+        ctx.save(); ctx.beginPath();
+        ctx.rect(penRect.left, penRect.top, penRect.width, penRect.height);
+        ctx.clip();
+      }
       (evs && evs.length ? evs : [e]).forEach(ev => {
-        ctx.beginPath(); ctx.moveTo(S.last[0], S.last[1]); ctx.lineTo(ev.clientX, ev.clientY); ctx.stroke();
-        S.last = [ev.clientX, ev.clientY];
+        const inside = !penRect || libraryEditorPointInRect(ev.clientX, ev.clientY, penRect);
+        if (S.last) {
+          // Segment to the boundary is clipped there; outside the
+          // page nothing draws and the stroke breaks, so coming
+          // back in never joins a line across the gap/next page.
+          ctx.beginPath(); ctx.moveTo(S.last[0], S.last[1]); ctx.lineTo(ev.clientX, ev.clientY); ctx.stroke();
+        }
+        S.last = inside ? [ev.clientX, ev.clientY] : null;
       });
+      if (penRect) ctx.restore();
     });
     c.addEventListener('wheel', e => { const a = document.getElementById('mushaf-page-area'); if (a) { a.scrollTop += e.deltaY; a.scrollLeft += e.deltaX; } else { window.scrollBy(e.deltaX, e.deltaY); } }, { passive: true });
     const spot = document.createElement('div');

@@ -2373,6 +2373,27 @@ let libraryEditorTiles = {};
 let libraryEditorTileScale = 1;
 let libraryEditorStoreKey = null;
 let libraryEditorOffset = { x: 0, y: 0 };
+// True only while the visible canvas holds ink the tiles do not
+// (a stroke/text/stamp not yet committed). Scroll and page-return
+// commits of an unchanged canvas are skipped: copying the rendered
+// canvas back into the tiles on every scroll frame re-sampled the
+// thin pen line at fractional offsets until it spread and dimmed
+// (Majid 2027-01-02: drawing wapis aane par dim thi, measured
+// strong pixels 1208 -> 892 -> 430 -> 118 over return/scroll
+// cycles on desktop).
+let libraryEditorCanvasDirty = true;
+// The reader page the loaded tiles belong to. Scrolling across a
+// page boundary must keep the ink glued to ITS page until the next
+// page's marks load, never jump it onto the page now current
+// (Majid 2027-01-02 video: drawing scroll mein hilti thi, dusray
+// page par chadhi dikhti thi).
+let libraryEditorAnchorPage = null;
+function libraryEditorClearScrollTransform() {
+  ['library-pen-canvas', 'library-editor-emoji-placed', 'library-editor-textbox'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el && el.style.transform) el.style.transform = '';
+  });
+}
 let libraryEditorGen = 0;
 let libraryEditorClearGen = {};
 // Group 5: a stamp whose image is still loading is pending work.
@@ -2424,7 +2445,9 @@ function libraryEditorReaderPageEl() {
 // saved page width (pw) put the ink back on the exact same word at
 // any screen size, zoom or rotation.
 function libraryEditorOffsetRead() {
-  const pageEl = libraryEditorReaderPageEl();
+  const anchorEl = (libraryEditorIsReader() && libraryEditorAnchorPage)
+    ? document.getElementById('mushaf-page-' + libraryEditorAnchorPage) : null;
+  const pageEl = anchorEl || libraryEditorReaderPageEl();
   if (pageEl) {
     const r = pageEl.getBoundingClientRect();
     if (r.width > 0) {
@@ -2443,55 +2466,88 @@ function libraryEditorOffsetRead() {
     y: (window.scrollY || 0) + (area ? area.scrollTop : 0)
   };
 }
+// Tile copies are pixel-aligned (Majid 2027-01-02, dim drawing):
+// the page rect sits at fractional screen coordinates, so copying
+// tiles to/from the visible canvas at fractional offsets with
+// smoothing spread the 2.5px pen line thinner and paler on every
+// scroll/page-return cycle. Commit and render now share one
+// device-pixel-snapped geometry and copy 1:1 without smoothing
+// whenever tile and canvas scales match, so a round trip returns
+// the exact same pixels and the ink stays as dark as drawn. The
+// snap shifts ink by under half a device pixel against the page,
+// far inside the exact-word placement of the page anchor.
+function libraryEditorTileDeviceRect(tx, ty) {
+  const off = libraryEditorOffset, sc = libraryEditorScale || 1, T = LIBRARY_EDITOR_TILE;
+  const dx = Math.round((tx * T - off.x) * sc);
+  const dy = Math.round((ty * T - off.y) * sc);
+  return {
+    dx, dy,
+    dw: Math.round(((tx + 1) * T - off.x) * sc) - dx,
+    dh: Math.round(((ty + 1) * T - off.y) * sc) - dy
+  };
+}
 // Write the visible canvas into the tiles it covers. The visible
 // region is authoritative (eraser included); tiles outside it are
-// untouched, so saving can never drop offscreen ink.
+// untouched, so saving can never drop offscreen ink. Skipped
+// entirely when the canvas holds nothing the tiles do not.
 function libraryEditorCommitVisible(viewW, viewH) {
   const c = document.getElementById('library-pen-canvas');
   if (!c || !libraryEditorStoreKey) return;
   if (libraryEditorLoadPending === libraryEditorStoreKey) return;
+  if (!libraryEditorCanvasDirty) return;
   const off = libraryEditorOffset, sc = libraryEditorScale || 1, ts = libraryEditorTileScale;
   // On resize the caller commits with the OLD viewport size before
   // the bitmap is resized. Clamp to the bitmap that actually exists:
   // committing a region larger than the canvas would clear tiles
   // the bitmap no longer holds and erase off-screen marks.
-  const vw = Math.max(0, Math.min(viewW || innerWidth, c.width / sc));
-  const vh = Math.max(0, Math.min(viewH || innerHeight, c.height / sc));
-  const x0 = off.x, y0 = off.y, x1 = off.x + vw, y1 = off.y + vh;
+  const vwDev = Math.max(0, Math.min(Math.round((viewW || innerWidth) * sc), c.width));
+  const vhDev = Math.max(0, Math.min(Math.round((viewH || innerHeight) * sc), c.height));
+  const x0 = off.x, y0 = off.y, x1 = off.x + vwDev / sc, y1 = off.y + vhDev / sc;
   const tx0 = Math.floor(x0 / LIBRARY_EDITOR_TILE), tx1 = Math.floor((x1 - 1) / LIBRARY_EDITOR_TILE);
   const ty0 = Math.floor(y0 / LIBRARY_EDITOR_TILE), ty1 = Math.floor((y1 - 1) / LIBRARY_EDITOR_TILE);
   for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
-      const ix = Math.max(x0, tx * LIBRARY_EDITOR_TILE), iy = Math.max(y0, ty * LIBRARY_EDITOR_TILE);
-      const iw = Math.min(x1, (tx + 1) * LIBRARY_EDITOR_TILE) - ix;
-      const ih = Math.min(y1, (ty + 1) * LIBRARY_EDITOR_TILE) - iy;
-      if (iw <= 0 || ih <= 0) continue;
+      const r = libraryEditorTileDeviceRect(tx, ty);
+      const ix = Math.max(0, r.dx), iy = Math.max(0, r.dy);
+      const ix2 = Math.min(vwDev, r.dx + r.dw), iy2 = Math.min(vhDev, r.dy + r.dh);
+      if (ix2 <= ix || iy2 <= iy) continue;
       const k = libraryEditorTileKey(tx, ty);
       let tile = libraryEditorTiles[k];
       if (!tile) { tile = libraryEditorNewTile(); libraryEditorTiles[k] = tile; }
       const tctx = tile.getContext('2d');
+      tctx.setTransform(1, 0, 0, 1, 0, 0);
       tctx.globalCompositeOperation = 'source-over'; tctx.globalAlpha = 1;
-      tctx.clearRect((ix - tx * LIBRARY_EDITOR_TILE) * ts, (iy - ty * LIBRARY_EDITOR_TILE) * ts, iw * ts, ih * ts);
-      tctx.drawImage(c, (ix - off.x) * sc, (iy - off.y) * sc, iw * sc, ih * sc,
-        (ix - tx * LIBRARY_EDITOR_TILE) * ts, (iy - ty * LIBRARY_EDITOR_TILE) * ts, iw * ts, ih * ts);
+      const destX = (ix - r.dx) * ts / sc, destY = (iy - r.dy) * ts / sc;
+      const destW = (ix2 - ix) * ts / sc, destH = (iy2 - iy) * ts / sc;
+      tctx.imageSmoothingEnabled = Math.abs(ts - sc) > 0.001;
+      if (tctx.imageSmoothingEnabled) tctx.imageSmoothingQuality = 'high';
+      tctx.clearRect(destX, destY, destW, destH);
+      tctx.drawImage(c, ix, iy, ix2 - ix, iy2 - iy, destX, destY, destW, destH);
       if (!libraryEditorTileHasInk(tile)) delete libraryEditorTiles[k];
     }
   }
+  libraryEditorCanvasDirty = false;
 }
 function libraryEditorRenderVisible() {
   const c = document.getElementById('library-pen-canvas');
   if (!c) return;
+  libraryEditorClearScrollTransform();
   const ctx = libraryEditorCtx(c);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, innerWidth, innerHeight);
-  const off = libraryEditorOffset, ts = libraryEditorTileScale;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   Object.keys(libraryEditorTiles).forEach(k => {
     const parts = k.split(','), tx = Number(parts[0]), ty = Number(parts[1]);
-    const dx = tx * LIBRARY_EDITOR_TILE - off.x, dy = ty * LIBRARY_EDITOR_TILE - off.y;
-    if (dx + LIBRARY_EDITOR_TILE < 0 || dy + LIBRARY_EDITOR_TILE < 0 || dx > innerWidth || dy > innerHeight) return;
-    ctx.drawImage(libraryEditorTiles[k], 0, 0, LIBRARY_EDITOR_TILE * ts, LIBRARY_EDITOR_TILE * ts,
-      dx, dy, LIBRARY_EDITOR_TILE, LIBRARY_EDITOR_TILE);
+    const r = libraryEditorTileDeviceRect(tx, ty);
+    if (r.dx + r.dw < 0 || r.dy + r.dh < 0 || r.dx > c.width || r.dy > c.height) return;
+    const tile = libraryEditorTiles[k];
+    ctx.imageSmoothingEnabled = !(r.dw === tile.width && r.dh === tile.height);
+    if (ctx.imageSmoothingEnabled) ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(tile, 0, 0, tile.width, tile.height, r.dx, r.dy, r.dw, r.dh);
   });
+  const sc = libraryEditorScale || 1;
+  ctx.setTransform(sc, 0, 0, sc, 0, 0);
+  ctx.imageSmoothingEnabled = true;
 }
 function libraryEditorSerialize(zoomOverride) {
   const tiles = {};
@@ -2643,6 +2699,7 @@ function libraryEditorZoomRescale(ratio, anchorViewportY) {
   const anchorOld = reader ? { x: 0, y: 0 } : { x: oldOff.x + innerWidth / 2, y: oldOff.y + (anchorViewportY || innerHeight / 2) };
   const anchorNew = reader ? { x: 0, y: 0 } : { x: newOff.x + innerWidth / 2, y: newOff.y + (anchorViewportY || innerHeight / 2) };
   libraryEditorTiles = libraryEditorTransformTiles(libraryEditorTiles, ratio, anchorOld, anchorNew);
+  libraryEditorCanvasDirty = false;
   libraryEditorOffset = newOff;
   __libraryEditorAnchor = libraryEditorAnchorRead();
   libraryEditorRenderVisible();
@@ -2812,10 +2869,25 @@ function libraryEditorAnchorQueue() {
     libraryEditorAnchorSync();
   });
 }
+function libraryEditorScrollGlue() {
+  const c = document.getElementById('library-pen-canvas');
+  if (c && libraryEditorStoreKey && !libraryPenDrawing) {
+    const newOff = libraryEditorOffsetRead();
+    const dx = libraryEditorOffset.x - newOff.x;
+    const dy = libraryEditorOffset.y - newOff.y;
+    const t = (dx || dy) ? 'translate(' + dx + 'px,' + dy + 'px)' : '';
+    if (c.style.transform !== t) c.style.transform = t;
+    ['library-editor-emoji-placed', 'library-editor-textbox'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && el.style.transform !== t) el.style.transform = t;
+    });
+  }
+  libraryEditorAnchorQueue();
+}
 if (typeof window !== 'undefined' && !window.__libraryEditorAnchorOn) {
   window.__libraryEditorAnchorOn = true;
   __libraryEditorAnchor = libraryEditorAnchorRead();
-  document.addEventListener('scroll', libraryEditorAnchorQueue, true);
+  document.addEventListener('scroll', libraryEditorScrollGlue, true);
   window.addEventListener('resize', libraryEditorAnchorQueue);
   window.addEventListener('orientationchange', () => setTimeout(libraryEditorAnchorQueue, 60));
   if (window.visualViewport) {
@@ -3267,6 +3339,7 @@ function libraryEditorClaimOldBuckets(key, gen) {
       libraryEditorStorePut(k, null);
       if (--left === 0 && gen === libraryEditorGen && libraryEditorStoreKey === key) {
         libraryEditorTiles = merged;
+        libraryEditorCanvasDirty = false;
         libraryEditorLoadPending = null;
         libraryEditorOffset = libraryEditorOffsetRead();
         libraryEditorRenderVisible();
@@ -3282,6 +3355,7 @@ function libraryEditorLoad() {
   if (key === libraryEditorStoreKey && key === libraryEditorCurrentKey
       && libraryEditorLoadPending !== key) {
     libraryEditorLoadPending = null;
+    if (libraryEditorCanvasDirty) libraryEditorCommitVisible();
     libraryEditorOffset = libraryEditorOffsetRead();
     __libraryEditorAnchor = libraryEditorAnchorRead();
     libraryEditorRenderVisible();
@@ -3300,6 +3374,7 @@ function libraryEditorLoad() {
   }
   libraryEditorCurrentKey = key;
   libraryEditorStoreKey = key;
+  libraryEditorAnchorPage = libraryEditorIsReader() ? libraryReaderPage() : null;
   libraryEditorPendingRestore = null;
   const gen = ++libraryEditorGen;
   libraryEditorTileScale = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
@@ -3367,6 +3442,7 @@ function libraryEditorLoad() {
     libraryEditorLoadPending = key;
     libraryEditorDecodeStore(saved, gen, key, tiles => {
       libraryEditorTiles = tiles;
+      libraryEditorCanvasDirty = false;
       libraryEditorLoadPending = null;
       libraryEditorOffset = libraryEditorOffsetRead();
       libraryEditorRenderVisible();
@@ -3421,6 +3497,7 @@ function libraryEditorRestore(raw) {
   libraryEditorDecodeStore(raw || '', gen, key, tiles => {
     if (gen === libraryEditorGen) libraryEditorPendingRestore = null;
     libraryEditorTiles = tiles;
+    libraryEditorCanvasDirty = false;
     libraryEditorLoadPending = null;
     libraryEditorOffset = libraryEditorOffsetRead();
     libraryEditorRenderVisible();
@@ -4874,6 +4951,7 @@ function libraryEmojiCommit() {
           docX - libraryEditorOffset.x, docY - libraryEditorOffset.y);
         ctx.restore();
       }
+      libraryEditorCanvasDirty = true;
       libraryEditorSave();
       return;
     }
@@ -5430,6 +5508,7 @@ function libraryEditorCommitText() {
   });
   try { ctx.direction = 'ltr'; } catch (e) {}
   ctx.textAlign = 'left';
+  libraryEditorCanvasDirty = true;
   libraryEditorCloseText();
   libraryEditorSave();
 }
@@ -5500,7 +5579,7 @@ function libraryTogglePen() {
   if (libraryPenOn && !c) {
     c = document.createElement('canvas');
     c.id = 'library-pen-canvas';
-    c.style.cssText = 'position:fixed;inset:0;z-index:200;touch-action:none';
+    c.style.cssText = 'position:fixed;inset:0;z-index:200;touch-action:none;will-change:transform';
     libraryEditorApplyCursor(c);
     libraryEditorCanvasEl = c;
     document.body.appendChild(c);
@@ -5591,6 +5670,7 @@ function libraryTogglePen() {
       ctx.stroke(); ctx.globalAlpha = 1;
     };
     c.addEventListener('pointerdown', e => {
+      if (c.style.transform) { libraryEditorAnchorSync(); if (c.style.transform) return; }
       // One stroke at a time: a second finger (palm, pinch start)
       // must not reset the stroke, snapshot again, or steal the
       // active pointer from the finger already drawing.
@@ -5637,6 +5717,7 @@ function libraryTogglePen() {
         return;
       }
       libraryEditorSnapshot();
+      libraryEditorCanvasDirty = true;
       libraryPenDrawing = true; S.last = [e.clientX, e.clientY]; S.start = [e.clientX, e.clientY];
       S.activePointerId = e.pointerId;
       // Capture so moves and the release keep reaching the canvas
@@ -5812,6 +5893,7 @@ function libraryPenClearAllConfirmed() {
   libraryEditorLoadPending = null;
   libraryEditorPendingRestore = null;
   libraryEditorTiles = {};
+  libraryEditorCanvasDirty = false;
   libraryUndoStack = []; libraryRedoStack = [];
   libraryEditorStacksByKey = {};
   libraryEditorHistoryDirty = false;

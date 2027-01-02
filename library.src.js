@@ -1470,14 +1470,26 @@ function libraryMushafScrolled() {
   });
 }
 window.libraryMushafScrolled = libraryMushafScrolled;
+function libraryMushafZoomVars(area) {
+  const a = area || document.getElementById('mushaf-page-area');
+  if (!a) return;
+  const z = libraryReaderZoom() || 1;
+  a.style.setProperty('--mushaf-w', (820 * z) + 'px');
+  // Ctrl+wheel / Ctrl +/- must make the page itself bigger or
+  // smaller (Majid 2027-01-02). The percentage term alone stays one
+  // physical size under browser zoom, because the area shrinks in
+  // CSS pixels as zoom rises; multiplying by the page zoom makes
+  // the page follow the zoom like the rest of the screen.
+  a.style.setProperty('--mushaf-zoom', z * libraryPageZoom());
+}
+window.libraryMushafZoomVars = libraryMushafZoomVars;
 function libraryMushafZoom(delta) {
   const oldZ = libraryReaderZoom() || 1;
   const z = Math.min(1.8, Math.max(0.6, Math.round((oldZ + delta) * 10) / 10));
   libraryReaderSetZoom(z);
   const area = document.getElementById('mushaf-page-area');
   if (!area) return;
-  area.style.setProperty('--mushaf-w', (820 * z) + 'px');
-  area.style.setProperty('--mushaf-zoom', z);
+  libraryMushafZoomVars(area);
   libraryMushafPanApply();
   const el = document.getElementById('mushaf-page-' + libraryReaderPage());
   if (el) area.scrollTop = Math.max(0, el.offsetTop - 12);
@@ -1570,8 +1582,7 @@ function libraryMushafScrollInit() {
   const area = document.getElementById('mushaf-page-area');
   if (!area || (LibraryState.view !== 'mushaf' && LibraryState.view !== 'qaida' && LibraryState.view !== 'qaida2' && LibraryState.view !== 'ahsanul') || area.dataset.mushafInit) return;
   area.dataset.mushafInit = '1';
-  area.style.setProperty('--mushaf-w', (820 * (libraryReaderZoom() || 1)) + 'px');
-  area.style.setProperty('--mushaf-zoom', libraryReaderZoom() || 1);
+  libraryMushafZoomVars(area);
   libraryMushafPanApply();
   libraryMushafPreloadAround(libraryReaderPage());
   libraryMushafBlurSync();
@@ -3533,10 +3544,22 @@ function libraryPageZoom() {
   try {
     base = Number(localStorage.getItem('qs-pen-fab-dpr-base')) || null;
     if (!base) {
-      base = dpr / (ratio > 1.08 ? ratio : 1);
+      // Zoomed in OR out on first load: the ratio is the zoom level
+      // either way. Seeding only the zoomed-in case stored a baseline
+      // that was too small after a zoomed-out first load, so zooming
+      // back in made the counter-scaled buttons jump in size
+      // (Majid 2027-01-02).
+      base = dpr / ((ratio > 1.08 || ratio < 0.92) ? ratio : 1);
       localStorage.setItem('qs-pen-fab-dpr-base', String(base));
     } else if (ratio >= 0.98 && ratio <= 1.03 && Math.abs(dpr / base - 1) > 0.02) {
       base = dpr;
+      localStorage.setItem('qs-pen-fab-dpr-base', String(base));
+    } else if ((ratio < 0.92 || ratio > 1.08) && Math.abs((dpr / base) / ratio - 1) > 0.28) {
+      // A baseline stored by the old seeding (or on another display)
+      // can disagree with the window ratio by a wide margin; trust
+      // the ratio and repair the baseline instead of leaving the
+      // pen/lesson buttons the wrong size until 100% is reached.
+      base = dpr / ratio;
       localStorage.setItem('qs-pen-fab-dpr-base', String(base));
     }
   } catch (e) { base = base || dpr; }
@@ -3592,6 +3615,94 @@ function libraryPenFabSync() {
 }
 window.addEventListener('resize', libraryPenFabSync);
 if (window.visualViewport) { window.visualViewport.addEventListener('resize', libraryPenFabSync); window.visualViewport.addEventListener('scroll', libraryPenFabSync); }
+// Library rotate (Majid 2027-01-02, approved preview): one button in
+// the side bar directly above the hide/show eye, phone with a curved
+// arrow over it. Tap turns the screen landscape, tap again portrait,
+// leaving the Library page screen returns to portrait by itself.
+// Touch devices only; on a PC with a mouse the button is not shown.
+let libraryRotateOn = false, libraryRotateBusy = false, libraryRotateWatch = null;
+function libraryRotateAvailable() {
+  return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+}
+function libraryRotateBtnHtml(id) {
+  if (!libraryRotateAvailable()) return '';
+  const on = libraryRotateOn;
+  return '<button type="button" id="' + id + '" class="library-rotate-btn" onclick="libraryRotateToggle()" title="Rotate screen" aria-label="Rotate screen" aria-pressed="' + (on ? 'true' : 'false') + '" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:' + (on ? '#0E4D45' : 'transparent') + ';color:' + (on ? '#fff' : '#55625C') + ';display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .08s ease,background .12s ease"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="10.5" width="7" height="11" rx="1.8"/><path d="M5.2 9.8C6.8 6 10.2 4 14.6 4.4"/><path d="M14.9 1.9v2.9h-2.9"/></svg></button>';
+}
+function libraryRotateSync() {
+  document.querySelectorAll('.library-rotate-btn').forEach(b => {
+    b.style.background = libraryRotateOn ? '#0E4D45' : 'transparent';
+    b.style.color = libraryRotateOn ? '#fff' : '#55625C';
+    b.setAttribute('aria-pressed', libraryRotateOn ? 'true' : 'false');
+  });
+}
+async function libraryRotateOff() {
+  try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+  try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
+  libraryRotateOn = false;
+  if (libraryRotateWatch) { clearInterval(libraryRotateWatch); libraryRotateWatch = null; }
+  libraryRotateSync();
+}
+async function libraryRotateToggle() {
+  if (libraryRotateBusy) return;
+  libraryRotateBusy = true;
+  try {
+    if (libraryRotateOn) {
+      await libraryRotateOff();
+    } else {
+      if (!document.fullscreenElement) {
+        try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); }
+        catch (e) { await document.documentElement.requestFullscreen(); }
+      }
+      await screen.orientation.lock('landscape');
+      libraryRotateOn = true;
+      if (libraryRotateWatch) clearInterval(libraryRotateWatch);
+      // Leaving the Library page screen (another tab, sign-out, back
+      // to the folders) removes the button; return to portrait then
+      // instead of leaving the whole app landscape.
+      libraryRotateWatch = setInterval(() => {
+        if (libraryRotateOn && !document.querySelector('.library-rotate-btn')) libraryRotateOff();
+      }, 700);
+    }
+  } catch (e) {
+    // No false teal: the button shows the real state, and a device
+    // that cannot rotate says so once, plainly.
+    libraryRotateOn = !!(document.fullscreenElement && screen.orientation && /^landscape/.test(screen.orientation.type || ''));
+    if (!libraryRotateOn && document.fullscreenElement) { try { await document.exitFullscreen(); } catch (err) {} }
+    if (typeof showToastNotification === 'function') showToastNotification('Rotate is not available on this device.', 'error');
+  } finally {
+    libraryRotateBusy = false;
+    libraryRotateSync();
+  }
+}
+window.libraryRotateToggle = libraryRotateToggle;
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && libraryRotateOn) {
+    libraryRotateOn = false;
+    if (libraryRotateWatch) { clearInterval(libraryRotateWatch); libraryRotateWatch = null; }
+    libraryRotateSync();
+  }
+});
+// Lesson round button keeps one physical size under browser zoom and
+// pinch, exactly like the pen button (Majid 2027-01-02: Ctrl+wheel
+// made the pen and lesson circles grow while the page shrank; the
+// lesson button was never counter-scaled at all).
+function libraryLessonBtnStyle() {
+  const z = libraryPenFabZoom(), pz = libraryPageZoom(), v = libraryVisualRect();
+  const p = libraryLessonBtnPos();
+  if (p) {
+    const x = Math.max(4, Math.min(innerWidth * pz - 44, p.x));
+    const y = Math.max(4, Math.min(innerHeight * pz - 44, p.y));
+    return 'left:' + (v.x + x / z) + 'px;top:' + (v.y + y / z) + 'px;right:auto;bottom:auto;transform-origin:top left;transform:scale(' + (1 / z) + ')';
+  }
+  const mobile = innerWidth * pz <= 640;
+  return 'left:' + (v.x + (mobile ? 12 : 16) / z) + 'px;bottom:' + (innerHeight - (v.y + v.h) + (mobile ? 150 : 40) / z) + 'px;transform-origin:bottom left;transform:scale(' + (1 / z) + ')';
+}
+function libraryLessonBtnSync() {
+  const b = document.getElementById('library-lesson-btn');
+  if (!b || libraryLessonBtnDrag) return;
+  b.style.cssText += ';' + libraryLessonBtnStyle();
+}
 // Side bar and editor toolbar keep one physical size under browser zoom
 // too (Majid 2026-12-17): every size in them is divided by --bz, and this
 // sync refreshes --bz and re-places the floating editor bar on zoom.
@@ -3607,6 +3718,10 @@ function librarySideBarTransform() {
 function libraryBarsZoomSync() {
   const side = document.getElementById('mushaf-side-bar');
   libraryBarsZoomVar(side);
+  if (typeof libraryMushafZoomVars === 'function') libraryMushafZoomVars();
+  if (typeof libraryLessonBtnSync === 'function') libraryLessonBtnSync();
+  const panel = document.getElementById('library-side-panel');
+  if (panel) libraryBarsZoomVar(panel);
   if (side) side.style.transform = librarySideBarTransform();
   // Zoom/resize changes the side bar's layout width and place; the
   // canvas clip and bitmap must follow at once, or the right side
@@ -5759,6 +5874,8 @@ function librarySidePanel() {
     + holdBtn(-1, 'Previous ' + label + ' (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')
     + holdBtn(1, 'Next ' + label + ' (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')
     + '<div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>'
+    + '<style>.library-rotate-btn:active{transform:scale(.94)}#library-side-panel>button{flex:none}@media (orientation:landscape) and (max-height:520px){#library-side-panel{gap:calc(2px/var(--bz,1))!important;padding-top:calc(6px/var(--bz,1))!important;padding-bottom:calc(6px/var(--bz,1))!important}#library-side-panel button{width:calc(40px/var(--bz,1))!important;height:calc(38px/var(--bz,1))!important}#library-panel-input{padding-top:calc(2px/var(--bz,1))!important;padding-bottom:calc(2px/var(--bz,1))!important}}</style>'
+    + libraryRotateBtnHtml('library-panel-rotate-btn')
     + '<button type="button" id="library-panel-eye-btn" onclick="libraryPanelToggleBlur()" title="' + (blurred ? 'Show page' : 'Hide page') + '" aria-label="' + (blurred ? 'Show page' : 'Hide page') + '" aria-pressed="' + (blurred ? 'true' : 'false') + '" style="' + btnStyle + ';background:' + (blurred ? '#0E4D45' : 'transparent') + ';color:' + (blurred ? '#fff' : '#55625C') + '"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="currentColor">' + (blurred ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN) + '</svg></button>'
     + sideBtn('libraryPanelZoom(0.1)', 'Zoom in', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M11 8v6M8 11h6"/>')
     + sideBtn('libraryPanelZoom(-0.1)', 'Zoom out', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M8 11h6"/>')
@@ -8582,6 +8699,8 @@ function renderQuranLibraryViewInner() {
           ${holdBtn(-1, 'Previous page (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')}
           ${holdBtn(1, 'Next page (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')}
           <div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
+          <style>.library-rotate-btn:active{transform:scale(.94)}#mushaf-side-bar>button{flex:none}@media (orientation:landscape) and (max-height:520px){#mushaf-side-bar{gap:calc(2px/var(--bz,1))!important;padding-top:calc(6px/var(--bz,1))!important;padding-bottom:calc(6px/var(--bz,1))!important}#mushaf-side-bar button{width:calc(40px/var(--bz,1))!important;height:calc(38px/var(--bz,1))!important}#mushaf-page-input{padding-top:calc(2px/var(--bz,1))!important;padding-bottom:calc(2px/var(--bz,1))!important}}</style>
+          ${libraryRotateBtnHtml('mushaf-rotate-btn')}
           <button type="button" id="mushaf-eye-btn" onclick="libraryMushafToggleBlur()" title="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-label="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-pressed="${libraryReaderBlurred() ? 'true' : 'false'}" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:${libraryReaderBlurred() ? '#0E4D45' : 'transparent'};color:${libraryReaderBlurred() ? '#fff' : '#55625C'};display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="currentColor">${libraryReaderBlurred() ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN}</svg></button>
           ${sideBtn('libraryMushafZoom(0.1)', 'Zoom in', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M11 8v6M8 11h6"/>')}
           ${sideBtn('libraryMushafZoom(-0.1)', 'Zoom out', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M8 11h6"/>')}
@@ -8937,13 +9056,15 @@ function libraryLessonBtnDown(e) {
   // wait, so it never trails behind the finger on mobile. The
   // bottom-anchored default switches to left/top at the exact same
   // place first, and the final place is committed on release.
-  libraryLessonBtnDrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, startX: r.left, startY: r.top, x: r.left, y: r.top, moved: false, el: b };
+  const z0 = libraryPenFabZoom();
+  libraryLessonBtnDrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, startX: r.left, startY: r.top, x: r.left, y: r.top, z: z0, moved: false, el: b };
   b.classList.add('dragging');
   b.style.left = r.left + 'px';
   b.style.top = r.top + 'px';
   b.style.right = 'auto';
   b.style.bottom = 'auto';
-  b.style.transform = 'translate3d(0,0,0)';
+  b.style.transformOrigin = 'top left';
+  b.style.transform = 'translate3d(0,0,0) scale(' + (1 / z0) + ')';
   try { b.setPointerCapture(e.pointerId); } catch (err) {}
 }
 window.libraryLessonBtnDown = libraryLessonBtnDown;
@@ -8954,19 +9075,22 @@ document.addEventListener('pointermove', e => {
   const pts = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
   const pt = pts.length ? pts[pts.length - 1] : e;
   if (Math.abs(pt.clientX - d.sx) + Math.abs(pt.clientY - d.sy) > 6) d.moved = true;
-  d.x = Math.max(4, Math.min(innerWidth - 44, d.startX + (pt.clientX - d.sx)));
-  d.y = Math.max(4, Math.min(innerHeight - 44, d.startY + (pt.clientY - d.sy)));
-  d.el.style.transform = 'translate3d(' + (d.x - d.startX) + 'px,' + (d.y - d.startY) + 'px,0)';
+  d.x = Math.max(4, Math.min(innerWidth - 44 / d.z, d.startX + (pt.clientX - d.sx)));
+  d.y = Math.max(4, Math.min(innerHeight - 44 / d.z, d.startY + (pt.clientY - d.sy)));
+  d.el.style.transform = 'translate3d(' + (d.x - d.startX) + 'px,' + (d.y - d.startY) + 'px,0) scale(' + (1 / d.z) + ')';
 }, { passive: true });
 function libraryLessonBtnUp(e) {
   const d = libraryLessonBtnDrag;
   if (!d || (e && e.pointerId !== undefined && e.pointerId !== d.id)) return;
   d.el.style.left = d.x + 'px';
   d.el.style.top = d.y + 'px';
-  d.el.style.transform = '';
   d.el.classList.remove('dragging');
   if (d.moved) {
-    try { localStorage.setItem('qs-library-lesson-btn-pos-v2', JSON.stringify({ x: d.x, y: d.y })); } catch (err) {}
+    // Stored in unzoomed screen coordinates, like the pen button, so
+    // the place holds whatever the browser zoom.
+    const v = libraryVisualRect();
+    try { localStorage.setItem('qs-library-lesson-btn-pos-v2', JSON.stringify({ x: (d.x - v.x) * d.z, y: (d.y - v.y) * d.z })); } catch (err) {}
+    d.el.style.cssText += ';' + libraryLessonBtnStyle();
     libraryLessonBtnSuppressUntil = Date.now() + 350;
   }
   libraryLessonBtnDrag = null;
@@ -8980,8 +9104,7 @@ function libraryLessonBtnClick() {
 window.libraryLessonBtnClick = libraryLessonBtnClick;
 function libraryLessonButtonHtml() {
   if (!libraryLessonCanUse()) return '';
-  const p = libraryLessonBtnPos();
-  const style = p ? ' style="left:' + Math.max(4, Math.min(innerWidth - 44, p.x)) + 'px;top:' + Math.max(4, Math.min(innerHeight - 44, p.y)) + 'px;right:auto;bottom:auto"' : '';
+  const style = ' style="' + libraryLessonBtnStyle() + '"';
   return '<button type="button" id="library-lesson-btn" class="library-lesson-btn" onclick="libraryLessonBtnClick()" onpointerdown="libraryLessonBtnDown(event)" title="Lesson" aria-label="Lesson"' + style + '>'
     + kpiFluentIcon('book')
     + '<span id="library-lesson-draft-dot" class="library-lesson-dot" title="Unsaved draft" style="display:'

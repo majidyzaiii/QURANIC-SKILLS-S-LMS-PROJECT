@@ -2201,6 +2201,11 @@ function libraryEditorLayoutSig() {
     for (let i = 0; i < searchQ.length; i++) h = ((h << 5) + h + searchQ.charCodeAt(i)) >>> 0;
     sig += (sig ? '-' : '') + 'q' + h.toString(36);
   }
+  // Reader pages (Mushaf/Qaida/Ahsanul): ink is anchored to the page
+  // itself (see libraryEditorOffsetRead), so screen width is NOT part
+  // of the identity. The old width bucket made marks vanish on
+  // rotate/resize and reappear shifted (Majid 2027-01-02).
+  if (v === 'mushaf' || v === 'qaida' || v === 'qaida2' || v === 'ahsanul') return 'pg';
   const w = Math.round(Math.min(innerWidth, 900) / 40) * 40;
   return (sig ? sig + '-' : '') + 'w' + w;
 }
@@ -2400,7 +2405,33 @@ function libraryEditorTileHasInk(tile) {
     return false;
   } catch (e) { return true; }
 }
+let __libraryEditorPageW = 0;
+function libraryEditorIsReader() {
+  const v = LibraryState.view;
+  return v === 'mushaf' || v === 'qaida' || v === 'qaida2' || v === 'ahsanul';
+}
+function libraryEditorReaderPageEl() {
+  if (!libraryEditorIsReader()) return null;
+  return document.getElementById('mushaf-page-' + libraryReaderPage());
+}
+// Page-anchored ink (Majid 2027-01-02): on reader pages a mark's
+// stored place is measured from the printed page's own top-left
+// corner, never from the document/scroll position. Document
+// coordinates moved with every width/zoom change multiplied by the
+// page number (page 173 shifted thousands of pixels) and the width
+// bucket hid the marks entirely on rotate, so writing on a word
+// came back shifted or not at all. Page-relative tiles plus the
+// saved page width (pw) put the ink back on the exact same word at
+// any screen size, zoom or rotation.
 function libraryEditorOffsetRead() {
+  const pageEl = libraryEditorReaderPageEl();
+  if (pageEl) {
+    const r = pageEl.getBoundingClientRect();
+    if (r.width > 0) {
+      __libraryEditorPageW = r.width;
+      return { x: -r.left, y: -r.top };
+    }
+  }
   const area = document.getElementById('mushaf-page-area');
   // The top-strip pan translates the printed page itself, so it is
   // part of the content offset: tiles stay addressed by page
@@ -2469,7 +2500,7 @@ function libraryEditorSerialize(zoomOverride) {
     if (libraryEditorTileHasInk(tile)) tiles[k] = tile.toDataURL('image/png');
   });
   if (!Object.keys(tiles).length) return '';
-  return JSON.stringify({ v: 2, ts: libraryEditorTileScale, w: innerWidth, zoom: zoomOverride || libraryEditorZoomValue(), tiles: tiles });
+  return JSON.stringify({ v: 2, ts: libraryEditorTileScale, w: innerWidth, zoom: zoomOverride || libraryEditorZoomValue(), pw: libraryEditorIsReader() ? (__libraryEditorPageW || 0) : 0, tiles: tiles });
 }
 // Decode a stored mark set into tiles. Async image loads are guarded
 // by generation + key (audit 30): a load finishing after undo, clear
@@ -2527,9 +2558,41 @@ function libraryEditorDecodeStore(raw, gen, key, done, force) {
     img.onerror = settle;
     img.src = parsed.tiles[k];
   });
-  // Zoom changed while the editor was closed: rescale the ink around
-  // the viewport centre so it stays on its content (anchor scaling).
-  if (parsed.zoom && Math.abs(parsed.zoom - libraryEditorZoomValue()) > 0.001) {
+  const pageEl = (key === libraryEditorKey()) ? libraryEditorReaderPageEl() : null;
+  if (pageEl) {
+    // Reader ink: scale around the page's own top-left corner (0,0 in
+    // page coordinates) by how much the printed page itself grew or
+    // shrank, so a mark stays on the exact word at any zoom, width
+    // or rotation.
+    const pwNow = pageEl.getBoundingClientRect().width;
+    __libraryEditorPageW = pwNow;
+    if (parsed.pw) {
+      if (pwNow > 0 && Math.abs(pwNow / parsed.pw - 1) > 0.001) {
+        const inner = done;
+        done = tiles2 => inner(libraryEditorTransformTiles(tiles2, pwNow / parsed.pw, { x: 0, y: 0 }, { x: 0, y: 0 }));
+      }
+    } else {
+      // Legacy marks were stored in document coordinates. Convert
+      // them onto the page: subtract the page's document origin and
+      // scale by the page-width change since they were drawn, so old
+      // writing keeps its place instead of being orphaned.
+      const area = document.getElementById('mushaf-page-area');
+      const ar = area ? area.getBoundingClientRect() : { left: 0, top: 0 };
+      const origin = {
+        x: ar.left + (window.scrollX || 0) + pageEl.offsetLeft,
+        y: ar.top + (window.scrollY || 0) + pageEl.offsetTop
+      };
+      const zThen = Number(parsed.zoom) || 1;
+      const pwThen = parsed.w
+        ? Math.min(0.94 * zThen * Math.max(1, parsed.w - 52), 820 * zThen)
+        : pwNow * zThen / (libraryEditorZoomValue() || 1);
+      const ratio = pwThen > 0 ? pwNow / pwThen : 1;
+      const inner = done;
+      done = tiles2 => inner(libraryEditorTransformTiles(tiles2, ratio, origin, { x: 0, y: 0 }));
+    }
+  } else if (parsed.zoom && Math.abs(parsed.zoom - libraryEditorZoomValue()) > 0.001) {
+    // Zoom changed while the editor was closed: rescale the ink around
+    // the viewport centre so it stays on its content (anchor scaling).
     const ratio = libraryEditorZoomValue() / parsed.zoom;
     const anchor = { x: libraryEditorOffset.x + innerWidth / 2, y: libraryEditorOffset.y + innerHeight / 2 };
     const inner = done;
@@ -2537,7 +2600,11 @@ function libraryEditorDecodeStore(raw, gen, key, done, force) {
   }
 }
 function libraryEditorTransformTiles(tiles, ratio, anchorOld, anchorNew) {
-  if (!ratio || Math.abs(ratio - 1) < 0.001) return tiles;
+  // A pure shift (legacy document -> page coordinates) has ratio 1
+  // but different anchors and must still move the tiles.
+  if (!ratio || (Math.abs(ratio - 1) < 0.001
+      && Math.abs(anchorOld.x - anchorNew.x) < 0.001
+      && Math.abs(anchorOld.y - anchorNew.y) < 0.001)) return tiles;
   const out = {}, ts = libraryEditorTileScale, T = LIBRARY_EDITOR_TILE;
   Object.keys(tiles).forEach(k => {
     const parts = k.split(','), tx = Number(parts[0]), ty = Number(parts[1]);
@@ -2570,8 +2637,11 @@ function libraryEditorZoomRescale(ratio, anchorViewportY) {
   libraryEditorCommitVisible();
   const oldOff = libraryEditorOffset;
   const newOff = libraryEditorOffsetRead();
-  const anchorOld = { x: oldOff.x + innerWidth / 2, y: oldOff.y + (anchorViewportY || innerHeight / 2) };
-  const anchorNew = { x: newOff.x + innerWidth / 2, y: newOff.y + (anchorViewportY || innerHeight / 2) };
+  // Reader ink scales around the page corner, not the screen centre:
+  // the sidebar made the centre anchor drift sideways on zoom.
+  const reader = !!libraryEditorReaderPageEl();
+  const anchorOld = reader ? { x: 0, y: 0 } : { x: oldOff.x + innerWidth / 2, y: oldOff.y + (anchorViewportY || innerHeight / 2) };
+  const anchorNew = reader ? { x: 0, y: 0 } : { x: newOff.x + innerWidth / 2, y: newOff.y + (anchorViewportY || innerHeight / 2) };
   libraryEditorTiles = libraryEditorTransformTiles(libraryEditorTiles, ratio, anchorOld, anchorNew);
   libraryEditorOffset = newOff;
   __libraryEditorAnchor = libraryEditorAnchorRead();
@@ -2607,6 +2677,16 @@ function libraryEditorAnchorRead() {
     vv: (window.visualViewport && window.visualViewport.scale) || 1
   };
 }
+let __libraryReaderScrollFrac = null;
+function libraryReaderScrollFracCapture() {
+  const area = document.getElementById('mushaf-page-area');
+  const el = libraryEditorReaderPageEl();
+  if (!area || !el || !el.offsetHeight) return;
+  __libraryReaderScrollFrac = {
+    page: libraryReaderPage(),
+    frac: (area.scrollTop - el.offsetTop) / el.offsetHeight
+  };
+}
 function libraryEditorAnchorSync() {
   const now = libraryEditorAnchorRead();
   const prev = __libraryEditorAnchor;
@@ -2634,6 +2714,26 @@ function libraryEditorAnchorSync() {
         if (document.getElementById('library-pen-canvas')) libraryEditorLoad();
       }, 300);
       return;
+    }
+    // Reader resize/rotate: keep the same page at the same place and
+    // scale the ink with the printed page, so marks stay on their
+    // word and the current page does not jump (Majid 2027-01-02).
+    const readerEl = libraryEditorReaderPageEl();
+    if (readerEl) {
+      const areaR = document.getElementById('mushaf-page-area');
+      const oldPw = __libraryEditorPageW;
+      if (areaR && __libraryReaderScrollFrac
+          && __libraryReaderScrollFrac.page === libraryReaderPage()) {
+        areaR.scrollTop = Math.max(0, readerEl.offsetTop
+          + __libraryReaderScrollFrac.frac * readerEl.offsetHeight);
+      }
+      const pwNow = readerEl.getBoundingClientRect().width;
+      if (oldPw > 0 && pwNow > 0 && Math.abs(pwNow / oldPw - 1) > 0.001
+          && libraryEditorLoadPending !== libraryEditorStoreKey) {
+        libraryEditorTiles = libraryEditorTransformTiles(
+          libraryEditorTiles, pwNow / oldPw, { x: 0, y: 0 }, { x: 0, y: 0 });
+      }
+      __libraryEditorPageW = pwNow;
     }
     const newOffR = libraryEditorOffsetRead();
     const dxR = libraryEditorOffset.x - newOffR.x;
@@ -2677,6 +2777,7 @@ function libraryEditorAnchorSync() {
     }, 60);
     return;
   }
+  libraryReaderScrollFracCapture();
   const newOff = libraryEditorOffsetRead();
   const dx = libraryEditorOffset.x - newOff.x;
   const dy = libraryEditorOffset.y - newOff.y;
@@ -3114,6 +3215,67 @@ function libraryMagnifierSet(z) {
   libraryMagnifierPlace();
 }
 window.libraryMagnifierSet = libraryMagnifierSet;
+// Marks saved before page anchoring live under width-bucket keys
+// (…-w360, …-w920). Move them onto the page-anchored key, merging
+// every bucket found, so old writing is never orphaned or hidden
+// after a rotate (Majid 2027-01-02).
+function libraryEditorClaimOldBuckets(key, gen) {
+  const base = key.slice(0, -2); // strip 'pg'
+  const cur = Math.round(Math.min(innerWidth, 900) / 40) * 40;
+  const buckets = [];
+  for (let w = 240; w <= 920; w += 40) buckets.push(w);
+  buckets.sort((a, b) => Math.abs(a - cur) - Math.abs(b - cur));
+  const found = [];
+  let pending = false;
+  buckets.forEach(w => {
+    const k = base + 'w' + w;
+    const v = libraryEditorStoreGet(k);
+    if (v) found.push([k, v]);
+    else if (v === undefined) pending = true;
+  });
+  if (!found.length) {
+    if (pending) buckets.forEach(w => libraryEditorStoreFetch(base + 'w' + w, v => {
+      if (v && libraryEditorCurrentKey === key && !libraryEditorStoreGet(key)
+          && document.getElementById('library-pen-canvas')) {
+        libraryEditorLoadPending = key;
+        libraryEditorLoad();
+      }
+    }));
+    return null;
+  }
+  if (found.length === 1) {
+    libraryEditorStorePut(key, found[0][1]);
+    libraryEditorStorePut(found[0][0], null);
+    const oldHist = libraryEditorStoreGet(found[0][0] + '-history');
+    if (oldHist && !libraryEditorStoreGet(key + '-history')) {
+      libraryEditorStorePut(key + '-history', oldHist);
+      libraryEditorStorePut(found[0][0] + '-history', null);
+    }
+    return found[0][1];
+  }
+  // Several buckets hold ink (drawn portrait and landscape): decode
+  // each onto the page and merge, then save once under the new key.
+  libraryEditorLoadPending = key;
+  const merged = {};
+  let left = found.length;
+  found.forEach(([k, raw]) => {
+    libraryEditorDecodeStore(raw, gen, key, tiles => {
+      Object.keys(tiles).forEach(tk => {
+        if (!merged[tk]) merged[tk] = libraryEditorNewTile();
+        merged[tk].getContext('2d').drawImage(tiles[tk], 0, 0);
+      });
+      libraryEditorStorePut(k, null);
+      if (--left === 0 && gen === libraryEditorGen && libraryEditorStoreKey === key) {
+        libraryEditorTiles = merged;
+        libraryEditorLoadPending = null;
+        libraryEditorOffset = libraryEditorOffsetRead();
+        libraryEditorRenderVisible();
+        libraryEditorSave({ skipCommit: true });
+      }
+    }, true);
+  });
+  return '__merged__';
+}
 function libraryEditorLoad() {
   const c = document.getElementById('library-pen-canvas'); if (!c) return;
   const key = libraryEditorKey();
@@ -3196,7 +3358,12 @@ function libraryEditorLoad() {
       }
     }
   }
-  if (saved) {
+  if (!saved && libraryEditorIsReader() && /-pg$/.test(key)) {
+    saved = libraryEditorClaimOldBuckets(key, gen);
+  }
+  if (saved === '__merged__') {
+    // Merging old bucket marks asynchronously; canvas stays held.
+  } else if (saved) {
     libraryEditorLoadPending = key;
     libraryEditorDecodeStore(saved, gen, key, tiles => {
       libraryEditorTiles = tiles;

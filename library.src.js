@@ -4225,6 +4225,79 @@ function libraryPenSidebarSync() {
     b.setAttribute('aria-pressed', libraryPenOn ? 'true' : 'false');
   });
 }
+// Whiteboard shell (Majid 2027-01-02): icon above the pen in the side
+// bar, tap turns it on with a small Live strip at the top, tap again
+// asks before ending. Inside is empty for now; sharing, student
+// select and live tools come later on his word.
+let libraryWhiteboardOn = false, libraryWhiteboardWatch = null, libraryWhiteboardGone = 0;
+function libraryWhiteboardBtnHtml() {
+  const on = libraryWhiteboardOn;
+  return '<button type="button" class="library-whiteboard-btn" onclick="libraryWhiteboardToggle()" title="Whiteboard" aria-label="Whiteboard" aria-pressed="' + (on ? 'true' : 'false') + '" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:' + (on ? '#0E4D45' : 'transparent') + ';color:' + (on ? '#fff' : '#55625C') + ';display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .08s ease,background .12s ease"><svg width="22" height="22" style="width:calc(22px/var(--bz,1));height:calc(22px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v3M8.5 21l3.5-2 3.5 2M7 8.5h6M7 11.5h4"/></svg></button>';
+}
+function libraryWhiteboardSync() {
+  document.querySelectorAll('.library-whiteboard-btn').forEach(b => {
+    b.style.background = libraryWhiteboardOn ? '#0E4D45' : 'transparent';
+    b.style.color = libraryWhiteboardOn ? '#fff' : '#55625C';
+    b.setAttribute('aria-pressed', libraryWhiteboardOn ? 'true' : 'false');
+  });
+  let bar = document.getElementById('library-whiteboard-bar');
+  if (!libraryWhiteboardOn) {
+    if (bar) bar.remove();
+    if (libraryWhiteboardWatch) { clearInterval(libraryWhiteboardWatch); libraryWhiteboardWatch = null; }
+    return;
+  }
+  if (!libraryWhiteboardWatch) {
+    libraryWhiteboardGone = 0;
+    libraryWhiteboardWatch = setInterval(() => {
+      if (document.querySelector('.library-whiteboard-btn')) { libraryWhiteboardGone = 0; return; }
+      if (++libraryWhiteboardGone >= 3) libraryWhiteboardEnd();
+    }, 500);
+  }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'library-whiteboard-bar';
+    bar.style.cssText = 'position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:205;background:#fff;border:1px solid #E8E6DF;border-radius:999px;box-shadow:0 6px 20px rgba(14,77,69,.14);display:flex;align-items:center;gap:10px;padding:6px 6px 6px 16px;max-width:calc(100vw - 96px);box-sizing:border-box';
+    bar.innerHTML = '<span style="font-size:14px;font-weight:700;color:#141F1E;white-space:nowrap">Whiteboard</span>'
+      + '<span style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#0E4D45;white-space:nowrap"><span style="width:8px;height:8px;border-radius:50%;background:#C0392B;display:inline-block"></span>Live</span>'
+      + '<button type="button" onclick="libraryWhiteboardToggle()" style="height:36px;padding:0 16px;border:none;border-radius:999px;background:#0E4D45;color:#fff;font-size:13px;font-weight:700;cursor:pointer">End</button>';
+    document.body.appendChild(bar);
+  }
+}
+function libraryWhiteboardEnd() {
+  libraryWhiteboardOn = false;
+  const m = document.getElementById('library-whiteboard-confirm');
+  if (m) m.remove();
+  libraryWhiteboardSync();
+}
+function libraryWhiteboardToggle() {
+  if (!libraryWhiteboardOn) {
+    libraryWhiteboardOn = true;
+    libraryWhiteboardSync();
+    return;
+  }
+  const old = document.getElementById('library-whiteboard-confirm');
+  if (old) old.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'library-whiteboard-confirm';
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:210;background:rgba(14,31,28,.65);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+  wrap.innerHTML = '<style>#library-whiteboard-confirm button{transition:transform .08s ease,background .12s ease}#library-whiteboard-confirm button:active{transform:scale(.97)}</style>'
+    + '<div role="alertdialog" aria-modal="true" aria-labelledby="library-whiteboard-title" style="width:100%;max-width:400px;background:#fff;border-radius:18px;padding:24px;box-sizing:border-box;box-shadow:0 18px 48px rgba(0,0,0,.28)">'
+    + '<h3 id="library-whiteboard-title" style="margin:0;font-size:16px;font-weight:700;color:#141F1E">End whiteboard?</h3>'
+    + '<div style="margin-top:22px;display:flex;align-items:center;justify-content:flex-end;gap:10px">'
+    + '<button type="button" data-wb-cancel="1" style="height:44px;padding:0 18px;border:1px solid #E8E6DF;border-radius:12px;background:#fff;color:#141F1E;font-size:14px;font-weight:600;cursor:pointer">Cancel</button>'
+    + '<button type="button" data-wb-end="1" style="height:44px;padding:0 18px;border:none;border-radius:12px;background:#0E4D45;color:#fff;font-size:14px;font-weight:700;cursor:pointer">End</button>'
+    + '</div></div>';
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  wrap.addEventListener('pointerdown', e => { if (e.target === wrap) close(); });
+  wrap.querySelector('[data-wb-cancel]').addEventListener('click', close);
+  wrap.querySelector('[data-wb-end]').addEventListener('click', () => { close(); libraryWhiteboardEnd(); });
+  document.body.appendChild(wrap);
+  const cancelBtn = wrap.querySelector('[data-wb-cancel]');
+  if (cancelBtn) cancelBtn.focus();
+}
+window.libraryWhiteboardToggle = libraryWhiteboardToggle;
 function libraryRotateSync() {
   const on = libraryRotateEffectiveOn();
   document.querySelectorAll('.library-rotate-btn').forEach(b => {
@@ -6679,7 +6752,8 @@ function librarySidePanel() {
     + holdBtn(-1, 'Previous ' + label + ' (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')
     + holdBtn(1, 'Next ' + label + ' (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')
     + '<div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>'
-    + '<style>.library-rotate-btn:active,.library-pen-sidebar-btn:active{transform:scale(.94)}#library-side-panel>button{flex:none}@media (orientation:landscape) and (max-height:520px){#library-side-panel{gap:calc(2px/var(--bz,1))!important;padding-top:calc(6px/var(--bz,1))!important;padding-bottom:calc(6px/var(--bz,1))!important}#library-side-panel button{width:calc(40px/var(--bz,1))!important;height:calc(38px/var(--bz,1))!important}#library-panel-input{padding-top:calc(2px/var(--bz,1))!important;padding-bottom:calc(2px/var(--bz,1))!important}}</style>'
+    + '<style>.library-rotate-btn:active,.library-pen-sidebar-btn:active,.library-whiteboard-btn:active{transform:scale(.94)}#library-side-panel>button{flex:none}@media (orientation:landscape) and (max-height:520px){#library-side-panel{gap:calc(2px/var(--bz,1))!important;padding-top:calc(6px/var(--bz,1))!important;padding-bottom:calc(6px/var(--bz,1))!important}#library-side-panel button{width:calc(40px/var(--bz,1))!important;height:calc(38px/var(--bz,1))!important}#library-panel-input{padding-top:calc(2px/var(--bz,1))!important;padding-bottom:calc(2px/var(--bz,1))!important}}</style>'
+    + libraryWhiteboardBtnHtml()
     + libraryPenSidebarBtnHtml()
     + libraryRotateBtnHtml('library-panel-rotate-btn')
     + '<button type="button" id="library-panel-eye-btn" onclick="libraryPanelToggleBlur()" title="' + (blurred ? 'Show page' : 'Hide page') + '" aria-label="' + (blurred ? 'Show page' : 'Hide page') + '" aria-pressed="' + (blurred ? 'true' : 'false') + '" style="' + btnStyle + ';background:' + (blurred ? '#0E4D45' : 'transparent') + ';color:' + (blurred ? '#fff' : '#55625C') + '"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="currentColor">' + (blurred ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN) + '</svg></button>'
@@ -9507,7 +9581,8 @@ function renderQuranLibraryViewInner() {
           ${holdBtn(-1, 'Previous page (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')}
           ${holdBtn(1, 'Next page (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')}
           <div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
-          <style>.library-rotate-btn:active,.library-pen-sidebar-btn:active{transform:scale(.94)}#mushaf-side-bar>button{flex:none}@media (orientation:landscape) and (max-height:520px){#mushaf-side-bar{gap:calc(2px/var(--bz,1))!important;padding-top:calc(6px/var(--bz,1))!important;padding-bottom:calc(6px/var(--bz,1))!important}#mushaf-side-bar button{width:calc(40px/var(--bz,1))!important;height:calc(38px/var(--bz,1))!important}#mushaf-page-input{padding-top:calc(2px/var(--bz,1))!important;padding-bottom:calc(2px/var(--bz,1))!important}}</style>
+          <style>.library-rotate-btn:active,.library-pen-sidebar-btn:active,.library-whiteboard-btn:active{transform:scale(.94)}#mushaf-side-bar>button{flex:none}@media (orientation:landscape) and (max-height:520px){#mushaf-side-bar{gap:calc(2px/var(--bz,1))!important;padding-top:calc(6px/var(--bz,1))!important;padding-bottom:calc(6px/var(--bz,1))!important}#mushaf-side-bar button{width:calc(40px/var(--bz,1))!important;height:calc(38px/var(--bz,1))!important}#mushaf-page-input{padding-top:calc(2px/var(--bz,1))!important;padding-bottom:calc(2px/var(--bz,1))!important}}</style>
+          ${libraryWhiteboardBtnHtml()}
           ${libraryPenSidebarBtnHtml()}
           ${libraryRotateBtnHtml('mushaf-rotate-btn')}
           <button type="button" id="mushaf-eye-btn" onclick="libraryMushafToggleBlur()" title="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-label="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-pressed="${libraryReaderBlurred() ? 'true' : 'false'}" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:${libraryReaderBlurred() ? '#0E4D45' : 'transparent'};color:${libraryReaderBlurred() ? '#fff' : '#55625C'};display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="currentColor">${libraryReaderBlurred() ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN}</svg></button>

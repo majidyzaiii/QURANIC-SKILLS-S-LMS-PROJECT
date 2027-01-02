@@ -2712,9 +2712,21 @@ function libraryEditorNeighborPaint(n) {
     const pw = pageEl.offsetWidth;
     const sig = key + '|' + Math.round(pw * 10) + '|' + String(raw).length;
     const existing = libraryEditorPageCanvas(pageEl, false);
-    if (existing && existing.dataset.sig === sig) return;
-    if (libraryEditorNeighborSig[n] === sig) return;
+    if (existing && existing.dataset.sig === sig && existing.style.display !== 'none') return;
+    // Two pages on one screen (Majid 2027-01-02): the second page
+    // must stay visible with its writing while drawing on the
+    // front page. The old sig cache returned here even when the
+    // neighbour canvas itself was gone (page re-render), so the
+    // second page looked blank/hidden until it was brought full
+    // in front and loaded as the anchor. Only skip when the
+    // canvas is actually there and showing.
     libraryEditorNeighborSig[n] = sig;
+    const cached = libraryEditorDecodedCache[key];
+    if (cached && cached.raw === raw) {
+      const cv0 = libraryEditorPaintPageTiles(pageEl, cached.tiles, cached.ts, pageEl.offsetWidth / parsed.pw);
+      if (cv0) cv0.dataset.sig = sig;
+      return;
+    }
     const ts = Math.max(1, Math.min(2, Number(parsed.ts) || 1));
     const tileKeys = Object.keys(parsed.tiles);
     const tiles = {};
@@ -2753,7 +2765,11 @@ function libraryEditorPageDisplaySync(force) {
   // While this page's marks are still loading, keep whatever the
   // neighbour paint already put inside the page: clearing it here
   // was the frame where the drawing vanished mid-scroll.
-  if (libraryEditorLoadPending === libraryEditorStoreKey) return;
+  if (libraryEditorLoadPending === libraryEditorStoreKey) {
+    libraryEditorNeighborPaint(libraryEditorAnchorPage - 1);
+    libraryEditorNeighborPaint(libraryEditorAnchorPage + 1);
+    return;
+  }
   const pageEl = document.getElementById('mushaf-page-' + libraryEditorAnchorPage);
   if (!pageEl) return;
   const sig = 'cur|' + libraryEditorAnchorPage + '|' + Math.round(pageEl.offsetWidth * 10)
@@ -2775,6 +2791,11 @@ function libraryEditorPageDisplaySync(force) {
 function libraryEditorEnsureFullCanvas() {
   if (!libraryEditorIsReader() || !libraryEditorAnchorPage) return;
   libraryEditorFullCanvas = true;
+  // Both pages on screen stay visible during the stroke: make
+  // sure the neighbouring pages carry their ink inside the page
+  // before the fixed canvas takes over the anchor page.
+  libraryEditorNeighborPaint(libraryEditorAnchorPage - 1);
+  libraryEditorNeighborPaint(libraryEditorAnchorPage + 1);
   const pageEl = document.getElementById('mushaf-page-' + libraryEditorAnchorPage);
   const cv = pageEl ? libraryEditorPageCanvas(pageEl, false) : null;
   if (cv) cv.style.display = 'none';

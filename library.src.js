@@ -2388,6 +2388,18 @@ let libraryEditorCanvasDirty = true;
 // (Majid 2027-01-02 video: drawing scroll mein hilti thi, dusray
 // page par chadhi dikhti thi).
 let libraryEditorAnchorPage = null;
+let libraryEditorTilesVersion = 0;
+// True only while an operation that must see the whole visible ink
+// on the fixed canvas is running (eraser stroke, text/stamp commit).
+// At all other times reader ink is shown by a canvas INSIDE the
+// printed page element, so the browser compositor scrolls it with
+// the page exactly. The old fixed overlay was moved by JS on scroll
+// events, which on the phone arrive after the compositor has already
+// scrolled the page, so the drawing lagged ahead/behind and crossed
+// onto the next page during fast/momentum scroll (Majid 2027-01-02
+// video, still hil rahi thi after the v197 JS glue).
+let libraryEditorFullCanvas = false;
+let libraryEditorNeighborSig = {};
 function libraryEditorClearScrollTransform() {
   ['library-pen-canvas', 'library-editor-emoji-placed', 'library-editor-textbox'].forEach(id => {
     const el = document.getElementById(id);
@@ -2526,12 +2538,24 @@ function libraryEditorCommitVisible(viewW, viewH) {
       if (!libraryEditorTileHasInk(tile)) delete libraryEditorTiles[k];
     }
   }
+  libraryEditorTilesVersion++;
   libraryEditorCanvasDirty = false;
 }
 function libraryEditorRenderVisible() {
   const c = document.getElementById('library-pen-canvas');
   if (!c) return;
   libraryEditorClearScrollTransform();
+  // Reader ink lives inside the page element (see
+  // libraryEditorPageDisplaySync): the fixed canvas stays blank
+  // except for a live stroke, so nothing JS-driven can lag behind
+  // the compositor scroll on the phone.
+  if (libraryEditorIsReader() && libraryEditorAnchorPage && !libraryEditorFullCanvas) {
+    const ctx0 = libraryEditorCtx(c);
+    ctx0.globalCompositeOperation = 'source-over'; ctx0.globalAlpha = 1;
+    if (!libraryPenDrawing) ctx0.clearRect(0, 0, innerWidth, innerHeight);
+    libraryEditorPageDisplaySync();
+    return;
+  }
   const ctx = libraryEditorCtx(c);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, innerWidth, innerHeight);
@@ -2548,6 +2572,159 @@ function libraryEditorRenderVisible() {
   const sc = libraryEditorScale || 1;
   ctx.setTransform(sc, 0, 0, sc, 0, 0);
   ctx.imageSmoothingEnabled = true;
+}
+// Page-embedded ink display (Majid 2027-01-02, mobile par ab bhi
+// hil rahi thi): each printed page that has writing carries its own
+// canvas as a child of the page element, painted once from the
+// tiles. Scrolling, momentum, pan and zoom are then done by the
+// browser on page and ink together - there is no JS step that can
+// fall behind, so the drawing cannot slide ahead/behind, cross
+// onto the next page, or vanish mid-scroll. Neighbouring pages are
+// painted ahead of time for the same reason. Painting is one-way
+// (tiles -> page canvas); stored tiles are never re-sampled from
+// the display, so the ink does not dim on return or scroll.
+function libraryEditorPageCanvas(pageEl, create) {
+  let cv = pageEl.querySelector(':scope > canvas.qs-page-marks');
+  if (!cv && create) {
+    cv = document.createElement('canvas');
+    cv.className = 'qs-page-marks';
+    cv.setAttribute('aria-hidden', 'true');
+    cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none';
+    pageEl.appendChild(cv);
+  }
+  return cv;
+}
+function libraryEditorPaintPageTiles(pageEl, tiles, ts, coordScale) {
+  const pw = pageEl.offsetWidth, ph = pageEl.offsetHeight;
+  if (!pw || !ph) return null;
+  const keys = Object.keys(tiles || {});
+  let cv = libraryEditorPageCanvas(pageEl, keys.length > 0);
+  if (!keys.length) { if (cv) cv.remove(); return null; }
+  const bs = Math.max(1, Math.min(3, window.devicePixelRatio || 1, 2600 / pw, 2600 / ph));
+  const w = Math.round(pw * bs), h = Math.round(ph * bs);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.clearRect(0, 0, w, h);
+  const k = coordScale * bs;
+  ctx.imageSmoothingEnabled = Math.abs(k - ts) > 0.02;
+  if (ctx.imageSmoothingEnabled) ctx.imageSmoothingQuality = 'high';
+  keys.forEach(key => {
+    const parts = key.split(','), tx = Number(parts[0]), ty = Number(parts[1]);
+    const tile = tiles[key];
+    ctx.drawImage(tile, 0, 0, tile.width, tile.height,
+      tx * LIBRARY_EDITOR_TILE * k, ty * LIBRARY_EDITOR_TILE * k,
+      LIBRARY_EDITOR_TILE * k, LIBRARY_EDITOR_TILE * k);
+  });
+  cv.style.display = '';
+  return cv;
+}
+function libraryEditorReaderKeyForPage(n) {
+  const key = libraryEditorCurrentKey || libraryEditorKey();
+  if (!/-(mushaf|qaida|qaida2|ahsanul)-\d+-pg$/.test(key)) return null;
+  return key.replace(/-(\d+)-pg$/, '-' + n + '-pg');
+}
+function libraryEditorNeighborPaint(n) {
+  if (!libraryEditorIsReader() || n < 1 || n > libraryReaderTotal()) return;
+  if (n === libraryEditorAnchorPage) return;
+  const pageEl = document.getElementById('mushaf-page-' + n);
+  if (!pageEl || !libraryEditorOwnerId()) return;
+  const key = libraryEditorReaderKeyForPage(n);
+  if (!key) return;
+  const paint = raw => {
+    if (!pageEl.isConnected || n === libraryEditorAnchorPage) return;
+    let parsed = null;
+    try { parsed = JSON.parse(raw || 'null'); } catch (e) {}
+    if (!parsed || !parsed.tiles || !parsed.pw) {
+      const old = libraryEditorPageCanvas(pageEl, false);
+      if (old && !raw) old.remove();
+      return;
+    }
+    const pw = pageEl.offsetWidth;
+    const sig = key + '|' + Math.round(pw * 10) + '|' + String(raw).length;
+    const existing = libraryEditorPageCanvas(pageEl, false);
+    if (existing && existing.dataset.sig === sig) return;
+    if (libraryEditorNeighborSig[n] === sig) return;
+    libraryEditorNeighborSig[n] = sig;
+    const ts = Math.max(1, Math.min(2, Number(parsed.ts) || 1));
+    const tileKeys = Object.keys(parsed.tiles);
+    const tiles = {};
+    let left = tileKeys.length;
+    if (!left) { const old = libraryEditorPageCanvas(pageEl, false); if (old) old.remove(); return; }
+    tileKeys.forEach(tk => {
+      const img = new Image();
+      const settle = () => {
+        if (--left !== 0) return;
+        if (!pageEl.isConnected || n === libraryEditorAnchorPage) return;
+        const cv = libraryEditorPaintPageTiles(pageEl, tiles, ts, pageEl.offsetWidth / parsed.pw);
+        if (cv) cv.dataset.sig = sig;
+      };
+      img.onload = () => {
+        const tile = document.createElement('canvas');
+        tile.width = Math.round(LIBRARY_EDITOR_TILE * ts);
+        tile.height = Math.round(LIBRARY_EDITOR_TILE * ts);
+        tile.getContext('2d').drawImage(img, 0, 0, tile.width, tile.height);
+        tiles[tk] = tile;
+        settle();
+      };
+      img.onerror = settle;
+      img.src = parsed.tiles[tk];
+    });
+  };
+  const raw = libraryEditorStoreGet(key);
+  if (raw !== undefined) paint(raw);
+  else libraryEditorStoreFetch(key, paint);
+}
+function libraryEditorPageDisplaySync(force) {
+  if (!libraryEditorIsReader() || !libraryEditorAnchorPage) return;
+  // Mid-stroke the live ink is on the fixed canvas; painting the
+  // committed tiles underneath as well would double-darken it.
+  if (libraryPenDrawing && !force) return;
+  // While this page's marks are still loading, keep whatever the
+  // neighbour paint already put inside the page: clearing it here
+  // was the frame where the drawing vanished mid-scroll.
+  if (libraryEditorLoadPending === libraryEditorStoreKey) return;
+  const pageEl = document.getElementById('mushaf-page-' + libraryEditorAnchorPage);
+  if (!pageEl) return;
+  const sig = 'cur|' + libraryEditorAnchorPage + '|' + Math.round(pageEl.offsetWidth * 10)
+    + '|' + libraryEditorTilesVersion + '|' + libraryEditorTileScale;
+  const existing = libraryEditorPageCanvas(pageEl, false);
+  if (!existing || existing.dataset.sig !== sig) {
+    const cv = libraryEditorPaintPageTiles(pageEl, libraryEditorTiles, libraryEditorTileScale, 1);
+    if (cv) cv.dataset.sig = sig;
+  } else if (existing.style.display === 'none' && !libraryEditorFullCanvas) {
+    existing.style.display = '';
+  }
+  libraryEditorNeighborPaint(libraryEditorAnchorPage - 1);
+  libraryEditorNeighborPaint(libraryEditorAnchorPage + 1);
+}
+// Operations that edit the visible ink as a whole (eraser, text,
+// stamp) run on the fixed canvas with the page canvas hidden, then
+// hand back to the page-embedded display. They only run while a
+// finger/mouse is down or a commit lands, never during scroll.
+function libraryEditorEnsureFullCanvas() {
+  if (!libraryEditorIsReader() || !libraryEditorAnchorPage) return;
+  libraryEditorFullCanvas = true;
+  const pageEl = document.getElementById('mushaf-page-' + libraryEditorAnchorPage);
+  const cv = pageEl ? libraryEditorPageCanvas(pageEl, false) : null;
+  if (cv) cv.style.display = 'none';
+  libraryEditorRenderVisible();
+}
+function libraryEditorReleaseFullCanvas() {
+  if (!libraryEditorFullCanvas) return;
+  libraryEditorFullCanvas = false;
+  const c = document.getElementById('library-pen-canvas');
+  if (c) {
+    const ctx = libraryEditorCtx(c);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+  }
+  libraryEditorPageDisplaySync(true);
+}
+function libraryEditorRemovePageMarks() {
+  document.querySelectorAll('canvas.qs-page-marks').forEach(cv => cv.remove());
+  libraryEditorNeighborSig = {};
 }
 function libraryEditorSerialize(zoomOverride) {
   const tiles = {};
@@ -2698,7 +2875,7 @@ function libraryEditorZoomRescale(ratio, anchorViewportY) {
   const reader = !!libraryEditorReaderPageEl();
   const anchorOld = reader ? { x: 0, y: 0 } : { x: oldOff.x + innerWidth / 2, y: oldOff.y + (anchorViewportY || innerHeight / 2) };
   const anchorNew = reader ? { x: 0, y: 0 } : { x: newOff.x + innerWidth / 2, y: newOff.y + (anchorViewportY || innerHeight / 2) };
-  libraryEditorTiles = libraryEditorTransformTiles(libraryEditorTiles, ratio, anchorOld, anchorNew);
+  libraryEditorTilesVersion++; libraryEditorTiles = libraryEditorTransformTiles(libraryEditorTiles, ratio, anchorOld, anchorNew);
   libraryEditorCanvasDirty = false;
   libraryEditorOffset = newOff;
   __libraryEditorAnchor = libraryEditorAnchorRead();
@@ -2715,6 +2892,11 @@ function libraryEditorSave(opts) {
   const raw = libraryEditorStoreKey === key ? libraryEditorSerialize() : null;
   if (raw !== null) libraryEditorStorePut(key, raw || null);
   if (libraryEditorHistoryDirty) libraryEditorSaveHistory();
+  // Ink is committed to tiles now: hand the display back to the
+  // page-embedded canvas and blank the fixed overlay.
+  libraryEditorReleaseFullCanvas();
+  if (libraryEditorIsReader() && libraryEditorAnchorPage
+      && libraryEditorLoadPending !== libraryEditorStoreKey) libraryEditorPageDisplaySync(true);
 }
 let __libraryEditorAnchor = null;
 let __libraryEditorAnchorRaf = null;
@@ -2787,7 +2969,7 @@ function libraryEditorAnchorSync() {
       const pwNow = readerEl.getBoundingClientRect().width;
       if (oldPw > 0 && pwNow > 0 && Math.abs(pwNow / oldPw - 1) > 0.001
           && libraryEditorLoadPending !== libraryEditorStoreKey) {
-        libraryEditorTiles = libraryEditorTransformTiles(
+        libraryEditorTilesVersion++; libraryEditorTiles = libraryEditorTransformTiles(
           libraryEditorTiles, pwNow / oldPw, { x: 0, y: 0 }, { x: 0, y: 0 });
       }
       __libraryEditorPageW = pwNow;
@@ -3338,7 +3520,7 @@ function libraryEditorClaimOldBuckets(key, gen) {
       });
       libraryEditorStorePut(k, null);
       if (--left === 0 && gen === libraryEditorGen && libraryEditorStoreKey === key) {
-        libraryEditorTiles = merged;
+        libraryEditorTilesVersion++; libraryEditorTiles = merged;
         libraryEditorCanvasDirty = false;
         libraryEditorLoadPending = null;
         libraryEditorOffset = libraryEditorOffsetRead();
@@ -3378,7 +3560,7 @@ function libraryEditorLoad() {
   libraryEditorPendingRestore = null;
   const gen = ++libraryEditorGen;
   libraryEditorTileScale = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
-  libraryEditorTiles = {};
+  libraryEditorTilesVersion++; libraryEditorTiles = {};
   libraryEditorOffset = libraryEditorOffsetRead();
   __libraryEditorAnchor = libraryEditorAnchorRead();
   libraryLaserClear();
@@ -3441,7 +3623,7 @@ function libraryEditorLoad() {
   } else if (saved) {
     libraryEditorLoadPending = key;
     libraryEditorDecodeStore(saved, gen, key, tiles => {
-      libraryEditorTiles = tiles;
+      libraryEditorTilesVersion++; libraryEditorTiles = tiles;
       libraryEditorCanvasDirty = false;
       libraryEditorLoadPending = null;
       libraryEditorOffset = libraryEditorOffsetRead();
@@ -3451,6 +3633,10 @@ function libraryEditorLoad() {
     });
   } else {
     libraryEditorLoadPending = null;
+    // No marks on this page: clear any stale page-embedded display
+    // and paint the neighbours, so scrolling into a marked page
+    // already shows its ink glued inside that page.
+    if (libraryEditorIsReader()) libraryEditorRenderVisible();
   }
   c.style.display = '';
   c.style.pointerEvents = libraryPenOn ? (libraryEditorTool === 'pointer' ? 'none' : '') : 'none';
@@ -3462,6 +3648,16 @@ function libraryEditorAfterPage() {
   if (libraryMagnifierActive()) libraryMagnifierScheduleRefresh();
   let saved = libraryEditorOwnerId() ? libraryEditorStoreGet(libraryEditorKey()) : null;
   if (saved === undefined) saved = 'pending'; // fetch in Load decides
+  if (!saved && libraryEditorIsReader() && libraryEditorOwnerId()) {
+    // A marked neighbour page must already carry its ink inside the
+    // page before Majid scrolls into it, even if this page is blank
+    // and the editor was never opened.
+    const pageNow = libraryReaderPage();
+    [pageNow - 1, pageNow + 1].forEach(n => {
+      const nk = libraryEditorReaderKeyForPage(n);
+      if (nk && libraryEditorStoreGet(nk)) saved = 'neighbour';
+    });
+  }
   if (!document.getElementById('library-pen-canvas') && !libraryEditorCanvasEl) {
     if (!saved && !libraryPenOn) { libraryEditorCurrentKey = libraryEditorKey(); return; }
     libraryTogglePen(); libraryTogglePen();
@@ -3496,7 +3692,7 @@ function libraryEditorRestore(raw) {
   libraryEditorPendingRestore = raw || '';
   libraryEditorDecodeStore(raw || '', gen, key, tiles => {
     if (gen === libraryEditorGen) libraryEditorPendingRestore = null;
-    libraryEditorTiles = tiles;
+    libraryEditorTilesVersion++; libraryEditorTiles = tiles;
     libraryEditorCanvasDirty = false;
     libraryEditorLoadPending = null;
     libraryEditorOffset = libraryEditorOffsetRead();
@@ -4939,6 +5135,9 @@ function libraryEmojiCommit() {
     if (!stampAlive()) return; // undone, cleared or signed out since placement
     if (libraryEditorStoreKey === key && document.getElementById('library-pen-canvas')) {
       // Same page still open: draw at the current viewport place.
+      // Full canvas first, so the commit cannot clear the ink that
+      // only the page-embedded display was showing.
+      libraryEditorEnsureFullCanvas();
       const ctx = libraryEditorCtx(document.getElementById('library-pen-canvas'));
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
       if (img) ctx.drawImage(img, docX - libraryEditorOffset.x - st.size / 2, docY - libraryEditorOffset.y - st.size / 2, st.size, st.size);
@@ -4990,10 +5189,10 @@ function libraryEmojiCommit() {
         }
       }
       const keepTiles = libraryEditorTiles;
-      libraryEditorTiles = tiles;
+      libraryEditorTilesVersion++; libraryEditorTiles = tiles;
       const out = libraryEditorSerialize(stZoom);
       if (out) libraryEditorStorePut(key, out);
-      libraryEditorTiles = keepTiles;
+      libraryEditorTilesVersion++; libraryEditorTiles = keepTiles;
       libraryEditorTileScale = keepScale;
     }, true);
     const rawNow = libraryEditorStoreGet(key);
@@ -5479,8 +5678,9 @@ function libraryEditorCommitText() {
   const ta = wrap.querySelector('textarea'); const t = (ta.value || '').trim();
   if (!t) { libraryEditorCloseText(); return; }
   const c = document.getElementById('library-pen-canvas'); if (!c) { libraryEditorCloseText(); return; }
-  const ctx = libraryEditorCtx(c);
   libraryEditorSnapshot();
+  libraryEditorEnsureFullCanvas();
+  const ctx = libraryEditorCtx(c);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = libraryEditorOpacity;
   ctx.fillStyle = st.color; ctx.textBaseline = 'top';
   const boxW = (wrap.lastElementChild ? wrap.lastElementChild.getBoundingClientRect().width : 190) - 18;
@@ -5716,6 +5916,14 @@ function libraryTogglePen() {
         libraryMagnifierSetPoint(e.clientX, e.clientY, e.pointerType !== 'mouse');
         return;
       }
+      // Every stroke runs on the fixed canvas holding the whole
+      // visible ink, with the page-embedded display hidden: the
+      // commit on release writes the visible region back into the
+      // tiles as authoritative, so a fixed canvas holding only the
+      // new stroke would erase the ink already on the page. The
+      // save on release hands the display back to the page canvas,
+      // which is what scrolls glued to the page.
+      libraryEditorEnsureFullCanvas();
       libraryEditorSnapshot();
       libraryEditorCanvasDirty = true;
       libraryPenDrawing = true; S.last = [e.clientX, e.clientY]; S.start = [e.clientX, e.clientY];
@@ -5892,13 +6100,15 @@ function libraryPenClearAllConfirmed() {
   libraryEditorClearGen[key] = (libraryEditorClearGen[key] || 0) + 1;
   libraryEditorLoadPending = null;
   libraryEditorPendingRestore = null;
-  libraryEditorTiles = {};
+  libraryEditorTilesVersion++; libraryEditorTiles = {};
   libraryEditorCanvasDirty = false;
   libraryUndoStack = []; libraryRedoStack = [];
   libraryEditorStacksByKey = {};
   libraryEditorHistoryDirty = false;
   const c = document.getElementById('library-pen-canvas');
   if (c) { const ctx = libraryEditorCtx(c); ctx.clearRect(0, 0, innerWidth, innerHeight); }
+  libraryEditorFullCanvas = false;
+  libraryEditorRemovePageMarks();
   const owner = libraryEditorOwnerId().replace(/[^A-Za-z0-9-]/g, '') || 'guest';
   libraryEditorStoreClearPrefix('qs-editor-u-' + owner + '-');
   libraryEditorStorePut(key, null);
@@ -6393,7 +6603,7 @@ function libraryTeardownForSignOut() {
   clearTimeout(__libraryEditorAnchorSaveTimer);
   clearTimeout(__libraryEditorResizeTimer);
   libraryEditorGen++;
-  libraryEditorTiles = {};
+  libraryEditorTilesVersion++; libraryEditorTiles = {};
   libraryEditorStoreKey = null;
   libraryEditorCurrentKey = null;
   libraryEditorStacksKey = null;
@@ -6412,6 +6622,9 @@ function libraryTeardownForSignOut() {
     const el = document.getElementById(id);
     if (el) el.remove();
   });
+  libraryEditorFullCanvas = false;
+  libraryEditorAnchorPage = null;
+  libraryEditorRemovePageMarks();
   libraryEditorBarEl = null;
   libraryEditorCanvasEl = null;
   libraryEditorSpotEl = null;

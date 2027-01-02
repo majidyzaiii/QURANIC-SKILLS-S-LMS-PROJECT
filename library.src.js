@@ -4226,10 +4226,11 @@ function libraryPenSidebarSync() {
   });
 }
 // Whiteboard shell (Majid 2027-01-02): icon above the pen in the side
-// bar, tap turns it on with a small Live strip at the top, tap again
-// asks before ending. Inside is empty for now; sharing, student
-// select and live tools come later on his word.
-let libraryWhiteboardOn = false, libraryWhiteboardWatch = null, libraryWhiteboardGone = 0;
+// bar, tap opens a full-screen white dotted board (Zoom style) over
+// the page, tap again or End asks before ending and the same page
+// comes back in the same place. Inside is empty for now; sharing,
+// student select and live tools come later on his word.
+let libraryWhiteboardOn = false, libraryWhiteboardWatch = null, libraryWhiteboardGone = 0, libraryWhiteboardScroll = null;
 function libraryWhiteboardBtnHtml() {
   const on = libraryWhiteboardOn;
   return '<button type="button" class="library-whiteboard-btn" onclick="libraryWhiteboardToggle()" title="Whiteboard" aria-label="Whiteboard" aria-pressed="' + (on ? 'true' : 'false') + '" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:' + (on ? '#0E4D45' : 'transparent') + ';color:' + (on ? '#fff' : '#55625C') + ';display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .08s ease,background .12s ease"><svg width="22" height="22" style="width:calc(22px/var(--bz,1));height:calc(22px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="1.8"/><path d="M2.5 13.2c2.2 0 2.6-4.4 5-4.4s2.8 4.4 5 4.4" stroke-dasharray="2.1 2.1"/><path d="M14.6 14.4l4.9-4.9a1.7 1.7 0 0 0-2.4-2.4l-4.9 4.9-.8 3.2z"/><path d="M13.6 10.6l2.4 2.4"/><path d="M9.2 19v-1.6a1.2 1.2 0 0 1 1.2-1.2h3.2a1.2 1.2 0 0 1 1.2 1.2V19"/></svg></button>';
@@ -4241,10 +4242,30 @@ function libraryWhiteboardSync() {
     b.setAttribute('aria-pressed', libraryWhiteboardOn ? 'true' : 'false');
   });
   let bar = document.getElementById('library-whiteboard-bar');
+  let board = document.getElementById('library-whiteboard-board');
   if (!libraryWhiteboardOn) {
     if (bar) bar.remove();
+    if (board) board.remove();
     if (libraryWhiteboardWatch) { clearInterval(libraryWhiteboardWatch); libraryWhiteboardWatch = null; }
     return;
+  }
+  if (!board) {
+    board = document.createElement('div');
+    board.id = 'library-whiteboard-board';
+    board.setAttribute('role', 'region');
+    board.setAttribute('aria-label', 'Whiteboard');
+    // Full-screen dotted board over the page. The page underneath is
+    // not re-rendered or scrolled, so ending returns to the same page
+    // in the same place. Wheel and touch are stopped here so the
+    // page behind never scrolls while the board is open.
+    board.style.cssText = 'position:fixed;inset:0;z-index:204;background-color:#fff;background-image:radial-gradient(circle,#C7C7C7 1.1px,transparent 1.25px);background-size:28px 28px;background-position:14px 14px;touch-action:none;overscroll-behavior:none';
+    const stopScroll = e => { e.preventDefault(); e.stopPropagation(); };
+    board.addEventListener('wheel', stopScroll, { passive: false });
+    board.addEventListener('touchmove', stopScroll, { passive: false });
+    board.addEventListener('pointerdown', stopScroll);
+    board.addEventListener('pointerup', stopScroll);
+    board.addEventListener('click', stopScroll);
+    document.body.appendChild(board);
   }
   if (!libraryWhiteboardWatch) {
     libraryWhiteboardGone = 0;
@@ -4256,21 +4277,40 @@ function libraryWhiteboardSync() {
   if (!bar) {
     bar = document.createElement('div');
     bar.id = 'library-whiteboard-bar';
-    bar.style.cssText = 'position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:205;background:#fff;border:1px solid #E8E6DF;border-radius:999px;box-shadow:0 6px 20px rgba(14,77,69,.14);display:flex;align-items:center;gap:10px;padding:6px 6px 6px 16px;max-width:calc(100vw - 96px);box-sizing:border-box';
-    bar.innerHTML = '<span style="font-size:14px;font-weight:700;color:#141F1E;white-space:nowrap">Whiteboard</span>'
+    bar.style.cssText = 'position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:205;background:#fff;border:1px solid #E8E6DF;border-radius:999px;box-shadow:0 6px 20px rgba(14,77,69,.14);display:flex;align-items:center;gap:10px;padding:6px;max-width:calc(100vw - 24px);box-sizing:border-box';
+    bar.innerHTML = '<button type="button" onclick="libraryWhiteboardToggle()" title="Whiteboard" aria-label="Whiteboard" aria-pressed="true" style="width:36px;height:36px;flex:none;border:none;border-radius:999px;background:#0E4D45;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="1.8"/><path d="M2.5 13.2c2.2 0 2.6-4.4 5-4.4s2.8 4.4 5 4.4" stroke-dasharray="2.1 2.1"/><path d="M14.6 14.4l4.9-4.9a1.7 1.7 0 0 0-2.4-2.4l-4.9 4.9-.8 3.2z"/><path d="M13.6 10.6l2.4 2.4"/><path d="M9.2 19v-1.6a1.2 1.2 0 0 1 1.2-1.2h3.2a1.2 1.2 0 0 1 1.2 1.2V19"/></svg></button>'
+      + '<span style="font-size:14px;font-weight:700;color:#141F1E;white-space:nowrap">Whiteboard</span>'
       + '<span style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#0E4D45;white-space:nowrap"><span style="width:8px;height:8px;border-radius:50%;background:#C0392B;display:inline-block"></span>Live</span>'
       + '<button type="button" onclick="libraryWhiteboardToggle()" style="height:36px;padding:0 16px;border:none;border-radius:999px;background:#0E4D45;color:#fff;font-size:13px;font-weight:700;cursor:pointer">End</button>';
     document.body.appendChild(bar);
   }
+}
+function libraryWhiteboardScrollSave() {
+  const els = [document.getElementById('mushaf-page-area'), document.scrollingElement].filter(Boolean);
+  libraryWhiteboardScroll = els.map(el => ({ id: el.id || '', top: el.scrollTop, left: el.scrollLeft }));
+}
+function libraryWhiteboardScrollRestore() {
+  if (!libraryWhiteboardScroll) return;
+  const saved = libraryWhiteboardScroll;
+  libraryWhiteboardScroll = null;
+  const apply = () => saved.forEach(o => {
+    const el = o.id ? document.getElementById(o.id) : document.scrollingElement;
+    if (el) { el.scrollTop = o.top; el.scrollLeft = o.left; }
+  });
+  apply();
+  requestAnimationFrame(apply);
+  setTimeout(apply, 350);
 }
 function libraryWhiteboardEnd() {
   libraryWhiteboardOn = false;
   const m = document.getElementById('library-whiteboard-confirm');
   if (m) m.remove();
   libraryWhiteboardSync();
+  libraryWhiteboardScrollRestore();
 }
 function libraryWhiteboardToggle() {
   if (!libraryWhiteboardOn) {
+    libraryWhiteboardScrollSave();
     libraryWhiteboardOn = true;
     libraryWhiteboardSync();
     return;

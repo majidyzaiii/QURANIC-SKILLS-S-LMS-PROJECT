@@ -5880,7 +5880,10 @@ function libraryPanelTotalHint() {
 function librarySidePanel() {
   if (LibraryState.shareMode) return '';
   if (LibraryState.view === 'mushaf' || LibraryState.view === 'qaida' || LibraryState.view === 'qaida2' || LibraryState.view === 'ahsanul') return '';
-  if (LibraryState.view === 'home' || LibraryState.view === 'qaida-folders') return libraryPenButton(true);
+  // Folders home: no pen (Majid 2027-01-02, it is only useful once a
+  // folder is open). Qaida sub-folders keep the round pen.
+  if (LibraryState.view === 'home') return '';
+  if (LibraryState.view === 'qaida-folders') return libraryPenButton(true);
   const label = libraryPanelLabel();
   const blurred = libraryPanelBlurred();
   const btnStyle = 'width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:transparent;color:#55625C;display:flex;align-items:center;justify-content:center;cursor:pointer';
@@ -9124,6 +9127,9 @@ function libraryLessonBtnClick() {
 }
 window.libraryLessonBtnClick = libraryLessonBtnClick;
 function libraryLessonButtonHtml() {
+  // Folders home: no Lesson button either (Majid 2027-01-02); it
+  // appears once a folder is open.
+  if (LibraryState.view === 'home') return '';
   if (!libraryLessonCanUse()) return '';
   const style = ' style="' + libraryLessonBtnStyle() + '"';
   return '<button type="button" id="library-lesson-btn" class="library-lesson-btn" onclick="libraryLessonBtnClick()" onpointerdown="libraryLessonBtnDown(event)" title="Lesson" aria-label="Lesson"' + style + '>'
@@ -10472,6 +10478,9 @@ function renderQuranLibraryView() {
     LibraryState.seeratTopic = r.seeratTopic;
   }
   if (!LIBRARY_NOBLE_ENABLED && ['list', 'surah', 'juz'].includes(LibraryState.view)) LibraryState.view = 'home';
+  // Folders home has no pen, so an editor left on inside a folder
+  // closes here instead of leaving its tools bar over the folders.
+  if (LibraryState.view === 'home' && libraryPenOn) libraryTogglePen();
   ensureLibraryFonts();
   try { localStorage.removeItem('qs-library-layout-v1'); } catch (e) {}
   if (document.body) {

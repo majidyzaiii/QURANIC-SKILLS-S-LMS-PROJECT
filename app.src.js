@@ -5605,6 +5605,13 @@ function clearLocalDataCaches() {
       }
       drop.forEach(k => localStorage.removeItem(k));
     } catch (e) {}
+    // Marks live in IndexedDB now (2027-01-02 storage-full fix):
+    // clear that store too, or the next person on a shared device
+    // would open the previous user's ink.
+    try {
+      if (typeof window.libraryEditorStoreClearAll === 'function') window.libraryEditorStoreClearAll();
+      else if (window.indexedDB) indexedDB.deleteDatabase('qs-editor-marks');
+    } catch (e) {}
     LOGOUT_CLEAR_KEYS.forEach(k => {
       try { localStorage.removeItem(k); } catch (e) {}
       try { delete _cloudLocalCache[k]; } catch (e) {}
@@ -25135,7 +25142,7 @@ function handleKpiCardClick(type) {
 // its Library tab through renderQuranLibraryView() below; the real
 // function in library.js replaces this stub when it loads.
 // ==========================================
-const LIBRARY_JS_VERSION = '965a63a5';
+const LIBRARY_JS_VERSION = '40d04943';
 let __libraryLoadPromise = null;
 let __libraryLoadFailed = false;
 let __libraryPendingScript = null;

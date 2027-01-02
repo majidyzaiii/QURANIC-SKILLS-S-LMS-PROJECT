@@ -3814,8 +3814,24 @@ function libraryEmojiImgUrl(value, size) {
 function libraryEmojiGlyph(value, px, title) {
   if (value === 'correct') return '<span style="width:calc(' + px + 'px/var(--bz,1));height:calc(' + px + 'px/var(--bz,1));display:block;pointer-events:none">' + LIBRARY_EMOJI_CORRECT_SVG + '</span>';
   if (value === 'wrong') return '<span style="width:calc(' + px + 'px/var(--bz,1));height:calc(' + px + 'px/var(--bz,1));display:block;pointer-events:none">' + LIBRARY_EMOJI_WRONG_SVG + '</span>';
-  return '<img src="' + libraryEmojiImgUrl(value, px > 40 ? 512 : 128) + '" alt="" loading="lazy" draggable="false" style="width:calc(' + px + 'px/var(--bz,1));height:calc(' + px + 'px/var(--bz,1));display:block;pointer-events:none">';
+  const cp = libraryEmojiCp(value);
+  return '<img src="' + libraryEmojiImgUrl(value, px > 40 ? 512 : 128) + '" alt="" loading="lazy" draggable="false" onerror="libraryEmojiImgFail(this,\'' + cp + '\',' + px + ')" style="width:calc(' + px + 'px/var(--bz,1));height:calc(' + px + 'px/var(--bz,1));display:block;pointer-events:none">';
 }
+// Never show a broken-image icon in the emoji panel: if the still
+// image fails (blocked host, offline), retry once, then fall back
+// to the plain emoji character at the same size.
+function libraryEmojiImgFail(img, cp, px) {
+  if (!img.dataset.retried) {
+    img.dataset.retried = '1';
+    setTimeout(() => { img.src = LIBRARY_EMOJI_NOTO_BASE + cp + '/128.png'; }, 600);
+    return;
+  }
+  const span = document.createElement('span');
+  span.textContent = libraryEmojiChar(cp);
+  span.style.cssText = 'display:flex;align-items:center;justify-content:center;width:calc(' + px + 'px/var(--bz,1));height:calc(' + px + 'px/var(--bz,1));font-size:calc(' + Math.round(px * 0.82) + 'px/var(--bz,1));line-height:1;pointer-events:none';
+  img.replaceWith(span);
+}
+window.libraryEmojiImgFail = libraryEmojiImgFail;
 function libraryEmojiEnsureStyles() {
   if (document.getElementById('library-emoji-styles')) return;
   const st = document.createElement('style');
@@ -8242,7 +8258,7 @@ function renderQuranLibraryViewInner() {
         <div id="mushaf-header-text" class="w-full text-center text-[13px] sm:text-[14px] leading-tight text-[#333] truncate" style="padding-left:44px;padding-right:44px${isQaida2 ? ';white-space:normal;line-height:1.3;overflow:visible;text-overflow:clip;font-size:12px;min-width:0;max-width:100%' : ''}"><b>${isAhsanul ? 'Ahsanul Qawaid' : isQaida2 ? 'Noorani Qaida with English Instructions' : isQaida ? 'Qaida Noorania' : 'Al-Quran ul Kareem'}</b></div>
         <div id="mushaf-top-scroll" class="mushaf-top-scroll" role="slider" aria-label="Move page left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="${Math.round(libraryMushafPanRatio() * 100)}" tabindex="0" onpointerdown="libraryMushafPanStart(event)" onpointermove="libraryMushafPanMove(event)" onpointerup="libraryMushafPanEnd()" onpointercancel="libraryMushafPanEnd()" onkeydown="libraryMushafPanKey(event)"><div id="mushaf-top-scroll-thumb" class="mushaf-top-scroll-thumb"></div></div>
       </div>
-      ${isAhsanul ? '<div style="flex:none;text-align:center;font-size:10.5px;line-height:1.35;color:#8A938E;background:#fff;padding:0 12px 4px">Ahsanul Qawaid by Qamar Apps · <a href="http://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener" style="color:#0E4D45;text-decoration:underline">CC BY-SA 4.0</a> · pages resized</div>' : ''}
+      ${isAhsanul ? '<div style="flex:none;text-align:center;font-size:10.5px;line-height:1.35;color:#8A938E;background:#fff;padding:0 12px 4px">Qamar Apps · <a href="http://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener" style="color:#0E4D45;text-decoration:underline">CC BY-SA 4.0</a> · Resized</div>' : ''}
       <div class="flex" style="flex:1;min-height:0">
         <div id="mushaf-page-area" data-blurred="${libraryReaderBlurred() ? '1' : ''}" onscroll="libraryMushafScrolled()" style="position:relative;flex:1;min-width:0;overflow:auto;background:#F3F1EC;padding:12px 0 calc(12px + env(safe-area-inset-bottom));user-select:none">
           ${isAhsanul ? __ahsanulPagesHtml : isQaida2 ? __qaida2PagesHtml : isQaida ? __qaidaPagesHtml : __mushafPagesHtml}

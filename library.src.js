@@ -4904,6 +4904,13 @@ function libraryEditorEnsureDocListeners() {
       }
       if (S.drawShapePreview) S.drawShapePreview();
     }
+    // Finish the highlighter at the exact release point, so a fast
+    // drag never saves a band that stops short of the finger.
+    if (libraryEditorTool === 'highlighter' && ev === 'pointerup' && S.hlPoints
+        && !libraryEditorOverChrome(e.clientX, e.clientY)) {
+      S.hlPoints.push([e.clientX, e.clientY]);
+      if (S.drawHighlighter) S.drawHighlighter();
+    }
     libraryEditorSave();
     libraryPenDrawing = false; S.last = null; S.start = null; S.hlPoints = null; S.hlBefore = null;
     S.shapeBefore = null; S.shapePoint = null; S.shapePath = null; S.activePointerId = null;
@@ -4949,6 +4956,71 @@ function libraryTogglePen() {
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       ctx.drawImage(S.shapeBefore, 0, 0, innerWidth, innerHeight);
       libraryEditorDrawShape(ctx, S.start[0], S.start[1], S.shapePoint[0], S.shapePoint[1], S.shapePath);
+    };
+    // Highlighter redraw (Majid 2027-01-02: dot dot ban raha tha).
+    // The old redraw joined every raw pointer point with straight
+    // segments and repainted the whole screen on every move, so on
+    // the phone the moves arrived sparse, each sharp turn of the
+    // thick band bulged into a round blob, and the stroke looked
+    // like separate dots instead of one band. Now the points are
+    // smoothed through their midpoints (one continuous band, same
+    // colour, opacity and width), and only the stroke's own box is
+    // repainted from the before-copy, so moves keep up with the
+    // finger instead of queueing behind a full-screen repaint.
+    const drawHighlighter = S.drawHighlighter = () => {
+      if (!S.hlPoints || !S.hlPoints.length) return;
+      const pts = S.hlPoints, w = libraryHighlightWidth(), pad = w / 2 + 2;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      pts.forEach(pt => { x0 = Math.min(x0, pt[0]); y0 = Math.min(y0, pt[1]); x1 = Math.max(x1, pt[0]); y1 = Math.max(y1, pt[1]); });
+      x0 = Math.max(0, Math.floor(x0 - pad)); y0 = Math.max(0, Math.floor(y0 - pad));
+      x1 = Math.min(innerWidth, Math.ceil(x1 + pad)); y1 = Math.min(innerHeight, Math.ceil(y1 + pad));
+      if (x1 <= x0 || y1 <= y0) return;
+      const sc = libraryEditorScale || 1;
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
+      if (S.hlBefore) ctx.drawImage(S.hlBefore, x0 * sc, y0 * sc, (x1 - x0) * sc, (y1 - y0) * sc, x0, y0, x1 - x0, y1 - y0);
+      ctx.globalAlpha = libraryHighlightOpacity; ctx.strokeStyle = libraryHighlightColor;
+      ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      // Resample the finger path every 10px, then smooth it twice:
+      // hand jitter at this width otherwise scallops the band into
+      // a row of blobs. Endpoints stay exact, so the band still
+      // starts and ends where the finger did.
+      let path = pts;
+      if (pts.length > 2) {
+        path = [pts[0]];
+        let acc = 0;
+        for (let i = 1; i < pts.length; i++) {
+          let [ax, ay] = pts[i - 1]; const [bx, by] = pts[i];
+          let seg = Math.hypot(bx - ax, by - ay);
+          while (acc + seg >= 10 && seg > 0) {
+            const t = (10 - acc) / seg;
+            ax = ax + (bx - ax) * t; ay = ay + (by - ay) * t;
+            path.push([ax, ay]);
+            seg = Math.hypot(bx - ax, by - ay); acc = 0;
+          }
+          acc += seg;
+        }
+        path.push(pts[pts.length - 1]);
+        for (let pass = 0; pass < 2; pass++) {
+          path = path.map((pt, i) => (i === 0 || i === path.length - 1) ? pt
+            : [path[i - 1][0] * 0.25 + pt[0] * 0.5 + path[i + 1][0] * 0.25,
+               path[i - 1][1] * 0.25 + pt[1] * 0.5 + path[i + 1][1] * 0.25]);
+        }
+      }
+      ctx.beginPath();
+      if (path.length === 1) {
+        ctx.moveTo(path[0][0], path[0][1]); ctx.lineTo(path[0][0] + 0.01, path[0][1]);
+      } else if (path.length === 2) {
+        ctx.moveTo(path[0][0], path[0][1]); ctx.lineTo(path[1][0], path[1][1]);
+      } else {
+        ctx.moveTo(path[0][0], path[0][1]);
+        for (let i = 1; i < path.length - 1; i++) {
+          const mx = (path[i][0] + path[i + 1][0]) / 2, my = (path[i][1] + path[i + 1][1]) / 2;
+          ctx.quadraticCurveTo(path[i][0], path[i][1], mx, my);
+        }
+        ctx.lineTo(path[path.length - 1][0], path[path.length - 1][1]);
+      }
+      ctx.stroke(); ctx.globalAlpha = 1;
     };
     c.addEventListener('pointerdown', e => {
       // One stroke at a time: a second finger (palm, pinch start)
@@ -5012,6 +5084,7 @@ function libraryTogglePen() {
         S.hlPoints = [[e.clientX, e.clientY]];
         S.hlBefore = document.createElement('canvas'); S.hlBefore.width = c.width; S.hlBefore.height = c.height;
         S.hlBefore.getContext('2d').drawImage(c, 0, 0);
+        drawHighlighter();
       }
     });
     libraryEditorEnsureDocListeners();
@@ -5047,21 +5120,24 @@ function libraryTogglePen() {
         drawShapePreview();
         return;
       }
-      if (!S.last) { S.last = [e.clientX, e.clientY]; return; }
       if (libraryEditorTool === 'highlighter') {
-        if (!S.hlPoints) S.hlPoints = [S.start];
-        S.hlPoints.push([e.clientX, e.clientY]);
-        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-        ctx.clearRect(0, 0, innerWidth, innerHeight);
-        if (S.hlBefore) ctx.drawImage(S.hlBefore, 0, 0, innerWidth, innerHeight);
-        ctx.globalAlpha = libraryHighlightOpacity; ctx.strokeStyle = libraryHighlightColor;
-        ctx.lineWidth = libraryHighlightWidth(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.beginPath(); ctx.moveTo(S.hlPoints[0][0], S.hlPoints[0][1]);
-        S.hlPoints.forEach(pt => ctx.lineTo(pt[0], pt[1]));
-        ctx.stroke(); ctx.globalAlpha = 1;
+        if (!S.hlPoints) S.hlPoints = S.start ? [S.start] : [];
+        // Every coalesced point, like the pen: the sub-points the
+        // browser batched into this move are the finger's real path,
+        // and dropping them is what left gaps between blobs. Points
+        // closer than 3px to the last kept one are jitter, not path.
+        const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+        (evs && evs.length ? evs : [e]).forEach(ev => {
+          const lastPt = S.hlPoints[S.hlPoints.length - 1];
+          if (!lastPt || Math.hypot(ev.clientX - lastPt[0], ev.clientY - lastPt[1]) >= 3) {
+            S.hlPoints.push([ev.clientX, ev.clientY]);
+          }
+        });
+        drawHighlighter();
         S.last = [e.clientX, e.clientY];
         return;
       }
+      if (!S.last) { S.last = [e.clientX, e.clientY]; return; }
       ctx.globalCompositeOperation = libraryEditorTool === 'eraser' ? 'destination-out' : 'source-over';
       ctx.globalAlpha = libraryEditorTool === 'pen' ? libraryEditorOpacity : (libraryEditorTool === 'highlighter' ? libraryHighlightOpacity : 1);
       ctx.strokeStyle = libraryEditorTool === 'highlighter' ? libraryHighlightColor : libraryPenColor;

@@ -4158,38 +4158,59 @@ async function libraryRotateOff(leaving) {
   // was then false, so the next tap locked landscape again and the
   // watch was gone, leaving Dashboard landscape too. Force a real
   // portrait lock first, let it settle, only then release.
-  if (libraryRotateReleasing) return;
+  // Leaving Library is automatic, with no tap behind it, so it must
+  // never request fullscreen (that request is rejected without a
+  // user gesture, the portrait lock then fails outside fullscreen,
+  // and Dashboard stayed landscape) and never show a notification.
+  // Sequence when leaving: portrait lock while still fullscreen,
+  // settle, unlock, exit fullscreen; the manifest portrait-primary
+  // and the sensor then hold portrait. If fullscreen was already
+  // exited, unlock alone is the only silent step available.
+  if (libraryRotateReleasing) return !libraryRotateIsLandscape();
   libraryRotateReleasing = true;
   try {
-    await libraryRotateFullscreen();
-    try { await libraryRotateLock('portrait-primary'); } catch (e) {}
-    await libraryRotateWaitPortrait(700);
+    if (document.fullscreenElement) {
+      try { await libraryRotateLock('portrait-primary'); } catch (e) {}
+      await libraryRotateWaitPortrait(700);
+    }
     libraryRotateOn = false;
-    if (!leaving && document.querySelector('.library-rotate-btn')) {
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
+    await new Promise(r => setTimeout(r, 350));
+    if (!leaving && libraryRotateIsLandscape() &&
+        document.querySelector('.library-rotate-btn')) {
       // Release and check: installed app holds portrait from the
       // manifest. In a browser tab with auto-rotate on and the phone
       // still sideways the sensor can flip it straight back; if so,
       // hold the portrait lock in fullscreen until the user leaves
-      // the Library page screen or taps rotate again.
-      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
-      try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
-      await new Promise(r => setTimeout(r, 350));
-      if (libraryRotateIsLandscape() && document.querySelector('.library-rotate-btn')) {
-        if (await libraryRotateFullscreen()) {
-          try {
-            await libraryRotateLock('portrait-primary');
-            await libraryRotateWaitPortrait(700);
-            libraryRotatePortraitHeld = !libraryRotateIsLandscape();
-          } catch (e) { libraryRotatePortraitHeld = false; }
-        }
-      } else {
+      // the Library page screen or taps rotate again. This path runs
+      // from the user's own tap, so fullscreen may be requested.
+      libraryRotatePortraitHeld = false;
+      if (await libraryRotateFullscreen()) {
+        try {
+          await libraryRotateLock('portrait-primary');
+          await libraryRotateWaitPortrait(700);
+          libraryRotatePortraitHeld = !libraryRotateIsLandscape();
+        } catch (e) { libraryRotatePortraitHeld = false; }
+      }
+      if (libraryRotateIsLandscape()) {
+        // Still sideways: keep the state truthful so the button stays
+        // teal, the watch stays alive, and leaving Library retries
+        // the silent sequence above.
+        libraryRotateOn = true;
         libraryRotatePortraitHeld = false;
       }
     } else {
       libraryRotatePortraitHeld = false;
-      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
-      try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
+      if (leaving) {
+        // Silent second chance only: unlock and leave fullscreen so
+        // the sensor and manifest can straighten Dashboard. No
+        // fullscreen request and no notification on this path, ever.
+        try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+        try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
+      }
     }
+    return !libraryRotateIsLandscape();
   } finally {
     libraryRotateReleasing = false;
     if (libraryRotateOn || libraryRotatePortraitHeld ||
@@ -4202,12 +4223,14 @@ async function libraryRotateOff(leaving) {
 async function libraryRotateToggle() {
   if (libraryRotateBusy || libraryRotateReleasing) return;
   libraryRotateBusy = true;
+  let turningOn = false;
   try {
     // Decide from the real orientation, never the flag alone: if the
     // screen is landscape for any reason, this tap means portrait.
     if (libraryRotateOn || libraryRotateIsLandscape()) {
       await libraryRotateOff(false);
     } else {
+      turningOn = true;
       libraryRotatePortraitHeld = false;
       if (!(await libraryRotateFullscreen())) throw new Error('no fullscreen');
       await libraryRotateLock('landscape');
@@ -4215,13 +4238,16 @@ async function libraryRotateToggle() {
       libraryRotateStartWatch();
     }
   } catch (e) {
-    // No false teal: the button shows the real state, and a device
-    // that cannot rotate says so once, plainly.
+    // No false teal: the button shows the real state. The
+    // notification appears only when the user tapped rotate to turn
+    // it on and the device really could not; turning off and the
+    // automatic straightening on leaving Library stay silent, so it
+    // never surfaces on Dashboard (Majid 2027-01-02 screenshot).
     libraryRotateOn = !!(document.fullscreenElement && libraryRotateIsLandscape());
     if (!libraryRotateOn && !libraryRotatePortraitHeld && document.fullscreenElement) {
       try { await document.exitFullscreen(); } catch (err) {}
     }
-    if (typeof showToastNotification === 'function') showToastNotification('Rotate is not available on this device.', 'error');
+    if (turningOn && typeof showToastNotification === 'function') showToastNotification('Rotate is not available on this device.', 'error');
   } finally {
     libraryRotateBusy = false;
     libraryRotateSync();

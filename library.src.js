@@ -2862,7 +2862,7 @@ function libraryMagnifierOverChrome(x, y) {
   const now = Date.now();
   if (!libraryMagnifierChromeCache || now - libraryMagnifierChromeCache.at > 500) {
     const rects = [];
-    const ids = ['mushaf-side-bar', 'library-side-panel', 'library-pen-fab', 'library-lesson-btn', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout', 'library-editor-magnifier-flyout', 'library-editor-textbox'];
+    const ids = ['mushaf-side-bar', 'library-side-panel', 'library-pen-fab', 'library-pen-sidebar-btn', 'library-lesson-btn', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout', 'library-editor-magnifier-flyout', 'library-editor-textbox'];
     ids.forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -3357,7 +3357,7 @@ function libraryEditorPlaceFlyouts() {
     });
     return;
   }
-  if (bar.dataset.mode === 'float') {
+  if (bar.dataset.mode === 'float' || bar.dataset.mode === 'side') {
     const r = bar.getBoundingClientRect();
     flyouts.forEach(f => {
       libraryBarsZoomVar(f);
@@ -3393,15 +3393,18 @@ function libraryEditorPlaceBar() {
   const divider = document.getElementById('mushaf-editor-divider');
   const moved = libraryEditorMovedPos();
   if (slot && !moved) {
-    // Default home: inside the Mushaf side bar, in the empty space above
-    // the page box and zoom controls (Majid 2026-12-17, preview v4).
-    // The drag handle stays visible so the bar can be pulled out and
+    // Default home: floating just left of the side bar, clear of the
+    // pen/rotate/eye/zoom column (Majid 2027-01-02, approved preview;
+    // the pen itself now lives in the side bar above rotate). The
+    // drag handle stays visible so the bar can be pulled out and
     // moved anywhere; double-tap on the handle returns it here.
-    if (bar.parentNode !== slot) slot.insertBefore(bar, slot.firstChild);
-    bar.dataset.mode = 'slot';
-    bar.style.cssText = 'position:static;max-height:none;overflow:visible;background:transparent;border:none;box-shadow:none;display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:calc(1px/var(--bz,1));padding:0;touch-action:none';
+    if (bar.parentNode !== document.body) document.body.appendChild(bar);
+    bar.dataset.mode = 'side';
+    const v = libraryVisualRect();
+    const offR = innerWidth - (v.x + v.w);
+    bar.style.cssText = 'position:fixed;left:auto;right:calc(' + offR + 'px + clamp(calc(52px/var(--bz,1)),calc(14vw/var(--bz,1)),calc(60px/var(--bz,1))) + 8px/var(--bz,1));top:' + (v.y + v.h / 2) + 'px;transform:translateY(-50%);z-index:203;max-height:' + Math.max(80, v.h - 24 / libraryPenFabZoom()) + 'px;overflow-y:auto;background:rgba(255,255,255,.97);border:1px solid #E8E6DF;border-radius:calc(12px/var(--bz,1));box-shadow:0 6px 20px rgba(14,77,69,.14);display:' + (libraryPenOn ? 'flex' : 'none') + ';flex-direction:column;align-items:center;gap:calc(1px/var(--bz,1));padding:calc(4px/var(--bz,1)) calc(3px/var(--bz,1));touch-action:none';
     libraryBarsZoomVar(bar);
-    if (divider) divider.style.display = libraryPenOn ? 'block' : 'none';
+    if (divider) divider.style.display = 'none';
     libraryEditorPlaceFlyouts();
     return;
   }
@@ -3438,7 +3441,7 @@ function libraryEditorPlaceBar() {
 window.libraryEditorPlaceBar = libraryEditorPlaceBar;
 function libraryEditorApplyPos() {
   const bar = libraryEditorBarEl || document.getElementById('library-pen-bar'); if (!bar) return;
-  if (bar.dataset.mode === 'slot') return;
+  if (bar.dataset.mode === 'side') { libraryEditorPlaceBar(); return; }
   const moved = libraryEditorMovedPos();
   if (moved) {
     bar.dataset.mode = 'float';
@@ -3616,8 +3619,9 @@ function libraryPenFabSync() {
 window.addEventListener('resize', libraryPenFabSync);
 if (window.visualViewport) { window.visualViewport.addEventListener('resize', libraryPenFabSync); window.visualViewport.addEventListener('scroll', libraryPenFabSync); }
 // Library rotate (Majid 2027-01-02, approved preview): one button in
-// the side bar directly above the hide/show eye, phone with a curved
-// arrow over it. Tap turns the screen landscape, tap again portrait,
+// the side bar directly above the hide/show eye. Icon is Majid's own
+// reference: a tilted phone with an arrow curving each way round it.
+// Tap turns the screen landscape, tap again portrait,
 // leaving the Library page screen returns to portrait by itself.
 // Touch devices only; on a PC with a mouse the button is not shown.
 let libraryRotateOn = false, libraryRotateBusy = false, libraryRotateWatch = null;
@@ -3627,7 +3631,24 @@ function libraryRotateAvailable() {
 function libraryRotateBtnHtml(id) {
   if (!libraryRotateAvailable()) return '';
   const on = libraryRotateOn;
-  return '<button type="button" id="' + id + '" class="library-rotate-btn" onclick="libraryRotateToggle()" title="Rotate screen" aria-label="Rotate screen" aria-pressed="' + (on ? 'true' : 'false') + '" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:' + (on ? '#0E4D45' : 'transparent') + ';color:' + (on ? '#fff' : '#55625C') + ';display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .08s ease,background .12s ease"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="10.5" width="7" height="11" rx="1.8"/><path d="M5.2 9.8C6.8 6 10.2 4 14.6 4.4"/><path d="M14.9 1.9v2.9h-2.9"/></svg></button>';
+  return '<button type="button" id="' + id + '" class="library-rotate-btn" onclick="libraryRotateToggle()" title="Rotate screen" aria-label="Rotate screen" aria-pressed="' + (on ? 'true' : 'false') + '" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:' + (on ? '#0E4D45' : 'transparent') + ';color:' + (on ? '#fff' : '#55625C') + ';display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .08s ease,background .12s ease"><svg width="22" height="22" style="width:calc(22px/var(--bz,1));height:calc(22px/var(--bz,1))" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(28 12 12)"><rect x="8.4" y="4.6" width="7.2" height="14.8" rx="1.9"/><path d="M10.9 6.9h2.2M10.9 17.3h2.2"/></g><path d="M4.4 15.6A8.7 8.7 0 0 1 7.9 4.3"/><path d="M5.1 4.1h3.1L7.4 7"/><path d="M19.6 8.4A8.7 8.7 0 0 1 16.1 19.7"/><path d="M18.9 19.9h-3.1l.8-2.9"/></svg></button>';
+}
+function libraryPenSidebarBtnHtml() {
+  try {
+    if (!localStorage.getItem('qs-editor-fab-pos-cleared-v192')) {
+      localStorage.removeItem('qs-editor-fab-pos-v2');
+      localStorage.setItem('qs-editor-fab-pos-cleared-v192', '1');
+    }
+  } catch (e) {}
+  const on = libraryPenOn;
+  return '<button type="button" id="library-pen-sidebar-btn" class="library-pen-sidebar-btn" onclick="libraryTogglePen()" title="Pen" aria-label="Pen" aria-pressed="' + (on ? 'true' : 'false') + '" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:' + (on ? '#0E4D45' : 'transparent') + ';color:' + (on ? '#fff' : '#55625C') + ';display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .08s ease,background .12s ease">' + libraryFluentIcon('pen', 22) + '</button>';
+}
+function libraryPenSidebarSync() {
+  document.querySelectorAll('.library-pen-sidebar-btn').forEach(b => {
+    b.style.background = libraryPenOn ? '#0E4D45' : 'transparent';
+    b.style.color = libraryPenOn ? '#fff' : '#55625C';
+    b.setAttribute('aria-pressed', libraryPenOn ? 'true' : 'false');
+  });
 }
 function libraryRotateSync() {
   document.querySelectorAll('.library-rotate-btn').forEach(b => {
@@ -3735,7 +3756,7 @@ function libraryBarsZoomSync() {
   if (!bar) return;
   libraryBarsZoomVar(bar);
   if (libraryEditorBarDrag) return;
-  if (bar.dataset.mode && bar.dataset.mode !== 'slot') libraryEditorPlaceBar();
+  if (bar.dataset.mode) libraryEditorPlaceBar();
   else libraryEditorPlaceFlyouts();
 }
 window.addEventListener('resize', libraryBarsZoomSync);
@@ -3782,7 +3803,7 @@ function libraryEditorOverChrome(x, y) {
   // by the canvas, so move events keep targeting the canvas even over
   // the toolbar; the stroke must break there by coordinates, not by
   // event target (Majid 2026-12-17).
-  const ids = ['mushaf-side-bar', 'library-side-panel', 'library-pen-fab', 'library-lesson-btn', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout', 'library-editor-magnifier-flyout', 'library-editor-textbox'];
+  const ids = ['mushaf-side-bar', 'library-side-panel', 'library-pen-fab', 'library-pen-sidebar-btn', 'library-lesson-btn', 'library-pen-bar', 'library-editor-pen-flyout', 'library-editor-shape-flyout', 'library-editor-emoji-flyout', 'library-editor-laser-flyout', 'library-editor-magnifier-flyout', 'library-editor-textbox'];
   const pill = document.querySelector('.library-player');
   if (pill) { const r = pill.getBoundingClientRect(); if (r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true; }
   for (const id of ids) {
@@ -5463,6 +5484,7 @@ function libraryTogglePen() {
   else libraryEditorSave();
   if (c) { c.style.display = ''; c.style.pointerEvents = libraryPenOn ? (libraryEditorTool === 'pointer' ? 'none' : '') : 'none'; libraryEditorApplyCursor(c); }
   if (bar) bar.style.display = libraryPenOn ? 'flex' : 'none';
+  libraryPenSidebarSync();
   libraryEditorRender();
 }
 window.libraryTogglePen = libraryTogglePen;
@@ -5561,11 +5583,10 @@ function libraryPenButton(mushaf) {
 // in its slot, exactly like the Mushaf side bar (Majid 2026-12-19: editor
 // and side panel in Kalimas, Duas, all Library). On the home page only the
 // movable pen button remains, and the editor toolbar floats when opened.
-// The pen button itself is NOT fixed in the panel: it is the same movable
-// button as the Mushaf one, resting at the left-bottom and draggable
-// anywhere, its place remembered (Majid 2026-12-19). The Noble Quran
-// surah view uses the same movable pen outside the player pill
-// (Majid 2026-12-26).
+// The pen button is fixed in the panel directly above rotate
+// (Majid 2027-01-02, approved preview; it used to float and its
+// remembered place left it over Search). Only the Library home
+// folders page, which has no panel, keeps the round pen below-left.
 // Below the editor slot the panel carries the same controls as the Mushaf
 // side bar (Majid 2026-12-19: page chevrons, eye and zoom in Duas,
 // Kalimas, Hadith and the rest): a number box with the plain total under
@@ -5874,13 +5895,13 @@ function librarySidePanel() {
     + holdBtn(-1, 'Previous ' + label + ' (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')
     + holdBtn(1, 'Next ' + label + ' (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')
     + '<div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>'
-    + '<style>.library-rotate-btn:active{transform:scale(.94)}#library-side-panel>button{flex:none}@media (orientation:landscape) and (max-height:520px){#library-side-panel{gap:calc(2px/var(--bz,1))!important;padding-top:calc(6px/var(--bz,1))!important;padding-bottom:calc(6px/var(--bz,1))!important}#library-side-panel button{width:calc(40px/var(--bz,1))!important;height:calc(38px/var(--bz,1))!important}#library-panel-input{padding-top:calc(2px/var(--bz,1))!important;padding-bottom:calc(2px/var(--bz,1))!important}}</style>'
+    + '<style>.library-rotate-btn:active,.library-pen-sidebar-btn:active{transform:scale(.94)}#library-side-panel>button{flex:none}@media (orientation:landscape) and (max-height:520px){#library-side-panel{gap:calc(2px/var(--bz,1))!important;padding-top:calc(6px/var(--bz,1))!important;padding-bottom:calc(6px/var(--bz,1))!important}#library-side-panel button{width:calc(40px/var(--bz,1))!important;height:calc(38px/var(--bz,1))!important}#library-panel-input{padding-top:calc(2px/var(--bz,1))!important;padding-bottom:calc(2px/var(--bz,1))!important}}</style>'
+    + libraryPenSidebarBtnHtml()
     + libraryRotateBtnHtml('library-panel-rotate-btn')
     + '<button type="button" id="library-panel-eye-btn" onclick="libraryPanelToggleBlur()" title="' + (blurred ? 'Show page' : 'Hide page') + '" aria-label="' + (blurred ? 'Show page' : 'Hide page') + '" aria-pressed="' + (blurred ? 'true' : 'false') + '" style="' + btnStyle + ';background:' + (blurred ? '#0E4D45' : 'transparent') + ';color:' + (blurred ? '#fff' : '#55625C') + '"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="currentColor">' + (blurred ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN) + '</svg></button>'
     + sideBtn('libraryPanelZoom(0.1)', 'Zoom in', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M11 8v6M8 11h6"/>')
     + sideBtn('libraryPanelZoom(-0.1)', 'Zoom out', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M8 11h6"/>')
-    + '</div>'
-    + libraryPenButton(true);
+    + '</div>';
 }
 function libraryShareButton() {
   if (LibraryState.shareMode) return '';
@@ -8699,14 +8720,14 @@ function renderQuranLibraryViewInner() {
           ${holdBtn(-1, 'Previous page (hold to scroll)', '<path d="M6 15l6-6 6 6"/>')}
           ${holdBtn(1, 'Next page (hold to scroll)', '<path d="M6 9l6 6 6-6"/>')}
           <div style="width:calc(28px/var(--bz,1));border-top:1px solid #ECE9E2;margin:calc(8px/var(--bz,1)) 0"></div>
-          <style>.library-rotate-btn:active{transform:scale(.94)}#mushaf-side-bar>button{flex:none}@media (orientation:landscape) and (max-height:520px){#mushaf-side-bar{gap:calc(2px/var(--bz,1))!important;padding-top:calc(6px/var(--bz,1))!important;padding-bottom:calc(6px/var(--bz,1))!important}#mushaf-side-bar button{width:calc(40px/var(--bz,1))!important;height:calc(38px/var(--bz,1))!important}#mushaf-page-input{padding-top:calc(2px/var(--bz,1))!important;padding-bottom:calc(2px/var(--bz,1))!important}}</style>
+          <style>.library-rotate-btn:active,.library-pen-sidebar-btn:active{transform:scale(.94)}#mushaf-side-bar>button{flex:none}@media (orientation:landscape) and (max-height:520px){#mushaf-side-bar{gap:calc(2px/var(--bz,1))!important;padding-top:calc(6px/var(--bz,1))!important;padding-bottom:calc(6px/var(--bz,1))!important}#mushaf-side-bar button{width:calc(40px/var(--bz,1))!important;height:calc(38px/var(--bz,1))!important}#mushaf-page-input{padding-top:calc(2px/var(--bz,1))!important;padding-bottom:calc(2px/var(--bz,1))!important}}</style>
+          ${libraryPenSidebarBtnHtml()}
           ${libraryRotateBtnHtml('mushaf-rotate-btn')}
           <button type="button" id="mushaf-eye-btn" onclick="libraryMushafToggleBlur()" title="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-label="${libraryReaderBlurred() ? 'Show page' : 'Hide page'}" aria-pressed="${libraryReaderBlurred() ? 'true' : 'false'}" style="width:calc(44px/var(--bz,1));height:calc(44px/var(--bz,1));border:none;border-radius:calc(12px/var(--bz,1));background:${libraryReaderBlurred() ? '#0E4D45' : 'transparent'};color:${libraryReaderBlurred() ? '#fff' : '#55625C'};display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" style="width:calc(20px/var(--bz,1));height:calc(20px/var(--bz,1))" viewBox="0 0 24 24" fill="currentColor">${libraryReaderBlurred() ? LIBRARY_EYE_OFF : LIBRARY_EYE_OPEN}</svg></button>
           ${sideBtn('libraryMushafZoom(0.1)', 'Zoom in', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M11 8v6M8 11h6"/>')}
           ${sideBtn('libraryMushafZoom(-0.1)', 'Zoom out', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21M8 11h6"/>')}
         </div>
       </div>
-      ${libraryPenButton(true)}
     </div>`;
   }
 
